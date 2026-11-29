@@ -6,7 +6,6 @@
 {% block content %}
 <section class="hero-section" style="padding-bottom: var(--space-8);">
     <h1 class="hero-heading" data-i18n="sp_hero_title"><span class="hero-heading-accent">SharePoint</span> Downloader</h1>
-    <p class="hero-description" data-i18n="sp_hero_desc">Download recordings and files that need a login: SharePoint, Teams, Stream, OneDrive and any other site yt-dlp supports</p>
 </section>
 
 <section class="converter-area">
@@ -42,10 +41,10 @@
             <div class="sp-step">2</div>
             <div class="sp-cookies-text">
                 <h3 class="sp-card-title" data-i18n="sp_url_title">Link</h3>
-                <p class="sp-muted" data-i18n="sp_url_desc">A sharing link, the address from the browser bar, or a videomanifest URL</p>
+                <p class="sp-muted" data-i18n="sp_url_desc">Copy the link to the recording from SharePoint or Teams and paste it below.</p>
             </div>
         </div>
-        <input type="text" id="urlInput" class="yt-url-input" placeholder="https://contoso.sharepoint.com/:v:/s/..." aria-label="URL" data-i18n-aria="sp_url_title">
+        <input type="text" id="urlInput" class="yt-url-input" placeholder="Paste the link here" data-i18n="sp_url_placeholder" aria-label="URL" data-i18n-aria="sp_url_title">
         <div class="sp-row-center">
             <button class="btn btn-primary" onclick="fetchInfo()" id="fetchBtn">
                 <svg viewBox="0 0 24 24" class="sp-btn-icon"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>

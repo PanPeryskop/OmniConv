@@ -1,4 +1,6 @@
 .converter-area > .panel + .panel { margin-top: var(--space-4); }
+#cookiePanel, #inputSection, #infoSection { padding: var(--space-6); }
+#inputSection .yt-url-input { margin: 0; }
 
 .sp-muted { color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.5; }
 
@@ -102,6 +104,7 @@
 #resultFilename { overflow-wrap: anywhere; margin-top: var(--space-2); }
 
 @media (max-width: 600px) {
+    #cookiePanel, #inputSection, #infoSection { padding: var(--space-4); }
     .sp-cookies-actions { width: 100%; }
     .sp-cookies-actions .btn { flex: 1; justify-content: center; }
     .sp-info-head { flex-wrap: wrap; }
