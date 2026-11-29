@@ -77,6 +77,13 @@
                         </svg>
                         <span data-i18n="youtube_btn">Web Video</span>
                     </a>
+                    <a href="/sharepoint" class="nav-link {% if request.path == '/sharepoint' %}active{% endif %}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M7 18a4.5 4.5 0 01-.6-8.96A6 6 0 0118 8.5a4 4 0 01-.5 7.97"/>
+                            <path d="M12 11v9M8.5 16.5L12 20l3.5-3.5"/>
+                        </svg>
+                        <span data-i18n="sharepoint_btn">SharePoint</span>
+                    </a>
                     <a href="/batch" class="nav-link {% if request.path == '/batch' %}active{% endif %}">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                             <rect x="3" y="3" width="7" height="7"/>
@@ -218,5 +225,6 @@
     <script src="{{ url_for('static', filename='js/ocr-options.js') }}"></script>
     <script src="{{ url_for('static', filename='js/size-slider.js') }}"></script>
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    {% block scripts %}{% endblock %}
 </body>
 </html>

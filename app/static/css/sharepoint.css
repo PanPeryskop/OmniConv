@@ -1,0 +1,109 @@
+.converter-area > .panel + .panel { margin-top: var(--space-4); }
+
+.sp-muted { color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.5; }
+
+.sp-cookies-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+}
+#inputSection .sp-cookies-head { margin-bottom: var(--space-4); }
+
+.sp-step {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-full);
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: var(--text-sm);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-default);
+}
+
+.sp-cookies-text { flex: 1; min-width: 200px; }
+.sp-card-title { margin: 0 0 2px; font-size: var(--text-base); }
+.sp-cookies-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+
+.sp-upload-btn { cursor: pointer; white-space: nowrap; }
+.sp-upload-btn svg, .sp-btn-icon {
+    width: 18px; height: 18px;
+    fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.sp-upload-btn svg { margin-right: 6px; }
+
+.sp-cookies.has-cookies .sp-step { background: var(--color-success); border-color: var(--color-success); color: #000; }
+.sp-cookies.has-warning .sp-step { background: #ffd60a; border-color: #ffd60a; color: #000; }
+.sp-cookies.dragover { outline: 2px dashed var(--text-secondary); outline-offset: -6px; }
+
+.sp-domains {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+}
+.sp-domain {
+    font-size: var(--text-xs);
+    padding: 2px 10px;
+    border-radius: var(--radius-full);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-default);
+    color: var(--text-secondary);
+}
+
+.sp-help { margin-top: var(--space-4); font-size: var(--text-sm); color: var(--text-secondary); }
+.sp-help summary { cursor: pointer; width: fit-content; }
+.sp-help summary:hover { color: var(--text-primary); }
+.sp-help ol { margin: var(--space-2) 0 0; padding-left: 1.25rem; line-height: 1.6; }
+
+.sp-row-center { display: flex; justify-content: center; margin-top: var(--space-4); }
+
+.sp-info-head { display: flex; align-items: flex-start; gap: var(--space-4); margin-bottom: var(--space-6); }
+.sp-info-text { flex: 1; min-width: 0; }
+.sp-info-text h3 { margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
+.sp-info-head .yt-platform-badge { margin-top: 0; flex: none; }
+
+.sp-options { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.sp-option {
+    display: flex;
+    gap: var(--space-3);
+    align-items: flex-start;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+.sp-option:hover { background: var(--bg-secondary); }
+.sp-option:has(input:checked) { border-color: var(--text-primary); background: var(--bg-secondary); }
+.sp-option input { margin-top: 3px; accent-color: var(--text-primary); }
+.sp-option-body { display: flex; flex-direction: column; gap: 2px; text-align: left; }
+.sp-option-body .sp-muted { font-size: var(--text-xs); }
+
+.sp-format-list { display: grid; gap: var(--space-1); margin-top: var(--space-3); }
+.sp-format-list .sp-option { padding: var(--space-2) var(--space-3); font-size: var(--text-xs); }
+.sp-format-row { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
+.sp-format-row code { font-size: var(--text-xs); color: var(--text-primary); }
+.sp-format-tag { color: var(--text-secondary); }
+.sp-format-tag.warn { color: #ffd60a; }
+
+.sp-speed { font-size: var(--text-xs); color: var(--text-secondary); margin-top: var(--space-1); }
+
+.sp-center { text-align: center; padding: var(--space-8); }
+.sp-big-icon {
+    width: 48px; height: 48px; margin-bottom: var(--space-4);
+    fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.sp-ok { color: var(--color-success); }
+.sp-err { color: var(--color-error); }
+#errorSection .error-hint { justify-content: center; }
+#resultFilename { overflow-wrap: anywhere; margin-top: var(--space-2); }
+
+@media (max-width: 600px) {
+    .sp-cookies-actions { width: 100%; }
+    .sp-cookies-actions .btn { flex: 1; justify-content: center; }
+    .sp-info-head { flex-wrap: wrap; }
+    .yt-result-actions { flex-direction: column; }
+}

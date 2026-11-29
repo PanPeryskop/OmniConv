@@ -58,6 +58,9 @@ def create_app(config_class=Config):
     
     from .routes.youtube import youtube_bp
     app.register_blueprint(youtube_bp)
+
+    from .routes.sharepoint import sharepoint_bp
+    app.register_blueprint(sharepoint_bp)
     
     from .utils.exceptions import register_error_handlers
     register_error_handlers(app)

@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+
+{% block title %}SharePoint Downloader - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="sp_page_title"{% endblock %}
+
+{% block content %}
+<section class="hero-section" style="padding-bottom: var(--space-8);">
+    <h1 class="hero-heading" data-i18n="sp_hero_title"><span class="hero-heading-accent">SharePoint</span> Downloader</h1>
+    <p class="hero-description" data-i18n="sp_hero_desc">Download recordings and files that need a login: SharePoint, Teams, Stream, OneDrive and any other site yt-dlp supports</p>
+</section>
+
+<section class="converter-area">
+    <div class="panel sp-cookies" id="cookiePanel">
+        <div class="sp-cookies-head">
+            <div class="sp-step">1</div>
+            <div class="sp-cookies-text">
+                <h3 class="sp-card-title" data-i18n="sp_cookies_title">Cookies</h3>
+                <p class="sp-muted" id="cookieStatus" data-i18n="sp_cookies_none">No cookies uploaded. Public links still work.</p>
+            </div>
+            <div class="sp-cookies-actions">
+                <label class="btn btn-ghost sp-upload-btn" for="cookieInput">
+                    <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+                    <span id="cookieUploadLabel" data-i18n="sp_cookies_upload">Upload cookies.txt</span>
+                </label>
+                <input type="file" id="cookieInput" accept=".txt,text/plain" hidden>
+                <button class="btn btn-ghost hidden" id="cookieRemoveBtn" onclick="removeCookies()" data-i18n="sp_cookies_remove">Remove</button>
+            </div>
+        </div>
+        <div class="sp-domains hidden" id="cookieDomains"></div>
+        <details class="sp-help">
+            <summary data-i18n="sp_cookies_how">How do I get cookies.txt?</summary>
+            <ol>
+                <li data-i18n="sp_cookies_step1">Log in to SharePoint in your browser and open the recording once.</li>
+                <li data-i18n="sp_cookies_step2">Export cookies for that site with an extension such as "cookies.txt" (Firefox) or "Get cookies.txt LOCALLY" (Chrome, Brave, Edge).</li>
+                <li data-i18n="sp_cookies_step3">Upload the file here or drop it onto this card. It stays on this computer and is used only for your downloads.</li>
+            </ol>
+        </details>
+    </div>
+
+    <div class="panel" id="inputSection">
+        <div class="sp-cookies-head">
+            <div class="sp-step">2</div>
+            <div class="sp-cookies-text">
+                <h3 class="sp-card-title" data-i18n="sp_url_title">Link</h3>
+                <p class="sp-muted" data-i18n="sp_url_desc">A sharing link, the address from the browser bar, or a videomanifest URL</p>
+            </div>
+        </div>
+        <input type="text" id="urlInput" class="yt-url-input" placeholder="https://contoso.sharepoint.com/:v:/s/..." aria-label="URL" data-i18n-aria="sp_url_title">
+        <div class="sp-row-center">
+            <button class="btn btn-primary" onclick="fetchInfo()" id="fetchBtn">
+                <svg viewBox="0 0 24 24" class="sp-btn-icon"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                <span data-i18n="sp_check">Check link</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="panel hidden" id="infoSection">
+        <div class="sp-info-head">
+            <img id="thumbnail" class="yt-thumbnail" alt="" hidden>
+            <div class="sp-info-text">
+                <h3 id="infoTitle"></h3>
+                <p class="sp-muted" id="infoMeta"></p>
+            </div>
+            <span class="yt-platform-badge" id="infoBadge"></span>
+        </div>
+
+        <div id="mediaOptions">
+            <h3 class="section-label" data-i18n="sp_choose">What to download</h3>
+            <div class="sp-options" role="radiogroup">
+                <label class="sp-option">
+                    <input type="radio" name="spMode" value="auto" checked>
+                    <span class="sp-option-body">
+                        <strong data-i18n="sp_mode_auto">Video, best quality</strong>
+                        <span class="sp-muted" data-i18n="sp_mode_auto_desc">Full stream merged to MP4. Works even when the Download button is disabled.</span>
+                    </span>
+                </label>
+                <label class="sp-option" id="audioOption">
+                    <input type="radio" name="spMode" value="audio">
+                    <span class="sp-option-body">
+                        <strong data-i18n="sp_mode_audio">Audio only (MP3)</strong>
+                        <span class="sp-muted" data-i18n="sp_mode_audio_desc">Smaller file, handy for transcription.</span>
+                    </span>
+                </label>
+            </div>
+            <details class="sp-help" id="formatsDetails">
+                <summary data-i18n="sp_all_formats">All formats</summary>
+                <div class="sp-format-list" id="formatList"></div>
+            </details>
+        </div>
+
+        <div id="fileOptions" class="hidden">
+            <p class="sp-muted" data-i18n="sp_file_desc">This link points to a regular file. It will be downloaded as is.</p>
+        </div>
+
+        <div class="yt-actions">
+            <button class="btn btn-ghost" onclick="resetPage()" data-i18n="sp_back">Back</button>
+            <button class="btn btn-primary" onclick="startDownload()" id="downloadBtn">
+                <svg viewBox="0 0 24 24" class="sp-btn-icon"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                <span data-i18n="sp_download">Download</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="panel conversion-status hidden" id="statusArea">
+        <div class="progress-ring">
+            <svg viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="54" stroke="var(--border-subtle)" stroke-width="8" fill="none"/>
+                <circle cx="60" cy="60" r="54" stroke="var(--text-primary)" stroke-width="8" fill="none"
+                    stroke-dasharray="339.292" stroke-dashoffset="339.292" stroke-linecap="round"
+                    id="progressCircle" style="transition: stroke-dashoffset 0.3s;"/>
+            </svg>
+            <span class="progress-percentage" id="progressPercent">0%</span>
+        </div>
+        <p class="status-text" id="statusText" data-i18n="sp_status_starting">Starting download...</p>
+        <p class="status-text sp-speed" id="speedText"></p>
+        <p class="job-bg-hint"><span data-i18n="jobs_bg_hint">You can close this page. The result will be waiting in</span> <a href="/dashboard#jobs" data-i18n="jobs_bg_hint_link">Jobs</a></p>
+    </div>
+
+    <div class="panel hidden animate-scale sp-center" id="resultSection">
+        <svg viewBox="0 0 24 24" class="sp-big-icon sp-ok"><path d="M20 6L9 17l-5-5"/></svg>
+        <h3 data-i18n="sp_complete">Download complete</h3>
+        <p class="sp-muted" id="resultFilename"></p>
+        <div class="yt-result-actions">
+            <a id="resultDownloadBtn" class="btn btn-primary" href="#" download>
+                <svg viewBox="0 0 24 24" class="sp-btn-icon"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                <span data-i18n="sp_save">Save file</span>
+            </a>
+            <button class="btn btn-ghost" onclick="resetPage()" data-i18n="sp_another">Download another</button>
+        </div>
+    </div>
+
+    <div class="panel hidden sp-center" id="errorSection">
+        <svg viewBox="0 0 24 24" class="sp-big-icon sp-err"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+        <h3 data-i18n="sp_failed">Download failed</h3>
+        <p class="sp-muted" id="errorText"></p>
+        <p class="error-hint hidden" id="errorHint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.1V17h5v-1.1c0-.8.4-1.5 1.1-2.1A6 6 0 0 0 12 3z"/></svg><span id="errorHintText"></span></p>
+        <div class="yt-result-actions">
+            <button class="btn btn-primary hidden" id="retryBtn" onclick="startDownload()" data-i18n="sp_retry">Retry</button>
+            <button class="btn btn-ghost" onclick="resetPage()" data-i18n="sp_try_other">Try a different link</button>
+        </div>
+    </div>
+</section>
+
+<link rel="stylesheet" href="{{ url_for('static', filename='css/youtube.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/sharepoint.css') }}">
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/sharepoint.js') }}"></script>
+{% endblock %}
