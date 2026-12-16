@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block title %}Anki Flashcards - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="anki_page_title"{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/anki.css') }}">
+<section class="hero-section" style="padding-bottom: var(--space-8);">
+    <h1 class="hero-heading" data-i18n="anki_hero_title"><span class="hero-heading-accent">Anki</span> Flashcards</h1>
+    <p class="hero-description" data-i18n="anki_hero_desc">Add your material, check the cards and export a deck to Anki.</p>
+</section>
+
+<section class="converter-area anki-area" id="ankiApp" data-formats="{{ formats|join(',') }}" data-image-formats="{{ image_formats|join(',') }}" data-languages="{{ languages|join(',') }}" data-max-count="{{ max_count }}">
+    <div class="anki-alert hidden" id="ankiAlert" role="alert">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9.5 16.5H2.5z"/><path d="M12 10v4M12 17h.01"/></svg>
+        <span id="ankiAlertText"></span>
+        <button type="button" class="icon-btn" id="ankiAlertClose" aria-label="Close" data-i18n-aria="close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+
+    <div id="ankiSetup">
+        <div class="panel drop-area anki-drop" id="ankiDrop">
+            <div class="drop-content">
+                <h2 class="drop-heading" data-i18n="anki_drop_heading">Drop files here</h2>
+                <p class="drop-subtext" data-i18n="anki_drop_subtext">or click to choose</p>
+                <p class="drop-formats" data-i18n="anki_drop_formats">PDF • DOCX • TXT • images and scans (OCR)</p>
+                <input type="file" id="ankiInput" class="file-picker" multiple accept="{% for format in formats %}.{{ format }}{{ ',' if not loop.last }}{% endfor %}" aria-label="Drop files here" data-i18n-aria="anki_drop_heading">
+            </div>
+            <div class="upload-status">
+                <div class="progress-track large"><div class="progress-bar" id="ankiUploadFill"></div></div>
+                <p class="progress-label" data-i18n="anki_reading">Reading the material...</p>
+            </div>
+        </div>
+
+        <div class="anki-sources" id="ankiSources" role="list"></div>
+
+        <div class="panel anki-box hidden" id="ankiOcr">
+            <h3 class="anki-box-title" data-i18n="anki_ocr_title">OCR needed</h3>
+            <p class="option-hint" id="ankiOcrText"></p>
+            <label class="field">
+                <span class="field-label" data-i18n="ocr_engine">OCR engine</span>
+                <select class="select-input" id="ankiOcrEngine"></select>
+            </label>
+            {% with select_class='select-input', hint_class='option-hint' %}{% include 'partials/ocr_rapid_options.html' %}{% endwith %}
+            <button type="button" class="btn btn-primary" id="ankiOcrRun" data-i18n="anki_ocr_run">Recognize text</button>
+        </div>
+
+        <div class="panel anki-box">
+            <label class="field">
+                <span class="field-label" data-i18n="anki_text_label">Or paste text</span>
+                <textarea class="text-input" id="ankiText" rows="5" data-i18n="anki_text_placeholder" placeholder="Paste your notes here"></textarea>
+            </label>
+        </div>
+
+        <div class="panel anki-box">
+            <div class="field">
+                <span class="field-label" data-i18n="anki_type">Card type</span>
+                <div class="choice-grid two" id="ankiType" role="group" aria-label="Card type" data-i18n-aria="anki_type">
+                    <button type="button" class="choice active" data-value="basic" aria-pressed="true"><span class="choice-title" data-i18n="anki_type_basic">Question and answer</span><span class="choice-desc" data-i18n="anki_type_basic_desc">A question on the front, the answer on the back</span></button>
+                    <button type="button" class="choice" data-value="cloze" aria-pressed="false"><span class="choice-title" data-i18n="anki_type_cloze">Cloze</span><span class="choice-desc" data-i18n="anki_type_cloze_desc">A sentence with hidden key words</span></button>
+                </div>
+            </div>
+            <div class="anki-options">
+                <label class="field">
+                    <span class="field-label" data-i18n="anki_language">Card language</span>
+                    <select class="select-input" id="ankiLanguage"></select>
+                </label>
+                <label class="field">
+                    <span class="field-label" data-i18n="anki_count">Number of cards</span>
+                    <input type="number" class="text-input" id="ankiCount" min="1" max="{{ max_count }}" value="20" inputmode="numeric">
+                </label>
+            </div>
+            <button type="button" class="btn btn-primary anki-run" id="ankiGenerate" data-i18n="anki_generate">Create flashcards</button>
+            <button type="button" class="btn btn-ghost anki-run hidden" id="ankiToReview"></button>
+        </div>
+    </div>
+
+    <div class="panel conversion-status hidden" id="ankiProgress" aria-live="polite">
+        <div class="status-header">
+            <h3 class="status-title" id="ankiProgressTitle"></h3>
+            <span class="status-percent" id="ankiProgressPercent">0%</span>
+        </div>
+        <div class="progress-track large"><div class="progress-bar" id="ankiProgressFill"></div></div>
+        <div class="anki-progress-footer">
+            <p class="status-message" id="ankiProgressDetail"></p>
+            <button type="button" class="btn btn-ghost btn-small" id="ankiCancel" data-i18n="pdf_cancel">Cancel</button>
+        </div>
+    </div>
+
+    <div class="hidden" id="ankiReview">
+        <div class="anki-review-head">
+            <button type="button" class="btn btn-ghost btn-small" id="ankiBack">
+                <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+                <span data-i18n="anki_back">Material and settings</span>
+            </button>
+            <h2 class="anki-review-title" id="ankiCardCount"></h2>
+            <div class="segmented" id="ankiMode" role="group" aria-label="View" data-i18n-aria="anki_view">
+                <button type="button" data-mode="edit" aria-pressed="true" data-i18n="anki_mode_edit">Edit</button>
+                <button type="button" data-mode="preview" aria-pressed="false" data-i18n="anki_mode_preview">Preview</button>
+            </div>
+        </div>
+        <div class="anki-notes" id="ankiNotes"></div>
+        <div class="anki-note hidden" id="ankiUndo" role="status">
+            <span data-i18n="anki_deleted">Card deleted.</span>
+            <button type="button" class="btn btn-ghost btn-small" id="ankiUndoBtn" data-i18n="pdf_undo">Undo</button>
+        </div>
+
+        <div class="anki-cards" id="ankiCards"></div>
+
+        <div class="anki-preview hidden" id="ankiPreview">
+            <button type="button" class="panel anki-flip" id="ankiFlip" aria-live="polite">
+                <span class="anki-flip-side" id="ankiFlipSide"></span>
+                <span class="anki-flip-front" id="ankiFlipFront"></span>
+                <span class="anki-flip-back hidden" id="ankiFlipBack"></span>
+                <span class="anki-flip-source hidden" id="ankiFlipSource"></span>
+            </button>
+            <div class="anki-preview-bar">
+                <button type="button" class="btn btn-ghost btn-small" id="ankiPrev" aria-label="Previous card" data-i18n-aria="anki_prev"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+                <span id="ankiPosition"></span>
+                <button type="button" class="btn btn-ghost btn-small" id="ankiNext" aria-label="Next card" data-i18n-aria="anki_next"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+                <button type="button" class="btn btn-ghost btn-small" id="ankiPreviewEdit" data-i18n="anki_edit_card">Edit</button>
+                <button type="button" class="btn btn-ghost btn-small" id="ankiPreviewDelete" data-i18n="anki_delete_card">Delete</button>
+            </div>
+        </div>
+
+        <div class="panel anki-box anki-more">
+            <label class="field">
+                <span class="field-label" data-i18n="anki_more_label">More cards</span>
+                <input type="number" class="text-input" id="ankiMoreCount" min="1" max="{{ max_count }}" value="5" inputmode="numeric">
+            </label>
+            <button type="button" class="btn btn-secondary" id="ankiMore" data-i18n="anki_more">Generate more</button>
+            <button type="button" class="btn btn-ghost" id="ankiAdd" data-i18n="anki_add">Add my own card</button>
+        </div>
+
+        <div class="panel anki-box">
+            <label class="field">
+                <span class="field-label" data-i18n="anki_deck">Deck name</span>
+                <input type="text" class="text-input" id="ankiDeck" maxlength="100">
+            </label>
+            <div class="anki-export">
+                <button type="button" class="btn btn-primary" id="ankiExport" data-i18n="anki_export">Export to Anki (.apkg)</button>
+                <button type="button" class="btn btn-ghost" id="ankiExportCsv" data-i18n="anki_export_csv">Export CSV</button>
+            </div>
+            <p class="option-hint" data-i18n="anki_export_hint">Open the .apkg file in Anki (File, Import) and the deck will appear in your collection.</p>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/anki-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki.js') }}"></script>
+{% endblock %}

@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_OCR_MODEL = 'qwen/qwen3-vl-8b'
 DEFAULT_FORMATTING_MODEL = 'ministral-3-8b-instruct-2512'
 DEFAULT_TEXT_MODEL = 'ministral-3-8b-instruct-2512'
+DEFAULT_ANKI_MODEL = 'google/gemma-4-26b-a4b-qat'
 
 
 class LLMService:
@@ -36,6 +37,10 @@ class LLMService:
     @staticmethod
     def text_model() -> str:
         return os.environ.get('LLM_TEXT_MODEL', DEFAULT_TEXT_MODEL)
+
+    @staticmethod
+    def anki_model() -> str:
+        return os.environ.get('LLM_ANKI_MODEL') or DEFAULT_ANKI_MODEL
 
     @property
     def base_url(self) -> str:
@@ -84,7 +89,7 @@ class LLMService:
             loaded = self.loaded_instances()
             if not loaded or any(key == target for key, _ in loaded):
                 return
-            managed = {self.resolve_model(m) for m in (self.ocr_model(), self.formatting_model(), self.text_model())}
+            managed = {self.resolve_model(m) for m in (self.ocr_model(), self.formatting_model(), self.text_model(), self.anki_model())}
             busy = self.busy_models()
             for key, instance_id in loaded:
                 if key == target or key not in managed or key in busy:
@@ -123,8 +128,8 @@ class LLMService:
                 return key
         return model_key
 
-    def model_status(self, model_key: str) -> str:
-        keys = self.available_models()
+    def model_status(self, model_key: str, max_age: float = 30.0) -> str:
+        keys = self.available_models(max_age)
         if keys is None:
             return 'llm_offline'
         return 'ok' if self.resolve_model(model_key) in keys else 'llm_model_missing'

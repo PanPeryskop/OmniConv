@@ -76,3 +76,10 @@ def dashboard():
 @views_bp.route('/pdf')
 def pdf_tools():
     return render_template('pdf.html')
+
+
+@views_bp.route('/anki')
+def anki():
+    from ..services.anki_cards import LANGUAGES, MAX_COUNT
+    from ..services.anki_source import IMAGE_FORMATS, SUPPORTED_FORMATS
+    return render_template('anki.html', languages=list(LANGUAGES), max_count=MAX_COUNT, formats=SUPPORTED_FORMATS, image_formats=IMAGE_FORMATS)

@@ -61,6 +61,10 @@
                     <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                     <span data-i18n="download">Download</span>
                 </a>
+                <a class="btn btn-ghost btn-small hidden" id="pdfCardsCurrent" href="/anki">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 012 2v12"/></svg>
+                    <span data-i18n="pdf_make_cards">Make flashcards</span>
+                </a>
                 <button class="btn btn-ghost btn-small" id="pdfChange" data-i18n="pdf_change_file">Change file</button>
             </div>
         </div>
@@ -515,6 +519,10 @@
                 <a class="btn btn-primary" id="pdfResultDownload" href="#">
                     <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                     <span data-i18n="download">Download</span>
+                </a>
+                <a class="btn btn-ghost hidden" id="pdfResultCards" href="/anki">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 012 2v12"/></svg>
+                    <span data-i18n="pdf_make_cards">Make flashcards</span>
                 </a>
                 <button class="btn btn-ghost" id="pdfResultBack" data-i18n="pdf_back_to_tools">Back to tools</button>
             </div>
@@ -1086,8 +1094,10 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     const SESSION_KEY = 'omniconv_pdf_session';
     const KEEPALIVE_MS = 8 * 60 * 1000;
+    const CARD_FORMATS = /\.(pdf|docx|txt)$/i;
 
     const state = {
+        lastResult: null,
         versions: [],
         current: -1,
         merge: [],
@@ -1118,6 +1128,7 @@ document.addEventListener('DOMContentLoaded', () => {
         progress: $('pdfProgress'), progressTitle: $('pdfProgressTitle'), progressPercent: $('pdfProgressPercent'), progressFill: $('pdfProgressFill'), cancel: $('pdfCancel'),
         result: $('pdfResult'), resultName: $('pdfResultName'), resultSize: $('pdfResultSize'), resultSaving: $('pdfResultSaving'),
         resultNote: $('pdfResultNote'), resultThumbs: $('pdfResultThumbs'), resultDownload: $('pdfResultDownload'), resultBack: $('pdfResultBack'),
+        resultCards: $('pdfResultCards'), cardsCurrent: $('pdfCardsCurrent'),
         error: $('pdfError'), errorText: $('pdfErrorText'), errorBack: $('pdfErrorBack'),
         viewer: $('viewer'), viewerImg: $('viewerImg'), viewerCounter: $('viewerCounter')
     };
@@ -1222,7 +1233,8 @@ document.addEventListener('DOMContentLoaded', () => {
             sessionStorage.setItem(SESSION_KEY, JSON.stringify({
                 versions: state.versions.map(v => ({ file_id: v.file_id, filename: v.filename, label: v.label })),
                 current: state.current,
-                merge: state.merge
+                merge: state.merge,
+                lastResult: state.lastResult
             }));
         } catch (e) {}
     }
@@ -1319,6 +1331,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state.versions = [{ ...infos[0], label: 'original' }];
         state.current = 0;
         state.merge = infos.map(info => mergeEntry(info));
+        state.lastResult = null;
         state.expired = false;
         els.expired.classList.add('hidden');
         els.drop.classList.add('hidden');
@@ -1354,10 +1367,29 @@ document.addEventListener('DOMContentLoaded', () => {
             els.icon.hidden = true;
         }
         renderVersions();
+        renderCardsShortcut();
         renderNotes();
         renderStrip();
         renderToolGroups();
         document.querySelectorAll('.page-picker').forEach(p => { p.classList.add('hidden'); p.innerHTML = ''; });
+    }
+
+    function renderCardsShortcut() {
+        const result = state.lastResult;
+        els.cardsCurrent.classList.toggle('hidden', !result);
+        if (!result) return;
+        els.cardsCurrent.href = `/anki?job=${encodeURIComponent(result.job_id)}`;
+        els.cardsCurrent.title = t('pdf_make_cards_from', { name: result.filename });
+    }
+
+    function offerCards(jobId, filename, locked) {
+        const usable = !locked && CARD_FORMATS.test(filename);
+        els.resultCards.classList.toggle('hidden', !usable);
+        if (!usable) return;
+        state.lastResult = { job_id: jobId, filename };
+        els.resultCards.href = `/anki?job=${encodeURIComponent(jobId)}`;
+        renderCardsShortcut();
+        saveSession();
     }
 
     function versionLabel(v) {
@@ -2535,9 +2567,11 @@ document.addEventListener('DOMContentLoaded', () => {
         els.resultNote.classList.toggle('hidden', !noteKey);
 
         els.resultThumbs.classList.add('hidden');
+        let locked = false;
         if (data.result_file_id) {
             try {
                 const info = await fetchInfo(data.result_file_id);
+                locked = info.encrypted;
                 state.versions = state.versions.slice(0, state.current + 1);
                 state.versions.push({ ...info, label: tool });
                 state.current = state.versions.length - 1;
@@ -2554,6 +2588,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             } catch (err) {}
         }
+        offerCards(state.jobId, data.filename, locked);
         show(els.result);
         Toast.success(t('all_done'));
     }
@@ -2575,6 +2610,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state.current = -1;
         state.merge = [];
         state.tool = null;
+        state.lastResult = null;
         state.expired = false;
         try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
         els.expired.classList.add('hidden');
@@ -2629,6 +2665,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('languagechange', () => {
         if (!file()) return;
         renderVersions();
+        renderCardsShortcut();
         renderNotes();
         renderToolGroups();
         if (state.tool === 'organize') renderOrganize();
@@ -2649,6 +2686,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const info = await fetchInfo(saved.versions[current].file_id);
             state.versions = saved.versions.map((v, i) => i === current ? { ...info, label: v.label } : { ...v, pages: 0, size: 0 });
             state.current = current;
+            state.lastResult = saved.lastResult || null;
             state.merge = (saved.merge || []).length ? saved.merge : [mergeEntry(info)];
             els.restoring.classList.add('hidden');
             els.workspace.classList.remove('hidden');

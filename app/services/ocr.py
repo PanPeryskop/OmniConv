@@ -509,7 +509,7 @@ class OCRService(BaseConverter):
         text = re.sub(r'\n?```\s*$', '', text)
         return text.strip()
 
-    def _iter_ocr_pages(self, input_path: str, engine: str, output_format: str, options: Dict[str, Any], temp_dir: str):
+    def _iter_ocr_pages(self, input_path: str, engine: str, output_format: str, options: Dict[str, Any], temp_dir: str, pages: Optional[set] = None):
         import fitz
         if Path(input_path).suffix.lower() in IMAGE_EXTENSIONS:
             yield 0, 1, self.recognize(input_path, engine, output_format, options)
@@ -521,6 +521,8 @@ class OCRService(BaseConverter):
             for i, page in enumerate(doc):
                 if self.is_cancelled:
                     return
+                if pages is not None and i not in pages:
+                    continue
                 yield i, total, self._ocr_pdf_page(page, engine, output_format, options, os.path.join(temp_dir, f'page_{i}.png'))
 
     def _engine_model(self, engine: str):
@@ -567,6 +569,21 @@ class OCRService(BaseConverter):
         if lang and 'ocr_script' not in options:
             options['ocr_script'] = LANG_TO_SCRIPT.get(lang.lower().split('-')[0], DEFAULT_RAPID_SCRIPT)
         return '\n\n'.join(self._recognize_document(input_path, 'txt', options))
+
+    def recognize_pages(self, input_path: str, options: Optional[Dict[str, Any]] = None, pages: Optional[List[int]] = None) -> List[Tuple[int, str]]:
+        options = options or {}
+        engine, _ = self._resolve_engine(options)
+        wanted = None if pages is None else set(pages)
+        temp_dir = tempfile.mkdtemp(prefix='ocr_')
+        found = []
+        try:
+            with LLMService.using(self._engine_model(engine)):
+                for done, (i, total, page) in enumerate(self._iter_ocr_pages(input_path, engine, 'txt', options, temp_dir, wanted), 1):
+                    found.append((i, page.text))
+                    self.report_progress(int(done / max(1, total if wanted is None else len(wanted)) * 100))
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+        return found
 
     def _html_document(self, pages: List[str], options: Dict[str, Any], engine_html: bool) -> str:
         dark = options.get('ocr_theme') == 'dark'

@@ -110,6 +110,12 @@
                         </svg>
                         <span data-i18n="pdf_btn">PDF</span>
                     </a>
+                    <a href="/anki" class="nav-link {% if request.path == '/anki' %}active{% endif %}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 012 2v12"/>
+                        </svg>
+                        <span data-i18n="anki_btn">Anki</span>
+                    </a>
                     <a href="/about" class="nav-link {% if request.path == '/about' %}active{% endif %}">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                             <circle cx="12" cy="12" r="10"/>

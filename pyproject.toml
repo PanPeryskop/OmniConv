@@ -31,6 +31,7 @@ dependencies = [
     "fonttools==4.68.0",
     "uharfbuzz==0.51.1",
     "pyhanko==0.29.1",
+    "genanki==0.13.1",
 ]
 
 [project.optional-dependencies]

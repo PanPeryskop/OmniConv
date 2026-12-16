@@ -26,6 +26,7 @@
 | **Document Conversion** | PDF to DOCX with layout preservation |
 | **OCR** | RapidOCR (fast, local, default) or Qwen 3-VL via LM Studio; searchable PDF output with auto page orientation |
 | **PDF Tools** | Compress, organize pages (reorder/rotate/delete), split, merge, convert, password protect/unlock, watermark, page numbers, metadata, extract images |
+| **Anki Flashcards** | Question and answer or cloze cards from PDF, DOCX, TXT, scans (OCR) or pasted text; preview, edit, generate more, export to `.apkg` or CSV |
 | **Smart Compression** | Video, audio, images and PDF. PDF: lossless / balanced / strong / max / target size, hybrid Ghostscript + MuPDF engine |
 | **Batch Processing** | Convert multiple files at once with drag & drop |
 | **Optimized Performance** | Smart caching for invalid files & multi-core processing support |
@@ -59,6 +60,8 @@ uv run run.py
 ```
 
 **GPU OCR (NVIDIA, optional):** install with `uv sync --extra gpu` (PaddlePaddle with CUDA 12.9, a few GB). RapidOCR then runs on the GPU automatically, about 10× faster. Set `OCR_DEVICE` in `.env` to `auto` (default: GPU when available), `gpu` or `cpu`.
+
+**Anki flashcards (LM Studio):** the generator uses the model from `LLM_ANKI_MODEL`, by default `google/gemma-4-26b-a4b-qat`. `python scripts/set_anki_model.py [model]` adds or updates only this entry in your `.env`; `.env.example` shows the format.
 
 On Windows you can also double-click `start.bat` (runs in the tray, no console window) and `autostart.bat` to launch OmniConv at login. yt-dlp updates itself on every start; pass `--no-update` or set `OMNICONV_NO_UPDATE=1` to disable it.
 
