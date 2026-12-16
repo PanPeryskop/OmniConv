@@ -1,6 +1,7 @@
 import re
 from pathlib import Path
 
+from . import pdf_chapters
 from .ocr import IMAGE_EXTENSIONS, OCRService
 
 IMAGE_FORMATS = tuple(sorted(ext.lstrip('.') for ext in IMAGE_EXTENSIONS))
@@ -8,6 +9,13 @@ SUPPORTED_FORMATS = ('pdf', 'docx', 'txt') + IMAGE_FORMATS
 OCR_KINDS = ('pdf', 'image')
 SPARSE_PAGE_CHARS = 20
 SCAN_COVER = 0.5
+PART_CHARS = 1500
+MAX_HEADING = 90
+HEADING_RE = re.compile(
+    r'^\s*(?:(?:rozdział|część|temat|lekcja|wykład|dział|chapter|part|section|unit|lesson|lecture|kapitel|teil|abschnitt)\b.{0,80}'
+    r'|\d{1,2}(?:\.\d{1,2}){0,3}[.)]?\s+[^\W\d_].{2,80})$',
+    re.I,
+)
 
 
 class AnkiError(Exception):
@@ -40,6 +48,75 @@ def as_segments(pages):
     return [{'page': page, 'text': text} for page, text in pages if letters(text)]
 
 
+def is_heading(line, titles):
+    line = line.strip()
+    return bool(line) and len(line) <= MAX_HEADING and (line in titles or bool(HEADING_RE.match(line)))
+
+
+def split_parts(text, titles):
+    parts, current, size = [], [], 0
+    for line in text.split('\n'):
+        if current and (size >= PART_CHARS or (is_heading(line, titles) and letters(''.join(current)))):
+            parts.append('\n'.join(current))
+            current, size = [], 0
+        while len(line) > PART_CHARS:
+            cut = line.rfind(' ', PART_CHARS // 2, PART_CHARS)
+            cut = cut if cut > 0 else PART_CHARS
+            parts.append('\n'.join(current + [line[:cut]]))
+            current, size, line = [], 0, line[cut:].lstrip()
+        current.append(line)
+        size += len(line) + 1
+    parts.append('\n'.join(current))
+    return [part.strip() for part in parts if letters(part)]
+
+
+def add_units(material):
+    titles = {heading['title'] for heading in material['headings']}
+    segments = []
+    for segment in material['segments']:
+        parts = [segment['text']] if segment['page'] else split_parts(segment['text'], titles)
+        segments += [{'page': segment['page'], 'text': part} for part in parts]
+    for number, segment in enumerate(segments, 1):
+        segment['unit'] = segment['page'] or number
+    return {**material, 'segments': segments, 'paged': material['kind'] == 'pdf'}
+
+
+def text_chapters(material):
+    segments = material['segments']
+    tops = {heading['title'] for heading in material['headings'] if heading['top']}
+    starts = []
+    for segment in segments:
+        line = segment['text'].split('\n', 1)[0].strip()
+        if line in tops or (not tops and is_heading(line, ()) and pdf_chapters.KEYWORD_RE.match(line)):
+            starts.append((segment['unit'] - 1, line))
+    return pdf_chapters.ranges(starts, material['pages'] or len(segments)) if starts else []
+
+
+def detect_chapters(material, path):
+    if material['kind'] == 'pdf':
+        try:
+            found = pdf_chapters.detect(path)
+        except Exception:
+            return []
+        ranges = found['chapters'] if found['source'] != 'none' else []
+    else:
+        ranges = text_chapters(material)
+    return chapter_list(ranges)
+
+
+def chapter_list(ranges):
+    if len(ranges) < 2:
+        return []
+    return [{'title': item['title'], 'start': item['start'] + 1, 'end': item['end'] + 1} for item in ranges]
+
+
+def set_chapters(material, starts):
+    if not material['pages'] or not isinstance(starts, list):
+        return material
+    chapters = chapter_list(pdf_chapters.groups_from_starts(starts, material['pages']))
+    return {**material, 'chapters': chapters} if chapters else material
+
+
 def page_needs_ocr(page, text):
     count = letters(text)
     if count >= SPARSE_PAGE_CHARS:
@@ -62,19 +139,20 @@ def read_pdf(path):
         if doc.needs_pass:
             raise AnkiError('err_pdf_password', 'PDF is password protected')
         pages, missing = [], []
+        headings = [{'page': page, 'title': clean_text(title), 'top': depth == 1} for depth, title, page in doc.get_toc(simple=True)]
         for page in doc:
             text = clean_text(page.get_text(flags=fitz.TEXTFLAGS_TEXT | fitz.TEXT_DEHYPHENATE))
             pages.append((page.number + 1, text))
             if page_needs_ocr(page, text):
                 missing.append(page.number + 1)
-        return as_segments(pages), missing, doc.page_count
+        return {'segments': as_segments(pages), 'missing': missing, 'pages': doc.page_count, 'headings': headings}
 
 
 def read_docx(path):
     from docx import Document
     from docx.table import Table
     try:
-        blocks = []
+        blocks, headings = [], []
         for block in Document(path).iter_inner_content():
             if isinstance(block, Table):
                 for row in block.rows:
@@ -82,9 +160,12 @@ def read_docx(path):
                     blocks.append(' | '.join(cell for cell in cells if cell))
             else:
                 blocks.append(block.text)
+                style = getattr(block.style, 'name', None) or ''
+                if block.text.strip() and style.startswith('Heading'):
+                    headings.append({'page': None, 'title': block.text.strip(), 'top': style == 'Heading 1'})
     except Exception as e:
         raise AnkiError('err_anki_damaged', 'The DOCX could not be opened') from e
-    return as_segments([(None, clean_text('\n'.join(blocks)))]), [], None
+    return {'segments': as_segments([(None, clean_text('\n'.join(blocks)))]), 'headings': headings}
 
 
 def read_txt(path):
@@ -98,7 +179,7 @@ def read_txt(path):
             text = data.decode('utf-8-sig')
         except UnicodeDecodeError:
             text = data.decode('cp1250', 'replace')
-    return as_segments([(None, clean_text(text))]), [], None
+    return {'segments': as_segments([(None, clean_text(text))])}
 
 
 def read_image(path):
@@ -108,15 +189,23 @@ def read_image(path):
             image.verify()
     except Exception as e:
         raise AnkiError('err_anki_damaged', 'The image could not be opened') from e
-    return [], [None], None
+    return {'missing': [None]}
 
 
 READERS = {'pdf': read_pdf, 'docx': read_docx, 'txt': read_txt, 'image': read_image}
 
 
+def build_material(kind, found, path=None):
+    material = add_units({'kind': kind, 'segments': [], 'missing': [], 'pages': None, 'headings': [], **found})
+    return {**material, 'chapters': detect_chapters(material, path)}
+
+
 def extract(path, kind):
-    segments, missing, pages = READERS[kind](path)
-    return {'kind': kind, 'segments': segments, 'missing': missing, 'pages': pages}
+    return build_material(kind, READERS[kind](path), path)
+
+
+def from_text(text):
+    return build_material('txt', {'segments': as_segments([(None, clean_text(text))])})
 
 
 def apply_ocr(material, path, service, options):
@@ -131,7 +220,8 @@ def apply_ocr(material, path, service, options):
     if not segments:
         raise AnkiError('err_ocr_no_text', 'No text was recognized')
     segments.sort(key=lambda segment: segment['page'] or 0)
-    return {**material, 'segments': segments, 'missing': []}
+    updated = add_units({**material, 'segments': segments, 'missing': []})
+    return {**updated, 'chapters': material['chapters'] or chapter_list(text_chapters(updated))}
 
 
 def ocr_service(progress):
@@ -144,8 +234,16 @@ def status_of(material):
     return 'needs_ocr' if material['kind'] in OCR_KINDS else 'empty'
 
 
+def describe_chapters(material):
+    return [{
+        **chapter, 'paged': material['paged'],
+        'chars': sum(len(segment['text']) for segment in material['segments'] if chapter['start'] <= segment['unit'] <= chapter['end']),
+    } for chapter in material['chapters']]
+
+
 def describe(material):
     return {
+        'chapters': describe_chapters(material),
         'kind': material['kind'],
         'pages': material['pages'],
         'chars': sum(len(segment['text']) for segment in material['segments']),

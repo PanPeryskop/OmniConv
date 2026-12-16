@@ -26,7 +26,7 @@
 | **Document Conversion** | PDF to DOCX with layout preservation |
 | **OCR** | RapidOCR (fast, local, default) or Qwen 3-VL via LM Studio; searchable PDF output with auto page orientation |
 | **PDF Tools** | Compress, organize pages (reorder/rotate/delete), split, merge, convert, password protect/unlock, watermark, page numbers, metadata, extract images |
-| **Anki Flashcards** | Question and answer or cloze cards from PDF, DOCX, TXT, scans (OCR) or pasted text; preview, edit, generate more, export to `.apkg` or CSV |
+| **Anki Flashcards** | Question and answer or cloze cards from PDF, DOCX, TXT, scans (OCR) or pasted text; pick chapters or describe the scope, preview, edit, generate more, export to `.apkg` (a subdeck per chapter) or CSV |
 | **Smart Compression** | Video, audio, images and PDF. PDF: lossless / balanced / strong / max / target size, hybrid Ghostscript + MuPDF engine |
 | **Batch Processing** | Convert multiple files at once with drag & drop |
 | **Optimized Performance** | Smart caching for invalid files & multi-core processing support |

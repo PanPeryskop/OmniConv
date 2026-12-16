@@ -198,6 +198,7 @@
                         </div>
                     </div>
                     <p class="option-hint" id="chaptersSummary"></p>
+                    <button type="button" class="btn btn-ghost btn-small hidden" id="chaptersCards"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 012 2v12"/></svg><span data-i18n="pdf_chapters_cards">Make flashcards from these chapters</span></button>
                 </div>
                 <div class="field hidden" id="splitNField">
                     <label class="field-label" for="splitN" data-i18n="pdf_split_n_label">Pages per part</label>
@@ -1071,12 +1072,14 @@ document.addEventListener('DOMContentLoaded', () => {
         watermark: '<path d="M12 3s6 6.5 6 11a6 6 0 01-12 0c0-4.5 6-11 6-11z"/>',
         page_numbers: '<path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15h2v6M17 21h4"/>',
         metadata: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+        flashcards: '<rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 012 2v12"/>',
         extract_images: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>'
     };
     const GROUPS = [
         { key: 'pdf_group_editor', tools: ['edit'] },
         { key: 'pdf_group_pages', tools: ['organize', 'split', 'merge'] },
         { key: 'pdf_group_optimize', tools: ['compress', 'convert', 'ocr'] },
+        { key: 'pdf_group_learn', tools: ['flashcards'] },
         { key: 'pdf_group_security', tools: ['protect', 'unlock'] },
         { key: 'pdf_group_edit', tools: ['watermark', 'page_numbers', 'metadata', 'extract_images'] }
     ];
@@ -1542,6 +1545,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!file()) return;
         if (file().encrypted && tool !== 'unlock') return;
         if (tool === 'edit') return openEditor();
+        if (tool === 'flashcards') return openFlashcards();
         state.tool = tool;
         clearFieldErrors();
         i18n.set(els.title, `pdf_tool_${tool}`);
@@ -1554,6 +1558,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (init) init();
         show(els.panel);
         els.panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function openFlashcards(chapters) {
+        try {
+            if (chapters) sessionStorage.setItem('omniconv_anki_chapters', JSON.stringify(chapters));
+            else sessionStorage.removeItem('omniconv_anki_chapters');
+        } catch (e) {}
+        location.href = `/anki?file=${encodeURIComponent(file().file_id)}`;
     }
 
     function openEditor(ops) {
@@ -1954,6 +1966,7 @@ document.addEventListener('DOMContentLoaded', () => {
         $('chapterAddPage').max = run.pages;
         $('chapterAdd').disabled = run.loading;
         $('chaptersSummary').textContent = run.loading ? '' : t('pdf_chapters_summary', { count: parts.length });
+        $('chaptersCards').classList.toggle('hidden', parts.length < 2);
     }
 
     function addChapter() {
@@ -1976,6 +1989,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     $('chapterAdd').addEventListener('click', addChapter);
+    $('chaptersCards').addEventListener('click', () => openFlashcards(chapterParts().map(({ start, title }) => ({ start, title }))));
     $('chapterAddPage').addEventListener('keydown', e => {
         if (e.key === 'Enter') {
             e.preventDefault();

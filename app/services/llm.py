@@ -24,7 +24,8 @@ class LLMService:
     _swap_lock = threading.Lock()
 
     def __init__(self, api_url=None):
-        self.api_url = api_url or os.environ.get('LMSTUDIO_API_URL', 'http://localhost:1234/api/v1/chat')
+        url = api_url or os.environ.get('LMSTUDIO_API_URL', 'http://127.0.0.1:1234/api/v1/chat')
+        self.api_url = url.replace('//localhost', '//127.0.0.1', 1)
 
     @staticmethod
     def ocr_model() -> str:

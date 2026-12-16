@@ -21,7 +21,9 @@ anki_bp = Blueprint('anki', __name__)
 
 MAX_TEXT = 1_000_000
 MAX_SOURCES = 20
-MAX_EXISTING = 500
+MAX_EXISTING = 1000
+MAX_INSTRUCTIONS = 1000
+PROGRESS_FIELDS = ('phase', 'cards_ready', 'cards_wanted', 'parts_seen', 'parts_total')
 OCR_OPTIONS = ('ocr_engine', 'ocr_quality', 'ocr_script')
 STATUS_ERRORS = {'llm_offline': 'err_anki_llm_offline', 'llm_model_missing': 'err_anki_model_missing'}
 ERROR_STATUS = {'err_anki_llm_offline': 503, 'err_anki_model_missing': 503, 'err_file_missing': 404}
@@ -54,8 +56,8 @@ def owned_source(file_id):
     return job
 
 
-def add_source(path, filename, kind):
-    material = anki_source.extract(path, kind)
+def add_source(path, filename, kind, chapters=None):
+    material = anki_source.set_chapters(anki_source.extract(path, kind), chapters)
     file_id = generate_file_id()
     conversion_jobs[file_id] = {
         'status': 'uploaded', 'input_path': path, 'original_filename': filename, 'progress': 0,
@@ -88,6 +90,14 @@ def source_from_job(job_id):
     return add_source(path, name, anki_source.source_kind(name))
 
 
+def source_from_file(file_id, chapters):
+    job = conversion_jobs.owned(file_id)
+    if not job or not os.path.isfile(job.get('input_path', '')):
+        raise AnkiError('err_file_missing', 'File not found')
+    name = job['original_filename']
+    return add_source(job['input_path'], name, anki_source.source_kind(name), chapters)
+
+
 @anki_bp.route('/anki/status', methods=['GET'])
 def anki_status():
     model = LLMService.anki_model()
@@ -99,7 +109,10 @@ def create_source():
     upload = request.files.get('file')
     if upload and upload.filename:
         return api_response(data=source_from_upload(upload))
-    return api_response(data=source_from_job(json_body().get('job_id')))
+    data = json_body()
+    if data.get('file_id'):
+        return api_response(data=source_from_file(data['file_id'], data.get('chapters')))
+    return api_response(data=source_from_job(data.get('job_id')))
 
 
 @anki_bp.route('/anki/sources/<file_id>', methods=['GET'])
@@ -167,7 +180,17 @@ def ocr_source(file_id):
     return start_job('ocr', service, recognize, input_path=source['input_path'])
 
 
+def selected_material(material, picked):
+    chapters = material['chapters']
+    if not isinstance(picked, list) or not chapters:
+        return material
+    chosen = [chapter for index, chapter in enumerate(chapters) if index in picked]
+    segments = [segment for segment in material['segments'] if any(c['start'] <= segment['unit'] <= c['end'] for c in chosen)]
+    return {**material, 'chapters': chosen, 'segments': segments}
+
+
 def generation_sources(data):
+    picked = data.get('chapters') if isinstance(data.get('chapters'), dict) else {}
     file_ids = data.get('file_ids') if isinstance(data.get('file_ids'), list) else []
     if len(file_ids) > MAX_SOURCES:
         raise AnkiError('err_anki_too_many_files', 'Too many files', max=MAX_SOURCES)
@@ -178,22 +201,22 @@ def generation_sources(data):
         status = anki_source.status_of(job['anki'])
         if status in ('needs_ocr', 'empty'):
             raise AnkiError(f'err_anki_{status}', 'The file has no text', name=job['original_filename'])
-        sources.append({'name': job['original_filename'], 'segments': job['anki']['segments']})
+        sources.append({**selected_material(job['anki'], picked.get(file_id)), 'name': job['original_filename']})
     text = data.get('text') if isinstance(data.get('text'), str) else ''
     if len(text) > MAX_TEXT:
         raise AnkiError('err_anki_text_too_long', 'The text is too long', max=MAX_TEXT)
-    segments = anki_source.as_segments([(None, anki_source.clean_text(text))])
-    if segments:
+    pasted = anki_source.from_text(text)
+    if pasted['segments']:
         name = str(data.get('text_name') or '').strip()[:120] or 'Pasted text'
-        sources.append({'name': name, 'segments': segments})
-    if not sources:
+        sources.append({**pasted, 'name': name})
+    if not any(source['segments'] for source in sources):
         raise AnkiError('err_anki_no_material', 'Add a file or paste some text')
     return sources
 
 
 def existing_cards(data):
     cards = data.get('existing') if isinstance(data.get('existing'), list) else []
-    names = ('front', 'text', 'quote')
+    names = ('front', 'back', 'text', 'quote')
     return [{name: card[name][:2000] for name in names if isinstance(card.get(name), str)} for card in cards[:MAX_EXISTING] if isinstance(card, dict)]
 
 
@@ -212,10 +235,16 @@ def generate_cards():
         raise AnkiError(STATUS_ERRORS[status], 'The flashcard model is not available', model=model)
     generator = CardGenerator()
     existing = existing_cards(data)
+    instructions = data['instructions'][:MAX_INSTRUCTIONS] if isinstance(data.get('instructions'), str) else ''
 
     def generate(job):
-        generator.on_progress = lambda progress, cards: job.update(progress=progress, cards_ready=cards)
-        return generator.generate(sources, card_type, language, count, existing)
+        def report(**values):
+            job.update(values)
+            if job.get('cards_wanted'):
+                job['progress'] = job['cards_ready'] * 100 // job['cards_wanted']
+
+        generator.on_progress = report
+        return generator.generate(sources, card_type, language, count, existing, instructions)
 
     return start_job('generate', generator, generate)
 
@@ -228,12 +257,24 @@ def job_state(job_id):
     status = job['status']
     if status == 'processing' and job.get('cancel_requested'):
         status = 'cancelled'
-    data = {'job_id': job_id, 'stage': job['stage'], 'status': status, 'progress': job['progress'], 'cards_ready': job.get('cards_ready', 0)}
+    data = {'job_id': job_id, 'stage': job['stage'], 'status': status, 'progress': job['progress'], **{key: job[key] for key in PROGRESS_FIELDS if key in job}}
     if status == 'completed':
         data['result'] = job['anki_result']
     elif status == 'failed':
         data['error'] = {'code': job['error_code'], 'details': job['error_details']}
     return api_response(data=data)
+
+
+@anki_bp.route('/anki/jobs/<job_id>/finish', methods=['POST'])
+def finish_job(job_id):
+    job = conversion_jobs.owned(job_id)
+    if not job or 'anki_result' not in job:
+        raise AnkiError('err_file_missing', 'Job not found')
+    worker = job.get('_worker')
+    if job.get('cards_ready') and isinstance(worker, CardGenerator):
+        worker.finish()
+        return api_response(data={'finishing': True})
+    return api_response(data={'finishing': False})
 
 
 @anki_bp.route('/anki/export', methods=['POST'])
@@ -246,7 +287,7 @@ def export_cards():
     title = anki_export.deck_title(data.get('deck_name'))
     base = secure_filename(title) or 'fiszki'
     path = unique_output_base(str(current_app.config['OUTPUT_FOLDER']), base, 'anki', ('.apkg', '.csv')) + f'.{file_format}'
-    anki_export.WRITERS[file_format](path, title, cards, str(data.get('ui_language') or 'en'))
+    anki_export.WRITERS[file_format](path, title, cards, str(data.get('ui_language') or 'en'), data.get('by_chapter') is True)
     job_id = generate_file_id()
     registry.start(job_id, client_id(), 'anki', title, dst=file_format)
     registry.complete(job_id, path)

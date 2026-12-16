@@ -49,6 +49,7 @@ def checked_card(card):
         'type': card['type'], **fields,
         'source': {
             'file': str(source.get('file') or '')[:300],
+            'chapter': str(source.get('chapter') or '').strip()[:MAX_NAME],
             'page': page if isinstance(page, int) and not isinstance(page, bool) and page > 0 else None,
         },
     }
@@ -99,21 +100,27 @@ def card_values(card):
     return [card['text']] if card['type'] == 'cloze' else [card['front'], card['back']]
 
 
-def write_apkg(path, title, cards, language='en'):
+def chapter_deck(title, card, by_chapter):
+    chapter = re.sub(r':{2,}', ':', deck_title(card['source']['chapter'])) if by_chapter and card['source']['chapter'] else ''
+    return f'{title}::{chapter}' if chapter else title
+
+
+def write_apkg(path, title, cards, language='en', by_chapter=False):
     import genanki
     models = build_models()
-    deck = genanki.Deck(deck_id(title), title)
+    decks = {}
     for card in cards:
-        values = card_values(card)
+        values, name = card_values(card), chapter_deck(title, card, by_chapter)
+        deck = decks.setdefault(name, genanki.Deck(deck_id(name), name))
         deck.add_note(genanki.Note(
             model=models[card['type']],
             fields=[as_html(value) for value in values + [source_label(card['source'], language)]],
             guid=genanki.guid_for(title, card['type'], *values),
         ))
-    genanki.Package(deck).write_to_file(path)
+    genanki.Package(list(decks.values())).write_to_file(path)
 
 
-def write_csv(path, title, cards, language='en'):
+def write_csv(path, title, cards, language='en', by_chapter=False):
     if len({card['type'] for card in cards}) > 1:
         raise AnkiError('err_anki_mixed_csv', 'CSV needs cards of one type')
     columns = ['Text', 'Source'] if cards[0]['type'] == 'cloze' else ['Front', 'Back', 'Source']

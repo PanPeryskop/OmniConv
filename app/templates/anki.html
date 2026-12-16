@@ -34,14 +34,17 @@
         <div class="anki-sources" id="ankiSources" role="list"></div>
 
         <div class="panel anki-box hidden" id="ankiOcr">
-            <h3 class="anki-box-title" data-i18n="anki_ocr_title">OCR needed</h3>
+            <h3 class="anki-box-title" id="ankiOcrTitle"></h3>
             <p class="option-hint" id="ankiOcrText"></p>
             <label class="field">
                 <span class="field-label" data-i18n="ocr_engine">OCR engine</span>
                 <select class="select-input" id="ankiOcrEngine"></select>
             </label>
             {% with select_class='select-input', hint_class='option-hint' %}{% include 'partials/ocr_rapid_options.html' %}{% endwith %}
-            <button type="button" class="btn btn-primary" id="ankiOcrRun" data-i18n="anki_ocr_run">Recognize text</button>
+            <div class="anki-export">
+                <button type="button" class="btn btn-secondary" id="ankiOcrRun" data-i18n="anki_ocr_run">Recognize text</button>
+                <button type="button" class="btn btn-ghost" id="ankiOcrSkip" data-i18n="anki_ocr_skip">Skip</button>
+            </div>
         </div>
 
         <div class="panel anki-box">
@@ -69,6 +72,11 @@
                     <input type="number" class="text-input" id="ankiCount" min="1" max="{{ max_count }}" value="20" inputmode="numeric">
                 </label>
             </div>
+            <p class="option-hint anki-suggestion hidden" id="ankiSuggestion"><span id="ankiSuggestionText"></span> <button type="button" class="anki-link" id="ankiSuggestionUse" data-i18n="anki_suggestion_use">Use it</button></p>
+            <label class="field">
+                <span class="field-label" data-i18n="anki_instructions">Instructions (optional)</span>
+                <textarea class="text-input" id="ankiInstructions" rows="2" maxlength="1000" data-instructions data-i18n="anki_instructions_placeholder" placeholder="For example: only chapter 2, focus on dates"></textarea>
+            </label>
             <button type="button" class="btn btn-primary anki-run" id="ankiGenerate" data-i18n="anki_generate">Create flashcards</button>
             <button type="button" class="btn btn-ghost anki-run hidden" id="ankiToReview"></button>
         </div>
@@ -82,6 +90,7 @@
         <div class="progress-track large"><div class="progress-bar" id="ankiProgressFill"></div></div>
         <div class="anki-progress-footer">
             <p class="status-message" id="ankiProgressDetail"></p>
+            <button type="button" class="btn btn-secondary btn-small hidden" id="ankiFinish" data-i18n="anki_finish">Finish and show cards</button>
             <button type="button" class="btn btn-ghost btn-small" id="ankiCancel" data-i18n="pdf_cancel">Cancel</button>
         </div>
     </div>
@@ -104,7 +113,14 @@
             <button type="button" class="btn btn-ghost btn-small" id="ankiUndoBtn" data-i18n="pdf_undo">Undo</button>
         </div>
 
+        <div class="anki-toolbar hidden" id="ankiToolbar">
+            <input type="search" class="text-input" id="ankiSearch" placeholder="Search cards" data-i18n="anki_search" aria-label="Search cards" data-i18n-aria="anki_search">
+            <select class="select-input" id="ankiFilter" aria-label="Show" data-i18n-aria="anki_filter"></select>
+            <div class="anki-pager" data-pager></div>
+        </div>
+
         <div class="anki-cards" id="ankiCards"></div>
+        <div class="anki-pager anki-pager-bottom" data-pager></div>
 
         <div class="anki-preview hidden" id="ankiPreview">
             <button type="button" class="panel anki-flip" id="ankiFlip" aria-live="polite">
@@ -123,6 +139,10 @@
         </div>
 
         <div class="panel anki-box anki-more">
+            <label class="field anki-more-instructions">
+                <span class="field-label" data-i18n="anki_instructions">Instructions (optional)</span>
+                <textarea class="text-input" id="ankiMoreInstructions" rows="2" maxlength="1000" data-instructions data-i18n="anki_instructions_placeholder" placeholder="For example: only chapter 2, focus on dates"></textarea>
+            </label>
             <label class="field">
                 <span class="field-label" data-i18n="anki_more_label">More cards</span>
                 <input type="number" class="text-input" id="ankiMoreCount" min="1" max="{{ max_count }}" value="5" inputmode="numeric">
@@ -136,6 +156,7 @@
                 <span class="field-label" data-i18n="anki_deck">Deck name</span>
                 <input type="text" class="text-input" id="ankiDeck" maxlength="100">
             </label>
+            <label class="anki-check hidden" id="ankiByChapterRow"><input type="checkbox" id="ankiByChapter"><span data-i18n="anki_by_chapter">Separate subdeck for every chapter</span></label>
             <div class="anki-export">
                 <button type="button" class="btn btn-primary" id="ankiExport" data-i18n="anki_export">Export to Anki (.apkg)</button>
                 <button type="button" class="btn btn-ghost" id="ankiExportCsv" data-i18n="anki_export_csv">Export CSV</button>

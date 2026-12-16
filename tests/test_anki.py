@@ -20,8 +20,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 from app.config import Config
 from app.services import anki_export
-from app.services.anki_cards import CardGenerator, build_chunks, build_cloze, locate, make_card, parse_cards, plan
-from app.services.anki_source import AnkiError
+from app.services.anki_cards import CardGenerator, build_chunks, build_cloze, card_key, is_duplicate, locate, make_card, parse_cards, plan, previous_text
+from app.services.anki_scope import apply_scope, outline
+from app.services.anki_source import AnkiError, from_text
 from app.services.job_registry import registry
 from app.services.llm import DEFAULT_ANKI_MODEL, LLMService
 from app.services.ocr import OcrPage, OCRService
@@ -39,6 +40,23 @@ FACTS = [f'Fact number {name} describes the {name} element of the list.' for nam
 
 def basic(front='What is alpha?', back='The first element', quote=FACTS[0], passage=1, **extra):
     return {'front': front, 'back': back, 'quote': quote, 'passage': passage, **extra}
+
+
+def paged_source(pages, chapters=()):
+    segments = [{'page': n, 'unit': n, 'text': text} for n, text in enumerate(pages, 1)]
+    return {'name': 'a.pdf', 'pages': len(pages), 'paged': True, 'headings': [], 'chapters': list(chapters), 'segments': segments}
+
+
+def scope_reply(limited=False, ranges=(), terms=()):
+    return json.dumps({'limited': limited, 'ranges': list(ranges), 'terms': list(terms)})
+
+
+def book_bytes():
+    with fitz.open() as doc:
+        for text in FACTS:
+            doc.new_page().insert_text((50, 80), text)
+        doc.set_toc([[1, 'Start', 1], [1, 'Middle', 3], [1, 'End', 5]])
+        return doc.tobytes()
 
 
 def pdf_bytes(pages, password=None):
@@ -230,7 +248,7 @@ class OcrTest(AppCase):
         self.assertEqual(seen, [1])
         with FakeModel([[basic('What is beta?', 'The second', FACTS[1], 2)]]) as model:
             job = self.run_job('/api/anki/generate', {'file_ids': [source['file_id']], 'count': 1})
-        self.assertEqual(job['result']['cards'][0]['source'], {'file': 'mixed.pdf', 'page': 2})
+        self.assertEqual(job['result']['cards'][0]['source'], {'file': 'mixed.pdf', 'page': 2, 'chapter': ''})
         self.assertIn(FACTS[0], model.requests[0]['messages'][1]['content'])
 
     def test_no_text_after_ocr_keeps_the_file(self):
@@ -259,6 +277,9 @@ class GenerationTest(AppCase):
             job = self.run_job('/api/anki/generate', {'text': '\n\n'.join(FACTS), 'count': 1, 'text_name': 'Notatki', **payload})
         return job, model
 
+    def test_localhost_does_not_wait_for_ipv6(self):
+        self.assertEqual(LLMService('http://localhost:9/api/v1/chat').base_url, 'http://127.0.0.1:9')
+
     def test_default_model_comes_from_the_environment(self):
         with mock.patch.dict(os.environ):
             os.environ.pop('LLM_ANKI_MODEL', None)
@@ -271,7 +292,7 @@ class GenerationTest(AppCase):
         self.assertEqual(job['status'], 'completed')
         self.assertEqual(job['result']['cards'], [{
             'type': 'basic', 'front': 'What is alpha?', 'back': 'The first element',
-            'source': {'file': 'Notatki', 'page': None}, 'quote': FACTS[0],
+            'source': {'file': 'Notatki', 'page': None, 'chapter': ''}, 'quote': FACTS[0],
         }])
         self.assertNotIn('REASONING', json.dumps(job))
         request = model.requests[0]
@@ -339,6 +360,153 @@ class GenerationTest(AppCase):
             release.set()
 
 
+class InstructionsTest(AppCase):
+    def generate(self, replies, **payload):
+        with FakeModel(replies) as model:
+            return self.run_job('/api/anki/generate', {'count': 1, **payload}), model
+
+    def test_requested_pages_limit_the_material(self):
+        source = self.source('book.pdf', book_bytes())
+        replies = [scope_reply(True, [{'file': 1, 'from': 3, 'to': 3}]), [basic('What is gamma?', 'The third', FACTS[2])]]
+        job, model = self.generate(replies, file_ids=[source['file_id']], instructions='only page 3')
+        self.assertEqual(job['result']['scope'], [{'file': 'book.pdf', 'from': 3, 'to': 3, 'last': 6, 'paged': True}])
+        self.assertEqual(job['result']['cards'][0]['source'], {'file': 'book.pdf', 'page': 3, 'chapter': 'Middle'})
+        scope_request, card_request = (request['messages'][1]['content'] for request in model.requests)
+        self.assertIn('page 3 | Middle', scope_request)
+        self.assertIn('only page 3', card_request)
+        self.assertNotIn(FACTS[0], card_request)
+
+    def test_missing_part_and_unclear_instructions_are_reported(self):
+        payload = {'text': '\n'.join(FACTS), 'instructions': 'pages 50-60'}
+        job, _model = self.generate([scope_reply(True, [{'file': 1, 'from': 50, 'to': 60}])], **payload)
+        self.assertEqual(job['error']['code'], 'err_anki_scope_empty')
+        job, model = self.generate(['nothing', 'nothing'], **payload)
+        self.assertEqual((job['error']['code'], len(model.requests)), ('err_anki_scope_failed', 2))
+        job, _model = self.generate([scope_reply()], **payload)
+        self.assertEqual(job['error']['code'], 'err_anki_no_match')
+
+    def test_topic_is_searched_first(self):
+        pages = ['Rocks and minerals. ' * 200] * 9 + [f'Glycolysis. {FACTS[0]} ' + 'Sugar. ' * 600]
+        generator, seen = CardGenerator(), []
+        replies = [scope_reply(terms=['glycolysis']), json.dumps({'cards': [basic()]})]
+
+        def request(_output, _system, user, *_args):
+            seen.append(user)
+            return replies.pop(0)
+
+        with mock.patch.object(generator, 'request', request):
+            generator.generate([paged_source(pages)], 'basic', 'auto', 1, (), 'only glycolysis')
+        self.assertIn('Glycolysis', seen[1])
+        self.assertNotIn('Rocks', seen[1].split('<material>')[1])
+
+    def test_outline_and_scope_of_plain_text(self):
+        material = {**from_text('Chapter 1\nFirst text\nChapter 2\nSecond text'), 'name': 'a.txt'}
+        self.assertIn('part 2 | Chapter 2', outline([material]))
+        kept, used = apply_scope([material], {'limited': True, 'ranges': [{'file': 1, 'from': 2, 'to': 9}], 'terms': []})
+        self.assertEqual([segment['text'] for segment in kept[0]['segments']], ['Chapter 2\nSecond text'])
+        self.assertEqual((used[0]['from'], used[0]['to'], used[0]['paged']), (2, 2, False))
+
+
+class ProgressTest(unittest.TestCase):
+    def test_only_accepted_cards_are_counted(self):
+        generator, seen = CardGenerator(lambda **values: seen.append(values)), []
+        items = [basic(), basic(), basic('Unknown?', 'x', 'This quote is nowhere in the text'), basic('What is beta?', 'b', FACTS[1])]
+        text = json.dumps({'cards': items})
+
+        def request(*args):
+            on_text = args[-1]
+            for end in range(1, len(text) + 1):
+                on_text(text[:end], text[end - 1] == '}')
+            return text
+
+        with mock.patch.object(generator, 'request', request):
+            generator.generate([paged_source(FACTS)], 'basic', 'auto', 2)
+        self.assertEqual([values['cards_ready'] for values in seen if 'cards_ready' in values], [0, 1, 2])
+
+    def test_loading_the_model_is_a_separate_phase(self):
+        seen = []
+        with FakeModel([[basic()]]):
+            CardGenerator(lambda **values: seen.append(values.get('phase'))).generate([paged_source(FACTS)], 'basic', 'auto', 1)
+        phases = [phase for phase in dict.fromkeys(seen) if phase]
+        self.assertEqual(phases, ['reading', 'loading', 'writing'])
+
+
+class ChapterTest(AppCase):
+    def test_chapters_are_found_in_every_text_format(self):
+        pdf = self.source('book.pdf', book_bytes())['chapters']
+        self.assertEqual([(c['title'], c['start'], c['end']) for c in pdf], [('Start', 1, 2), ('Middle', 3, 4), ('End', 5, 6)])
+        txt = self.source('a.txt', 'Rozdział 1\nTekst\nRozdział 2\nInny tekst'.encode())['chapters']
+        self.assertEqual([c['title'] for c in txt], ['Rozdział 1', 'Rozdział 2'])
+        from docx import Document
+        document = Document()
+        for title in ('Wstęp', 'Teoria'):
+            document.add_heading(title, 1)
+            document.add_paragraph('Treść')
+        output = io.BytesIO()
+        document.save(output)
+        self.assertEqual([c['title'] for c in self.source('a.docx', output.getvalue())['chapters']], ['Wstęp', 'Teoria'])
+        self.assertEqual(self.source('plain.txt', b'Just some text')['chapters'], [])
+
+    def test_only_selected_chapters_are_used(self):
+        source = self.source('book.pdf', book_bytes())
+        with FakeModel([[basic('What is epsilon?', 'The fifth', FACTS[4])]]) as model:
+            payload = {'file_ids': [source['file_id']], 'chapters': {source['file_id']: [2]}, 'count': 1}
+            job = self.run_job('/api/anki/generate', payload)
+        self.assertEqual(job['result']['cards'][0]['source']['chapter'], 'End')
+        prompt = model.requests[0]['messages'][1]['content']
+        self.assertIn('chapter: End', prompt)
+        self.assertNotIn(FACTS[0], prompt)
+        empty = {'file_ids': [source['file_id']], 'chapters': {source['file_id']: []}}
+        self.assertError(self.client.post('/api/anki/generate', json=empty), 'err_anki_no_material')
+
+    def test_every_chapter_gets_cards(self):
+        chapters = [{'title': 'Long', 'start': 1, 'end': 18}, {'title': 'Short', 'start': 19, 'end': 19}, {'title': 'Last', 'start': 20, 'end': 20}]
+        chunks = build_chunks([paged_source(['x' * 4000] * 18 + ['y' * 100, 'z' * 100], chapters)])
+        for count in (3, 5, 20, 40):
+            steps = plan(chunks, [0] * len(chunks), count)
+            self.assertEqual({chunks[index][0]['chapter'] for index, _ in steps}, {'Long', 'Short', 'Last'}, count)
+            self.assertLessEqual(sum(want for _, want in steps), count)
+
+    def test_a_generous_answer_does_not_take_cards_from_other_chapters(self):
+        chapters = [{'title': 'One', 'start': 1, 'end': 1}, {'title': 'Two', 'start': 2, 'end': 2}]
+        generator = CardGenerator()
+        replies = [json.dumps({'cards': [basic(f'Question {name} about it?', name, FACTS[0]) for name in ('red', 'green', 'blue')]}),
+                   json.dumps({'cards': [basic('What is beta?', 'b', FACTS[1])]})]
+        with mock.patch.object(generator, 'request', lambda *_args: replies.pop(0)):
+            result = generator.generate([paged_source(FACTS[:2], chapters)], 'basic', 'auto', 2)
+        self.assertEqual([card['source']['chapter'] for card in result['cards']], ['One', 'Two'])
+
+    def test_whole_material_is_read_before_giving_up(self):
+        generator = CardGenerator()
+        answers = {'1 fact': basic(quote=FACTS[0]), '9 fact': basic('What is beta?', 'b', FACTS[1])}
+        pages = [f'{n} fact. {FACTS[0] if n == 1 else FACTS[1] if n == 9 else ""} ' + 'filler ' * 600 for n in range(1, 11)]
+
+        def request(_output, _system, user, *_args):
+            found = [card for mark, card in answers.items() if f'\n{mark}' in user]
+            return json.dumps({'cards': found})
+
+        with mock.patch.object(generator, 'request', request):
+            result = generator.generate([paged_source(pages)], 'basic', 'auto', 3)
+        self.assertEqual([card['source']['page'] for card in result['cards']], [1, 9])
+        self.assertEqual((result['parts_used'], result['parts_total']), (10, 10))
+
+    def test_finishing_early_keeps_the_cards(self):
+        generator = CardGenerator()
+
+        def request(*_args):
+            generator.finish()
+            return json.dumps({'cards': [basic()]})
+
+        with mock.patch.object(generator, 'request', request):
+            result = generator.generate([paged_source(FACTS)], 'basic', 'auto', 5)
+        self.assertEqual((len(result['cards']), result['finished_early'], result['warning']), (1, True, None))
+
+    def test_model_sees_the_end_of_the_previous_passage(self):
+        chunks = build_chunks([paged_source(['a' * 4000 + ' ending', 'b' * 4000])])
+        self.assertTrue(previous_text(chunks, 1).endswith('ending'))
+        self.assertEqual(previous_text(chunks, 0), '')
+
+
 class CardRulesTest(unittest.TestCase):
     def test_parse_cards(self):
         self.assertEqual(parse_cards('<think>[1]</think>```json\n{"cards": [{"a": 1}]}\n```'), [{'a': 1}])
@@ -347,11 +515,19 @@ class CardRulesTest(unittest.TestCase):
         self.assertIsNone(parse_cards('nothing'))
 
     def test_quote_decides_the_page(self):
-        passages = [{'file': 'a.pdf', 'page': n, 'text': text} for n, text in enumerate(FACTS[:3], 1)]
+        passages = [{'file': 'a.pdf', 'page': n, 'chapter': '', 'text': text} for n, text in enumerate(FACTS[:3], 1)]
         card = make_card('basic', basic(quote='fact number  GAMMA describes', passage=1), passages)
         self.assertEqual(card['source']['page'], 3)
         self.assertIsNone(locate('the', passages))
         self.assertIsNone(locate('Something that is not in there at all', passages))
+
+    def test_reworded_question_with_the_same_answer_is_a_duplicate(self):
+        def key(front, back):
+            return card_key({'front': front, 'back': back})
+
+        known = [key('Gdzie w chloroplastach przebiega faza jasna fotosyntezy?', 'W błonach tylakoidów')]
+        self.assertTrue(is_duplicate(key('Gdzie przebiega faza jasna fotosyntezy?', 'W błonach tylakoidów.'), known))
+        self.assertFalse(is_duplicate(key('Gdzie przebiega faza ciemna fotosyntezy?', 'W stromie'), known))
 
     def test_build_cloze(self):
         self.assertEqual(build_cloze('Cats eat fish and cats sleep', ['fish', 'Cats']), '{{c1::Cats}} eat {{c2::fish}} and cats sleep')
@@ -360,7 +536,7 @@ class CardRulesTest(unittest.TestCase):
         self.assertIsNone(build_cloze('ATP is energy', ['missing']))
 
     def test_cards_are_spread_over_long_material(self):
-        chunks = build_chunks([{'name': 'a', 'segments': [{'page': n, 'text': 'x' * 4000} for n in range(1, 21)]}])
+        chunks = build_chunks([paged_source(['x' * 4000] * 20)])
         self.assertEqual(len(chunks), 20)
         self.assertEqual(plan(chunks, [0] * 20, 5), [(0, 1), (4, 1), (8, 1), (12, 1), (16, 1)])
         self.assertNotIn(0, [index for index, _ in plan(chunks, [1] + [0] * 19, 5)])
@@ -375,7 +551,7 @@ class CardRulesTest(unittest.TestCase):
             return replies.pop()
 
         with mock.patch.object(generator, 'request', request):
-            result = generator.generate([{'name': 'a', 'segments': [{'page': 1, 'text': FACTS[0]}]}], 'basic', 'auto', 3)
+            result = generator.generate([paged_source([FACTS[0]])], 'basic', 'auto', 3)
         self.assertEqual((len(result['cards']), result['warning']), (1, 'err_anki_llm_offline'))
 
 
@@ -421,6 +597,13 @@ class ExportTest(AppCase):
         self.assertEqual(count, 2)
         self.assertEqual(models[str(anki_export.CLOZE_MODEL_ID)]['type'], 1)
 
+    def test_chapters_become_subdecks(self):
+        cards = [{'type': 'basic', 'front': title or 'None', 'back': 'x', 'source': {'file': 'a', 'chapter': title}} for title in ('Część::1', 'Część 2', '')]
+        _notes, count, decks, _models = self.read_collection(self.download(self.export(cards, by_chapter=True)))
+        self.assertEqual(count, 3)
+        names = {deck['name'] for deck in decks.values()}
+        self.assertLessEqual({'Biologia: część 1', 'Biologia: część 1::Część:1', 'Biologia: część 1::Część 2'}, names)
+
     def test_csv(self):
         cards = [{'type': 'basic', 'front': 'A, "b"', 'back': 'C\nd', 'source': self.SOURCE}]
         lines = self.download(self.export(cards, format='csv')).decode('utf-8')
@@ -457,6 +640,15 @@ class PdfToolsHandoffTest(AppCase):
         source = self.client.post('/api/anki/sources', json={'job_id': job_id}).get_json()['data']
         self.assertEqual((source['filename'], source['status']), ('pe_test.txt', 'ready'))
 
+    def test_open_file_and_its_split_points_are_handed_over(self):
+        with open(FIXTURES / 'pe_test.pdf', 'rb') as handle:
+            file_id = self.client.post('/api/upload', data={'file': (handle, 'pe_test.pdf')}).get_json()['data']['file_id']
+        starts = [{'start': 0, 'title': 'Pierwsza'}, {'start': 1, 'title': 'Druga'}]
+        source = self.client.post('/api/anki/sources', json={'file_id': file_id, 'chapters': starts}).get_json()['data']
+        self.assertEqual([c['title'] for c in source['chapters']], ['Pierwsza', 'Druga'])
+        self.assertEqual(source['filename'], 'pe_test.pdf')
+        self.assertEqual(self.app.test_client().post('/api/anki/sources', json={'file_id': file_id}).status_code, 404)
+
     def test_unsupported_result_is_explained(self):
         job_id = self.process(output_format='html')
         self.assertError(self.client.post('/api/anki/sources', json={'job_id': job_id}), 'err_anki_format')
@@ -465,6 +657,8 @@ class PdfToolsHandoffTest(AppCase):
         page = self.client.get('/pdf').get_data(as_text=True)
         self.assertIn('id="pdfResultCards"', page)
         self.assertIn('/anki?job=${encodeURIComponent(', page)
+        self.assertIn('id="chaptersCards"', page)
+        self.assertIn("'flashcards'", page)
 
 
 class EnvScriptTest(unittest.TestCase):
