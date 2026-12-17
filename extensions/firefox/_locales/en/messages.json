@@ -1,6 +1,6 @@
 {
   "extDescription": {
-    "message": "Download videos and music, convert files and extract text with your OmniConv server."
+    "message": "Download videos, convert and compress files, open PDFs in PDF Tools and make Anki flashcards with your OmniConv server."
   },
   "cmdOpen": {
     "message": "Open OmniConv"
@@ -54,7 +54,7 @@
     "message": "Best"
   },
   "fmtImages": {
-    "message": "Images"
+    "message": "Images (ZIP)"
   },
   "fmtOcrText": {
     "message": "OCR text"
@@ -164,9 +164,6 @@
   "statusChecking": {
     "message": "Checking…"
   },
-  "statusOnline": {
-    "message": "Online"
-  },
   "statusOffline": {
     "message": "Offline"
   },
@@ -201,49 +198,28 @@
     "message": "Download"
   },
   "tabFile": {
-    "message": "Convert"
+    "message": "File"
   },
   "tabQueue": {
     "message": "Queue"
   },
   "emptyNoPageTitle": {
-    "message": "Nothing to grab here"
+    "message": "Nothing to download here"
   },
   "emptyNoPageText": {
-    "message": "Open a page with a video, music or a file, e.g. YouTube, SoundCloud or a PDF."
+    "message": "Open a page with a video, music or a file."
   },
   "offlineTitle": {
     "message": "OmniConv is not responding"
   },
-  "offlineText": {
-    "message": "Start the server (start.bat) or check the address:"
-  },
   "emptyQueueTitle": {
     "message": "Queue is empty"
-  },
-  "emptyQueueText": {
-    "message": "Downloads and conversions will show up here with live progress."
   },
   "segVideo": {
     "message": "This video"
   },
   "segPlaylist": {
     "message": "Whole playlist"
-  },
-  "chipBestSub": {
-    "message": "auto"
-  },
-  "chipMaxSub": {
-    "message": "max"
-  },
-  "chipOcrSub": {
-    "message": "text recognition"
-  },
-  "chipZipSub": {
-    "message": "ZIP"
-  },
-  "hintQuick": {
-    "message": "quick download from any page"
   },
   "type_image": {
     "message": "Image"
@@ -256,9 +232,6 @@
   },
   "type_document": {
     "message": "Document"
-  },
-  "queueSummary": {
-    "message": "Active: $1 · Finished: $2"
   },
   "actCancel": {
     "message": "Cancel"
@@ -289,9 +262,6 @@
   },
   "optTitle": {
     "message": "OmniConv settings"
-  },
-  "optSubtitle": {
-    "message": "Browser companion for your OmniConv server"
   },
   "optServer": {
     "message": "Server"
@@ -397,5 +367,122 @@
   },
   "qualityAudio": {
     "message": "Audio only (MP3)"
+  },
+  "fmtFile": {
+    "message": "File"
+  },
+  "tabTools": {
+    "message": "Tools"
+  },
+  "lblApp": {
+    "message": "Open in app"
+  },
+  "lblPage": {
+    "message": "Page"
+  },
+  "actPdfTools": {
+    "message": "Open in PDF Tools"
+  },
+  "actCards": {
+    "message": "Make Anki flashcards"
+  },
+  "actCardsPage": {
+    "message": "Flashcards from this page"
+  },
+  "actCardsSelection": {
+    "message": "Flashcards from the selection"
+  },
+  "actCompress": {
+    "message": "Compress"
+  },
+  "lvl_light": {
+    "message": "Light"
+  },
+  "lvl_strong": {
+    "message": "Strong"
+  },
+  "lvl_max": {
+    "message": "Max"
+  },
+  "stCompressing": {
+    "message": "Compressing"
+  },
+  "stOpened": {
+    "message": "Opened in OmniConv"
+  },
+  "btnFixInApp": {
+    "message": "Open in app"
+  },
+  "errSharePointAuth": {
+    "message": "SharePoint needs your sign-in. Add cookies in the app."
+  },
+  "errNoText": {
+    "message": "Not enough text on this page."
+  },
+  "errCardsFormat": {
+    "message": "Flashcards work with PDF, DOCX, TXT and images."
+  },
+  "menuCardsSelection": {
+    "message": "Make flashcards from selection"
+  },
+  "menuCardsPage": {
+    "message": "Make flashcards from this page"
+  },
+  "menuCardsLink": {
+    "message": "Make flashcards from linked file"
+  },
+  "menuPdfTools": {
+    "message": "Open in PDF Tools"
+  },
+  "menuCompressImage": {
+    "message": "Compress image"
+  },
+  "pageConvert": {
+    "message": "Convert"
+  },
+  "pageMedia": {
+    "message": "Web Video"
+  },
+  "pageSharepoint": {
+    "message": "SharePoint"
+  },
+  "pageBatch": {
+    "message": "Batch"
+  },
+  "pageCompress": {
+    "message": "Compress"
+  },
+  "pagePdf": {
+    "message": "PDF"
+  },
+  "pageAnki": {
+    "message": "Anki"
+  },
+  "pageFormats": {
+    "message": "Formats"
+  },
+  "pageJobs": {
+    "message": "Stats"
+  },
+  "optAppearance": {
+    "message": "Appearance"
+  },
+  "optTheme": {
+    "message": "Theme"
+  },
+  "themeDark": {
+    "message": "Dark"
+  },
+  "themeLight": {
+    "message": "Light"
+  },
+  "themeSystem": {
+    "message": "System"
+  },
+  "optLanguage": {
+    "message": "Language"
+  },
+  "langAuto": {
+    "message": "Browser language"
   }
 }

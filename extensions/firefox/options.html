@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,11 +9,8 @@
 <body>
     <div class="options">
         <header>
-            <span class="logo" data-icon="download" data-size="22"></span>
-            <div>
-                <h1 data-i18n="optTitle"></h1>
-                <p data-i18n="optSubtitle"></p>
-            </div>
+            <span class="logo" data-icon="check" data-size="18"></span>
+            <h1 data-i18n="optTitle"></h1>
         </header>
 
         <section class="panel">
@@ -28,6 +25,27 @@
                     <button class="btn" id="testServer" type="button"><span data-icon="server" data-size="14"></span><span data-i18n="optTest"></span></button>
                 </div>
                 <div class="test-result" id="testResult" role="status"></div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2 data-i18n="optAppearance"></h2>
+            <div class="field">
+                <div class="label" data-i18n="optTheme"></div>
+                <select id="theme">
+                    <option value="dark" data-i18n="themeDark"></option>
+                    <option value="light" data-i18n="themeLight"></option>
+                    <option value="system" data-i18n="themeSystem"></option>
+                </select>
+            </div>
+            <div class="field">
+                <div class="label" data-i18n="optLanguage"></div>
+                <select id="language">
+                    <option value="auto" data-i18n="langAuto"></option>
+                    <option value="en">English</option>
+                    <option value="pl">Polski</option>
+                    <option value="de">Deutsch</option>
+                </select>
             </div>
         </section>
 

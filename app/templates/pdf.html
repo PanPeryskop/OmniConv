@@ -2689,6 +2689,18 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('.page-picker:not(.hidden)').forEach(p => p.closest('.pages-field').querySelector('.picker-toggle').click());
     });
 
+    async function openHandoff(fileId) {
+        history.replaceState(null, '', location.pathname);
+        els.drop.classList.add('uploading');
+        try {
+            startSession([await fetchInfo(fileId)]);
+        } catch (err) {
+            Toast.error(err.message);
+        } finally {
+            els.drop.classList.remove('uploading');
+        }
+    }
+
     async function restoreSession() {
         let saved = null;
         try { saved = JSON.parse(sessionStorage.getItem(SESSION_KEY)); } catch (e) {}
@@ -2714,7 +2726,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    restoreSession();
+    const handoffFile = new URLSearchParams(location.search).get('file');
+    if (handoffFile) openHandoff(handoffFile);
+    else restoreSession();
 });
 </script>
 {% endblock %}

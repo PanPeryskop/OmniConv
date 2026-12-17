@@ -8,6 +8,7 @@ const state = {
     settings: null,
     view: null,
     yt: null,
+    sp: false,
     ytMode: "video",
     info: null,
     chips: [],
@@ -20,6 +21,8 @@ const state = {
     fileExt: "",
     targets: [],
     target: null,
+    toolsLoaded: false,
+    page: null,
     highlight: null
 };
 
@@ -43,20 +46,20 @@ function ytThumb(url) {
 function setTab(name) {
     state.view = name;
     document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
-    for (const v of ["media", "file", "queue"]) $(`view-${v}`).hidden = v !== name;
+    for (const v of ["media", "file", "tools", "queue"]) $(`view-${v}`).hidden = v !== name;
     if (name === "media" && !state.mediaLoaded) {
         state.mediaLoaded = true;
         setupMedia();
     }
+    if (name === "tools" && !state.toolsLoaded) {
+        state.toolsLoaded = true;
+        setupTools();
+    }
 }
 
 async function checkServer() {
-    const el = $("status");
-    el.className = "status checking";
-    $("statusText").textContent = OC.t("statusChecking");
     const ok = await OC.ping();
-    el.className = `status ${ok ? "online" : "offline"}`;
-    $("statusText").textContent = OC.t(ok ? "statusOnline" : "statusOffline");
+    $("offlinePill").hidden = ok;
     return ok;
 }
 
@@ -80,7 +83,6 @@ function presetChips() {
         return {
             label: f.formatLabel,
             formatId: f.formatId,
-            sub: audio ? "MP3" : best ? OC.t("chipBestSub") : OC.t("chipMaxSub"),
             audio,
             best,
             height: +key || 0
@@ -97,11 +99,7 @@ function serverChips(formats) {
         seen.add(label);
         const audio = f.format_id === "bestaudio/best";
         const best = f.format_id === "bestvideo+bestaudio/best" || f.format_id === "best";
-        const sub = audio
-            ? "MP3"
-            : best
-                ? OC.t("chipBestSub")
-                : [OC.formatBytes(f.filesize), (f.ext || "").toUpperCase()].filter(Boolean).join(" · ");
+        const sub = audio || best ? "" : [OC.formatBytes(f.filesize), (f.ext || "").toUpperCase()].filter(Boolean).join(" · ");
         out.push({ label, formatId: f.format_id || "best", sub, audio, best, height: OC.labelHeight(label) });
     }
     if (!out.some(c => c.audio)) out.push(presetChips().find(c => c.audio));
@@ -134,7 +132,7 @@ function renderChips() {
         }
     },
     h("span", { class: "chip-label" }, c.audio ? icon("music", 13) : c.best ? icon("zap", 13) : null, c.label),
-    h("span", { class: "chip-sub", text: c.sub || " " }))));
+    c.sub ? h("span", { class: "chip-sub", text: c.sub }) : null)));
     updateDownloadLabel();
 }
 
@@ -168,13 +166,13 @@ function setupMedia() {
         $("mediaEmpty").hidden = false;
         return;
     }
-    state.yt = OC.youtubeParts(state.url);
+    state.sp = OC.isSharePoint(state.url);
+    state.yt = state.sp ? null : OC.youtubeParts(state.url);
     const both = state.yt && state.yt.video && state.yt.playlist;
     if (state.yt && !state.yt.video && state.yt.playlist) state.ytMode = "playlist";
     $("ytSwitch").hidden = !both;
     syncSwitch();
     loadInfo(false);
-    showShortcutHint();
 }
 
 function syncSwitch() {
@@ -193,6 +191,7 @@ async function loadInfo(force) {
     $("mediaEmpty").hidden = true;
     $("mediaMain").hidden = false;
     $("infoError").hidden = true;
+    $("infoOpenApp").hidden = true;
     $("playlistBox").hidden = true;
     $("durationBadge").hidden = true;
     $("platformBadge").hidden = true;
@@ -201,19 +200,21 @@ async function loadInfo(force) {
     $("mediaTitle").textContent = knownTitle || " ";
     $("mediaSub").textContent = " ";
 
-    state.chips = presetChips();
+    state.chips = state.sp ? sharePointChips(null) : presetChips();
     state.selected = pickChip(state.chips);
     renderChips();
 
     try {
+        const route = state.sp ? "sharepoint" : "youtube";
         let info = force ? null : await OC.cacheGet(`info:${url}`, INFO_TTL);
         if (!info) {
-            info = await OC.api("/api/youtube/info", { method: "POST", json: { url }, timeout: 120000 });
+            info = await OC.api(`/api/${route}/info`, { method: "POST", json: { url }, timeout: 120000 });
             OC.cacheSet(`info:${url}`, info).catch(() => {});
         }
         if (token !== state.loadToken) return;
         state.info = info;
-        renderInfo(info, url);
+        if (state.sp) renderSharePointInfo(info, url);
+        else renderInfo(info, url);
     } catch (e) {
         if (token !== state.loadToken) return;
         $("mediaCard").className = "card";
@@ -221,9 +222,32 @@ async function loadInfo(force) {
         if (e.offline) return showOffline();
         $("mediaTitle").textContent = knownTitle || state.tab.title || url;
         $("mediaSub").textContent = hostOf(url);
-        $("infoErrorText").textContent = e.message || OC.t("errUnknown");
+        $("infoErrorText").textContent = state.sp && e.category === "auth" ? OC.t("errSharePointAuth") : e.message || OC.t("errUnknown");
+        $("infoOpenApp").hidden = !state.sp;
         $("infoError").hidden = false;
     }
+}
+
+function sharePointChips(info) {
+    if (info && info.kind === "file") return [{ label: OC.t("fmtFile"), formatId: "file", best: true }];
+    const chips = [{ label: OC.t("fmtBest"), formatId: "auto", best: true }];
+    if (!info || info.has_audio !== false) chips.push({ label: OC.t("fmtAudio"), formatId: "audio", audio: true });
+    return chips;
+}
+
+function renderSharePointInfo(info, url) {
+    $("mediaCard").className = "card";
+    setThumb(info.thumbnail || null);
+    $("mediaTitle").textContent = info.title || info.filename || state.tab.title || url;
+    $("mediaSub").textContent = [info.uploader, info.kind === "file" ? OC.formatBytes(info.size) : null].filter(Boolean).join(" · ") || hostOf(url);
+    const duration = OC.formatDuration(info.duration);
+    $("durationBadge").hidden = !duration;
+    $("durationBadge").textContent = duration;
+    $("platformBadge").hidden = false;
+    $("platformBadge").textContent = "SharePoint";
+    state.chips = sharePointChips(info);
+    state.selected = pickChip(state.chips);
+    renderChips();
 }
 
 function renderInfo(info, url) {
@@ -293,35 +317,105 @@ async function startDownload() {
     }
 }
 
-async function showShortcutHint() {
-    try {
-        const cmds = await browser.commands.getAll();
-        const quick = cmds.find(c => c.name === "quick-download");
-        if (!quick || !quick.shortcut) return;
-        $("shortcutHint").replaceChildren(icon("keyboard", 13), h("kbd", { text: quick.shortcut }), h("span", { text: OC.t("hintQuick") }));
-        $("shortcutHint").hidden = false;
-    } catch {
-        $("shortcutHint").hidden = true;
-    }
-}
-
 function setupFile() {
     if (!OC.isWebUrl(state.url)) return;
-    const type = OC.fileTypeForUrl(state.url);
+    const name = OC.filenameFromUrl(state.url);
+    const ext = OC.extOf(name);
+    const type = OC.fileTypeForUrl(state.url) || (OC.CARD_EXT.has(ext) ? "document" : null);
     if (!type) return;
     state.fileType = type;
-    state.fileName = OC.filenameFromUrl(state.url);
-    state.fileExt = OC.extOf(state.fileName);
+    state.fileName = name;
+    state.fileExt = ext;
     document.querySelector('.tab[data-tab="file"]').hidden = false;
     const iconName = { image: "image", audio: "audio", video: "video", document: "doc" }[type] || "file";
     $("fileIcon").replaceChildren(icon(iconName, 22));
     $("fileName").textContent = state.fileName;
     $("fileType").textContent = `${OC.t(`type_${type}`)} · ${state.fileExt.toUpperCase()}`;
     const same = new Set([state.fileExt, state.fileExt === "jpeg" ? "jpg" : "", state.fileExt === "markdown" ? "md" : ""]);
-    state.targets = OC.TARGETS[type].filter(f => !same.has(f));
+    state.targets = OC.TYPE_BY_EXT[ext] ? OC.TARGETS[type].filter(f => !same.has(f)) : [];
     state.target = state.targets[0];
+    $("convertBox").hidden = !state.targets.length;
     $("ocrBtn").hidden = type !== "image";
-    renderTargets();
+    if (state.targets.length) renderTargets();
+    renderFileActions();
+}
+
+function actionRow(iconName, label, onclick, extra) {
+    return h(extra ? "div" : "button", { type: extra ? null : "button", class: "action", onclick: extra ? null : onclick },
+        h("span", { class: "action-icon" }, icon(iconName, 16)),
+        h("span", { class: "action-label", text: label }),
+        extra || h("span", { class: "action-go" }, icon("chevron", 14)));
+}
+
+function renderFileActions() {
+    const ext = state.fileExt;
+    const rows = [];
+    if (ext === "pdf") rows.push(actionRow("pdf", OC.t("actPdfTools"), () => handoff("pdf")));
+    if (OC.CARD_EXT.has(ext)) rows.push(actionRow("cards", OC.t("actCards"), () => handoff("anki")));
+    if (["image", "audio", "video"].includes(state.fileType) || ext === "pdf") {
+        const levels = h("span", { class: "levels" }, Object.keys(OC.COMPRESS_LEVELS).map(level => h("button", {
+            type: "button",
+            class: "level",
+            text: OC.t(`lvl_${level}`),
+            onclick: () => compress(level)
+        })));
+        rows.push(actionRow("shrink", OC.t("actCompress"), null, levels));
+    }
+    $("fileActions").replaceChildren(...rows);
+    $("fileActions").hidden = !rows.length;
+}
+
+async function runAction(type, payload) {
+    try {
+        state.highlight = await send(type, { payload });
+        setTab("queue");
+    } catch (e) {
+        UI.toast((e && e.message) || OC.t("errUnknown"), "error");
+    }
+}
+
+function handoff(target) {
+    return runAction("start-handoff", { sourceUrl: state.url, target, title: state.fileName });
+}
+
+function compress(level) {
+    return runAction("start-compress", { sourceUrl: state.url, level, title: state.fileName });
+}
+
+function readPage() {
+    const selection = String(getSelection() || "").trim();
+    const root = document.querySelector("article, main, [role=main]") || document.body;
+    return { selection: !!selection, text: selection || (root ? root.innerText : ""), title: document.title };
+}
+
+async function setupTools() {
+    const base = OC.normalizeServer(state.settings.serverUrl);
+    $("appPages").replaceChildren(...OC.APP_PAGES.map(page => h("button", {
+        type: "button",
+        class: "page",
+        onclick: async () => {
+            await browser.tabs.create({ url: base + page.path });
+            window.close();
+        }
+    }, icon(page.icon, 16), h("span", { text: OC.t(page.key) }))));
+    if (!OC.isWebUrl(state.url) || state.fileType || state.tab.id == null) return;
+    try {
+        const [result] = await browser.scripting.executeScript({ target: { tabId: state.tab.id }, func: readPage });
+        const page = result && result.result;
+        if (!page || (page.text || "").trim().length < 40) return;
+        state.page = page;
+        $("cardsFromPageLabel").textContent = OC.t(page.selection ? "actCardsSelection" : "actCardsPage");
+        $("pageActions").hidden = false;
+    } catch {
+        $("pageActions").hidden = true;
+    }
+}
+
+function cardsFromPage() {
+    const page = state.page;
+    if (!page) return;
+    const title = page.title || state.tab.title;
+    return runAction("start-handoff", { text: `${title || ""}\n\n${page.text.trim()}`, target: "anki", title });
 }
 
 function renderTargets() {
@@ -333,8 +427,7 @@ function renderTargets() {
             renderTargets();
         }
     },
-    h("span", { class: "chip-label", text: OC.targetLabel(f) }),
-    h("span", { class: "chip-sub", text: OC.t(f.startsWith("ocr-") ? "chipOcrSub" : f === "images" ? "chipZipSub" : `type_${OC.TYPE_BY_EXT[f] || state.fileType}`) }))));
+    h("span", { class: "chip-label", text: OC.targetLabel(f) }))));
     $("convertLabel").textContent = OC.t("btnConvertTo", [OC.targetLabel(state.target)]);
 }
 
@@ -357,6 +450,8 @@ async function startConvert(kind) {
 function jobIcon(job) {
     if (job.kind === "ocr") return "text";
     if (job.kind === "convert") return "convert";
+    if (job.kind === "compress") return "shrink";
+    if (job.kind === "handoff") return job.payload && job.payload.target === "pdf" ? "pdf" : "cards";
     if (job.isPlaylist) return "list";
     return job.formatLabel === OC.t("fmtAudio") ? "music" : "film";
 }
@@ -377,9 +472,13 @@ function metaParts(job) {
             parts.push(job.statusText || OC.t("stSaving"));
             break;
         case "done":
-            parts.push(job.kind === "ocr" && job.statusText ? job.statusText : OC.t("stDone"));
+            parts.push((job.kind === "ocr" || job.kind === "handoff") && job.statusText ? job.statusText : OC.t("stDone"));
             if (job.formatLabel) parts.push(job.formatLabel);
-            if (job.outputSize) parts.push(OC.formatBytes(job.outputSize));
+            if (job.kind === "compress" && job.inputSize && job.outputSize) {
+                parts.push(`${OC.formatBytes(job.inputSize)} → ${OC.formatBytes(job.outputSize)}`);
+            } else if (job.outputSize) {
+                parts.push(OC.formatBytes(job.outputSize));
+            }
             parts.push(new Date(job.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
             break;
         case "error":
@@ -454,8 +553,7 @@ function renderQueue(jobs) {
     const finished = jobs.length - active;
     $("queueCount").hidden = !active;
     $("queueCount").textContent = String(active);
-    $("queueSummary").textContent = jobs.length ? OC.t("queueSummary", [String(active), String(finished)]) : "";
-    $("clearFinished").hidden = !finished;
+    $("queueHead").hidden = !finished;
     $("queueEmpty").hidden = jobs.length > 0;
 
     const list = $("queueList");
@@ -499,10 +597,15 @@ function bind() {
         syncSwitch();
         loadInfo(false);
     }));
-    $("status").addEventListener("click", async () => {
+    $("offlinePill").addEventListener("click", async () => {
         const ok = await checkServer();
         if (ok && !$("mediaOffline").hidden) loadInfo(true);
     });
+    $("infoOpenApp").addEventListener("click", async () => {
+        await send("open-app", { url: currentMediaUrl() });
+        window.close();
+    });
+    $("cardsFromPage").addEventListener("click", cardsFromPage);
     $("openApp").addEventListener("click", async () => {
         await send("open-app", { url: state.url });
         window.close();
@@ -529,15 +632,17 @@ function bind() {
 }
 
 async function init() {
+    state.settings = await OC.getSettings();
+    OC.applyTheme(state.settings);
+    await OC.loadLanguage(state.settings);
     OC.localize();
     UI.renderIcons();
-    state.settings = await OC.getSettings();
     bind();
     send("seen").catch(() => {});
 
     try {
         const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-        if (tab) state.tab = { url: tab.url || "", title: tab.title || "" };
+        if (tab) state.tab = { id: tab.id, url: tab.url || "", title: tab.title || "" };
     } catch {
         state.tab = { url: "", title: "" };
     }

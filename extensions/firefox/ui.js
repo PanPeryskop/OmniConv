@@ -32,6 +32,16 @@ const UI = (() => {
         video: [["path", {d: "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"}], ["rect", {x: 2, y: 6, width: 14, height: 12, rx: 2}]],
         loader: [["path", {d: "M21 12a9 9 0 1 1-6.219-8.56"}]],
         convert: [["path", {d: "m2 9 3-3 3 3"}], ["path", {d: "M13 18H7a2 2 0 0 1-2-2V6"}], ["path", {d: "m22 15-3 3-3-3"}], ["path", {d: "M11 6h6a2 2 0 0 1 2 2v10"}]],
+        home: [["path", {d: "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"}]],
+        web: [["path", {d: "M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.33 29 29 0 0 0-.46-5.33z"}], ["polygon", {points: "9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02"}]],
+        cloud: [["path", {d: "M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 7.97"}], ["path", {d: "M12 11v9M8.5 16.5 12 20l3.5-3.5"}]],
+        grid: [["rect", {x: 3, y: 3, width: 7, height: 7, rx: 1}], ["rect", {x: 14, y: 3, width: 7, height: 7, rx: 1}], ["rect", {x: 14, y: 14, width: 7, height: 7, rx: 1}], ["rect", {x: 3, y: 14, width: 7, height: 7, rx: 1}]],
+        shrink: [["polyline", {points: "4 14 10 14 10 20"}], ["polyline", {points: "20 10 14 10 14 4"}], ["line", {x1: 14, y1: 10, x2: 21, y2: 3}], ["line", {x1: 3, y1: 21, x2: 10, y2: 14}]],
+        pdf: [["path", {d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"}], ["path", {d: "M14 2v6h6"}], ["path", {d: "M9 15h6M12 12v6"}]],
+        cards: [["rect", {x: 3, y: 7, width: 14, height: 14, rx: 2}], ["path", {d: "M7 3h12a2 2 0 0 1 2 2v12"}]],
+        info: [["circle", {cx: 12, cy: 12, r: 10}], ["path", {d: "M12 16v-4M12 8h.01"}]],
+        stats: [["rect", {x: 3, y: 3, width: 7, height: 9}], ["rect", {x: 14, y: 3, width: 7, height: 5}], ["rect", {x: 14, y: 12, width: 7, height: 9}], ["rect", {x: 3, y: 16, width: 7, height: 5}]],
+        chevron: [["path", {d: "m9 18 6-6-6-6"}]],
         server: [["rect", {width: 20, height: 8, x: 2, y: 2, rx: 2, ry: 2}], ["rect", {width: 20, height: 8, x: 2, y: 14, rx: 2, ry: 2}], ["line", {x1: 6,x2: 6.01,y1: 6,y2: 6}], ["line", {x1: 6,x2: 6.01,y1: 18,y2: 18}]]
     };
 

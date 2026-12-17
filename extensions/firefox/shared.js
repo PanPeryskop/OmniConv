@@ -6,6 +6,8 @@ const OC = (() => {
         subfolder: "OmniConv",
         smartRename: false,
         notifications: true,
+        theme: "dark",
+        language: "auto",
         ocrLang: (browser.i18n.getUILanguage() || "en").toLowerCase().startsWith("pl") ? "pl" : "en"
     };
 
@@ -31,6 +33,26 @@ const OC = (() => {
 
     const LINK_TARGETS = ["mp3", "mp4", "png", "jpg", "webp", "docx", "txt", "md"];
 
+    const CARD_EXT = new Set(["pdf", "docx", "txt", "md", "jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"]);
+
+    const COMPRESS_LEVELS = {
+        light: { factor: 0.7, pdf: "balanced" },
+        strong: { factor: 0.45, pdf: "strong" },
+        max: { factor: 0.25, pdf: "extreme" }
+    };
+
+    const APP_PAGES = [
+        { path: "/", key: "pageConvert", icon: "home" },
+        { path: "/youtube", key: "pageMedia", icon: "web" },
+        { path: "/sharepoint", key: "pageSharepoint", icon: "cloud" },
+        { path: "/batch", key: "pageBatch", icon: "grid" },
+        { path: "/compress", key: "pageCompress", icon: "shrink" },
+        { path: "/pdf", key: "pagePdf", icon: "pdf" },
+        { path: "/anki", key: "pageAnki", icon: "cards" },
+        { path: "/about", key: "pageFormats", icon: "info" },
+        { path: "/dashboard", key: "pageJobs", icon: "stats" }
+    ];
+
     const MIME_EXT = {
         "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/gif": "gif",
         "image/bmp": "bmp", "image/tiff": "tiff", "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico",
@@ -50,7 +72,27 @@ const OC = (() => {
         }
     }
 
+    const LANGUAGES = ["en", "pl", "de"];
+    let messages = null;
+
+    async function loadLanguage(settings) {
+        const lang = (settings || await getSettings()).language;
+        messages = null;
+        if (!LANGUAGES.includes(lang)) return;
+        try {
+            const res = await fetch(browser.runtime.getURL(`_locales/${lang}/messages.json`));
+            messages = await res.json();
+        } catch {
+            messages = null;
+        }
+    }
+
     function t(key, subs) {
+        const entry = messages && messages[key];
+        if (entry) {
+            const list = subs == null ? [] : [].concat(subs);
+            return entry.message.replace(/\$(\d)/g, (m, n) => (list[n - 1] != null ? String(list[n - 1]) : ""));
+        }
         return browser.i18n.getMessage(key, subs) || key;
     }
 
@@ -58,6 +100,12 @@ const OC = (() => {
         root.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
         root.querySelectorAll("[data-i18n-title]").forEach(el => { el.title = t(el.dataset.i18nTitle); });
         root.querySelectorAll("[data-i18n-placeholder]").forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+    }
+
+    function applyTheme(settings) {
+        const pick = settings && settings.theme;
+        const dark = pick === "system" ? matchMedia("(prefers-color-scheme: dark)").matches : pick !== "light";
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
     }
 
     async function getSettings() {
@@ -81,7 +129,7 @@ const OC = (() => {
         const base = normalizeServer(server || (await getSettings()).serverUrl);
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), timeout);
-        const init = { method, signal: ctrl.signal };
+        const init = { method, signal: ctrl.signal, credentials: "include" };
         if (json !== undefined) {
             init.headers = { "Content-Type": "application/json" };
             init.body = JSON.stringify(json);
@@ -169,6 +217,15 @@ const OC = (() => {
             return null;
         }
         return null;
+    }
+
+    function isSharePoint(url) {
+        try {
+            const host = new URL(url).hostname.toLowerCase();
+            return /(^|\.)sharepoint\.(com|de)$/.test(host) || host.endsWith(".svc.ms");
+        } catch {
+            return false;
+        }
     }
 
     function singleVideoUrl(url) {
@@ -298,9 +355,9 @@ const OC = (() => {
     }
 
     return {
-        DEFAULTS, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, ACTIVE_STATES, ApiError,
-        t, localize, getSettings, saveSettings, normalizeServer, api, ping,
-        presetFormat, serverFormatLabel, labelHeight, youtubeParts, singleVideoUrl, isWebUrl,
+        DEFAULTS, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, CARD_EXT, COMPRESS_LEVELS, APP_PAGES,
+        ACTIVE_STATES, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
+        presetFormat, serverFormatLabel, labelHeight, youtubeParts, singleVideoUrl, isSharePoint, isWebUrl,
         filenameFromUrl, extOf, fileTypeForUrl, sanitizeFilename, sanitizeFolder, stripJobSuffix, filenameFor,
         targetLabel, formatBytes, formatDuration, uid, isActive, cacheGet, cacheSet
     };

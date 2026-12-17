@@ -67,7 +67,8 @@ def upload_file():
             'file_id': file_id,
             'filename': original_filename,
             'file_type': file_type,
-            'output_formats': output_formats
+            'output_formats': output_formats,
+            'size': os.path.getsize(saved_path)
         })
     except Exception as e:
         return api_response(error={'type': 'UploadError', 'message': str(e)}, success=False), 500
@@ -107,7 +108,8 @@ def upload_from_url():
             'file_id': file_id,
             'filename': original_filename,
             'file_type': file_type,
-            'output_formats': output_formats
+            'output_formats': output_formats,
+            'size': os.path.getsize(saved_path)
         })
     except ValueError as e:
         return api_response(error={'type': 'InvalidRequestError', 'message': str(e)}, success=False), 400

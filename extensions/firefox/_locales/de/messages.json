@@ -1,0 +1,488 @@
+{
+  "extDescription": {
+    "message": "Videos herunterladen, Dateien konvertieren und komprimieren, PDFs in den PDF-Werkzeugen öffnen und Anki-Karteikarten erstellen – mit deinem OmniConv-Server."
+  },
+  "cmdOpen": {
+    "message": "OmniConv öffnen"
+  },
+  "cmdQuickDownload": {
+    "message": "Aktuelle Seite herunterladen (Standardqualität)"
+  },
+  "cmdQuickAudio": {
+    "message": "Aktuelle Seite als MP3 herunterladen"
+  },
+  "errTimeout": {
+    "message": "Der Server antwortet zu langsam."
+  },
+  "errOffline": {
+    "message": "OmniConv unter $1 nicht erreichbar. Läuft der Server?"
+  },
+  "errUnknown": {
+    "message": "Etwas ist schiefgelaufen."
+  },
+  "errFetchSource": {
+    "message": "Die Quelldatei konnte nicht geladen werden."
+  },
+  "errOcrEmpty": {
+    "message": "In diesem Bild wurde kein Text gefunden."
+  },
+  "errFormatUnavailable": {
+    "message": "$1 ist für diese Datei nicht verfügbar. Verfügbar: $2"
+  },
+  "errJobLost": {
+    "message": "Der Server kennt diesen Auftrag nicht mehr (Neustart?)."
+  },
+  "errSave": {
+    "message": "Die Datei konnte nicht gespeichert werden."
+  },
+  "errDownloadInterrupted": {
+    "message": "Speichern unterbrochen ($1)."
+  },
+  "errInterrupted": {
+    "message": "Durch Schließen des Browsers unterbrochen."
+  },
+  "errNoUrl": {
+    "message": "Auf dieser Seite gibt es nichts herunterzuladen."
+  },
+  "errFileMissing": {
+    "message": "Die Datei ist nicht mehr auf der Festplatte."
+  },
+  "fmtAudio": {
+    "message": "MP3"
+  },
+  "fmtBest": {
+    "message": "Beste"
+  },
+  "fmtImages": {
+    "message": "Bilder (ZIP)"
+  },
+  "fmtOcrText": {
+    "message": "OCR-Text"
+  },
+  "ntfStartTitle": {
+    "message": "OmniConv: gestartet"
+  },
+  "ntfErrorTitle": {
+    "message": "OmniConv: Fehler"
+  },
+  "ntfOcrTitle": {
+    "message": "Text erkannt"
+  },
+  "ntfOcrCopied": {
+    "message": "In die Zwischenablage kopiert."
+  },
+  "ntfDoneTitle": {
+    "message": "Download abgeschlossen"
+  },
+  "stStarting": {
+    "message": "Wird gestartet…"
+  },
+  "stQueued": {
+    "message": "In der Warteschlange"
+  },
+  "stUploading": {
+    "message": "Wird hochgeladen…"
+  },
+  "stOcr": {
+    "message": "Text wird gelesen…"
+  },
+  "stCopied": {
+    "message": "Kopiert"
+  },
+  "stOcrReady": {
+    "message": "Text bereit"
+  },
+  "stConverting": {
+    "message": "Konvertierung"
+  },
+  "stDownloading": {
+    "message": "Download"
+  },
+  "stReconnecting": {
+    "message": "Verbindung wird wiederhergestellt…"
+  },
+  "stSaving": {
+    "message": "Wird gespeichert…"
+  },
+  "stRenaming": {
+    "message": "Intelligente Umbenennung…"
+  },
+  "stProcessing": {
+    "message": "Verarbeitung"
+  },
+  "stDone": {
+    "message": "Fertig"
+  },
+  "stCancelled": {
+    "message": "Abgebrochen"
+  },
+  "lblFile": {
+    "message": "Datei"
+  },
+  "lblQuality": {
+    "message": "Qualität"
+  },
+  "lblConvertTo": {
+    "message": "Konvertieren in"
+  },
+  "lblItems": {
+    "message": "$1 Elemente"
+  },
+  "lblPlaylistItems": {
+    "message": "Playlist · $1 Elemente"
+  },
+  "lblEta": {
+    "message": "noch $1"
+  },
+  "menuDownloadBest": {
+    "message": "Herunterladen (Standardqualität)"
+  },
+  "menuDownloadAudio": {
+    "message": "Als MP3 herunterladen"
+  },
+  "menuDownloadQuality": {
+    "message": "Herunterladen in Qualität"
+  },
+  "menuConvertImage": {
+    "message": "Bild konvertieren in"
+  },
+  "menuOcr": {
+    "message": "Text erkennen (OCR) in die Zwischenablage"
+  },
+  "menuConvertLink": {
+    "message": "Verlinkte Datei konvertieren in"
+  },
+  "menuOpenApp": {
+    "message": "In OmniConv öffnen"
+  },
+  "menuOpenQueue": {
+    "message": "Warteschlange anzeigen"
+  },
+  "statusRecheck": {
+    "message": "Verbindung erneut prüfen"
+  },
+  "statusChecking": {
+    "message": "Wird geprüft…"
+  },
+  "statusOffline": {
+    "message": "Offline"
+  },
+  "btnOpenApp": {
+    "message": "Web-App öffnen"
+  },
+  "btnSettings": {
+    "message": "Einstellungen"
+  },
+  "btnRetry": {
+    "message": "Erneut versuchen"
+  },
+  "btnDownload": {
+    "message": "Herunterladen · $1"
+  },
+  "btnDownloadPlaylist": {
+    "message": "Playlist herunterladen · $1"
+  },
+  "btnAdded": {
+    "message": "Zur Warteschlange hinzugefügt"
+  },
+  "btnConvertTo": {
+    "message": "In $1 konvertieren"
+  },
+  "btnOcr": {
+    "message": "Text erkennen (OCR)"
+  },
+  "btnClearFinished": {
+    "message": "Abgeschlossene entfernen"
+  },
+  "tabMedia": {
+    "message": "Download"
+  },
+  "tabFile": {
+    "message": "Datei"
+  },
+  "tabQueue": {
+    "message": "Warteschlange"
+  },
+  "emptyNoPageTitle": {
+    "message": "Hier gibt es nichts herunterzuladen"
+  },
+  "emptyNoPageText": {
+    "message": "Öffne eine Seite mit Video, Musik oder einer Datei."
+  },
+  "offlineTitle": {
+    "message": "OmniConv antwortet nicht"
+  },
+  "emptyQueueTitle": {
+    "message": "Die Warteschlange ist leer"
+  },
+  "segVideo": {
+    "message": "Dieses Video"
+  },
+  "segPlaylist": {
+    "message": "Ganze Playlist"
+  },
+  "type_image": {
+    "message": "Bild"
+  },
+  "type_audio": {
+    "message": "Audio"
+  },
+  "type_video": {
+    "message": "Video"
+  },
+  "type_document": {
+    "message": "Dokument"
+  },
+  "actCancel": {
+    "message": "Abbrechen"
+  },
+  "actOpen": {
+    "message": "Datei öffnen"
+  },
+  "actShow": {
+    "message": "Im Ordner anzeigen"
+  },
+  "actCopy": {
+    "message": "Text kopieren"
+  },
+  "actRetry": {
+    "message": "Wiederholen"
+  },
+  "actRemove": {
+    "message": "Aus der Liste entfernen"
+  },
+  "toastCopied": {
+    "message": "In die Zwischenablage kopiert"
+  },
+  "toastSaved": {
+    "message": "Gespeichert"
+  },
+  "toastCleared": {
+    "message": "Verlauf gelöscht"
+  },
+  "optTitle": {
+    "message": "OmniConv-Einstellungen"
+  },
+  "optServer": {
+    "message": "Server"
+  },
+  "optServerUrl": {
+    "message": "Serveradresse"
+  },
+  "optServerUrlDesc": {
+    "message": "Wo OmniConv läuft. Gib eine LAN-Adresse an, um es von einem anderen Computer zu nutzen."
+  },
+  "optTest": {
+    "message": "Testen"
+  },
+  "optTestOk": {
+    "message": "Verbunden mit $1"
+  },
+  "optTestFail": {
+    "message": "Keine Antwort von $1"
+  },
+  "optDownloads": {
+    "message": "Downloads"
+  },
+  "optQuality": {
+    "message": "Standardqualität"
+  },
+  "optQualityDesc": {
+    "message": "Für Kontextmenü und Tastenkürzel, im Popup vorausgewählt."
+  },
+  "optSubfolder": {
+    "message": "Unterordner in Downloads"
+  },
+  "optSubfolderDesc": {
+    "message": "Leer lassen, um direkt in Downloads zu speichern."
+  },
+  "optSubfolderPlaceholder": {
+    "message": "(keiner)"
+  },
+  "optSaveAs": {
+    "message": "Speicherort abfragen"
+  },
+  "optSaveAsDesc": {
+    "message": "Für jede Datei den Speichern-Dialog anzeigen."
+  },
+  "optSmartRename": {
+    "message": "Intelligente Dateinamen (KI)"
+  },
+  "optSmartRenameDesc": {
+    "message": "Bereinigt Namen vor dem Speichern mit dem lokalen LLM. Erfordert ein eingerichtetes LLM."
+  },
+  "optOther": {
+    "message": "Sonstiges"
+  },
+  "optNotifications": {
+    "message": "Benachrichtigungen"
+  },
+  "optNotificationsDesc": {
+    "message": "Benachrichtigen, wenn ein Download fertig ist oder fehlschlägt."
+  },
+  "optOcrLang": {
+    "message": "OCR-Sprache"
+  },
+  "optOcrLangDesc": {
+    "message": "Sprachhinweis für die Texterkennung."
+  },
+  "optHistory": {
+    "message": "Verlauf"
+  },
+  "optHistoryDesc": {
+    "message": "Abgeschlossene Einträge aus der Warteschlange entfernen."
+  },
+  "optClear": {
+    "message": "Leeren"
+  },
+  "optShortcuts": {
+    "message": "Tastenkürzel"
+  },
+  "optShortcutsDesc": {
+    "message": "Tastenkürzel änderst du unter about:addons, Zahnrad, Erweiterungs-Tastenkombinationen verwalten."
+  },
+  "optEditShortcuts": {
+    "message": "Tastenkürzel ändern"
+  },
+  "optNoShortcut": {
+    "message": "nicht gesetzt"
+  },
+  "qualityBest": {
+    "message": "Beste verfügbare"
+  },
+  "quality2160": {
+    "message": "Bis 2160p (4K)"
+  },
+  "quality1440": {
+    "message": "Bis 1440p"
+  },
+  "quality1080": {
+    "message": "Bis 1080p"
+  },
+  "quality720": {
+    "message": "Bis 720p"
+  },
+  "quality480": {
+    "message": "Bis 480p"
+  },
+  "qualityAudio": {
+    "message": "Nur Audio (MP3)"
+  },
+  "fmtFile": {
+    "message": "Datei"
+  },
+  "tabTools": {
+    "message": "Werkzeuge"
+  },
+  "lblApp": {
+    "message": "In der App öffnen"
+  },
+  "lblPage": {
+    "message": "Seite"
+  },
+  "actPdfTools": {
+    "message": "In PDF-Werkzeugen öffnen"
+  },
+  "actCards": {
+    "message": "Anki-Karteikarten erstellen"
+  },
+  "actCardsPage": {
+    "message": "Karteikarten aus dieser Seite"
+  },
+  "actCardsSelection": {
+    "message": "Karteikarten aus der Auswahl"
+  },
+  "actCompress": {
+    "message": "Komprimieren"
+  },
+  "lvl_light": {
+    "message": "Leicht"
+  },
+  "lvl_strong": {
+    "message": "Stark"
+  },
+  "lvl_max": {
+    "message": "Max."
+  },
+  "stCompressing": {
+    "message": "Komprimierung"
+  },
+  "stOpened": {
+    "message": "In OmniConv geöffnet"
+  },
+  "btnFixInApp": {
+    "message": "In der App öffnen"
+  },
+  "errSharePointAuth": {
+    "message": "SharePoint braucht deine Anmeldung. Füge Cookies in der App hinzu."
+  },
+  "errNoText": {
+    "message": "Zu wenig Text auf dieser Seite."
+  },
+  "errCardsFormat": {
+    "message": "Karteikarten funktionieren mit PDF, DOCX, TXT und Bildern."
+  },
+  "menuCardsSelection": {
+    "message": "Karteikarten aus Auswahl erstellen"
+  },
+  "menuCardsPage": {
+    "message": "Karteikarten aus dieser Seite erstellen"
+  },
+  "menuCardsLink": {
+    "message": "Karteikarten aus verlinkter Datei erstellen"
+  },
+  "menuPdfTools": {
+    "message": "In PDF-Werkzeugen öffnen"
+  },
+  "menuCompressImage": {
+    "message": "Bild komprimieren"
+  },
+  "pageConvert": {
+    "message": "Konvertieren"
+  },
+  "pageMedia": {
+    "message": "Web-Video"
+  },
+  "pageSharepoint": {
+    "message": "SharePoint"
+  },
+  "pageBatch": {
+    "message": "Stapel"
+  },
+  "pageCompress": {
+    "message": "Komprimieren"
+  },
+  "pagePdf": {
+    "message": "PDF"
+  },
+  "pageAnki": {
+    "message": "Anki"
+  },
+  "pageFormats": {
+    "message": "Formate"
+  },
+  "pageJobs": {
+    "message": "Statistiken"
+  },
+  "optAppearance": {
+    "message": "Darstellung"
+  },
+  "optTheme": {
+    "message": "Design"
+  },
+  "themeDark": {
+    "message": "Dunkel"
+  },
+  "themeLight": {
+    "message": "Hell"
+  },
+  "themeSystem": {
+    "message": "System"
+  },
+  "optLanguage": {
+    "message": "Sprache"
+  },
+  "langAuto": {
+    "message": "Browsersprache"
+  }
+}

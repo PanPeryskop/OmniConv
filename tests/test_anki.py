@@ -661,6 +661,42 @@ class PdfToolsHandoffTest(AppCase):
         self.assertIn("'flashcards'", page)
 
 
+class ExtensionHandoffTest(AppCase):
+    def test_page_text_from_the_extension_opens_in_anki(self):
+        text = 'Fotosynteza\n\n' + 'Rośliny zamieniają światło w energię chemiczną w chloroplastach. ' * 20
+        upload = self.upload('Fotosynteza.txt', text.encode('utf-8'))
+        self.assertEqual(upload.status_code, 200, upload.get_json())
+        file_id = upload.get_json()['data']['file_id']
+        source = self.client.post('/api/anki/sources', json={'file_id': file_id}).get_json()['data']
+        self.assertEqual((source['filename'], source['status'], source['kind']), ('Fotosynteza.txt', 'ready', 'txt'))
+        self.assertEqual(self.app.test_client().post('/api/anki/sources', json={'file_id': file_id}).status_code, 404)
+
+    def test_pdf_from_the_extension_opens_in_pdf_tools(self):
+        data = (FIXTURES / 'pe_test.pdf').read_bytes()
+        upload = self.client.post('/api/upload', data={'file': (io.BytesIO(data), 'pe_test.pdf')}).get_json()['data']
+        self.assertEqual(upload['size'], len(data))
+        info = self.client.post('/api/pdf/info', json={'file_id': upload['file_id']}).get_json()
+        self.assertTrue(info['success'], info)
+        self.assertIn("get('file')", self.client.get('/pdf').get_data(as_text=True))
+
+    def test_image_from_the_extension_is_compressed_to_the_chosen_level(self):
+        image = Image.effect_noise((900, 700), 90).convert('RGB')
+        buffer = io.BytesIO()
+        image.save(buffer, 'PNG')
+        upload = self.client.post('/api/upload', data={'file': (io.BytesIO(buffer.getvalue()), 'szum.png')}).get_json()['data']
+        target = round(upload['size'] / 1048576 * 0.45, 2)
+        job_id = self.client.post('/api/compress', json={'file_id': upload['file_id'], 'target_size_mb': target}).get_json()['data']['job_id']
+        for _ in range(600):
+            status = self.client.get(f'/api/status/{job_id}').get_json()['data']
+            if status['status'] not in ('compressing', 'processing'):
+                break
+            time.sleep(0.05)
+        self.assertEqual(status['status'], 'completed', status)
+        download = self.client.get(f'/api/download/{job_id}')
+        self.assertEqual(download.status_code, 200)
+        self.assertLess(len(download.data), upload['size'])
+
+
 class EnvScriptTest(unittest.TestCase):
     def run_script(self, content):
         with tempfile.TemporaryDirectory() as folder:

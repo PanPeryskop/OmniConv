@@ -1,6 +1,6 @@
 {
   "extDescription": {
-    "message": "Pobieraj filmy i muzykę, konwertuj pliki i wyciągaj tekst przez swój serwer OmniConv."
+    "message": "Pobieraj filmy, konwertuj i kompresuj pliki, otwieraj PDF-y w narzędziach PDF i twórz fiszki Anki przez swój serwer OmniConv."
   },
   "cmdOpen": {
     "message": "Otwórz OmniConv"
@@ -54,7 +54,7 @@
     "message": "Najlepsza"
   },
   "fmtImages": {
-    "message": "Obrazy"
+    "message": "Obrazy (ZIP)"
   },
   "fmtOcrText": {
     "message": "Tekst OCR"
@@ -164,9 +164,6 @@
   "statusChecking": {
     "message": "Sprawdzanie…"
   },
-  "statusOnline": {
-    "message": "Połączono"
-  },
   "statusOffline": {
     "message": "Offline"
   },
@@ -201,7 +198,7 @@
     "message": "Pobierz"
   },
   "tabFile": {
-    "message": "Konwertuj"
+    "message": "Plik"
   },
   "tabQueue": {
     "message": "Kolejka"
@@ -210,40 +207,19 @@
     "message": "Tu nie ma nic do pobrania"
   },
   "emptyNoPageText": {
-    "message": "Otwórz stronę z filmem, muzyką albo plikiem, np. YouTube, SoundCloud lub PDF."
+    "message": "Otwórz stronę z filmem, muzyką albo plikiem."
   },
   "offlineTitle": {
     "message": "OmniConv nie odpowiada"
   },
-  "offlineText": {
-    "message": "Uruchom serwer (start.bat) albo sprawdź adres:"
-  },
   "emptyQueueTitle": {
     "message": "Kolejka jest pusta"
-  },
-  "emptyQueueText": {
-    "message": "Tu pojawią się pobierania i konwersje z postępem na żywo."
   },
   "segVideo": {
     "message": "Ten film"
   },
   "segPlaylist": {
     "message": "Cała playlista"
-  },
-  "chipBestSub": {
-    "message": "auto"
-  },
-  "chipMaxSub": {
-    "message": "maks."
-  },
-  "chipOcrSub": {
-    "message": "rozpoznawanie tekstu"
-  },
-  "chipZipSub": {
-    "message": "ZIP"
-  },
-  "hintQuick": {
-    "message": "szybkie pobieranie z każdej strony"
   },
   "type_image": {
     "message": "Obraz"
@@ -256,9 +232,6 @@
   },
   "type_document": {
     "message": "Dokument"
-  },
-  "queueSummary": {
-    "message": "Aktywne: $1 · Zakończone: $2"
   },
   "actCancel": {
     "message": "Anuluj"
@@ -289,9 +262,6 @@
   },
   "optTitle": {
     "message": "Ustawienia OmniConv"
-  },
-  "optSubtitle": {
-    "message": "Dodatek do Twojego serwera OmniConv"
   },
   "optServer": {
     "message": "Serwer"
@@ -397,5 +367,122 @@
   },
   "qualityAudio": {
     "message": "Tylko audio (MP3)"
+  },
+  "fmtFile": {
+    "message": "Plik"
+  },
+  "tabTools": {
+    "message": "Narzędzia"
+  },
+  "lblApp": {
+    "message": "Otwórz w aplikacji"
+  },
+  "lblPage": {
+    "message": "Strona"
+  },
+  "actPdfTools": {
+    "message": "Otwórz w narzędziach PDF"
+  },
+  "actCards": {
+    "message": "Utwórz fiszki Anki"
+  },
+  "actCardsPage": {
+    "message": "Fiszki z tej strony"
+  },
+  "actCardsSelection": {
+    "message": "Fiszki z zaznaczenia"
+  },
+  "actCompress": {
+    "message": "Kompresuj"
+  },
+  "lvl_light": {
+    "message": "Lekko"
+  },
+  "lvl_strong": {
+    "message": "Mocno"
+  },
+  "lvl_max": {
+    "message": "Maks."
+  },
+  "stCompressing": {
+    "message": "Kompresja"
+  },
+  "stOpened": {
+    "message": "Otwarto w OmniConv"
+  },
+  "btnFixInApp": {
+    "message": "Otwórz w aplikacji"
+  },
+  "errSharePointAuth": {
+    "message": "SharePoint wymaga zalogowania. Dodaj cookies w aplikacji."
+  },
+  "errNoText": {
+    "message": "Za mało tekstu na tej stronie."
+  },
+  "errCardsFormat": {
+    "message": "Fiszki działają z PDF, DOCX, TXT i obrazami."
+  },
+  "menuCardsSelection": {
+    "message": "Utwórz fiszki z zaznaczenia"
+  },
+  "menuCardsPage": {
+    "message": "Utwórz fiszki z tej strony"
+  },
+  "menuCardsLink": {
+    "message": "Utwórz fiszki z pliku z linku"
+  },
+  "menuPdfTools": {
+    "message": "Otwórz w narzędziach PDF"
+  },
+  "menuCompressImage": {
+    "message": "Kompresuj obraz"
+  },
+  "pageConvert": {
+    "message": "Konwertuj"
+  },
+  "pageMedia": {
+    "message": "Wideo z sieci"
+  },
+  "pageSharepoint": {
+    "message": "SharePoint"
+  },
+  "pageBatch": {
+    "message": "Wiele plików"
+  },
+  "pageCompress": {
+    "message": "Kompresja"
+  },
+  "pagePdf": {
+    "message": "PDF"
+  },
+  "pageAnki": {
+    "message": "Anki"
+  },
+  "pageFormats": {
+    "message": "Formaty"
+  },
+  "pageJobs": {
+    "message": "Statystyki"
+  },
+  "optAppearance": {
+    "message": "Wygląd"
+  },
+  "optTheme": {
+    "message": "Motyw"
+  },
+  "themeDark": {
+    "message": "Ciemny"
+  },
+  "themeLight": {
+    "message": "Jasny"
+  },
+  "themeSystem": {
+    "message": "Systemowy"
+  },
+  "optLanguage": {
+    "message": "Język"
+  },
+  "langAuto": {
+    "message": "Język przeglądarki"
   }
 }

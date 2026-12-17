@@ -38,6 +38,9 @@ async function renderShortcuts() {
 }
 
 async function init() {
+    const settings = await OC.getSettings();
+    OC.applyTheme(settings);
+    await OC.loadLanguage(settings);
     OC.localize();
     UI.renderIcons();
     document.title = OC.t("optTitle");
@@ -55,6 +58,17 @@ async function init() {
     $("smartRename").checked = s.smartRename;
     $("notifications").checked = s.notifications;
     $("ocrLang").value = s.ocrLang;
+    $("theme").value = s.theme;
+    $("language").value = s.language;
+
+    $("theme").addEventListener("change", async e => {
+        OC.applyTheme(await OC.saveSettings({ theme: e.target.value }));
+    });
+    $("language").addEventListener("change", async e => {
+        await OC.saveSettings({ language: e.target.value });
+        location.reload();
+    });
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", async () => OC.applyTheme(await OC.getSettings()));
 
     $("serverUrl").addEventListener("change", async e => {
         const value = OC.normalizeServer(e.target.value);

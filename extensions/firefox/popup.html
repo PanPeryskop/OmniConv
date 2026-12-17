@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <link rel="stylesheet" href="styles.css">
@@ -7,12 +7,12 @@
 <body class="popup">
     <header class="top">
         <div class="brand">
-            <span class="logo" data-icon="download" data-size="15"></span>
+            <span class="logo" data-icon="check" data-size="14"></span>
             <span>OmniConv</span>
         </div>
-        <button class="status checking" id="status" type="button" data-i18n-title="statusRecheck">
+        <button class="offline-pill" id="offlinePill" type="button" data-i18n-title="statusRecheck" hidden>
             <span class="dot"></span>
-            <span id="statusText" data-i18n="statusChecking"></span>
+            <span data-i18n="statusOffline"></span>
         </button>
         <div class="spacer"></div>
         <button class="icon-btn" id="openApp" type="button" data-i18n-title="btnOpenApp"><span data-icon="external"></span></button>
@@ -20,23 +20,24 @@
     </header>
 
     <nav class="tabs" role="tablist">
-        <button class="tab" type="button" data-tab="media"><span data-icon="film" data-size="14"></span><span data-i18n="tabMedia"></span></button>
-        <button class="tab" type="button" data-tab="file" hidden><span data-icon="convert" data-size="14"></span><span data-i18n="tabFile"></span></button>
+        <button class="tab" type="button" data-tab="media"><span data-icon="download" data-size="14"></span><span data-i18n="tabMedia"></span></button>
+        <button class="tab" type="button" data-tab="file" hidden><span data-icon="file" data-size="14"></span><span data-i18n="tabFile"></span></button>
+        <button class="tab" type="button" data-tab="tools"><span data-icon="grid" data-size="14"></span><span data-i18n="tabTools"></span></button>
         <button class="tab" type="button" data-tab="queue"><span data-icon="queue" data-size="14"></span><span data-i18n="tabQueue"></span><span class="count" id="queueCount" hidden></span></button>
     </nav>
 
     <main>
         <section class="view" id="view-media" hidden>
             <div class="empty" id="mediaEmpty" hidden>
-                <div class="big-icon" data-icon="globe" data-size="24"></div>
+                <div class="big-icon" data-icon="globe" data-size="22"></div>
                 <h3 data-i18n="emptyNoPageTitle"></h3>
                 <p data-i18n="emptyNoPageText"></p>
             </div>
 
             <div class="empty offline" id="mediaOffline" hidden>
-                <div class="big-icon" data-icon="offline" data-size="24"></div>
+                <div class="big-icon" data-icon="offline" data-size="22"></div>
                 <h3 data-i18n="offlineTitle"></h3>
-                <p><span data-i18n="offlineText"></span> <code id="offlineUrl"></code></p>
+                <p><code id="offlineUrl"></code></p>
                 <div class="row">
                     <button class="btn primary small" id="offlineRetry" type="button"><span data-icon="retry" data-size="14"></span><span data-i18n="btnRetry"></span></button>
                     <button class="btn small" id="offlineSettings" type="button"><span data-icon="sliders" data-size="14"></span><span data-i18n="btnSettings"></span></button>
@@ -70,6 +71,7 @@
                 <div class="notice error" id="infoError" hidden>
                     <span data-icon="alert" data-size="15"></span>
                     <span class="grow" id="infoErrorText"></span>
+                    <button class="link" id="infoOpenApp" type="button" data-i18n="btnFixInApp" hidden></button>
                     <button class="link" id="infoRetry" type="button" data-i18n="btnRetry"></button>
                 </div>
 
@@ -80,7 +82,6 @@
                     <span data-icon="download"></span>
                     <span id="downloadLabel"></span>
                 </button>
-                <div class="hint" id="shortcutHint" hidden></div>
             </div>
         </section>
 
@@ -92,28 +93,41 @@
                     <div class="sub" id="fileType"></div>
                 </div>
             </article>
-            <div class="section-label" data-i18n="lblConvertTo"></div>
-            <div class="chips" id="targetChips"></div>
-            <button class="btn primary big" id="convertBtn" type="button">
-                <span data-icon="convert"></span>
-                <span id="convertLabel"></span>
-            </button>
-            <button class="btn big" id="ocrBtn" type="button" hidden>
-                <span data-icon="text"></span>
-                <span data-i18n="btnOcr"></span>
-            </button>
+            <div class="view" id="convertBox">
+                <div class="section-label" data-i18n="lblConvertTo"></div>
+                <div class="chips" id="targetChips"></div>
+                <button class="btn primary big" id="convertBtn" type="button">
+                    <span data-icon="convert"></span>
+                    <span id="convertLabel"></span>
+                </button>
+                <button class="btn big" id="ocrBtn" type="button" hidden>
+                    <span data-icon="text"></span>
+                    <span data-i18n="btnOcr"></span>
+                </button>
+            </div>
+            <div class="actions" id="fileActions"></div>
+        </section>
+
+        <section class="view" id="view-tools" hidden>
+            <div class="actions" id="pageActions" hidden>
+                <button class="action" id="cardsFromPage" type="button">
+                    <span class="action-icon" data-icon="cards" data-size="16"></span>
+                    <span class="action-label" id="cardsFromPageLabel"></span>
+                    <span class="action-go" data-icon="chevron" data-size="14"></span>
+                </button>
+            </div>
+            <div class="section-label" data-i18n="lblApp"></div>
+            <div class="pages" id="appPages"></div>
         </section>
 
         <section class="view" id="view-queue" hidden>
-            <div class="queue-head">
-                <span id="queueSummary"></span>
+            <div class="queue-head" id="queueHead" hidden>
                 <button class="link" id="clearFinished" type="button" data-i18n="btnClearFinished"></button>
             </div>
             <div class="queue" id="queueList"></div>
             <div class="empty" id="queueEmpty" hidden>
-                <div class="big-icon" data-icon="inbox" data-size="24"></div>
+                <div class="big-icon" data-icon="inbox" data-size="22"></div>
                 <h3 data-i18n="emptyQueueTitle"></h3>
-                <p data-i18n="emptyQueueText"></p>
             </div>
         </section>
     </main>
