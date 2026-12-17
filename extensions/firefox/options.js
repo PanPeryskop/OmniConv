@@ -52,6 +52,8 @@ async function init() {
 
     const s = await OC.getSettings();
     $("serverUrl").value = s.serverUrl;
+    $("serverUrl").disabled = !!s.serverManaged;
+    $("serverManaged").hidden = !s.serverManaged;
     quality.value = s.defaultQuality;
     $("subfolder").value = s.subfolder;
     $("saveAs").checked = s.saveAs;

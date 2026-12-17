@@ -1,0 +1,17 @@
+{
+  "policies": {
+    "ExtensionSettings": {
+      "omniconv@gad.local": {
+        "installation_mode": "normal_installed",
+        "install_url": "file:///opt/omniconv/omniconv-1.2.0.xpi"
+      }
+    },
+    "3rdparty": {
+      "Extensions": {
+        "omniconv@gad.local": {
+          "serverUrl": "http://my-pc:5000"
+        }
+      }
+    }
+  }
+}

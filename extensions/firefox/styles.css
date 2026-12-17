@@ -651,6 +651,7 @@ button.action:hover { background: var(--hover); }
     min-width: 200px;
 }
 .field input:focus, .field select:focus { outline: none; border-color: var(--accent); }
+.field input:disabled { opacity: .6; cursor: not-allowed; }
 .inline { display: flex; gap: 8px; align-items: center; }
 .inline input { flex: 1; }
 .test-result { font-size: 12px; font-weight: 500; }

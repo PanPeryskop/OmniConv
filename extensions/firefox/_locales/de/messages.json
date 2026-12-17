@@ -484,5 +484,8 @@
   },
   "langAuto": {
     "message": "Browsersprache"
+  },
+  "optServerManaged": {
+    "message": "Durch eine Firefox-Richtlinie festgelegt."
   }
 }

@@ -484,5 +484,8 @@
   },
   "langAuto": {
     "message": "Język przeglądarki"
+  },
+  "optServerManaged": {
+    "message": "Ustawione przez politykę Firefoksa."
   }
 }

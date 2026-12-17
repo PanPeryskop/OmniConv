@@ -484,5 +484,8 @@
   },
   "langAuto": {
     "message": "Browser language"
+  },
+  "optServerManaged": {
+    "message": "Set by your Firefox policy."
   }
 }

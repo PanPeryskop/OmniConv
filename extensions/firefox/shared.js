@@ -108,15 +108,27 @@ const OC = (() => {
         document.documentElement.dataset.theme = dark ? "dark" : "light";
     }
 
+    async function managedSettings() {
+        try {
+            const managed = await browser.storage.managed.get("serverUrl");
+            return managed && typeof managed.serverUrl === "string" && managed.serverUrl.trim()
+                ? { serverUrl: normalizeServer(managed.serverUrl), serverManaged: true }
+                : {};
+        } catch {
+            return {};
+        }
+    }
+
     async function getSettings() {
         const { settings } = await browser.storage.local.get("settings");
-        return { ...DEFAULTS, ...(settings || {}) };
+        return { ...DEFAULTS, ...(settings || {}), ...(await managedSettings()) };
     }
 
     async function saveSettings(patch) {
-        const next = { ...(await getSettings()), ...patch };
+        const { settings } = await browser.storage.local.get("settings");
+        const next = { ...DEFAULTS, ...(settings || {}), ...patch };
         await browser.storage.local.set({ settings: next });
-        return next;
+        return { ...next, ...(await managedSettings()) };
     }
 
     function normalizeServer(url) {
