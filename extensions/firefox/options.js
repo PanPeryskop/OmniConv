@@ -59,6 +59,7 @@ async function init() {
     $("saveAs").checked = s.saveAs;
     $("smartRename").checked = s.smartRename;
     $("notifications").checked = s.notifications;
+    $("browserCookies").checked = s.browserCookies;
     $("ocrLang").value = s.ocrLang;
     $("theme").value = s.theme;
     $("language").value = s.language;
@@ -85,7 +86,7 @@ async function init() {
         e.target.value = value;
         save({ subfolder: value });
     });
-    for (const id of ["saveAs", "smartRename", "notifications"]) {
+    for (const id of ["saveAs", "smartRename", "notifications", "browserCookies"]) {
         $(id).addEventListener("change", e => save({ [id]: e.target.checked }));
     }
     $("ocrLang").addEventListener("change", e => save({ ocrLang: e.target.value }));

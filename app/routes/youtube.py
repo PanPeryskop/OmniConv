@@ -2,6 +2,7 @@ from flask import Blueprint, render_template, request, jsonify, current_app, sen
 from ..services.video_downloader import VideoDownloaderService, DownloadError
 from ..services.job_registry import registry
 from ..utils.client import client_id
+from ..utils.cookies import remove_quietly, request_cookie_file
 from .api_common import JobStore
 from urllib.parse import urlparse
 import os
@@ -38,7 +39,7 @@ def cleanup_old_jobs():
             JOBS.pop(job_id, None)
 
 
-def background_download(job_id, app, url, format_id, is_playlist):
+def background_download(job_id, app, url, format_id, is_playlist, cookie_file=None):
     acquired = download_semaphore.acquire(timeout=60)
     if not acquired:
         with JOBS_LOCK:
@@ -46,6 +47,7 @@ def background_download(job_id, app, url, format_id, is_playlist):
             JOBS[job_id]['error'] = 'Too many downloads in progress. Please wait and try again.'
             JOBS[job_id]['category'] = 'rate_limited'
         registry.fail(job_id, JOBS[job_id]['error'], 'rate_limited')
+        remove_quietly(cookie_file)
         return
 
     try:
@@ -54,13 +56,9 @@ def background_download(job_id, app, url, format_id, is_playlist):
                 JOBS[job_id]['status'] = 'downloading'
                 JOBS[job_id]['progress'] = 0
 
-            base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-            cookies_path = os.path.join(base_dir, 'cookies.txt')
-            cookies_file = cookies_path if os.path.exists(cookies_path) else None
-
             service = VideoDownloaderService(
                 current_app.config['OUTPUT_FOLDER'],
-                cookies_file=cookies_file
+                cookies_file=cookie_file or shared_cookies_file()
             )
 
             def progress_hook(d):
@@ -153,7 +151,14 @@ def background_download(job_id, app, url, format_id, is_playlist):
         registry.fail(job_id, JOBS[job_id]['error'], 'unknown')
 
     finally:
+        remove_quietly(cookie_file)
         download_semaphore.release()
+
+
+def shared_cookies_file():
+    base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    cookies_path = os.path.join(base_dir, 'cookies.txt')
+    return cookies_path if os.path.exists(cookies_path) else None
 
 
 def complete_registry_job(job_id, path):
@@ -196,14 +201,11 @@ def get_info():
     if not _validate_url(url):
         return jsonify({'success': False, 'error': 'Please enter a valid URL'}), 400
 
+    cookie_file = request_cookie_file(data)
     try:
-        base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        cookies_path = os.path.join(base_dir, 'cookies.txt')
-        cookies_file = cookies_path if os.path.exists(cookies_path) else None
-
         service = VideoDownloaderService(
             current_app.config['OUTPUT_FOLDER'],
-            cookies_file=cookies_file
+            cookies_file=cookie_file or shared_cookies_file()
         )
         info = service.get_video_info(url)
 
@@ -224,6 +226,9 @@ def get_info():
             'success': False,
             'error': f'Failed to fetch video info: {str(e)[:200]}'
         }), 500
+
+    finally:
+        remove_quietly(cookie_file)
 
 
 @youtube_bp.route('/api/youtube/download', methods=['POST'])
@@ -254,7 +259,7 @@ def download():
 
     thread = threading.Thread(
         target=background_download,
-        args=(job_id, app, url, format_id, is_playlist),
+        args=(job_id, app, url, format_id, is_playlist, request_cookie_file(data)),
         daemon=True,
         name=f"download-{job_id[:8]}"
     )

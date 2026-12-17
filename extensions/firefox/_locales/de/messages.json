@@ -414,7 +414,7 @@
     "message": "In der App öffnen"
   },
   "errSharePointAuth": {
-    "message": "SharePoint braucht deine Anmeldung. Füge Cookies in der App hinzu."
+    "message": "SharePoint hat OmniConv nicht hineingelassen. Lade die Seite neu, damit Firefox die Anmeldung erneuert, und versuche es dann erneut."
   },
   "errNoText": {
     "message": "Zu wenig Text auf dieser Seite."
@@ -487,5 +487,14 @@
   },
   "optServerManaged": {
     "message": "Durch eine Firefox-Richtlinie festgelegt."
+  },
+  "optBrowserCookiesDesc": {
+    "message": "Sendet die Cookies der Seite an deinen OmniConv-Server: bei SharePoint immer, bei anderen Seiten, wenn sie eine Anmeldung verlangen. Der Server löscht sie nach dem Download."
+  },
+  "optBrowserCookies": {
+    "message": "Firefox-Anmeldung verwenden"
+  },
+  "stRetryLogin": {
+    "message": "Neuer Versuch mit deiner Firefox-Anmeldung…"
   }
 }

@@ -172,6 +172,10 @@ class SharePointDownloaderService(VideoDownloaderService):
         if self.cookies_file and os.path.exists(self.cookies_file):
             jar = MozillaCookieJar(self.cookies_file)
             jar.load(ignore_discard=True, ignore_expires=True)
+            for cookie in jar:
+                if cookie.expires == 0:
+                    cookie.expires = None
+                    cookie.discard = True
             session.cookies = jar
         return session
 

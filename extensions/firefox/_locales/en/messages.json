@@ -414,7 +414,7 @@
     "message": "Open in app"
   },
   "errSharePointAuth": {
-    "message": "SharePoint needs your sign-in. Add cookies in the app."
+    "message": "SharePoint did not let OmniConv in. Reload the page so Firefox renews the sign-in, then try again."
   },
   "errNoText": {
     "message": "Not enough text on this page."
@@ -487,5 +487,14 @@
   },
   "optServerManaged": {
     "message": "Set by your Firefox policy."
+  },
+  "optBrowserCookies": {
+    "message": "Use your Firefox sign-in"
+  },
+  "optBrowserCookiesDesc": {
+    "message": "Sends the page's cookies to your OmniConv server for SharePoint, and for other sites when they ask for a sign-in. The server deletes them after the download."
+  },
+  "stRetryLogin": {
+    "message": "Retrying with your Firefox sign-in…"
   }
 }

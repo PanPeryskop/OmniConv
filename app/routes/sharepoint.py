@@ -14,6 +14,7 @@ from ..services.job_registry import registry
 from ..services.sharepoint_downloader import MAX_COOKIE_FILE_BYTES, SharePointDownloaderService, parse_cookie_file
 from ..services.video_downloader import DownloadError
 from ..utils.client import client_id
+from ..utils.cookies import request_cookie_file
 from .api_common import JobStore
 
 logger = logging.getLogger(__name__)
@@ -164,11 +165,12 @@ def cookies_delete():
 @sharepoint_bp.route('/api/sharepoint/info', methods=['POST'])
 def info():
     _cleanup_old_jobs()
-    url = ((request.get_json(silent=True) or {}).get('url') or '').strip()
+    payload = request.get_json(silent=True) or {}
+    url = (payload.get('url') or '').strip()
     if not _valid_url(url):
         return jsonify({'success': False, 'error': 'Please enter a valid URL.', 'category': 'invalid_url'}), 400
 
-    cookies = _snapshot_cookies(client_id())
+    cookies = request_cookie_file(payload) or _snapshot_cookies(client_id())
     try:
         service = SharePointDownloaderService(current_app.config['OUTPUT_FOLDER'], cookies_file=cookies)
         data = service.get_info(url)
@@ -181,18 +183,19 @@ def info():
     finally:
         _remove_quietly(cookies)
 
-def _background_download(job_id, app, owner, url, mode, format_id):
+def _background_download(job_id, app, owner, url, mode, format_id, cookie_file=None):
     if not download_semaphore.acquire(timeout=120):
         message = 'Too many downloads in progress. Please wait and try again.'
         _set(job_id, status='error', error=message, category='rate_limited', retry_possible=True)
         registry.fail(job_id, message, 'rate_limited')
+        _remove_quietly(cookie_file)
         return
 
-    cookies = None
+    cookies = cookie_file
     try:
         with app.app_context():
             _set(job_id, status='downloading', progress=0)
-            cookies = _snapshot_cookies(owner)
+            cookies = cookies or _snapshot_cookies(owner)
             service = SharePointDownloaderService(app.config['OUTPUT_FOLDER'], cookies_file=cookies)
             parts = {}
 
@@ -260,7 +263,7 @@ def download():
     app = current_app._get_current_object()
     threading.Thread(
         target=_background_download,
-        args=(job_id, app, owner, url, mode, format_id),
+        args=(job_id, app, owner, url, mode, format_id, request_cookie_file(data)),
         daemon=True,
         name=f'sharepoint-{job_id[:8]}',
     ).start()

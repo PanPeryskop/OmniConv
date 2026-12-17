@@ -124,7 +124,7 @@ function sharePointFormat(formatId) {
     return formatId === "bestaudio/best" ? "audio" : "auto";
 }
 
-async function startMedia({ url, formatId, formatLabel, isPlaylist, title, thumbnail, source }) {
+async function startMedia({ url, formatId, formatLabel, isPlaylist, title, thumbnail, source, storeId, withCookies }) {
     const sharepoint = OC.isSharePoint(url);
     if (sharepoint) {
         formatId = sharePointFormat(formatId);
@@ -141,7 +141,7 @@ async function startMedia({ url, formatId, formatLabel, isPlaylist, title, thumb
         formatLabel,
         isPlaylist: !!isPlaylist,
         statusText: OC.t("stStarting"),
-        payload: { url, formatId, isPlaylist: !!isPlaylist }
+        payload: { url, formatId, isPlaylist: !!isPlaylist, storeId: storeId || null, withCookies: sharepoint || !!withCookies }
     });
     if (source !== "popup") notifyStart(job);
     runMedia(job.id);
@@ -151,16 +151,18 @@ async function startMedia({ url, formatId, formatLabel, isPlaylist, title, thumb
 async function runMedia(id) {
     const job = await getJob(id);
     if (!job) return;
-    const { url, formatId, isPlaylist } = job.payload;
+    const { url, formatId, isPlaylist, storeId, withCookies } = job.payload;
     try {
+        const cookies = withCookies ? await OC.loginCookies(url, storeId) : null;
+        const extra = cookies ? { cookies } : {};
         const data = job.provider === "sharepoint"
             ? await OC.api("/api/sharepoint/download", {
                 method: "POST",
-                json: { url, mode: formatId, title: job.titleIsUrl ? "" : job.title }
+                json: { url, mode: formatId, title: job.titleIsUrl ? "" : job.title, ...extra }
             })
             : await OC.api("/api/youtube/download", {
                 method: "POST",
-                json: { url, format_id: formatId, is_playlist: isPlaylist }
+                json: { url, format_id: formatId, is_playlist: isPlaylist, ...extra }
             });
         await transitionJob(id, ["starting"], { status: "processing", serverJobId: data.job_id, statusText: OC.t("stQueued"), misses: 0 });
         schedulePoll(0);
@@ -433,6 +435,9 @@ async function pollJob(job) {
             const route = job.provider === "sharepoint" ? "sharepoint" : "youtube";
             const s = await OC.api(`/api/${route}/status/${job.serverJobId}`, { timeout: 10000 });
             if (s.status === "error") {
+                if (OC.LOGIN_ERRORS.includes(s.category) && !job.payload.withCookies && (await OC.getSettings()).browserCookies) {
+                    return retryWithLogin(job);
+                }
                 return failJob(job.id, new OC.ApiError(s.error || OC.t("errUnknown"), { retryable: s.retry_possible !== false }));
             }
             if (s.status === "completed") return completeJob(job.id, s.filename);
@@ -463,6 +468,17 @@ async function pollJob(job) {
         if (misses >= MAX_MISSES) return failJob(job.id, e);
         await transitionJob(job.id, ["processing"], { misses, statusText: OC.t("stReconnecting") });
     }
+}
+
+async function retryWithLogin(job) {
+    const next = await transitionJob(job.id, ["processing"], {
+        status: "starting",
+        serverJobId: null,
+        progress: 0,
+        statusText: OC.t("stRetryLogin"),
+        payload: { ...job.payload, withCookies: true }
+    });
+    if (next) runMedia(job.id);
 }
 
 async function completeJob(id, serverFilename, extra = {}) {
@@ -678,7 +694,7 @@ browser.contextMenus.onClicked.addListener(async (info, tab) => {
         const preset = id === "dl-best" ? (await OC.getSettings()).defaultQuality : id === "dl-audio" ? "audio" : id.slice(5);
         const fmt = OC.presetFormat(preset);
         const title = tab && OC.singleVideoUrl(tab.url) === url ? tab.title : null;
-        return startMedia({ url, formatId: fmt.formatId, formatLabel: fmt.formatLabel, title, source: "menu" });
+        return startMedia({ url, formatId: fmt.formatId, formatLabel: fmt.formatLabel, title, source: "menu", storeId: tab && tab.cookieStoreId });
     }
     if (id.startsWith("img-to-")) return startConvert({ sourceUrl: info.srcUrl, target: id.slice(7), source: "menu" });
     if (id === "img-ocr") return startConvert({ sourceUrl: info.srcUrl, kind: "ocr", source: "menu" });
@@ -704,7 +720,8 @@ browser.commands.onCommand.addListener(async (command, tab) => {
         formatId: fmt.formatId,
         formatLabel: fmt.formatLabel,
         title: active.title,
-        source: "command"
+        source: "command",
+        storeId: active.cookieStoreId
     });
 });
 

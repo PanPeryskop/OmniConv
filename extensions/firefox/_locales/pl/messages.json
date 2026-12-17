@@ -414,7 +414,7 @@
     "message": "Otwórz w aplikacji"
   },
   "errSharePointAuth": {
-    "message": "SharePoint wymaga zalogowania. Dodaj cookies w aplikacji."
+    "message": "SharePoint nie wpuścił OmniConv. Odśwież stronę, żeby Firefox odnowił logowanie, i spróbuj ponownie."
   },
   "errNoText": {
     "message": "Za mało tekstu na tej stronie."
@@ -487,5 +487,14 @@
   },
   "optServerManaged": {
     "message": "Ustawione przez politykę Firefoksa."
+  },
+  "optBrowserCookies": {
+    "message": "Używaj logowania z Firefoksa"
+  },
+  "optBrowserCookiesDesc": {
+    "message": "Przekazuje cookies strony do Twojego serwera OmniConv przy SharePoincie, a przy innych stronach wtedy, gdy wymagają logowania. Serwer usuwa je po pobraniu."
+  },
+  "stRetryLogin": {
+    "message": "Ponawiam z logowaniem z Firefoksa…"
   }
 }

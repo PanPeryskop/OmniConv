@@ -9,6 +9,7 @@ const state = {
     view: null,
     yt: null,
     sp: false,
+    withCookies: false,
     ytMode: "video",
     info: null,
     chips: [],
@@ -208,7 +209,9 @@ async function loadInfo(force) {
         const route = state.sp ? "sharepoint" : "youtube";
         let info = force ? null : await OC.cacheGet(`info:${url}`, INFO_TTL);
         if (!info) {
-            info = await OC.api(`/api/${route}/info`, { method: "POST", json: { url }, timeout: 120000 });
+            const cookies = state.sp || state.withCookies ? await OC.loginCookies(url, state.tab.storeId) : null;
+            const json = cookies ? { url, cookies } : { url };
+            info = await OC.api(`/api/${route}/info`, { method: "POST", json, timeout: 120000 });
             OC.cacheSet(`info:${url}`, info).catch(() => {});
         }
         if (token !== state.loadToken) return;
@@ -217,6 +220,10 @@ async function loadInfo(force) {
         else renderInfo(info, url);
     } catch (e) {
         if (token !== state.loadToken) return;
+        if (!state.sp && !state.withCookies && OC.LOGIN_ERRORS.includes(e.category) && state.settings.browserCookies) {
+            state.withCookies = true;
+            return loadInfo(true);
+        }
         $("mediaCard").className = "card";
         if (!provisionalThumb) setThumb(null);
         if (e.offline) return showOffline();
@@ -304,7 +311,9 @@ async function startDownload() {
                 formatLabel: state.selected.label,
                 isPlaylist: playlist,
                 title: (info && info.title) || (!playlist && state.tab.title) || null,
-                thumbnail: (info && info.thumbnail) || ytThumb(url)
+                thumbnail: (info && info.thumbnail) || ytThumb(url),
+                storeId: state.tab.storeId,
+                withCookies: state.withCookies
             }
         });
         state.highlight = id;
@@ -642,7 +651,7 @@ async function init() {
 
     try {
         const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-        if (tab) state.tab = { id: tab.id, url: tab.url || "", title: tab.title || "" };
+        if (tab) state.tab = { id: tab.id, url: tab.url || "", title: tab.title || "", storeId: tab.cookieStoreId || null };
     } catch {
         state.tab = { url: "", title: "" };
     }

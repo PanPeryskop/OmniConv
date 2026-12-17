@@ -6,6 +6,7 @@ const OC = (() => {
         subfolder: "OmniConv",
         smartRename: false,
         notifications: true,
+        browserCookies: true,
         theme: "dark",
         language: "auto",
         ocrLang: (browser.i18n.getUILanguage() || "en").toLowerCase().startsWith("pl") ? "pl" : "en"
@@ -64,6 +65,8 @@ const OC = (() => {
     };
 
     const ACTIVE_STATES = new Set(["starting", "processing", "saving"]);
+
+    const LOGIN_ERRORS = ["auth", "age_restricted"];
 
     class ApiError extends Error {
         constructor(message, extra = {}) {
@@ -231,6 +234,39 @@ const OC = (() => {
         return null;
     }
 
+    function cookieLine(c) {
+        const domain = c.hostOnly || c.domain.startsWith(".") ? c.domain : `.${c.domain}`;
+        return [
+            (c.httpOnly ? "#HttpOnly_" : "") + domain,
+            c.hostOnly ? "FALSE" : "TRUE",
+            c.path || "/",
+            c.secure ? "TRUE" : "FALSE",
+            c.session || !c.expirationDate ? 0 : Math.floor(c.expirationDate),
+            c.name,
+            c.value
+        ].join("\t");
+    }
+
+    async function cookieText(url, storeId) {
+        const query = storeId ? { url, storeId } : { url };
+        let cookies;
+        try {
+            cookies = await browser.cookies.getAll(query);
+        } catch {
+            cookies = await browser.cookies.getAll({ ...query, firstPartyDomain: null });
+        }
+        return cookies.filter(c => c.name && !/[\t\r\n]/.test(c.name + c.value)).map(cookieLine).join("\n");
+    }
+
+    async function loginCookies(url, storeId) {
+        if (!(await getSettings()).browserCookies) return null;
+        try {
+            return (await cookieText(url, storeId)) || null;
+        } catch {
+            return null;
+        }
+    }
+
     function isSharePoint(url) {
         try {
             const host = new URL(url).hostname.toLowerCase();
@@ -368,7 +404,7 @@ const OC = (() => {
 
     return {
         DEFAULTS, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, CARD_EXT, COMPRESS_LEVELS, APP_PAGES,
-        ACTIVE_STATES, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
+        ACTIVE_STATES, LOGIN_ERRORS, loginCookies, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
         presetFormat, serverFormatLabel, labelHeight, youtubeParts, singleVideoUrl, isSharePoint, isWebUrl,
         filenameFromUrl, extOf, fileTypeForUrl, sanitizeFilename, sanitizeFolder, stripJobSuffix, filenameFor,
         targetLabel, formatBytes, formatDuration, uid, isActive, cacheGet, cacheSet
