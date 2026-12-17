@@ -1,7 +1,6 @@
 import ctypes
 import json
 import logging
-import math
 import os
 import re
 import shutil
@@ -16,7 +15,7 @@ import webbrowser
 
 try:
     import pystray
-    from PIL import Image, ImageDraw, ImageEnhance
+    from PIL import Image, ImageDraw
     TRAY_AVAILABLE = True
 except ImportError:
     TRAY_AVAILABLE = False
@@ -301,42 +300,30 @@ def set_autostart(enable):
     )
 
 
-def render_icon_master(size=1024):
-    top, bottom = (167, 139, 250), (99, 102, 241)
-    gradient = Image.new('RGBA', (size, size))
-    draw = ImageDraw.Draw(gradient)
-    for y in range(size):
-        t = y / (size - 1)
-        color = tuple(round(top[i] + (bottom[i] - top[i]) * t) for i in range(3)) + (255,)
-        draw.line([(0, y), (size, y)], fill=color)
+def taskbar_is_light():
+    if not IS_WINDOWS:
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize') as key:
+            return winreg.QueryValueEx(key, 'SystemUsesLightTheme')[0] == 1
+    except OSError:
+        return False
 
-    mask = Image.new('L', (size, size), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, size - 1, size - 1], radius=int(size * 0.24), fill=255)
-    icon = gradient
-    icon.putalpha(mask)
 
+def render_icon_master(size=1024, light=None):
+    light = taskbar_is_light() if light is None else light
+    black, white = (0, 0, 0, 255), (255, 255, 255, 255)
+    disc, mark = (black, white) if light else (white, black)
+    icon = Image.new('RGBA', (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(icon)
-    cx = cy = size / 2
-    radius = size * 0.27
-    width = int(size * 0.095)
-    head = size * 0.15
-    white = (255, 255, 255, 255)
-    box = [cx - radius, cy - radius, cx + radius, cy + radius]
-    for start, end in ((200, 330), (20, 150)):
-        draw.arc(box, start=start, end=end, fill=white, width=width)
-        a0 = math.radians(start)
-        sx = cx + (radius - width / 2) * math.cos(a0)
-        sy = cy + (radius - width / 2) * math.sin(a0)
-        draw.ellipse([sx - width / 2, sy - width / 2, sx + width / 2, sy + width / 2], fill=white)
-        a1 = math.radians(end)
-        mid = radius - width / 2
-        px, py = cx + mid * math.cos(a1), cy + mid * math.sin(a1)
-        tx, ty = -math.sin(a1), math.cos(a1)
-        nx, ny = math.cos(a1), math.sin(a1)
-        tip = (px + tx * head * 0.95, py + ty * head * 0.95)
-        left = (px + nx * head * 0.75 - tx * head * 0.15, py + ny * head * 0.75 - ty * head * 0.15)
-        right = (px - nx * head * 0.75 - tx * head * 0.15, py - ny * head * 0.75 - ty * head * 0.15)
-        draw.polygon([tip, left, right], fill=white)
+    draw.ellipse([0, 0, size - 1, size - 1], fill=disc)
+    unit = size / 32
+    points = [(10.5 * unit, 16.5 * unit), (14.5 * unit, 20.5 * unit), (22 * unit, 12.5 * unit)]
+    width = round(3.2 * unit)
+    draw.line(points, fill=mark, width=width, joint='curve')
+    for x, y in (points[0], points[-1]):
+        draw.ellipse([x - width / 2, y - width / 2, x + width / 2, y + width / 2], fill=mark)
     return icon
 
 
@@ -346,10 +333,8 @@ ICON_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 def build_frames(master, dimmed):
     source = master
     if dimmed:
-        rgb = ImageEnhance.Color(master).enhance(0.1)
-        rgb = ImageEnhance.Brightness(rgb).enhance(0.85)
-        rgb.putalpha(master.getchannel('A'))
-        source = rgb
+        source = master.copy()
+        source.putalpha(master.getchannel('A').point(lambda a: a * 45 // 100))
     return {s: source.resize((s, s), Image.Resampling.LANCZOS) for s in ICON_SIZES}
 
 
