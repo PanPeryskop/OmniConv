@@ -39,6 +39,25 @@
 
 ## Quick Start
 
+### Windows installer
+
+Download `OmniConv_Setup_<version>.exe` from Releases and run it. No admin rights are needed. Setup checks the graphics card and memory, then sets up everything else:
+
+- uv, Python and the libraries, plus GPU OCR on NVIDIA cards
+- FFmpeg and LM Studio through winget, if they are missing
+- AI models picked for the hardware. They download in the background after setup, and the choice goes into `.env`. Values you set yourself are kept.
+- Start menu and desktop shortcuts, start with Windows, and the Firefox extension
+
+"Repair OmniConv" in the Start menu runs the setup steps again. Updating keeps `.env`, `data`, `outputs` and `uploads`. When you uninstall, Setup asks whether to delete them too.
+
+To build the installer, install Inno Setup 6 (`winget install JRSoftware.InnoSetup`), then run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Version 4.0.0
+```
+
+The result is in `installer\dist`.
+
 ### Prerequisites
 
 - Python

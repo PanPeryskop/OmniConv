@@ -206,6 +206,32 @@ def latest_version(package, timeout=4):
         return json.load(response)['info']['version']
 
 
+def find_uv():
+    local = os.path.join(os.path.expanduser('~'), '.local', 'bin', 'uv.exe' if IS_WINDOWS else 'uv')
+    return shutil.which('uv') or (local if os.path.exists(local) else None)
+
+
+def find_lms():
+    local = os.path.join(os.path.expanduser('~'), '.lmstudio', 'bin', 'lms.exe' if IS_WINDOWS else 'lms')
+    return local if os.path.exists(local) else shutil.which('lms')
+
+
+def start_lmstudio_server():
+    if os.environ.get('OMNICONV_LMSTUDIO_AUTOSTART', '1') == '0' or port_in_use(1234):
+        return
+    lms = find_lms()
+    if not lms:
+        return
+    try:
+        result = subprocess.run(
+            [lms, 'server', 'start'], capture_output=True, text=True, timeout=120,
+            creationflags=CREATE_NO_WINDOW if IS_WINDOWS else 0,
+        )
+        logging.info('LM Studio server start: exit %s', result.returncode)
+    except Exception as e:
+        logging.warning('LM Studio server could not be started: %s', e)
+
+
 def update_yt_dlp():
     if FROZEN or '--no-update' in ARGS or os.environ.get('OMNICONV_NO_UPDATE'):
         return None
@@ -220,7 +246,7 @@ def update_yt_dlp():
         return None
     logging.info('Updating yt-dlp %s -> %s', current, latest)
     spec = f'yt-dlp[default]=={latest}'
-    uv = shutil.which('uv')
+    uv = find_uv()
     if uv:
         cmd = [uv, 'pip', 'install', '--python', sys.executable, '--quiet', spec]
     else:
@@ -479,6 +505,7 @@ class TrayApp:
 
     def boot(self, icon):
         icon.visible = True
+        threading.Thread(target=start_lmstudio_server, daemon=True, name='lmstudio').start()
         self.set_state('updating')
         updated = update_yt_dlp()
         if updated:
@@ -537,6 +564,7 @@ def main():
         TrayApp(local_ip).run()
         return
 
+    threading.Thread(target=start_lmstudio_server, daemon=True, name='lmstudio').start()
     update_yt_dlp()
     app = create_application(local_ip)
     if OPEN_BROWSER:
