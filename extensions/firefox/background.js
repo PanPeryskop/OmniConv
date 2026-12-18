@@ -164,7 +164,8 @@ async function runMedia(id) {
                 method: "POST",
                 json: { url, format_id: formatId, is_playlist: isPlaylist, ...extra }
             });
-        await transitionJob(id, ["starting"], { status: "processing", serverJobId: data.job_id, statusText: OC.t("stQueued"), misses: 0 });
+        const next = await transitionJob(id, ["starting"], { status: "processing", serverJobId: data.job_id, statusText: OC.t("stQueued"), misses: 0 });
+        if (!next) return cancelOnServer(job, data.job_id);
         schedulePoll(0);
     } catch (e) {
         const current = await getJob(id);
@@ -238,13 +239,14 @@ async function runCompress(id) {
         const sizeMb = (uploaded.size || 0) / 1048576;
         const json = { file_id: uploaded.file_id, mode: preset.pdf, target_size_mb: Math.max(0.05, +(sizeMb * preset.factor).toFixed(2)) };
         const res = await OC.api("/api/compress", { method: "POST", json });
-        await transitionJob(id, ["starting"], {
+        const next = await transitionJob(id, ["starting"], {
             status: "processing",
             serverJobId: res.data.job_id,
             inputSize: uploaded.size || null,
             statusText: OC.t("stCompressing"),
             misses: 0
         });
+        if (!next) return cancelOnServer(job, res.data.job_id);
         schedulePoll(0);
     } catch (e) {
         const current = await getJob(id);
@@ -391,12 +393,13 @@ async function runConvert(id) {
             method: "POST",
             json: { file_id: uploaded.file_id, output_format: target }
         });
-        await transitionJob(id, ["starting"], {
+        const next = await transitionJob(id, ["starting"], {
             status: "processing",
             serverJobId: res.data.job_id,
             statusText: OC.t("stConverting"),
             misses: 0
         });
+        if (!next) return cancelOnServer(job, res.data.job_id);
         schedulePoll(0);
     } catch (e) {
         const current = await getJob(id);
@@ -429,6 +432,12 @@ async function pollOnce() {
     if (pending) schedulePoll();
 }
 
+function mediaStatus(status) {
+    if (status.status_text === "processing") return OC.t("stProcessing");
+    if (status.status_text === "queued" || status.status === "pending") return OC.t("stQueued");
+    return status.status_text || OC.t("stDownloading");
+}
+
 async function pollJob(job) {
     try {
         if (job.kind === "media") {
@@ -440,12 +449,13 @@ async function pollJob(job) {
                 }
                 return failJob(job.id, new OC.ApiError(s.error || OC.t("errUnknown"), { retryable: s.retry_possible !== false }));
             }
+            if (s.status === "cancelled") return transitionJob(job.id, ["processing"], { status: "cancelled", statusText: "" });
             if (s.status === "completed") return completeJob(job.id, s.filename);
             await transitionJob(job.id, ["processing"], {
                 progress: s.progress || 0,
                 speed: s.speed || null,
                 eta: s.eta != null ? s.eta : null,
-                statusText: s.status_text || (s.status === "pending" ? OC.t("stQueued") : OC.t("stDownloading")),
+                statusText: mediaStatus(s),
                 misses: 0
             });
             return;
@@ -517,6 +527,7 @@ async function completeJob(id, serverFilename, extra = {}) {
     try {
         const downloadId = await browser.downloads.download({
             url: base + path,
+            headers: Object.entries(OC.accessHeaders(settings)).map(([name, value]) => ({ name, value })),
             filename: folder ? `${folder}/${safe}` : safe,
             saveAs: !!settings.saveAs,
             conflictAction: "uniquify"
@@ -589,6 +600,12 @@ async function retryJob(id) {
     (runners[job.kind] || runConvert)(id);
 }
 
+function cancelOnServer(job, serverJobId) {
+    const route = job.kind !== "media" ? "" : job.provider === "sharepoint" ? "/sharepoint" : "/youtube";
+    return OC.api(`/api${route}/cancel/${serverJobId}`, { method: "POST", timeout: 5000 })
+        .catch(error => console.warn("The server job could not be cancelled", error));
+}
+
 async function cancelJob(id) {
     const job = await getJob(id);
     if (!job || !OC.isActive(job)) return;
@@ -599,9 +616,7 @@ async function cancelJob(id) {
             job.downloadId = null;
         }
     }
-    if (job.kind !== "media" && job.serverJobId && job.status === "processing") {
-        OC.api(`/api/cancel/${job.serverJobId}`, { method: "POST", timeout: 5000 }).catch(() => {});
-    }
+    if (job.serverJobId && job.status === "processing") cancelOnServer(job, job.serverJobId);
     await patchJob(id, { status: "cancelled", statusText: "", speed: null, eta: null });
 }
 

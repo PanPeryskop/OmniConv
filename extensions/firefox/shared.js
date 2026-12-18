@@ -1,6 +1,7 @@
 const OC = (() => {
     const DEFAULTS = {
         serverUrl: "http://127.0.0.1:5000",
+        accessCode: "",
         defaultQuality: "best",
         saveAs: false,
         subfolder: "OmniConv",
@@ -51,7 +52,7 @@ const OC = (() => {
         { path: "/pdf", key: "pagePdf", icon: "pdf" },
         { path: "/anki", key: "pageAnki", icon: "cards" },
         { path: "/about", key: "pageFormats", icon: "info" },
-        { path: "/dashboard", key: "pageJobs", icon: "stats" }
+        { path: "/jobs", key: "pageJobs", icon: "stats" }
     ];
 
     const MIME_EXT = {
@@ -141,12 +142,13 @@ const OC = (() => {
     }
 
     async function api(path, { method = "GET", json, body, timeout = 30000, server } = {}) {
-        const base = normalizeServer(server || (await getSettings()).serverUrl);
+        const settings = await getSettings();
+        const base = normalizeServer(server || settings.serverUrl);
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), timeout);
-        const init = { method, signal: ctrl.signal, credentials: "include" };
+        const init = { method, signal: ctrl.signal, credentials: "include", headers: accessHeaders(settings) };
         if (json !== undefined) {
-            init.headers = { "Content-Type": "application/json" };
+            init.headers["Content-Type"] = "application/json";
             init.body = JSON.stringify(json);
         } else if (body) {
             init.body = body;
@@ -168,9 +170,13 @@ const OC = (() => {
         }
         if (!res.ok || (data && data.success === false)) {
             const err = data && data.error;
-            const message = (typeof err === "string" ? err : err && err.message) || `HTTP ${res.status}`;
+            const code = err && err.code;
+            const accessError = { err_access_code: "errAccessCode", err_access_lan_off: "errAccessOff" }[code];
+            const message = accessError ? t(accessError)
+                : (typeof err === "string" ? err : err && err.message) || `HTTP ${res.status}`;
             throw new ApiError(message, {
                 status: res.status,
+                code,
                 retryable: !(data && data.retry_possible === false),
                 category: data && data.category
             });
@@ -178,10 +184,23 @@ const OC = (() => {
         return data;
     }
 
+    function accessHeaders(settings) {
+        return settings.accessCode ? { "X-OmniConv-Code": settings.accessCode } : {};
+    }
+
     async function ping(server) {
         try {
             await api("/api/capabilities", { timeout: 3000, server });
             return true;
+        } catch {
+            return false;
+        }
+    }
+
+    function isPrivateChannel(server) {
+        try {
+            const url = new URL(normalizeServer(server));
+            return url.protocol === "https:" || /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/i.test(url.hostname);
         } catch {
             return false;
         }
@@ -259,7 +278,8 @@ const OC = (() => {
     }
 
     async function loginCookies(url, storeId) {
-        if (!(await getSettings()).browserCookies) return null;
+        const settings = await getSettings();
+        if (!settings.browserCookies || !isPrivateChannel(settings.serverUrl)) return null;
         try {
             return (await cookieText(url, storeId)) || null;
         } catch {
@@ -404,7 +424,7 @@ const OC = (() => {
 
     return {
         DEFAULTS, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, CARD_EXT, COMPRESS_LEVELS, APP_PAGES,
-        ACTIVE_STATES, LOGIN_ERRORS, loginCookies, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
+        ACTIVE_STATES, LOGIN_ERRORS, loginCookies, accessHeaders, isPrivateChannel, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
         presetFormat, serverFormatLabel, labelHeight, youtubeParts, singleVideoUrl, isSharePoint, isWebUrl,
         filenameFromUrl, extOf, fileTypeForUrl, sanitizeFilename, sanitizeFolder, stripJobSuffix, filenameFor,
         targetLabel, formatBytes, formatDuration, uid, isActive, cacheGet, cacheSet

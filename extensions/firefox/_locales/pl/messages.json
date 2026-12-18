@@ -496,5 +496,20 @@
   },
   "stRetryLogin": {
     "message": "Ponawiam z logowaniem z Firefoksa…"
+  },
+  "errAccessCode": {
+    "message": "OmniConv wymaga kodu dostępu. Wpisz go w opcjach rozszerzenia."
+  },
+  "errAccessOff": {
+    "message": "Dostęp z innych urządzeń jest wyłączony. Włącz go w OmniConv pod przyciskiem „Telefon”."
+  },
+  "optAccessCode": {
+    "message": "Kod dostępu"
+  },
+  "optAccessCodeDesc": {
+    "message": "Potrzebny tylko, gdy OmniConv działa na innym komputerze. Znajdziesz go w OmniConv pod przyciskiem „Telefon”."
+  },
+  "optCookiesBlocked": {
+    "message": "Ciasteczka logowania nie są wysyłane do tego serwera, bo połączenie nie jest szyfrowane. Pobieranie wymagające logowania nie zadziała."
   }
 }

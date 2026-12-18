@@ -496,5 +496,20 @@
   },
   "stRetryLogin": {
     "message": "Retrying with your Firefox sign-in…"
+  },
+  "errAccessCode": {
+    "message": "OmniConv needs an access code. Enter it in the extension options."
+  },
+  "errAccessOff": {
+    "message": "Access from other devices is turned off in OmniConv. Turn it on there under \"Phone\"."
+  },
+  "optAccessCode": {
+    "message": "Access code"
+  },
+  "optAccessCodeDesc": {
+    "message": "Needed only when OmniConv runs on another computer. You will find it in OmniConv under \"Phone\"."
+  },
+  "optCookiesBlocked": {
+    "message": "Login cookies are not sent to this server, because the connection is not encrypted. Downloads that need a login will not work."
   }
 }

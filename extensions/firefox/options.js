@@ -54,6 +54,8 @@ async function init() {
     $("serverUrl").value = s.serverUrl;
     $("serverUrl").disabled = !!s.serverManaged;
     $("serverManaged").hidden = !s.serverManaged;
+    $("accessCode").value = s.accessCode;
+    $("cookieWarning").hidden = OC.isPrivateChannel(s.serverUrl);
     quality.value = s.defaultQuality;
     $("subfolder").value = s.subfolder;
     $("saveAs").checked = s.saveAs;
@@ -77,9 +79,15 @@ async function init() {
         const value = OC.normalizeServer(e.target.value);
         e.target.value = value;
         await save({ serverUrl: value });
+        $("cookieWarning").hidden = OC.isPrivateChannel(value);
         testServer();
     });
     $("testServer").addEventListener("click", testServer);
+    $("accessCode").addEventListener("change", async e => {
+        e.target.value = e.target.value.trim().toUpperCase();
+        await save({ accessCode: e.target.value });
+        testServer();
+    });
     quality.addEventListener("change", e => save({ defaultQuality: e.target.value }));
     $("subfolder").addEventListener("change", e => {
         const value = OC.sanitizeFolder(e.target.value);

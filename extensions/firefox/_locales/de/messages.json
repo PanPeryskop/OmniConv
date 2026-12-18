@@ -496,5 +496,20 @@
   },
   "stRetryLogin": {
     "message": "Neuer Versuch mit deiner Firefox-Anmeldung…"
+  },
+  "errAccessCode": {
+    "message": "OmniConv braucht einen Zugangscode. Gib ihn in den Einstellungen der Erweiterung ein."
+  },
+  "errAccessOff": {
+    "message": "Der Zugriff von anderen Geräten ist in OmniConv aus. Schalte ihn dort unter „Handy“ ein."
+  },
+  "optAccessCode": {
+    "message": "Zugangscode"
+  },
+  "optAccessCodeDesc": {
+    "message": "Nur nötig, wenn OmniConv auf einem anderen Computer läuft. Du findest ihn in OmniConv unter „Handy“."
+  },
+  "optCookiesBlocked": {
+    "message": "Anmelde-Cookies werden nicht an diesen Server gesendet, weil die Verbindung nicht verschlüsselt ist. Downloads mit Anmeldung funktionieren nicht."
   }
 }
