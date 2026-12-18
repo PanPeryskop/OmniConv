@@ -1,40 +1,118 @@
+import gzip
 import os
-import zipfile
 import tarfile
-import shutil
-from pathlib import Path
-from typing import List, Tuple
+import uuid
+import zipfile
+from pathlib import PurePosixPath
+from typing import Any, Dict, List, Tuple
 
-class ArchiveService:
-    def __init__(self, upload_folder: Path):
-        self.upload_folder = upload_folder
+from ..utils.file_handler import get_file_extension, get_file_type
+from ..utils.remote import check_free_space
 
-    def is_archive(self, filename: str) -> bool:
-        return filename.lower().endswith(('.zip', '.tar', '.tar.gz', '.tgz', '.rar', '.7z'))
+MAX_FILES = 500
+MAX_TOTAL_BYTES = 4 * 1024 ** 3
+MAX_RATIO = 200
+RATIO_FREE_BYTES = 64 * 1024 ** 2
+CHUNK = 1024 * 1024
 
-    def extract_archive(self, archive_path: str, extract_to: str) -> List[str]:
-        extracted_files = []
-        
-        try:
-            if archive_path.endswith('.zip'):
-                with zipfile.ZipFile(archive_path, 'r') as zip_ref:
-                    zip_ref.extractall(extract_to)
-                    extracted_files = [os.path.join(extract_to, f) for f in zip_ref.namelist()]
-            
-            elif archive_path.endswith(('.tar', '.tar.gz', '.tgz')):
-                with tarfile.open(archive_path, 'r:*') as tar_ref:
-                    tar_ref.extractall(extract_to)
-                    extracted_files = [os.path.join(extract_to, f) for f in tar_ref.getnames()]
-            
-        except Exception as e:
-            raise Exception(f"Failed to extract archive: {str(e)}")
-            
-        # Filter for files only
-        files_only = []
-        for f in extracted_files:
-            if os.path.isfile(f) and not os.path.basename(f).startswith('.'):
-                files_only.append(f)
-                
-        return files_only
 
-archive_service = ArchiveService(Path('uploads')) # path will be overriden
+class ArchiveError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+class _Budget:
+    def __init__(self, archive_size: int):
+        self.archive_size = max(1, archive_size)
+        self.total = 0
+
+    def add(self, count: int):
+        self.total += count
+        too_dense = self.total > RATIO_FREE_BYTES and self.total / self.archive_size > MAX_RATIO
+        if self.total > MAX_TOTAL_BYTES or too_dense:
+            raise ArchiveError('err_archive_too_large', 'The archive unpacks to too much data')
+
+
+def _base_name(member: str) -> str:
+    return PurePosixPath(member.replace('\\', '/')).name
+
+
+def _wanted(member: str) -> bool:
+    parts = PurePosixPath(member.replace('\\', '/')).parts
+    return bool(parts) and '__MACOSX' not in parts and not parts[-1].startswith('.')
+
+
+def _copy(source, folder: str, name: str, budget: _Budget) -> Dict[str, Any]:
+    file_id = str(uuid.uuid4())
+    extension = get_file_extension(name)
+    path = os.path.join(folder, f'{file_id}.{extension}')
+    try:
+        with open(path, 'wb') as out:
+            while chunk := source.read(CHUNK):
+                budget.add(len(chunk))
+                out.write(chunk)
+    except BaseException:
+        if os.path.exists(path):
+            os.remove(path)
+        raise
+    return {'file_id': file_id, 'path': path, 'name': name}
+
+
+def _zip_members(path: str):
+    with zipfile.ZipFile(path) as archive:
+        for info in archive.infolist():
+            if not info.is_dir():
+                if info.flag_bits & 1:
+                    raise ArchiveError('err_archive_password', 'The archive is password protected')
+                yield info.filename, lambda info=info: archive.open(info)
+
+
+def _tar_members(path: str):
+    with tarfile.open(path, 'r:*') as archive:
+        for member in archive:
+            if member.isreg():
+                yield member.name, lambda member=member: archive.extractfile(member)
+
+
+def _gzip_members(path: str, original_name: str):
+    name = original_name[:-3] if original_name.lower().endswith('.gz') else original_name
+    yield name, lambda: gzip.open(path, 'rb')
+
+
+def _members(path: str, original_name: str):
+    if zipfile.is_zipfile(path):
+        return _zip_members(path)
+    if tarfile.is_tarfile(path):
+        return _tar_members(path)
+    with open(path, 'rb') as handle:
+        if handle.read(2) == b'\x1f\x8b':
+            return _gzip_members(path, original_name)
+    raise ArchiveError('err_archive_unsupported', 'Only ZIP, TAR, TGZ and GZ archives are supported')
+
+
+def extract_archive(path: str, original_name: str, folder: str) -> Tuple[List[Dict[str, Any]], List[str]]:
+    budget = _Budget(os.path.getsize(path))
+    files: List[Dict[str, Any]] = []
+    skipped: List[str] = []
+    try:
+        check_free_space(folder)
+        for member, opener in _members(path, original_name):
+            if not _wanted(member):
+                continue
+            name = _base_name(member)
+            if not get_file_type(name):
+                skipped.append(name)
+                continue
+            if len(files) >= MAX_FILES:
+                raise ArchiveError('err_archive_too_large', 'The archive has too many files')
+            with opener() as source:
+                files.append(_copy(source, folder, name, budget))
+    except BaseException as error:
+        for item in files:
+            if os.path.exists(item['path']):
+                os.remove(item['path'])
+        if isinstance(error, (zipfile.BadZipFile, tarfile.TarError, gzip.BadGzipFile, EOFError, NotImplementedError)):
+            raise ArchiveError('err_archive_damaged', 'The archive is damaged') from error
+        raise
+    return files, skipped

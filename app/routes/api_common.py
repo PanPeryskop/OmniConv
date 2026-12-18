@@ -1,8 +1,11 @@
 import os
+import threading
 import time
 from flask import jsonify, current_app, has_request_context
 
+from ..services.formats import describe_file
 from ..utils.client import client_id
+from ..utils.exceptions import public_message
 
 IDLE_STATUSES = ('uploaded', 'completed', 'failed', 'cancelled', 'error')
 
@@ -26,6 +29,8 @@ class JobStore(dict):
 conversion_jobs = JobStore()
 
 def api_response(data=None, error=None, success=True):
+    if error and error.get('message'):
+        error = {**error, 'message': public_message(error['message'])}
     return jsonify({'success': success, 'data': data, 'error': error})
 
 def touch_file(file_id):
@@ -48,36 +53,46 @@ def file_expiry(file_id):
     expires_at = mtime + hours * 3600
     return {'file_id': file_id, 'expires_at': int(expires_at * 1000), 'ttl_seconds': max(0, int(expires_at - time.time()))}
 
+def register_upload(file_id, path, filename, owner=None):
+    from ..utils.file_handler import get_file_type
+    details = describe_file(filename)
+    job = {
+        'status': 'uploaded',
+        'input_path': path,
+        'original_filename': filename,
+        'file_type': get_file_type(filename),
+        'output_formats': details['output_formats'],
+        'progress': 0,
+    }
+    if owner:
+        job['owner'] = owner
+    conversion_jobs[file_id] = job
+    return {
+        'file_id': file_id,
+        'filename': filename,
+        'file_type': job['file_type'],
+        'size': os.path.getsize(path),
+        **details,
+    }
+
 def register_result_file(path, filename=None, owner=None):
     from ..utils.file_handler import generate_file_id
     file_id = generate_file_id()
-    conversion_jobs[file_id] = {
-        'status': 'uploaded',
-        'input_path': path,
-        'original_filename': filename or os.path.basename(path),
-        'file_type': 'document',
-        'output_formats': get_output_formats_for_type('document'),
-        'progress': 0,
-        'owner': owner,
-    }
+    register_upload(file_id, path, filename or os.path.basename(path), owner)
     return file_id
 
-def unique_output_base(folder, base_name, suffix, extensions=('.pdf', '.zip', '.png', '.jpg')):
-    candidate = f"{base_name}_{suffix}"
-    counter = 2
-    while any(os.path.exists(os.path.join(folder, candidate + ext)) for ext in extensions):
-        candidate = f"{base_name}_{suffix}_{counter}"
-        counter += 1
-    return os.path.join(folder, candidate)
+_reserved_outputs = set()
+_reserved_lock = threading.Lock()
 
-def get_output_formats_for_type(file_type: str) -> list:
-    from ..services import AudioConverter, VideoConverter
-    if file_type == 'audio':
-        return sorted(AudioConverter.get_supported_output_formats())
-    elif file_type == 'video':
-        return sorted(VideoConverter.get_supported_output_formats())
-    elif file_type == 'image':
-        return sorted(['png', 'jpg', 'jpeg', 'webp', 'ico', 'ocr-pdf', 'ocr-docx', 'ocr-txt', 'ocr-md', 'ocr-html'])
-    elif file_type == 'document':
-        return sorted(['docx', 'html', 'md', 'ocr-docx', 'ocr-html', 'ocr-md', 'ocr-pdf', 'ocr-txt', 'pdf', 'txt', 'images', 'csv', 'xlsx', 'epub', 'cbz'])
-    return []
+def unique_output_base(folder, base_name, suffix, extensions=('.pdf', '.zip', '.png', '.jpg')):
+    with _reserved_lock:
+        candidate = f"{base_name}_{suffix}"
+        counter = 2
+        while True:
+            path = os.path.join(folder, candidate)
+            key = os.path.normcase(path)
+            if key not in _reserved_outputs and not any(os.path.exists(path + ext) for ext in extensions):
+                _reserved_outputs.add(key)
+                return path
+            candidate = f"{base_name}_{suffix}_{counter}"
+            counter += 1

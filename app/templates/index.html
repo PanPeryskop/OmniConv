@@ -7,9 +7,9 @@
 </section>
 
 <section class="converter-area">
-    <div class="tabs">
-        <button class="tab-btn active" onclick="switchMainTab('upload')" data-i18n="upload_tab">Upload File</button>
-        <button class="tab-btn" onclick="switchMainTab('url')" data-i18n="url_tab">From URL</button>
+    <div class="tabs" role="tablist" id="sourceTabs">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="upload" data-i18n="upload_tab">Upload File</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="url" data-i18n="url_tab">From URL</button>
     </div>
 
     <div class="panel drop-area" id="uploadZone">
@@ -24,20 +24,21 @@
             <h2 class="drop-heading" data-i18n="drop_heading">Drop your file here</h2>
             <p class="drop-subtext" data-i18n="drop_subtext">or click to browse files</p>
             <p class="drop-formats" data-i18n="convert_formats">Audio • Video • Images • PDF</p>
-            <input type="file" id="fileInput" class="file-picker" />
+            <input type="file" id="fileInput" class="file-picker" accept="{{ accepted_extensions() }}" aria-label="Choose a file" data-i18n-aria="choose_file" />
         </div>
         <div class="upload-status" id="uploadProgress">
             <div class="progress-track large">
                 <div class="progress-bar" id="progressFill"></div>
             </div>
             <p class="progress-label"><span id="progressText" data-i18n="uploading">Uploading...</span> <span id="progressPercent">0%</span></p>
+            <button type="button" class="btn btn-ghost hidden" id="cancelUpload" data-i18n="cancel">Cancel</button>
         </div>
     </div>
 
     <div class="panel hidden tab-content" id="urlZone" style="padding: var(--space-8); text-align: center;">
         <h2 class="drop-heading" data-i18n="paste_link">Paste Link</h2>
         <input type="url" id="urlInput" class="compress-url-input" placeholder="https://example.com/video.mp4" aria-label="URL" data-i18n-aria="paste_link">
-        <button class="btn btn-primary" onclick="submitUrl()" data-i18n="fetch_file">Fetch File</button>
+        <button type="button" class="btn btn-primary" id="urlSubmit" data-i18n="fetch_file">Fetch File</button>
     </div>
 
 
@@ -63,130 +64,78 @@
     </div>
 
     <div class="format-picker hidden" id="formatSelection">
-        <h3 class="section-label" data-i18n="choose_format">Choose Output Format</h3>
-        <div class="format-options" id="formatGrid"></div>
-    </div>
-
-    <div class="video-options hidden" id="videoOptions">
-        <h3 class="section-label" data-i18n="video_speed">Encoding speed</h3>
-        <div class="preset-selector">
-            <select id="presetSelect" class="preset-dropdown" aria-label="Encoding speed" data-i18n-aria="video_speed">
-                <option value="ultrafast" data-i18n="video_preset_ultrafast">Fastest (largest file)</option>
-                <option value="veryfast" data-i18n="video_preset_veryfast">Very fast</option>
-                <option value="fast" selected data-i18n="video_preset_fast">Fast (recommended)</option>
-                <option value="medium" data-i18n="video_preset_medium">Medium</option>
-                <option value="slow" data-i18n="video_preset_slow">Slow (smaller file)</option>
-            </select>
-            <p class="preset-hint" data-i18n="video_preset_hint">Faster means a bigger file, slower means better compression.</p>
-            <button class="btn btn-primary" id="startVideoConversion" style="margin-top: var(--space-4);">
-                <svg viewBox="0 0 24 24" style="width: 18px; height: 18px; margin-right: 8px;">
-                    <polygon points="5 3 19 12 5 21 5 3"/>
-                </svg>
-                <span data-i18n="convert_video">Convert video</span>
-            </button>
+        <h3 class="section-label" id="formatHeading" data-i18n="choose_format">Choose Output Format</h3>
+        <div role="radiogroup" aria-labelledby="formatHeading">
+            <div class="format-cards" id="formatGrid"></div>
+            <details class="more-formats" id="moreFormats">
+                <summary data-i18n="more_formats">More formats</summary>
+                <div class="format-options" id="moreFormatGrid"></div>
+            </details>
         </div>
-    </div>
 
-    <div class="video-options hidden" id="ocrOptions">
-        <h3 class="section-label" data-i18n="ocr_engine">OCR engine</h3>
-        <div class="preset-selector">
-            <select id="ocrSelect" class="preset-dropdown" aria-label="OCR engine" data-i18n-aria="ocr_engine"></select>
-            <p class="preset-hint" id="ocrEngineHint"></p>
-            {% with select_class='preset-dropdown', hint_class='preset-hint' %}{% include 'partials/ocr_rapid_options.html' %}{% endwith %}
-            <label class="check-row"><input type="checkbox" id="useLLM"><span data-i18n="ocr_ai_correction">Fix the text with AI</span></label>
-            <p class="preset-hint" id="ocrCorrectHint"></p>
-
-            <div id="ocrThemeContainer" class="hidden" style="margin-top: var(--space-2);">
-                <select id="ocrThemeSelect" class="preset-dropdown" aria-label="Theme" data-i18n-aria="ocr_theme">
-                    <option value="light" selected data-i18n="ocr_theme_light">Light</option>
-                    <option value="dark" data-i18n="ocr_theme_dark">Dark</option>
+        <div class="video-options hidden" id="videoOptions">
+            <h3 class="section-label" data-i18n="video_speed">Encoding speed</h3>
+            <div class="preset-selector">
+                <select id="presetSelect" class="preset-dropdown" aria-label="Encoding speed" data-i18n-aria="video_speed">
+                    <option value="auto" selected data-i18n="video_preset_auto">Automatic (recommended)</option>
+                    <option value="ultrafast" data-i18n="video_preset_ultrafast">Fastest (largest file)</option>
+                    <option value="veryfast" data-i18n="video_preset_veryfast">Very fast</option>
+                    <option value="fast" data-i18n="video_preset_fast">Fast</option>
+                    <option value="medium" data-i18n="video_preset_medium">Medium</option>
+                    <option value="slow" data-i18n="video_preset_slow">Slow (smaller file)</option>
                 </select>
+                <p class="preset-hint" data-i18n="video_preset_hint">Automatic copies the video without quality loss when the new format allows it. The other options always encode it again.</p>
             </div>
+        </div>
 
-            <div id="ocrCssContainer" class="hidden" style="margin-top: var(--space-2);">
-                <label class="check-row"><input type="checkbox" id="ocrLimitCss"><span data-i18n="ocr_css_limit">Limit CSS length</span></label>
-                <div id="ocrCssSliderContainer" class="hidden" style="padding-left: var(--space-4); margin-top: var(--space-2);">
-                    <input type="range" id="ocrCssLength" min="200" max="2000" step="100" value="1000" style="width: 100%;" aria-label="CSS" data-i18n-aria="ocr_css_limit">
-                    <div class="preset-hint" id="ocrCssValueDisplay"></div>
+        <div class="video-options hidden" id="gifOptions">
+            <h3 class="section-label" data-i18n="gif_options">GIF length and size</h3>
+            <div class="gif-fields">
+                <label><span data-i18n="gif_start">Start (s)</span><input type="number" class="preset-dropdown" id="gifStart" min="0" step="0.5" value="0"></label>
+                <label><span data-i18n="gif_length">Length (s)</span><input type="number" class="preset-dropdown" id="gifLength" min="0.5" max="60" step="0.5" value="10"></label>
+                <label><span data-i18n="gif_width">Width</span>
+                    <select class="preset-dropdown" id="gifWidth">
+                        <option value="320">320 px</option>
+                        <option value="480" selected>480 px</option>
+                        <option value="720">720 px</option>
+                        <option value="1080">1080 px</option>
+                    </select>
+                </label>
+            </div>
+            <p class="preset-hint" data-i18n="gif_hint">A GIF has no sound. It can be up to 60 seconds long, and longer ones get very large.</p>
+        </div>
+
+        <div class="video-options hidden" id="ocrOptions">
+            <h3 class="section-label" data-i18n="ocr_engine">OCR engine</h3>
+            <div class="preset-selector">
+                <select id="ocrSelect" class="preset-dropdown" aria-label="OCR engine" data-i18n-aria="ocr_engine"></select>
+                <p class="preset-hint" id="ocrEngineHint"></p>
+                {% with select_class='preset-dropdown', hint_class='preset-hint' %}{% include 'partials/ocr_rapid_options.html' %}{% endwith %}
+                <label class="check-row"><input type="checkbox" id="useLLM"><span data-i18n="ocr_ai_correction">Fix the text with AI</span></label>
+                <p class="preset-hint" id="ocrCorrectHint"></p>
+
+                <div id="ocrThemeContainer" class="hidden" style="margin-top: var(--space-2);">
+                    <select id="ocrThemeSelect" class="preset-dropdown" aria-label="Theme" data-i18n-aria="ocr_theme">
+                        <option value="light" selected data-i18n="ocr_theme_light">Light</option>
+                        <option value="dark" data-i18n="ocr_theme_dark">Dark</option>
+                    </select>
+                </div>
+
+                <div id="ocrCssContainer" class="hidden" style="margin-top: var(--space-2);">
+                    <label class="check-row"><input type="checkbox" id="ocrLimitCss"><span data-i18n="ocr_css_limit">Limit CSS length</span></label>
+                    <div id="ocrCssSliderContainer" class="hidden" style="padding-left: var(--space-4); margin-top: var(--space-2);">
+                        <input type="range" id="ocrCssLength" min="200" max="2000" step="100" value="1000" style="width: 100%;" aria-label="CSS" data-i18n-aria="ocr_css_limit">
+                        <div class="preset-hint" id="ocrCssValueDisplay"></div>
+                    </div>
                 </div>
             </div>
-            <button class="btn btn-primary" id="startOCRConversion" style="margin-top: var(--space-4);">
-                <svg viewBox="0 0 24 24" style="width: 18px; height: 18px; margin-right: 8px;">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                    <polyline points="14 2 14 8 20 8"></polyline>
-                    <line x1="16" y1="13" x2="8" y2="13"></line>
-                    <line x1="16" y1="17" x2="8" y2="17"></line>
-                </svg>
-                <span data-i18n="ocr_start">Recognize text</span>
-            </button>
         </div>
-    </div>
 
-<style>
-.video-options {
-    margin-top: var(--space-4);
-}
-.preset-selector {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-}
-.preset-dropdown {
-    width: 100%;
-    padding: var(--space-3) var(--space-4);
-    background: var(--surface-glass);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    color: var(--text-primary);
-    font-size: var(--text-base);
-    cursor: pointer;
-    transition: all var(--duration-fast);
-    appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23888' d='M2 4l4 4 4-4'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right var(--space-4) center;
-}
-.preset-dropdown:hover {
-    border-color: var(--border-default);
-}
-.preset-dropdown:focus {
-    outline: none;
-    border-color: var(--accent-primary);
-    box-shadow: 0 0 0 3px rgba(var(--accent-primary-rgb), 0.15);
-}
-.preset-dropdown option {
-    background: var(--bg-primary);
-    color: var(--text-primary);
-}
-.preset-hint {
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-    text-align: center;
-}
-.preset-hint:empty {
-    display: none;
-}
-.check-row {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2);
-    font-size: var(--text-sm);
-    color: var(--text-secondary);
-    cursor: pointer;
-}
-.check-row input {
-    width: 16px;
-    height: 16px;
-    accent-color: var(--accent-primary);
-}
-.check-row input:disabled + span {
-    opacity: 0.45;
-}
-.preset-dropdown option:disabled {
-    color: var(--text-muted);
-}
-</style>
+        <button type="button" class="btn btn-primary convert-btn" id="convertBtn" title="Ctrl + Enter">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span id="convertLabel"></span>
+        </button>
+    </div>
 
     <div class="panel conversion-status hidden" id="conversionProgress">
         <div class="status-header">
@@ -197,7 +146,8 @@
             <div class="progress-bar" id="conversionFill"></div>
         </div>
         <p class="status-message" id="conversionStatus" data-i18n="conv_status_preparing">Preparing file...</p>
-        <p class="job-bg-hint"><span data-i18n="jobs_bg_hint">You can close this page. The result will be waiting in</span> <a href="/dashboard#jobs" data-i18n="jobs_bg_hint_link">Jobs</a></p>
+        <p class="job-bg-hint"><span data-i18n="jobs_bg_hint">You can close this page. The result will be waiting in</span> <a href="/jobs" data-i18n="jobs_bg_hint_link">Jobs</a></p>
+        <button type="button" class="btn btn-ghost cancel-btn" id="cancelConversion" data-i18n="cancel">Cancel</button>
     </div>
 
     <div class="panel result-panel hidden" id="downloadSection">
@@ -209,15 +159,20 @@
         </div>
         <h3 class="result-heading" data-i18n="complete">Conversion Complete!</h3>
         <p class="result-filename" id="outputFilename">output.mp4</p>
-        <button class="btn btn-primary" id="downloadBtn">
+        <p class="result-note hidden" id="resultNote"></p>
+        <a class="btn btn-primary" id="downloadBtn" href="#" download>
             <svg viewBox="0 0 24 24">
                 <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
                 <polyline points="7 10 12 15 17 10"/>
                 <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
             <span data-i18n="download">Download File</span>
-        </button>
-        <button class="btn btn-ghost" id="convertAnother" style="margin-top: var(--space-4);" data-i18n="convert_another">Convert another file</button>
+        </a>
+        <div class="next-steps hidden" id="nextSteps"></div>
+        <div class="result-actions">
+            <button type="button" class="btn btn-ghost" id="otherFormat" data-i18n="other_format">Same file, another format</button>
+            <button type="button" class="btn btn-ghost" id="convertAnother" data-i18n="convert_another">Convert another file</button>
+        </div>
     </div>
 
     <div class="panel error-panel hidden" id="errorMessage">
@@ -230,7 +185,11 @@
         </div>
         <h3 class="error-heading" data-i18n="error_title">Something went wrong</h3>
         <p class="error-description" id="errorText" data-i18n="err_conversion_failed">An error occurred during conversion</p>
-        <button class="btn btn-primary" id="tryAgain" data-i18n="try_again">Try Again</button>
+        <p class="hidden" id="errorFormats"><a href="/about" data-i18n="see_formats">See supported formats</a></p>
+        <div class="result-actions">
+            <button type="button" class="btn btn-primary" id="tryAgain" data-i18n="try_again">Try Again</button>
+            <button type="button" class="btn btn-ghost" id="errorAnother" data-i18n="choose_other_file">Choose another file</button>
+        </div>
     </div>
 </section>
 
@@ -305,4 +264,8 @@
 </section>
 
 <section class="recent-history" id="recentHistory"></section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/converter.js') }}"></script>
 {% endblock %}

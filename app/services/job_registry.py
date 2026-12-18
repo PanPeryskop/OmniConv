@@ -1,7 +1,13 @@
+import logging
 import os
 import sqlite3
 import threading
 import time
+
+from ..utils.doc_cache import previews
+from ..utils.exceptions import public_message
+
+logger = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -103,8 +109,21 @@ class JobRegistry:
         self._write(
             "UPDATE jobs SET status = ?, error = ?, error_code = ?, finished_at = ?, expires_at = ? "
             "WHERE id = ? AND status = 'running'",
-            ('cancelled' if cancelled else 'failed', (str(error)[:500] if error else None), error_code, now,
+            ('cancelled' if cancelled else 'failed', (public_message(error) if error else None), error_code, now,
              now + self.retention_seconds, job_id),
+        )
+
+    def forget_deck_runs(self, owner, deck_id):
+        self._write(
+            "DELETE FROM jobs WHERE owner = ? AND kind = 'anki' AND src = ? AND dst = 'cards' AND status != 'running'",
+            (owner, deck_id),
+        )
+
+    def set_retention(self, hours):
+        self.retention_seconds = float(hours) * 3600
+        self._write(
+            "UPDATE jobs SET expires_at = finished_at + ? WHERE finished_at IS NOT NULL",
+            (self.retention_seconds,),
         )
 
     def move_output(self, job_id, output_path):
@@ -153,10 +172,11 @@ class JobRegistry:
             (path, time.time()),
         )
         if not still_used:
+            previews.release(path)
             try:
                 os.remove(path)
-            except OSError:
-                pass
+            except OSError as error:
+                logger.warning('Result file could not be removed: %s', error)
 
     def delete(self, job_id, owner):
         row = self.get(job_id, owner)
@@ -166,13 +186,14 @@ class JobRegistry:
         self._remove_file(row['output_path'])
         return True
 
-    def delete_finished(self, owner):
+    def delete_finished(self, owner, running=False):
         rows = self._read(
-            "SELECT id, output_path FROM jobs WHERE owner = ? AND status IN ('completed', 'failed', 'cancelled')",
-            (owner,),
+            "SELECT id, output_path FROM jobs WHERE owner = ? AND (status IN ('completed', 'failed', 'cancelled') OR ?)",
+            (owner, running),
         )
         for row in rows:
             self._write("DELETE FROM jobs WHERE id = ?", (row['id'],))
+            self._progress.pop(row['id'], None)
             self._remove_file(row['output_path'])
         return len(rows)
 
@@ -182,6 +203,9 @@ class JobRegistry:
             self._write("DELETE FROM jobs WHERE id = ?", (row['id'],))
             self._remove_file(row['output_path'])
         return len(rows)
+
+    def running_jobs(self, owner):
+        return [row['id'] for row in self._read("SELECT id FROM jobs WHERE owner = ? AND status = 'running'", (owner,))]
 
     def running_ids(self):
         return {row['id'] for row in self._read("SELECT id FROM jobs WHERE status = 'running'")}

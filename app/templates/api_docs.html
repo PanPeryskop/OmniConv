@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>OmniConv API Documentation</title>
-    <link rel="stylesheet" type="text/css" href="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.11.0/swagger-ui.min.css" >
+    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='vendor/swagger-ui/swagger-ui.min.css') }}" >
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
     <style>
@@ -18,8 +18,8 @@
         <a href="/">← Back to OmniConv</a>
     </div>
     <div id="swagger-ui"></div>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.11.0/swagger-ui-bundle.min.js"> </script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.11.0/swagger-ui-standalone-preset.min.js"> </script>
+    <script src="{{ url_for('static', filename='vendor/swagger-ui/swagger-ui-bundle.min.js') }}"> </script>
+    <script src="{{ url_for('static', filename='vendor/swagger-ui/swagger-ui-standalone-preset.min.js') }}"> </script>
     <script>
     window.onload = function() {
         const ui = SwaggerUIBundle({

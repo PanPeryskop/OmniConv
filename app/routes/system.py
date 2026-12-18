@@ -1,0 +1,144 @@
+import logging
+import os
+import subprocess
+import sys
+
+from flask import Blueprint, current_app, redirect, render_template, request
+
+from ..services.job_registry import registry
+from ..services.settings import RETENTION_CHOICES, new_access_code, settings
+from ..utils.network import ACCESS_COOKIE, ACCESS_MAX_AGE, access, get_local_ip, lan_server
+from .api_common import api_response
+
+logger = logging.getLogger(__name__)
+
+system_bp = Blueprint('system', __name__)
+
+
+def is_local_request():
+    return bool(request.environ.get('omniconv.local'))
+
+
+def local_only():
+    error = {'type': 'AccessError', 'code': 'err_access_local_only', 'message': 'This can be changed only on the computer running OmniConv'}
+    return api_response(error=error, success=False), 403
+
+
+def safe_next(value):
+    if not value or not value.startswith('/') or value.startswith(('//', '/\\', '/connect')) or any(ord(c) < 32 for c in value):
+        return '/'
+    return value
+
+
+@system_bp.route('/connect', methods=['GET', 'POST'])
+def connect():
+    target = safe_next(request.values.get('next'))
+    if is_local_request() or request.environ.get('omniconv.tailnet'):
+        return redirect(target)
+    code = request.form.get('code') if request.method == 'POST' else request.args.get('code')
+    if access.check_cookie(request.cookies.get(ACCESS_COOKIE)):
+        return redirect(target)
+    if not settings.get('lan_access') or not code:
+        return render_template('connect.html', target=target, enabled=bool(settings.get('lan_access')), error=None)
+    if access.check_code(code, request.remote_addr):
+        response = redirect(target)
+        response.set_cookie(ACCESS_COOKIE, access.token(), max_age=ACCESS_MAX_AGE, httponly=True, samesite='Lax')
+        return response
+    blocked = access.blocked(request.remote_addr)
+    page = render_template('connect.html', target=target, enabled=True, error='connect_blocked' if blocked else 'connect_wrong_code')
+    return page, 429 if blocked else 401
+
+
+def server_port():
+    return int(request.environ.get('SERVER_PORT') or current_app.config['PORT'])
+
+
+def network_state():
+    enabled = bool(settings.get('lan_access'))
+    if enabled and is_local_request() and lan_server.address != get_local_ip():
+        lan_server.start(current_app._get_current_object(), server_port())
+    url = f'http://{lan_server.address}:{lan_server.port}' if enabled and lan_server.running else None
+    return {
+        'local': is_local_request(),
+        'enabled': enabled,
+        'running': lan_server.running,
+        'url': url,
+        'code': settings.get('access_code') if enabled else None,
+    }
+
+
+@system_bp.route('/api/network', methods=['GET'])
+def get_network():
+    return api_response(data=network_state())
+
+
+@system_bp.route('/api/network', methods=['POST'])
+def update_network():
+    if not is_local_request():
+        return local_only()
+    data = request.get_json(silent=True) or {}
+    if data.get('rotate') is True:
+        settings.update(access_code=new_access_code())
+    if isinstance(data.get('enabled'), bool):
+        settings.update(lan_access=data['enabled'])
+        if not data['enabled']:
+            lan_server.stop()
+        elif not lan_server.start(current_app._get_current_object(), server_port()):
+            settings.update(lan_access=False)
+            error = {'type': 'NetworkError', 'code': 'err_network_start', 'message': 'Network access could not be started'}
+            return api_response(error=error, success=False), 503
+    return api_response(data=network_state())
+
+
+def settings_state():
+    from ..services.llm import LLMService
+    service = LLMService()
+    models = {}
+    for role, model in service.roles().items():
+        models.setdefault(model, []).append(role)
+    return {
+        'local': is_local_request(),
+        'retention_hours': current_app.config['RESULT_RETENTION_HOURS'],
+        'retention_choices': list(RETENTION_CHOICES),
+        'results_folder': str(current_app.config['OUTPUT_FOLDER']) if is_local_request() else None,
+        'lm_studio': {
+            'online': service.available_models(max_age=5) is not None,
+            'models': [{'roles': roles, 'model': model, 'status': service.model_status(model)} for model, roles in models.items()],
+        },
+    }
+
+
+@system_bp.route('/api/settings', methods=['GET'])
+def get_settings():
+    return api_response(data=settings_state())
+
+
+@system_bp.route('/api/settings', methods=['POST'])
+def update_settings():
+    if not is_local_request():
+        return local_only()
+    hours = (request.get_json(silent=True) or {}).get('retention_hours')
+    if isinstance(hours, bool) or hours not in RETENTION_CHOICES:
+        choices = ', '.join(str(choice) for choice in RETENTION_CHOICES)
+        error = {'type': 'InvalidRequestError', 'message': f'retention_hours must be one of: {choices}'}
+        return api_response(error=error, success=False), 400
+    settings.update(retention_hours=hours)
+    current_app.config['RESULT_RETENTION_HOURS'] = float(hours)
+    registry.set_retention(hours)
+    return api_response(data=settings_state())
+
+
+@system_bp.route('/api/settings/open-results', methods=['POST'])
+def open_results():
+    if not is_local_request():
+        return local_only()
+    folder = str(current_app.config['OUTPUT_FOLDER'])
+    try:
+        if sys.platform == 'win32':
+            os.startfile(folder)
+        else:
+            subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', folder])
+    except OSError as e:
+        logger.warning('Could not open the results folder: %s', e)
+        return api_response(error={'type': 'SystemError', 'message': 'The folder could not be opened'}, success=False), 500
+    return api_response(data={'opened': True})

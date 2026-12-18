@@ -1,8 +1,12 @@
+import logging
 import os
+import shutil
 from flask import Flask
 from flask_cors import CORS
 
 from .config import Config
+
+logger = logging.getLogger(__name__)
 
 
 def cleanup_folder(folder_path):
@@ -13,29 +17,36 @@ def cleanup_folder(folder_path):
                 if os.path.isfile(file_path):
                     os.unlink(file_path)
                 elif os.path.isdir(file_path):
-                    import shutil
                     shutil.rmtree(file_path)
-            except:
-                pass
+            except OSError:
+                logger.warning('Could not remove %s', file_path)
 
 
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
     
-    CORS(app)
+    CORS(app, origins=[r'^moz-extension://[0-9a-f-]+$'], supports_credentials=True)
     
     from .routes.websocket import init_socketio
     socketio = init_socketio(app)
     app.socketio = socketio
+
+    from .services.settings import settings
+    settings.init_app(app)
+
+    from .utils.network import AccessGuard
+    app.wsgi_app = AccessGuard(app.wsgi_app)
     
     cleanup_folder(app.config['UPLOAD_FOLDER'])
 
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
     os.makedirs(app.config['OUTPUT_FOLDER'], exist_ok=True)
 
+    from .services.anki_decks import decks
     from .services.job_registry import registry
     registry.init_app(app)
+    decks.init_app(app)
 
     from .utils.client import init_client_id
     init_client_id(app)
@@ -56,25 +67,17 @@ def create_app(config_class=Config):
     from .routes.swagger import swagger_bp
     app.register_blueprint(swagger_bp, url_prefix='/api')
     
+    from .routes.system import system_bp
+    app.register_blueprint(system_bp)
+
     from .routes.youtube import youtube_bp
     app.register_blueprint(youtube_bp)
 
-    from .routes.sharepoint import sharepoint_bp
+    from .routes.sharepoint import expire_cookies, sharepoint_bp
     app.register_blueprint(sharepoint_bp)
+    expire_cookies(app)
     
     from .utils.exceptions import register_error_handlers
     register_error_handlers(app)
-    
-    @app.context_processor
-    def inject_network_info():
-        import socket
-        try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.connect(('10.255.255.255', 1))
-            local_ip = s.getsockname()[0]
-            s.close()
-        except:
-            local_ip = '127.0.0.1'
-        return dict(local_ip=local_ip)
     
     return app

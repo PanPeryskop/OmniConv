@@ -1,18 +1,24 @@
+import logging
 import os
 import threading
-import shutil
-import re
 from flask import Blueprint, request, send_file, current_app
 
-from .api_common import conversion_jobs, api_response, get_output_formats_for_type, touch_file, file_expiry, register_result_file
-from ..utils.file_handler import get_file_extension, get_file_type, save_uploaded_file, get_output_path, generate_file_id
-from ..utils.exceptions import UnsupportedFormatError
+from .api_common import conversion_jobs, api_response, touch_file, file_expiry, register_result_file, register_upload
+from ..utils.file_handler import clean_filename, get_file_extension, get_file_type, save_uploaded_file, get_output_path, generate_file_id
+from ..utils.doc_cache import previews
+from ..utils.exceptions import UnsupportedFormatError, public_message
+from ..utils.remote import check_free_space
+from ..services.formats import canonical
 from ..services import AudioConverter, VideoConverter, ImageConverter, DocumentConverter, OCRService
 from .websocket import emit_progress, emit_complete, emit_error
 from ..services.job_registry import registry
 from ..utils.client import client_id
 
+logger = logging.getLogger(__name__)
+
 convert_bp = Blueprint('convert', __name__)
+
+ARCHIVE_EXTENSIONS = ('.zip', '.tar', '.tgz', '.gz')
 
 @convert_bp.route('/ocr', methods=['POST'])
 def ocr_file():
@@ -51,32 +57,16 @@ def upload_file():
     
     try:
         upload_folder = current_app.config['UPLOAD_FOLDER']
+        check_free_space(upload_folder, request.content_length or 0)
         file_id, saved_path, original_filename = save_uploaded_file(file, upload_folder)
-        output_formats = get_output_formats_for_type(file_type)
-        
-        conversion_jobs[file_id] = {
-            'status': 'uploaded',
-            'input_path': saved_path,
-            'original_filename': original_filename,
-            'file_type': file_type,
-            'output_formats': output_formats,
-            'progress': 0
-        }
-        
-        return api_response(data={
-            'file_id': file_id,
-            'filename': original_filename,
-            'file_type': file_type,
-            'output_formats': output_formats,
-            'size': os.path.getsize(saved_path)
-        })
+        return api_response(data=register_upload(file_id, saved_path, original_filename))
     except Exception as e:
         return api_response(error={'type': 'UploadError', 'message': str(e)}, success=False), 500
 
 @convert_bp.route('/upload-url', methods=['POST'])
 def upload_from_url():
-    data = request.get_json()
-    if not data or 'url' not in data:
+    data = request.get_json(silent=True)
+    if not data or not isinstance(data.get('url'), str):
         return api_response(error={'type': 'InvalidRequestError', 'message': 'URL required'}, success=False), 400
         
     url = data['url']
@@ -85,7 +75,7 @@ def upload_from_url():
         from ..utils.file_handler import download_file_from_url
         upload_folder = current_app.config['UPLOAD_FOLDER']
         
-        file_id, saved_path, original_filename = download_file_from_url(url, upload_folder)
+        file_id, saved_path, original_filename = download_file_from_url(url, upload_folder, current_app.config.get('MAX_CONTENT_LENGTH'))
         
         file_type = get_file_type(original_filename)
         if not file_type:
@@ -93,24 +83,7 @@ def upload_from_url():
             os.remove(saved_path)
             return api_response(error={'type': 'UnsupportedFormatError', 'message': f'Unsupported file format: {ext}'}, success=False), 400
             
-        output_formats = get_output_formats_for_type(file_type)
-        
-        conversion_jobs[file_id] = {
-            'status': 'uploaded',
-            'input_path': saved_path,
-            'original_filename': original_filename,
-            'file_type': file_type,
-            'output_formats': output_formats,
-            'progress': 0
-        }
-        
-        return api_response(data={
-            'file_id': file_id,
-            'filename': original_filename,
-            'file_type': file_type,
-            'output_formats': output_formats,
-            'size': os.path.getsize(saved_path)
-        })
+        return api_response(data=register_upload(file_id, saved_path, original_filename))
     except ValueError as e:
         return api_response(error={'type': 'InvalidRequestError', 'message': str(e)}, success=False), 400
     except Exception as e:
@@ -125,58 +98,28 @@ def upload_archive():
     if not file.filename:
         return api_response(error={'type': 'NoFileError', 'message': 'No file selected'}, success=False), 400
         
+    if not file.filename.lower().endswith(ARCHIVE_EXTENSIONS):
+        return api_response(error={'type': 'ArchiveError', 'code': 'err_archive_unsupported', 'message': 'Only ZIP, TAR, TGZ and GZ archives are supported'}, success=False), 400
+
+    from ..services.archive import ArchiveError, extract_archive
+    upload_folder = current_app.config['UPLOAD_FOLDER']
+    saved_path = None
     try:
-        from ..services.archive import archive_service
-        upload_folder = current_app.config['UPLOAD_FOLDER']
-        archive_service.upload_folder = upload_folder
-        
-        file_id, saved_path, original_filename = save_uploaded_file(file, upload_folder)
-        
-        extract_dir = os.path.join(upload_folder, f"extracted_{file_id}")
-        os.makedirs(extract_dir, exist_ok=True)
-        
-        extracted_files = archive_service.extract_archive(saved_path, extract_dir)
-        
-        result_files = []
-        for file_path in extracted_files:
-            f_name = os.path.basename(file_path)
-            f_id = generate_file_id()
-            f_ext = get_file_extension(f_name)
-            
-            new_path = os.path.join(upload_folder, f"{f_id}.{f_ext}") if f_ext else os.path.join(upload_folder, f_id)
-            shutil.move(file_path, new_path)
-            
-            f_type = get_file_type(f_name)
-            if not f_type: continue
-            
-            output_formats = get_output_formats_for_type(f_type)
-            
-            conversion_jobs[f_id] = {
-                'status': 'uploaded',
-                'input_path': new_path,
-                'original_filename': f_name,
-                'file_type': f_type,
-                'output_formats': output_formats,
-                'progress': 0
-            }
-            
-            result_files.append({
-                'file_id': f_id,
-                'filename': f_name,
-                'file_type': f_type,
-                'output_formats': output_formats,
-                'size': os.path.getsize(new_path)
-            })
-            
-        try:
-            os.remove(saved_path)
-            os.rmdir(extract_dir)
-        except:
-            pass
-            
-        return api_response(data={'files': result_files})
+        check_free_space(upload_folder, request.content_length or 0)
+        _, saved_path, original_filename = save_uploaded_file(file, upload_folder)
+        files, skipped = extract_archive(saved_path, original_filename, upload_folder)
+        results = [register_upload(item['file_id'], item['path'], clean_filename(item['name'])) for item in files]
+        if not results:
+            raise ArchiveError('err_archive_empty', 'The archive has no supported files')
+        return api_response(data={'files': results, 'skipped': len(skipped)})
+    except ArchiveError as e:
+        return api_response(error={'type': 'ArchiveError', 'code': e.code, 'message': str(e)}, success=False), 400
     except Exception as e:
+        logger.exception('Archive upload failed')
         return api_response(error={'type': 'ArchiveError', 'message': str(e)}, success=False), 500
+    finally:
+        if saved_path and os.path.exists(saved_path):
+            os.remove(saved_path)
 
 @convert_bp.route('/formats/<file_id>', methods=['GET'])
 def get_formats(file_id):
@@ -205,7 +148,10 @@ def start_conversion():
     if not source or 'output_formats' not in source:
         return api_response(error={'type': 'NotFoundError', 'message': 'File not found'}, success=False), 404
 
-    if output_format.lower() not in [f.lower() for f in source['output_formats']]:
+    if not isinstance(output_format, str):
+        return api_response(error={'type': 'InvalidRequestError', 'message': 'output_format must be text'}, success=False), 400
+    output_format = canonical(output_format)
+    if output_format not in source['output_formats']:
         return api_response(error={'type': 'UnsupportedFormatError', 'message': f'Format {output_format} not available'}, success=False), 400
 
     if not os.path.exists(source['input_path']):
@@ -216,8 +162,6 @@ def start_conversion():
     target_extension = output_format.lower()
     if target_extension.startswith('ocr-'):
         target_extension = target_extension[4:]
-    if target_extension == 'pdf_ocr':
-        target_extension = 'pdf'
 
     output_path = get_output_path(output_folder, source['original_filename'], target_extension)
 
@@ -255,9 +199,9 @@ def run_conversion(job, output_format, options, progress_callback):
     file_type = job['file_type']
     output_format = output_format.lower()
 
-    if output_format.startswith('ocr-') or output_format == 'pdf_ocr':
-        options['force_ocr'] = True
-        output_format = 'pdf' if output_format == 'pdf_ocr' else output_format[4:]
+    options['force_ocr'] = output_format.startswith('ocr-')
+    if options['force_ocr']:
+        output_format = output_format[4:]
 
     try:
         input_path = job['input_path']
@@ -312,23 +256,15 @@ def run_conversion(job, output_format, options, progress_callback):
 
     except UnsupportedFormatError as e:
         job['status'] = 'failed'
-        job['error'] = f"Unsupported format: {str(e)}"
+        job['error'] = str(e)
         job['error_code'] = 'err_conversion_failed'
         registry.fail(job['job_id'], job['error'], job['error_code'])
         emit_error(job['job_id'], job['error'])
     except Exception as e:
-        error_msg = str(e).lower()
-        error_type = 'ConversionError'
-        if 'ffmpeg' in error_msg:
-            error_type = 'DependencyError'
-        elif 'not found' in error_msg or 'no such file' in error_msg:
-            error_type = 'FileNotFoundError'
-        elif 'space' in error_msg:
-            error_type = 'DiskFullError'
-
+        logger.warning('Conversion %s failed: %s', job['job_id'], e)
         job['status'] = 'failed'
-        job['error'] = f"[{error_type}] {str(e)}"
-        job['error_code'] = getattr(e, 'code', None) or 'err_conversion_failed'
+        job['error'] = public_message(e)
+        job['error_code'] = getattr(e, 'code', None) or ('err_disk_full' if isinstance(e, OSError) and e.errno == 28 else 'err_conversion_failed')
         registry.fail(job['job_id'], job['error'], job['error_code'])
         emit_error(job['job_id'], job['error'])
     finally:
@@ -369,31 +305,15 @@ def touch_uploaded_file(file_id):
 
 @convert_bp.route('/smart-rename', methods=['POST'])
 def smart_rename():
-    data = request.get_json()
-    if not data or 'filename' not in data:
+    data = request.get_json(silent=True)
+    if not data or not isinstance(data.get('filename'), str):
         return api_response(error={'type': 'InvalidRequestError', 'message': 'filename required'}, success=False), 400
     
     filename = data['filename']
     try:
         from ..services.llm import LLMService
         service = LLMService()
-        prompt = f"You are a file renamer. Extract a clean, highly readable, and professional title from this raw filename: '{filename}'. Remove generic phrases like 'official music video', random alphanumeric strings, hashes, IDs, 'hd', '1080p', underscores, and extensions. Keep author/artist names if present. Return ONLY the clean name, nothing else."
-        payload = {
-            "model": "ministral-3-8b-instruct-2512",
-            "system_prompt": "You are a smart filename cleaner.",
-            "input": prompt,
-            "temperature": 0.1,
-            "stream": False
-        }
-        import os
-        payload["model"] = os.environ.get("LLM_FORMATTING_MODEL", "ministral-3-8b-instruct-2512")
-        result = service._send_request(payload)
-        clean_name = filename
-        if 'output' in result and len(result['output']) > 0:
-            for item in result['output']:
-                if item.get('type') == 'message':
-                    clean_name = item['content'].strip()
-                    break
+        clean_name = service.clean_name(filename)
         return api_response(data={'clean_name': clean_name})
     except Exception as e:
         return api_response(error={'type': 'RenameError', 'message': str(e)}, success=False), 500
@@ -440,7 +360,7 @@ def download_file(job_id):
 
 @convert_bp.route('/download-archive/<filename>', methods=['GET'])
 def download_archive_file(filename):
-    if not re.match(r'^[\w\-. ]+$', filename):
+    if os.path.basename(filename) != filename:
         return api_response(error={'type': 'InvalidFilenameError', 'message': 'Invalid filename'}, success=False), 400
     if not registry.find_by_output_name(client_id(), filename):
         return api_response(error={'type': 'FileNotFoundError', 'message': 'File not found in archive'}, success=False), 404
@@ -458,7 +378,7 @@ def download_archive_file(filename):
 
 @convert_bp.route('/delete-archive/<filename>', methods=['DELETE'])
 def delete_archive_file(filename):
-    if not re.match(r'^[\w\-. ]+$', filename):
+    if os.path.basename(filename) != filename:
         return api_response(error={'type': 'InvalidFilenameError', 'message': 'Invalid filename'}, success=False), 400
     if not registry.find_by_output_name(client_id(), filename):
         return api_response(error={'type': 'FileNotFoundError', 'message': 'File not found in archive'}, success=False), 404
@@ -471,10 +391,11 @@ def delete_archive_file(filename):
     output_path = os.path.join(output_folder, filename)
     if os.path.exists(output_path) and os.path.abspath(output_path).startswith(os.path.abspath(output_folder)):
         try:
+            previews.release(output_path)
             os.remove(output_path)
             deleted_files.append('output')
-        except Exception:
-            pass
+        except OSError as error:
+            logger.warning('Result file could not be removed: %s', error)
     
     upload_root = os.path.abspath(upload_folder)
     input_paths = {
@@ -485,9 +406,10 @@ def delete_archive_file(filename):
     for upload_path in filter(None, input_paths):
         if os.path.abspath(upload_path).startswith(upload_root) and os.path.exists(upload_path):
             try:
+                previews.release(upload_path)
                 os.remove(upload_path)
                 deleted_files.append('upload')
-            except Exception:
-                pass
+            except OSError as error:
+                logger.warning('Uploaded file could not be removed: %s', error)
 
     return api_response(data={'deleted': deleted_files, 'filename': filename})

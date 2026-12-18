@@ -1,0 +1,121 @@
+(() => {
+    const $ = id => document.getElementById(id);
+    let data = null;
+    let capabilities = null;
+
+    function clearStored(confirmKey, doneKey, clear) {
+        if (!confirm(t(confirmKey))) return;
+        clear();
+        Toast.success(t(doneKey));
+    }
+
+    function renderDefaults() {
+        if (!capabilities) return;
+        const saved = OmniFormats.saved();
+        $('defaultFormats').replaceChildren(...OmniFormats.GROUPS.map(group => {
+            const row = document.createElement('label');
+            row.className = 'settings-row';
+            const name = document.createElement('strong');
+            name.textContent = t(`batch_group_${group}`);
+            const select = document.createElement('select');
+            select.className = 'settings-select';
+            const formats = capabilities[group].output.filter(format => !format.startsWith('ocr-'));
+            select.append(...formats.map(format => new Option(OmniFormats.label(format), format)));
+            select.value = OmniFormats.preferred(group, formats, capabilities[group].default);
+            select.addEventListener('change', () => {
+                OmniFormats.save(group, select.value === capabilities[group].default ? null : select.value);
+                Toast.success(t('settings_saved'));
+            });
+            row.append(name, select);
+            return row;
+        }));
+    }
+
+    function renderServer() {
+        if (!data) return;
+        const select = $('retentionSelect');
+        select.replaceChildren(...data.retention_choices.map(hours => new Option(t('settings_hours', { hours }), hours)));
+        if (!data.retention_choices.includes(data.retention_hours)) {
+            select.append(new Option(t('settings_hours', { hours: data.retention_hours }), data.retention_hours));
+        }
+        select.value = data.retention_hours;
+        select.disabled = !data.local;
+        $('resultsFolder').textContent = data.results_folder || '';
+        $('resultsRow').classList.toggle('hidden', !data.local);
+        $('settingsRemoteNote').classList.toggle('hidden', data.local);
+
+        const studio = data.lm_studio;
+        i18n.set($('lmStatus'), studio.online ? 'settings_lm_online' : 'settings_lm_offline');
+        $('lmStatus').classList.toggle('is-on', studio.online);
+        $('lmModels').replaceChildren(...studio.models.map(model => {
+            const item = document.createElement('li');
+            const name = document.createElement('span');
+            name.textContent = `${model.roles.map(role => t(`settings_lm_${role}`)).join(', ')}: ${model.model}`;
+            const state = document.createElement('span');
+            state.className = `settings-state ${model.status === 'ok' ? 'is-on' : ''}`;
+            state.textContent = t(model.status === 'ok' ? 'settings_model_ready' : model.status === 'llm_offline' ? 'settings_model_unknown' : 'settings_model_missing');
+            item.append(name, state);
+            return item;
+        }));
+    }
+
+    function renderNetwork(state) {
+        i18n.set($('networkStatus'), state.running ? 'network_is_on' : 'network_is_off');
+        $('networkStatus').classList.toggle('is-on', state.running);
+    }
+
+    $('retentionSelect').addEventListener('change', async e => {
+        try {
+            data = await OmniApi.post('/api/settings', { retention_hours: Number(e.target.value) });
+            Toast.success(t('settings_saved'));
+        } catch (error) {
+            Toast.error(error.message);
+        }
+        renderServer();
+    });
+    $('openResults').addEventListener('click', () => {
+        OmniApi.post('/api/settings/open-results').catch(error => Toast.error(error.message));
+    });
+    $('networkOpen').addEventListener('click', () => openPhoneDialog());
+    $('themeBtn').addEventListener('click', toggleTheme);
+    $('clearHistoryBtn').addEventListener('click', () => clearStored('settings_clear_confirm', 'settings_cleared', () => {
+        localStorage.removeItem('omni_history');
+        localStorage.removeItem('omniconv_history');
+    }));
+    $('clearStatsBtn').addEventListener('click', () => clearStored('settings_clear_stats_confirm', 'settings_stats_cleared', () => OmniStats.clear()));
+
+    $('clearAllBtn').addEventListener('click', async e => {
+        if (!confirm(t('settings_clear_all_confirm'))) return;
+        const button = e.currentTarget;
+        button.disabled = true;
+        try {
+            await OmniApi.request('/api/data', { method: 'DELETE' });
+            ['omni_history', 'omniconv_history'].forEach(key => localStorage.removeItem(key));
+            Object.keys(localStorage).filter(key => key.startsWith('pe-draft:')).forEach(key => localStorage.removeItem(key));
+            window.indexedDB?.deleteDatabase('omniconv-pdf-editor');
+            sessionStorage.clear();
+            OmniStats.clear();
+            OmniJobs.refresh();
+            Toast.success(t('settings_all_cleared'));
+        } catch (error) {
+            Toast.error(error.message);
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    OmniNetwork.subscribe(renderNetwork);
+    document.addEventListener('languagechange', () => {
+        renderDefaults();
+        renderServer();
+    });
+    OmniNetwork.load().catch(() => null);
+    OmniApi.request('/api/capabilities').then(value => {
+        capabilities = value;
+        renderDefaults();
+    }).catch(error => Toast.error(error.message));
+    OmniApi.request('/api/settings').then(value => {
+        data = value;
+        renderServer();
+    }).catch(error => Toast.error(error.message));
+})();

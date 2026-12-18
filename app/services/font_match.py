@@ -13,6 +13,8 @@ from fontTools.ttLib import TTCollection, TTFont
 
 from ..config import Config
 
+logger = logging.getLogger(__name__)
+
 logging.getLogger('fontTools').setLevel(logging.ERROR)
 
 SUBSET_RE = re.compile(r'^[A-Z]{6}\+')
@@ -347,7 +349,7 @@ class FontLibrary:
                 json.dump({'version': INDEX_VERSION, 'files': files}, handle)
             os.replace(tmp, self.cache_path)
         except Exception:
-            pass
+            logger.debug('Font index could not be saved', exc_info=True)
 
     def load(self):
         with self.build_lock:

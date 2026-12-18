@@ -26,27 +26,10 @@ def handle_file_too_large(e):
 
 @api_bp.route('/capabilities', methods=['GET'])
 def get_capabilities():
-    from ..services import (
-        AudioConverter, VideoConverter, ImageConverter, DocumentConverter, OCRService,
-        VideoCompressor, AudioCompressor, ImageCompressor, PdfCompressor
-    )
+    from ..services import OCRService, VideoCompressor, AudioCompressor, ImageCompressor, PdfCompressor
+    from ..services.formats import capabilities as conversion_formats
     capabilities = {
-        'audio': {
-            'input': sorted(AudioConverter.get_supported_input_formats()),
-            'output': sorted(AudioConverter.get_supported_output_formats())
-        },
-        'video': {
-            'input': sorted(VideoConverter.get_supported_input_formats()),
-            'output': sorted(VideoConverter.get_supported_output_formats())
-        },
-        'image': {
-            'input': sorted(ImageConverter.get_supported_input_formats()),
-            'output': sorted(ImageConverter.get_supported_output_formats())
-        },
-        'document': {
-            'input': sorted(DocumentConverter.get_supported_input_formats()),
-            'output': sorted(DocumentConverter.get_supported_output_formats())
-        },
+        **conversion_formats(),
         'ocr': {
             'input': sorted(OCRService.get_supported_input_formats()),
             'output': sorted(OCRService.get_supported_output_formats())

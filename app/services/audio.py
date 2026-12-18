@@ -1,84 +1,76 @@
-from typing import Optional, Dict, Any
-from pydub import AudioSegment
+import re
+from typing import Any, Dict, List, Optional
 
+from . import ffmpeg
 from .converter import BaseConverter
+from .formats import INPUTS, OUTPUTS
 from ..utils.exceptions import ConversionError, UnsupportedFormatError
+
+CODECS = {
+    'mp3': ('mp3', 'libmp3lame'),
+    'm4a': ('ipod', 'aac'),
+    'aac': ('adts', 'aac'),
+    'ogg': ('ogg', 'libvorbis'),
+    'flac': ('flac', 'flac'),
+    'wav': ('wav', 'pcm_s16le'),
+    'aiff': ('aiff', 'pcm_s16be'),
+}
+COPY_CODECS = {'mp3': {'mp3'}, 'm4a': {'aac', 'alac'}, 'aac': {'aac'}, 'ogg': {'vorbis'}, 'flac': {'flac'}}
+HIGH_RES = {'wav': 'pcm_s24le', 'aiff': 'pcm_s24be'}
+LOSSY = {'mp3', 'm4a', 'aac', 'ogg'}
+DEFAULT_BITRATE = '192k'
+
+
+def encode_args(output_format: str, info: Dict[str, Any], options: Dict[str, Any]) -> List[str]:
+    container, codec = CODECS[output_format]
+    bitrate = options.get('bitrate')
+    sample_rate = options.get('sample_rate')
+    if bitrate is not None and not re.fullmatch(r'\d{2,3}k', str(bitrate)):
+        raise ConversionError('Invalid bitrate')
+    if sample_rate is not None:
+        if not str(sample_rate).isdigit() or not 8000 <= int(sample_rate) <= 192000:
+            raise ConversionError('Invalid sample rate')
+    args = ['-vn', '-map', '0:a:0', '-map_metadata', '0']
+    if bitrate is None and sample_rate is None and info['audio']['codec'] in COPY_CODECS.get(output_format, ()):
+        return [*args, '-c:a', 'copy', '-f', container]
+    if info['audio']['bits'] > 16:
+        codec = HIGH_RES.get(output_format, codec)
+    args += ['-c:a', codec]
+    if output_format in LOSSY:
+        args += ['-b:a', str(bitrate or DEFAULT_BITRATE)]
+    if sample_rate:
+        args += ['-ar', str(sample_rate)]
+    return [*args, '-f', container]
 
 
 class AudioConverter(BaseConverter):
-    INPUT_FORMATS = {
-        'mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac', 'ac3', 'alac',
-        'dts', 'eac3', 'tta', 'wv', 'aiff', 'ape', 'wma', 'opus'
-    }
-    
-    OUTPUT_FORMATS = {'mp3', 'wav', 'ogg', 'flac', 'm4a', 'aiff'}
-    
-    FORMAT_CODECS = {
-        'mp3': 'libmp3lame',
-        'm4a': 'aac',
-        'ogg': 'libvorbis',
-        'flac': 'flac',
-        'wav': None,
-        'aiff': None,
-    }
-    
-    DEFAULT_BITRATES = {
-        'mp3': '192k',
-        'm4a': '192k',
-        'ogg': '192k',
-    }
-    
-    def convert(
-        self,
-        input_path: str,
-        output_path: str,
-        output_format: str,
-        options: Optional[Dict[str, Any]] = None
-    ) -> str:
-        options = options or {}
+    def convert(self, input_path: str, output_path: str, output_format: str,
+                options: Optional[Dict[str, Any]] = None) -> Optional[str]:
         output_format = output_format.lower()
-        
-        if output_format not in self.OUTPUT_FORMATS:
-            raise UnsupportedFormatError(output_format, list(self.OUTPUT_FORMATS))
-        
+        if output_format not in CODECS:
+            raise UnsupportedFormatError(output_format, sorted(CODECS))
         try:
-            self.report_progress(10)
-            audio = AudioSegment.from_file(input_path)
-            self.report_progress(40)
-            
-            if self.is_cancelled:
-                return None
-            
-            export_params = self._get_export_params(output_format, options)
-            self.report_progress(60)
-            audio.export(output_path, **export_params)
-            self.report_progress(100)
-            
-            return output_path
-            
-        except Exception as e:
-            raise ConversionError(f"Audio conversion failed: {str(e)}")
-    
-    def _get_export_params(self, output_format: str, options: Dict[str, Any]) -> Dict[str, Any]:
-        params = {'format': output_format}
-        
-        codec = self.FORMAT_CODECS.get(output_format)
-        if codec:
-            params['codec'] = codec
-        
-        if output_format in self.DEFAULT_BITRATES:
-            bitrate = options.get('bitrate', self.DEFAULT_BITRATES[output_format])
-            params['bitrate'] = bitrate
-        
-        if 'sample_rate' in options:
-            params['parameters'] = ['-ar', str(options['sample_rate'])]
-        
-        return params
-    
+            self.report_progress(3)
+            info = ffmpeg.probe(input_path)
+            if not info['audio']:
+                raise ConversionError('This file has no audio track', code='err_no_audio')
+            done = ffmpeg.run(
+                ['-i', input_path, *encode_args(output_format, info, options or {}), output_path],
+                info['duration'], lambda share: self.report_progress(5 + int(share * 93)), lambda: self.is_cancelled,
+            )
+        except ffmpeg.FFmpegError as e:
+            ffmpeg.remove_partial(output_path)
+            raise ConversionError(f'Audio conversion failed: {e}')
+        if not done:
+            ffmpeg.remove_partial(output_path)
+            return None
+        self.report_progress(100)
+        return output_path
+
     @staticmethod
     def get_supported_input_formats() -> set:
-        return AudioConverter.INPUT_FORMATS
-    
+        return set(INPUTS['audio'])
+
     @staticmethod
     def get_supported_output_formats() -> set:
-        return AudioConverter.OUTPUT_FORMATS
+        return set(OUTPUTS['audio'])

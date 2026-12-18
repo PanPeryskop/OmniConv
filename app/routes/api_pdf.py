@@ -406,6 +406,7 @@ def pdf_process():
         'job_id': job_id,
         'tool': tool,
         'source_file_id': file_ids[0],
+        'source_file_ids': list(file_ids),
         'input_path': source['input_path'],
         'original_filename': source['original_filename'],
         'file_type': 'document',

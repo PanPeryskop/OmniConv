@@ -1,9 +1,15 @@
+import logging
 import os
 import shutil
 import time
 import threading
 
+from ..utils.doc_cache import previews
 from .job_registry import registry
+
+logger = logging.getLogger(__name__)
+
+ACTIVE_STATUSES = ('pending', 'downloading', 'converting', 'compressing', 'processing')
 
 
 def cleanup_job_store(store, idle_hours, result_hours):
@@ -12,6 +18,8 @@ def cleanup_job_store(store, idle_hours, result_hours):
         created_at = job.get('created_at')
         if created_at is None:
             job['created_at'] = now
+            continue
+        if job.get('status') in ACTIVE_STATUSES:
             continue
         hours = idle_hours if job.get('status') == 'uploaded' else result_hours
         if now - created_at > hours * 3600:
@@ -29,9 +37,10 @@ def active_input_paths():
 
 def fail_orphaned_jobs():
     from ..routes.api_common import conversion_jobs
-    from ..routes.youtube import JOBS
+    from ..routes.sharepoint import JOBS as sharepoint_jobs
+    from ..routes.youtube import JOBS as video_jobs
     running = registry.running_ids()
-    active = set(conversion_jobs) | set(JOBS)
+    active = set(conversion_jobs) | set(video_jobs) | set(sharepoint_jobs)
     registry.fail_orphans(running - active)
 
 
@@ -50,15 +59,33 @@ def sweep_folder(folder, max_age_seconds, protected=frozenset()):
                 os.remove(path)
             elif os.path.isdir(path):
                 shutil.rmtree(path)
-        except Exception:
-            pass
+        except OSError as e:
+            logger.debug('Could not remove %s: %s', path, e)
 
 
 def run_cleanup(app):
     max_age = app.config.get('CLEANUP_AFTER_HOURS', 1) * 3600
+    previews.release()
     registry.cleanup_expired()
     sweep_folder(app.config.get('UPLOAD_FOLDER'), max_age, active_input_paths())
-    sweep_folder(app.config.get('OUTPUT_FOLDER'), max_age, registry.protected_paths())
+    from .video_downloader import active_folders
+    protected = registry.protected_paths() | {os.path.normcase(os.path.abspath(path)) for path in active_folders()}
+    sweep_folder(app.config.get('OUTPUT_FOLDER'), max_age, protected)
+
+
+def scheduled_cleanup(app):
+    from ..routes.api_common import conversion_jobs
+    from ..routes.sharepoint import JOBS as sharepoint_jobs, expire_cookies
+    from ..routes.youtube import JOBS as video_jobs
+    hours = app.config.get('CLEANUP_AFTER_HOURS', 1)
+    result_hours = max(hours, app.config.get('RESULT_RETENTION_HOURS', hours))
+    steps = [lambda store=store: cleanup_job_store(store, hours, result_hours)
+             for store in (conversion_jobs, video_jobs, sharepoint_jobs)]
+    for step in (*steps, fail_orphaned_jobs, lambda: expire_cookies(app), lambda: run_cleanup(app)):
+        try:
+            step()
+        except Exception:
+            logger.exception('Cleanup step failed')
 
 
 def start_cleanup_scheduler(app):
@@ -66,30 +93,6 @@ def start_cleanup_scheduler(app):
         with app.app_context():
             while True:
                 time.sleep(600)
-                hours = app.config.get('CLEANUP_AFTER_HOURS', 1)
-                result_hours = max(hours, app.config.get('RESULT_RETENTION_HOURS', hours))
+                scheduled_cleanup(app)
 
-                try:
-                    from ..routes.api_common import conversion_jobs
-                    cleanup_job_store(conversion_jobs, hours, result_hours)
-                except Exception:
-                    pass
-
-                try:
-                    from ..routes.youtube import JOBS
-                    cleanup_job_store(JOBS, hours, result_hours)
-                except Exception:
-                    pass
-
-                try:
-                    fail_orphaned_jobs()
-                except Exception:
-                    pass
-
-                try:
-                    run_cleanup(app)
-                except Exception:
-                    pass
-
-    thread = threading.Thread(target=cleanup_task, daemon=True)
-    thread.start()
+    threading.Thread(target=cleanup_task, daemon=True, name='cleanup').start()

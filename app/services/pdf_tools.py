@@ -1,14 +1,20 @@
+import logging
+import io
 import os
 import re
-import threading
+import secrets
 import zipfile
-from collections import OrderedDict
 from typing import Optional, Callable, Dict, Any, List
 
 import fitz
+from PIL import Image
 
+from ..utils.doc_cache import previews
+from . import pdf_text
 from .pdf_editor import apply_ops
 from .pdf_sign import SignError, sign_pdf
+
+logger = logging.getLogger(__name__)
 
 
 class PdfToolError(Exception):
@@ -33,8 +39,22 @@ MARGINS = {'small': 18.0, 'normal': 30.0, 'large': 48.0}
 
 LEGACY_NUMBER_FORMATS = {'n': '{n}', 'n_of_total': '{n} / {total}', 'dash': '- {n} -'}
 
-_doc_cache: "OrderedDict[tuple, fitz.Document]" = OrderedDict()
-_doc_lock = threading.Lock()
+
+def bookmarks_for(doc, title, offset):
+    nested = [[level + 1, name, page + offset if page > 0 else -1] for level, name, page in doc.get_toc(simple=True)]
+    return [[1, title, offset + 1], *nested]
+
+
+def image_with_mask(doc, data, mask_xref):
+    try:
+        with Image.open(io.BytesIO(data['image'])) as image, Image.open(io.BytesIO(doc.extract_image(mask_xref)['image'])) as mask:
+            result = image.convert('RGB')
+            result.putalpha(mask.convert('L').resize(image.size))
+    except (KeyError, OSError, RuntimeError, ValueError):
+        return data
+    buffer = io.BytesIO()
+    result.save(buffer, 'PNG')
+    return {**data, 'image': buffer.getvalue(), 'ext': 'png'}
 
 
 def parse_page_ranges(spec: str, page_count: int) -> List[List[int]]:
@@ -147,18 +167,8 @@ class PdfTools:
 
     @staticmethod
     def render_page(path: str, index: int, width: int = 200) -> bytes:
-        key = (path, os.path.getmtime(path))
-        with _doc_lock:
-            doc = _doc_cache.get(key)
-            if doc is None:
-                for stale in [k for k in _doc_cache if k[0] == path]:
-                    _doc_cache.pop(stale).close()
-                doc = PdfTools.open(path)
-                _doc_cache[key] = doc
-                while len(_doc_cache) > 6:
-                    _doc_cache.popitem(last=False)[1].close()
-            else:
-                _doc_cache.move_to_end(key)
+        with previews.lock:
+            doc = previews.get(path, PdfTools.open)
             if index < 0 or index >= doc.page_count:
                 raise PdfToolError('err_pdf_ranges', "Page out of range")
             page = doc[index]
@@ -294,12 +304,12 @@ class PdfTools:
                     start = merged.page_count
                     merged.insert_pdf(doc)
                     title = names[n] if n < len(names) and names[n] else os.path.basename(path)
-                    toc.append([1, os.path.splitext(title)[0], start + 1])
+                    toc += bookmarks_for(doc, os.path.splitext(title)[0], start)
                 self.report_progress(5 + (n + 1) / len(paths) * 85)
             try:
                 merged.set_toc(toc)
-            except Exception:
-                pass
+            except (RuntimeError, ValueError):
+                merged.set_toc([entry for entry in toc if entry[0] == 1])
             out_path = out_base + '.pdf'
             self.save(merged, out_path)
         return out_path
@@ -346,7 +356,7 @@ class PdfTools:
             out_path = out_base + '.pdf'
             doc.save(out_path, garbage=3, deflate=True,
                      encryption=fitz.PDF_ENCRYPT_AES_256,
-                     owner_pw=password, user_pw=password if require_open else '',
+                     owner_pw=secrets.token_urlsafe(24) if require_open else password, user_pw=password if require_open else '',
                      permissions=permissions)
         return out_path
 
@@ -442,7 +452,7 @@ class PdfTools:
                     writer.append(origin, text, font=font, fontsize=fontsize)
                     angle = ((45 if diagonal else 0) + page.rotation) % 360
                     morph = (pivot, fitz.Matrix(angle)) if angle else None
-                    writer.write_text(page, color=color, opacity=opacity, morph=morph, overlay=overlay)
+                    pdf_text.write(writer, page, font, color=color, opacity=opacity, morph=morph, overlay=overlay)
                 self.report_progress(5 + (n + 1) / len(targets) * 90)
             out_path = out_base + '.pdf'
             self.save(doc, out_path)
@@ -487,7 +497,7 @@ class PdfTools:
                 writer = fitz.TextWriter(page.rect)
                 writer.append(origin, label, font=font, fontsize=fontsize)
                 morph = (origin, fitz.Matrix(page.rotation)) if page.rotation else None
-                writer.write_text(page, color=(0.2, 0.2, 0.2), morph=morph)
+                pdf_text.write(writer, page, font, color=(0.2, 0.2, 0.2), morph=morph)
                 self.report_progress(5 + (n + 1) / len(targets) * 90)
             out_path = out_base + '.pdf'
             self.save(doc, out_path)
@@ -504,7 +514,7 @@ class PdfTools:
                 try:
                     doc.subset_fonts()
                 except Exception:
-                    pass
+                    logger.debug('Font subsetting failed', exc_info=True)
             self.report_progress(85)
             self.save(doc, out_path)
             self.report_progress(90 if certificate else 95)
@@ -537,6 +547,7 @@ class PdfTools:
                     if key in options:
                         meta[key] = str(options.get(key) or '')
                 doc.set_metadata(meta)
+                doc.del_xml_metadata()
             out_path = out_base + '.pdf'
             self.save(doc, out_path)
         return out_path
@@ -559,6 +570,8 @@ class PdfTools:
                         continue
                     if not data or min(data.get('width', 0), data.get('height', 0)) < min_side:
                         continue
+                    if img[1]:
+                        data = image_with_mask(doc, data, img[1])
                     count += 1
                     zf.writestr(f"image_{count:03d}_page{n + 1}.{data.get('ext', 'png')}", data['image'])
                 self.report_progress(5 + (n + 1) / doc.page_count * 90)

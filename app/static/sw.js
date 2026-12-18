@@ -1,19 +1,9 @@
-const CACHE_NAME = 'omniconv-v2';
-const ASSETS = [
-  '/',
-  '/static/css/styles.css',
-  '/static/js/app.js',
-  '/static/js/i18n.js',
-  '/static/js/translations.js',
-  '/static/js/toast.js',
-  '/static/manifest.json'
-];
+const CACHE_NAME = 'omniconv-v3';
+const OFFLINE_PAGE = '/static/offline.html';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
-  );
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.add(OFFLINE_PAGE)));
 });
 
 self.addEventListener('activate', (event) => {
@@ -26,23 +16,24 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  if (request.method !== 'GET') return;
-
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/')) return;
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+
+  if (request.mode === 'navigate') {
+    event.respondWith(fetch(request).catch(() => caches.match(OFFLINE_PAGE)));
+    return;
+  }
+  if (!url.pathname.startsWith('/static/')) return;
 
   event.respondWith(
     fetch(request)
       .then((response) => {
-        if (response.ok) {
+        if (response.ok && !url.search) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
         }
         return response;
       })
-      .catch(() =>
-        caches.match(request).then((cached) => cached || (request.mode === 'navigate' ? caches.match('/') : Response.error()))
-      )
+      .catch(() => caches.match(request).then((cached) => cached || Response.error()))
   );
 });

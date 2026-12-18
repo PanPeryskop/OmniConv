@@ -238,7 +238,7 @@ const PdfEditor = (() => {
             if (s.ops.length) storeDraft();
             else offerDraft();
         } catch (err) {
-            Toast.error(escapeHtml(err.message));
+            Toast.error(err.message);
             close(true);
         }
     }
@@ -293,7 +293,7 @@ const PdfEditor = (() => {
         applyStructure();
         contentPages(ops).forEach(touch);
         updateHistory();
-        if (missing) Toast.warning(escapeHtml(t('pe_restore_partial')));
+        if (missing) Toast.warning(t('pe_restore_partial'));
     }
 
     async function reupload(fileId) {
@@ -386,7 +386,7 @@ const PdfEditor = (() => {
         const body = await fetch('/api/pdf/edit/certificate', { method: 'POST', body: form }).then(r => r.json()).catch(() => ({}));
         if (s !== session) return;
         button.disabled = false;
-        if (!body.success) return Toast.error(escapeHtml(errorText(body, 'err_cert_invalid')));
+        if (!body.success) return Toast.error(errorText(body, 'err_cert_invalid'));
         const op = digitalOp();
         op.reason = els.sheet.querySelector('[data-cert="reason"]').value.trim();
         op.location = els.sheet.querySelector('[data-cert="location"]').value.trim();
@@ -517,16 +517,16 @@ const PdfEditor = (() => {
         const fresh = page.data && page.loadedRev === page.rev && 'ocr_able' in page.data;
         const layout = fresh ? page.data : await pageLayout(id);
         if (s !== session) return;
-        if (layout?.ocr_pending) return Toast.info(escapeHtml(t('pe_scan_wait')));
+        if (layout?.ocr_pending) return Toast.info(t('pe_scan_wait'));
         if (!layout?.ocr_able) {
-            Toast.info(escapeHtml(t('pe_reocr_unavailable')));
+            Toast.info(t('pe_reocr_unavailable'));
             renderThumbs();
             return;
         }
         const edits = new Set(s.ops.filter(op => op.page === id && op.type === 'text').map(op => op.g)).size;
         if (edits && !confirm(t('pe_reocr_confirm', { count: edits }))) return;
         pushOp({ type: 'ocr', page: id, force: true, retry: Date.now() });
-        Toast.info(escapeHtml(t('pe_scan_wait')));
+        Toast.info(t('pe_scan_wait'));
     }
 
     function onThumbClick(e) {
@@ -646,7 +646,7 @@ const PdfEditor = (() => {
         if (!body.success) {
             page.el.classList.remove('loading');
             if (status === 404) Toast.error(t('pdf_expired'));
-            else Toast.error(escapeHtml(errorText(body, 'err_connection')));
+            else Toast.error(errorText(body, 'err_connection'));
             return;
         }
         const data = body.data;
@@ -685,7 +685,7 @@ const PdfEditor = (() => {
         showBanner({
             key: 'pe_scan_detected', scan: page.i,
             actions: [{ key: 'pe_scan_ocr', primary: true, run: () => {
-                Toast.info(escapeHtml(t('pe_scan_wait')));
+                Toast.info(t('pe_scan_wait'));
                 pushOp({ type: 'ocr', page: page.i });
             } }],
             dismiss: () => s.scansDismissed.add(page.i)
@@ -1157,7 +1157,7 @@ const PdfEditor = (() => {
         if (s !== session) return;
         s.ai.busy = false;
         if (body.success) s.ai.result = body.data.text;
-        else Toast.error(escapeHtml(errorText(body, 'err_ai_failed')));
+        else Toast.error(errorText(body, 'err_ai_failed'));
         renderSheet();
     }
 
@@ -1188,7 +1188,7 @@ const PdfEditor = (() => {
             const { body } = await postJson('/api/pdf/edit/translate', { file_id: s.fileId, ops: s.ops, page: id, language }).catch(() => ({ body: {} }));
             if (s !== session) return task.end('cancelled');
             if (!body.success) {
-                Toast.error(escapeHtml(errorText(body, 'err_ai_failed')));
+                Toast.error(errorText(body, 'err_ai_failed'));
                 failed = true;
                 break;
             }
@@ -1202,7 +1202,7 @@ const PdfEditor = (() => {
         s.translation = null;
         if (result.length) {
             pushOps(result);
-            Toast.success(escapeHtml(page ? t('pe_translate_done_page', { page }) : t('pe_translate_done')));
+            Toast.success(page ? t('pe_translate_done_page', { page }) : t('pe_translate_done'));
         }
         if (s.sheet === 'translate') closeSheet();
     }
@@ -1294,7 +1294,7 @@ const PdfEditor = (() => {
             pushOp({ type: 'image', page: page.i, rect, file_id: fileId });
             setTool('edit');
         } catch (err) {
-            Toast.error(escapeHtml(err.message || t('err_upload_failed')));
+            Toast.error(err.message || t('err_upload_failed'));
         }
     }
 
@@ -1383,7 +1383,7 @@ const PdfEditor = (() => {
         f.busy = false;
         if (!body.success) {
             f.matches = null;
-            if (!cancelled) Toast.error(escapeHtml(errorText(body, 'err_connection')));
+            if (!cancelled) Toast.error(errorText(body, 'err_connection'));
         } else {
             f.matches = body.data.matches;
             f.truncated = body.data.truncated;
@@ -1484,7 +1484,7 @@ const PdfEditor = (() => {
             els.sheet.querySelectorAll('[data-clean]').forEach(box => { options[box.dataset.clean] = box.checked; });
             pushOp({ type: 'sanitize', page: -1, options });
             closeSheet();
-            if (SANITIZE_KEYS.some(key => options[key])) Toast.info(escapeHtml(t('pe_sanitize_on')));
+            if (SANITIZE_KEYS.some(key => options[key])) Toast.info(t('pe_sanitize_on'));
             return;
         }
         const kindChip = e.target.closest('[data-act="find-kind"]');
@@ -1520,7 +1520,7 @@ const PdfEditor = (() => {
                 if (!s) return;
                 s.sign.image = url;
                 renderSheet();
-            }).catch(() => Toast.error(escapeHtml(t('err_upload_failed'))));
+            }).catch(() => Toast.error(t('err_upload_failed')));
         }
         const action = e.target.dataset.find;
         if (action === 'whole') s.find.whole = e.target.checked;
@@ -1697,7 +1697,7 @@ const PdfEditor = (() => {
             return null;
         });
         const usable = ops.filter(Boolean);
-        if (usable.length < ops.length) Toast.info(escapeHtml(t('pe_paste_partial')));
+        if (usable.length < ops.length) Toast.info(t('pe_paste_partial'));
         if (!usable.length) return;
         s.reselect = { page: page.i, items: usable.map(op => ({ kind: op.type === 'image' ? 'image' : 'annot', rect: op.rect || shiftRect(op.target, offset, offset) })) };
         clearSelection();
@@ -2352,7 +2352,7 @@ const PdfEditor = (() => {
                 setTool('edit');
             }
         } catch (err) {
-            Toast.error(escapeHtml(err.message || t('err_upload_failed')));
+            Toast.error(err.message || t('err_upload_failed'));
         }
     }
 

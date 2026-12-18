@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OmniConv</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+</head>
+<body>
+    <main class="connect-page">
+        <form class="panel connect-box" method="post" action="/connect">
+            <h1 class="modal-title">OmniConv</h1>
+            <input type="hidden" name="next" value="{{ target }}">
+            {% if enabled %}
+            <label for="code" data-text="enter">Enter the access code</label>
+            <input id="code" name="code" class="compress-url-input connect-code" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus{% if error %} aria-invalid="true" aria-describedby="problem"{% endif %}>
+            {% if error %}<p class="connect-error" id="problem" role="alert" data-text="{{ error }}"></p>{% endif %}
+            <button type="submit" class="btn btn-primary" data-text="open">Open OmniConv</button>
+            <p class="modal-note" data-text="where">You will find the code on the computer running OmniConv, under "Phone".</p>
+            {% else %}
+            <p data-text="off">Access from other devices is turned off. Turn it on in OmniConv on the computer, under "Phone".</p>
+            {% endif %}
+        </form>
+    </main>
+    <script src="{{ url_for('static', filename='js/connect.js') }}"></script>
+</body>
+</html>

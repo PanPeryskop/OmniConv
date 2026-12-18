@@ -1,30 +1,45 @@
-from typing import Optional, Dict, Any
-import os
-import html
-import shutil
-import io
+import contextlib
 import csv
+import os
+import re
+import shutil
+import tempfile
+import zipfile
+from typing import Any, Dict, Iterator, List, Optional
 
+from . import markdown_doc
 from .converter import BaseConverter
+from .formats import INPUTS, OUTPUTS
 from ..utils.exceptions import (
-    ConversionError, 
-    UnsupportedFormatError,
+    ConversionError,
+    InvalidPasswordError,
     PasswordRequiredError,
-    InvalidPasswordError
+    UnsupportedFormatError,
 )
 
+FORMULA_START = ('=', '+', '-', '@', '\t', '\r')
+PLAIN_NUMBER = re.compile(r'[+-]?[\d\s.,\u00a0]*\d[\d\s.,\u00a0]*\s*[%\w€$£]{0,4}')
+
+
+def csv_cell(value) -> str:
+    text = '' if value is None else str(value)
+    if text.startswith(FORMULA_START) and not PLAIN_NUMBER.fullmatch(text):
+        return f"'{text}"
+    return text
+
+
 class DocumentConverter(BaseConverter):
-    INPUT_FORMATS = {'pdf', 'md', 'epub', 'mobi', 'txt'}
-    OUTPUT_FORMATS = {'docx', 'txt', 'pdf', 'pdf_ocr', 'md', 'html', 'images', 'csv', 'xlsx', 'epub', 'cbz'}
-    
-    def convert(self, input_path: str, output_path: str, output_format: str, options: Optional[Dict[str, Any]] = None) -> str:
+    def convert(self, input_path: str, output_path: str, output_format: str,
+                options: Optional[Dict[str, Any]] = None) -> Optional[str]:
         options = options or {}
         output_format = output_format.lower()
-        
-        if output_format not in self.OUTPUT_FORMATS:
-            raise UnsupportedFormatError(output_format, list(self.OUTPUT_FORMATS))
-        
+        is_markdown = input_path.lower().endswith(('.md', '.markdown'))
         handlers = {
+            'pdf': self._md_to_pdf,
+            'docx': self._md_to_docx,
+            'html': self._md_to_html,
+            'txt': self._md_to_text,
+        } if is_markdown else {
             'docx': self._pdf_to_docx,
             'txt': self._pdf_to_text,
             'md': self._pdf_to_md,
@@ -34,377 +49,277 @@ class DocumentConverter(BaseConverter):
             'xlsx': self._pdf_to_xlsx,
             'epub': self._pdf_to_epub,
             'cbz': self._pdf_to_cbz,
-            'pdf_ocr': self._pdf_ocr,
         }
-
-        if output_format == 'pdf':
-            if input_path.lower().endswith('.md'):
-                return self._md_to_pdf(input_path, output_path, options)
-            raise ConversionError("PDF output only supported from Markdown input")
-            
         handler = handlers.get(output_format)
-        if handler:
-            return handler(input_path, output_path, options)
-        
-        raise UnsupportedFormatError(output_format)
-    
-    def _pdf_to_docx(self, input_path: str, output_path: str, options: Dict[str, Any]) -> str:
-        from pdf2docx import Converter
+        if not handler:
+            raise UnsupportedFormatError(output_format, sorted(handlers))
         try:
-            self.report_progress(10)
-            password = options.get('password')
-            cv = Converter(input_path, password=password)
-            self.report_progress(30)
+            self.report_progress(5)
+            result = handler(input_path, output_path, options)
+        except ConversionError:
+            self._discard(output_path)
+            raise
+        except Exception as e:
+            self._discard(output_path)
+            raise self._translate_error(e, options.get('password'))
+        if not result:
+            self._discard(output_path)
+            return None
+        self.report_progress(100)
+        return result
+
+    @staticmethod
+    def _discard(path: str) -> None:
+        with contextlib.suppress(OSError):
+            os.remove(path)
+
+    @staticmethod
+    def _translate_error(error: Exception, password: Optional[str]) -> ConversionError:
+        text = f'{type(error).__name__} {error}'.lower()
+        if 'password' in text or 'encrypted' in text:
+            return InvalidPasswordError() if password else PasswordRequiredError()
+        return ConversionError(str(error) or type(error).__name__)
+
+    @staticmethod
+    @contextlib.contextmanager
+    def _open_pdf(path: str, options: Dict[str, Any]):
+        import fitz
+        with fitz.open(path) as doc:
+            if doc.needs_pass:
+                password = options.get('password')
+                if not password:
+                    raise PasswordRequiredError()
+                if not doc.authenticate(password):
+                    raise InvalidPasswordError()
+            yield doc
+
+    def _pages(self, doc) -> Iterator:
+        for index, page in enumerate(doc):
             if self.is_cancelled:
-                cv.close()
-                return None
-            cv.convert(output_path, start=0, end=None)
-            self.report_progress(90)
-            cv.close()
-            self.report_progress(100)
-            return output_path
-        except Exception as e:
-            self._handle_pdf_error(e, password)
+                return
+            yield index, page
+            self.report_progress(5 + int((index + 1) / doc.page_count * 85))
 
-    def _pdf_to_text(self, input_path: str, output_path: str, options: Dict[str, Any]) -> str:
-        import fitz
+    def _pdf_to_docx(self, input_path, output_path, options):
+        from pdf2docx import Converter
+        with self._open_pdf(input_path, options):
+            pass
+        converter = Converter(input_path, password=options.get('password'))
         try:
-            self.report_progress(10)
-            doc = fitz.open(input_path)
-            if doc.is_encrypted:
-                if not options.get('password'):
-                    raise PasswordRequiredError()
-                doc.authenticate(options['password'])
-            
-            text_blocks = []
-            for page in doc:
-                text_blocks.append(page.get_text())
+            settings = converter.default_settings
+            converter.load_pages()
+            converter.parse_document(**settings)
+            pages = [page for page in converter.pages if not page.skip_parsing]
+            for index, page in enumerate(pages):
                 if self.is_cancelled:
-                    doc.close()
                     return None
-            
-            self.report_progress(80)
-            with open(output_path, 'w', encoding='utf-8') as f:
-                f.write('\n\n'.join(text_blocks))
-            
-            doc.close()
-            self.report_progress(100)
+                with contextlib.suppress(Exception):
+                    page.parse(**settings)
+                self.report_progress(10 + int((index + 1) / max(1, len(pages)) * 75))
+            converter.make_docx(output_path, **settings)
             return output_path
-        except Exception as e:
-            self._handle_pdf_error(e, options.get('password'))
+        finally:
+            converter.close()
 
-    def _pdf_to_md(self, input_path: str, output_path: str, options: Dict[str, Any]) -> str:
-        import fitz
-        try:
-            self.report_progress(10)
-            doc = fitz.open(input_path)
-            if doc.is_encrypted:
-                if not options.get('password'):
-                    raise PasswordRequiredError()
-                doc.authenticate(options['password'])
-            
-            md_content = []
-            for page in doc:
-                blocks = page.get_text("dict")["blocks"]
-                for block in blocks:
+    def _pdf_to_text(self, input_path, output_path, options):
+        with self._open_pdf(input_path, options) as doc:
+            blocks = [page.get_text() for _, page in self._pages(doc)]
+        if self.is_cancelled:
+            return None
+        with open(output_path, 'w', encoding='utf-8') as handle:
+            handle.write('\n\n'.join(blocks))
+        return output_path
+
+    def _pdf_to_md(self, input_path, output_path, options):
+        lines: List[str] = []
+        with self._open_pdf(input_path, options) as doc:
+            for _, page in self._pages(doc):
+                for block in page.get_text('dict')['blocks']:
                     if block['type'] == 0:
-                        for line in block["lines"]:
-                            for span in line["spans"]:
-                                text = span["text"].strip()
-                                size = span["size"]
-                                if not text: continue
-                                
-                                if size > 18:
-                                    md_content.append(f"# {text}")
-                                elif size > 14:
-                                    md_content.append(f"## {text}")
-                                elif size > 12:
-                                    md_content.append(f"### {text}")
-                                else:
-                                    md_content.append(text)
-                            md_content.append("")
-                    if self.is_cancelled:
-                        doc.close()
-                        return None
-                        
-            self.report_progress(80)
-            with open(output_path, 'w', encoding='utf-8') as f:
-                f.write('\n'.join(md_content))
-            
-            doc.close()
-            self.report_progress(100)
-            return output_path
-        except Exception as e:
-            self._handle_pdf_error(e, options.get('password'))
+                        lines.extend(self._markdown_lines(block))
+                        lines.append('')
+        if self.is_cancelled:
+            return None
+        with open(output_path, 'w', encoding='utf-8') as handle:
+            handle.write('\n'.join(lines))
+        return output_path
 
-    def _pdf_to_html(self, input_path: str, output_path: str, options: Dict[str, Any]) -> str:
+    @staticmethod
+    def _markdown_lines(block) -> Iterator[str]:
+        for line in block['lines']:
+            text = ''.join(span['text'] for span in line['spans']).strip()
+            if not text:
+                continue
+            size = max(span['size'] for span in line['spans'] if span['text'].strip())
+            prefix = '# ' if size > 18 else '## ' if size > 14 else '### ' if size > 12 else ''
+            yield prefix + text
+
+    def _pdf_to_html(self, input_path, output_path, options):
+        with self._open_pdf(input_path, options) as doc:
+            parts = [page.get_text('html') for _, page in self._pages(doc)]
+        if self.is_cancelled:
+            return None
+        with open(output_path, 'w', encoding='utf-8') as handle:
+            handle.write(f'<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>{"<hr>".join(parts)}</body></html>')
+        return output_path
+
+    def _extract_images(self, input_path, output_path, options):
+        base = output_path[:-len('.images')] + '_images' if output_path.endswith('.images') else output_path
+        archive_path = f'{base}.zip'
+        count = 0
+        try:
+            with self._open_pdf(input_path, options) as doc, zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_STORED) as archive:
+                for index, page in self._pages(doc):
+                    for number, image in enumerate(page.get_images(), 1):
+                        extension, data = self._image_bytes(doc, image)
+                        archive.writestr(f'page{index + 1}_img{number}.{extension}', data)
+                        count += 1
+        except BaseException:
+            self._discard(archive_path)
+            raise
+        if self.is_cancelled or not count:
+            self._discard(archive_path)
+        if self.is_cancelled:
+            return None
+        if not count:
+            raise ConversionError('No images found in this PDF', code='err_pdf_no_images')
+        return archive_path
+
+    @staticmethod
+    def _image_bytes(doc, image):
         import fitz
-        try:
-            self.report_progress(10)
-            doc = fitz.open(input_path)
-            if doc.is_encrypted:
-                if not options.get('password'):
-                    raise PasswordRequiredError()
-                doc.authenticate(options['password'])
-            
-            html_parts = []
-            for page in doc:
-                html_parts.append(page.get_text("html"))
-                if self.is_cancelled:
-                    doc.close()
-                    return None
-            
-            self.report_progress(80)
-            full_html = f"<html><body>{'<hr>'.join(html_parts)}</body></html>"
-            with open(output_path, 'w', encoding='utf-8') as f:
-                f.write(full_html)
-            
-            doc.close()
-            self.report_progress(100)
-            return output_path
-        except Exception as e:
-            self._handle_pdf_error(e, options.get('password'))
+        xref, mask = image[0], image[1]
+        if mask:
+            with contextlib.suppress(Exception):
+                picture = fitz.Pixmap(doc, xref)
+                if picture.colorspace and picture.colorspace.n > 3:
+                    picture = fitz.Pixmap(fitz.csRGB, picture)
+                if picture.alpha:
+                    picture = fitz.Pixmap(picture, 0)
+                return 'png', fitz.Pixmap(picture, fitz.Pixmap(doc, mask)).tobytes('png')
+        data = doc.extract_image(xref)
+        return data['ext'], data['image']
 
-    def _extract_images(self, input_path: str, output_path: str, options: Dict[str, Any]) -> str:
-        import fitz
-        try:
-            if not os.path.exists(output_path):
-                os.makedirs(output_path)
-            
-            doc = fitz.open(input_path)
-            if doc.is_encrypted:
-                if not options.get('password'):
-                    raise PasswordRequiredError()
-                doc.authenticate(options['password'])
-
-            count = 0
-            for i, page in enumerate(doc):
-                images = page.get_images()
-                for j, img in enumerate(images):
-                    xref = img[0]
-                    base_image = doc.extract_image(xref)
-                    image_bytes = base_image["image"]
-                    ext = base_image["ext"]
-                    filename = f"page{i+1}_img{j+1}.{ext}"
-                    with open(os.path.join(output_path, filename), "wb") as f:
-                        f.write(image_bytes)
-                    count += 1
-                
-                if self.is_cancelled:
-                    doc.close()
-                    shutil.rmtree(output_path)
-                    return None
-            
-            doc.close()
-            
-            if not count:
-                shutil.rmtree(output_path)
-                raise ConversionError("No images found in this PDF")
-            archive_base = output_path[:-len('.images')] + '_images' if output_path.endswith('.images') else output_path
-            shutil.make_archive(archive_base, 'zip', output_path)
-            shutil.rmtree(output_path)
-            return f"{archive_base}.zip"
-        except Exception as e:
-            self._handle_pdf_error(e, options.get('password'))
-
-    def _pdf_to_csv(self, input_path: str, output_path: str, options: Dict[str, Any]) -> str:
+    def _tables(self, input_path, options) -> Optional[List[list]]:
         import pdfplumber
-        try:
-            with pdfplumber.open(input_path, password=options.get('password')) as pdf:
-                all_tables = []
-                for page in pdf.pages:
-                    tables = page.extract_tables()
-                    for table in tables:
-                        all_tables.extend(table)
-                    if self.is_cancelled:
-                        return None
-                
-                with open(output_path, 'w', newline='', encoding='utf-8') as f:
-                    writer = csv.writer(f)
-                    writer.writerows(all_tables)
-            return output_path
-        except ImportError:
-            raise ConversionError("pdfplumber required for table extraction")
-        except Exception as e:
-            self._handle_pdf_error(e, options.get('password'))
+        with self._open_pdf(input_path, options):
+            pass
+        tables: List[list] = []
+        with pdfplumber.open(input_path, password=options.get('password')) as pdf:
+            total = len(pdf.pages)
+            for index, page in enumerate(pdf.pages):
+                if self.is_cancelled:
+                    return None
+                tables.extend(table for table in page.extract_tables() if any(any(row) for row in table))
+                page.close()
+                self.report_progress(5 + int((index + 1) / total * 85))
+        if not tables:
+            raise ConversionError('No tables found in this PDF', code='err_pdf_no_tables')
+        return tables
 
-    def _pdf_to_xlsx(self, input_path: str, output_path: str, options: Dict[str, Any]) -> str:
-        import pdfplumber
+    def _pdf_to_csv(self, input_path, output_path, options):
+        tables = self._tables(input_path, options)
+        if tables is None:
+            return None
+        with open(output_path, 'w', newline='', encoding='utf-8-sig') as handle:
+            writer = csv.writer(handle)
+            for table in tables:
+                writer.writerows([csv_cell(cell) for cell in row] for row in table)
+        return output_path
+
+    def _pdf_to_xlsx(self, input_path, output_path, options):
         import openpyxl
-        try:
-            wb = openpyxl.Workbook()
-            ws = wb.active
-            
-            with pdfplumber.open(input_path, password=options.get('password')) as pdf:
-                row_idx = 1
-                for page in pdf.pages:
-                    tables = page.extract_tables()
-                    for table in tables:
-                        for row in table:
-                            for col_idx, cell in enumerate(row, 1):
-                                ws.cell(row=row_idx, column=col_idx, value=cell)
-                            row_idx += 1
-                        row_idx += 2
-                    if self.is_cancelled:
-                        return None
-            
-            wb.save(output_path)
-            return output_path
-        except ImportError:
-            raise ConversionError("pdfplumber and openpyxl required for xlsx extraction")
-        except Exception as e:
-            self._handle_pdf_error(e, options.get('password'))
+        from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+        tables = self._tables(input_path, options)
+        if tables is None:
+            return None
+        workbook = openpyxl.Workbook()
+        sheet = workbook.active
+        row_index = 1
+        for table in tables:
+            for row in table:
+                for column, value in enumerate(row, 1):
+                    if value:
+                        cell = sheet.cell(row=row_index, column=column)
+                        cell.value = ILLEGAL_CHARACTERS_RE.sub('', str(value))
+                        cell.data_type = 's'
+                row_index += 1
+            row_index += 2
+        workbook.save(output_path)
+        return output_path
 
-    def _pdf_to_epub(self, input_path: str, output_path: str, options: Dict[str, Any]) -> str:
-        try:
-            import fitz
-            from ebooklib import epub
-            
-            book = epub.EpubBook()
-            
-            doc = fitz.open(input_path)
-            if doc.is_encrypted and options.get('password'):
-                doc.authenticate(options['password'])
-
-            meta = doc.metadata
-            title = meta.get('title') or "Untitled"
-            author = meta.get('author') or "Unknown"
-            
+    def _pdf_to_epub(self, input_path, output_path, options):
+        from ebooklib import epub
+        book = epub.EpubBook()
+        chapters = []
+        with self._open_pdf(input_path, options) as doc:
+            meta = doc.metadata or {}
             book.set_identifier(f'id_{os.path.basename(input_path)}')
-            book.set_title(title)
+            book.set_title(meta.get('title') or 'Untitled')
             book.set_language('en')
-            book.add_author(author)
-            
-            chapters = []
-            toc_links = []
-            
-            for i, page in enumerate(doc):
-                if self.is_cancelled:
-                    return None
-                    
-                page_html = page.get_text("html")
-                
-                c = epub.EpubHtml(title=f'Page {i+1}', file_name=f'page_{i+1}.xhtml', lang='en')
-                c.content = page_html
-                book.add_item(c)
-                chapters.append(c)
-                toc_links.append(epub.Link(f'page_{i+1}.xhtml', f'Page {i+1}', f'page_{i+1}'))
-                
-                self.report_progress(int((i / len(doc)) * 90))
+            book.add_author(meta.get('author') or 'Unknown')
+            for index, page in self._pages(doc):
+                chapter = epub.EpubHtml(title=f'Page {index + 1}', file_name=f'page_{index + 1}.xhtml', lang='en')
+                chapter.content = page.get_text('html')
+                book.add_item(chapter)
+                chapters.append(chapter)
+        if self.is_cancelled:
+            return None
+        book.toc = tuple(epub.Link(chapter.file_name, chapter.title, f'page_{n}') for n, chapter in enumerate(chapters, 1))
+        book.add_item(epub.EpubNcx())
+        book.add_item(epub.EpubNav())
+        book.spine = ['nav'] + chapters
+        epub.write_epub(output_path, book, {})
+        return output_path
 
-            book.toc = tuple(toc_links)
-            
-            book.add_item(epub.EpubNcx())
-            book.add_item(epub.EpubNav())
-            
-            style = 'body { font-family: Times, serif; }'
-            nav_css = epub.EpubItem(uid="style_nav", file_name="style/nav.css", media_type="text/css", content=style)
-            book.add_item(nav_css)
-            
-            book.spine = ['nav'] + chapters
-            
-            epub.write_epub(output_path, book, {})
-            
-            doc.close()
-            return output_path
-            
-        except Exception as e:
-            self._handle_pdf_error(e, options.get('password'))
-
-    def _pdf_to_cbz(self, input_path: str, output_path: str, options: Dict[str, Any]) -> str:
-        try:
-            import fitz
-            import zipfile
-            
-            doc = fitz.open(input_path)
-            if doc.is_encrypted and options.get('password'):
-                doc.authenticate(options['password'])
-                
-            with zipfile.ZipFile(output_path, 'w', zipfile.ZIP_DEFLATED) as zf:
-                for i, page in enumerate(doc):
-                    if self.is_cancelled:
-                        return None
-                        
-                    pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))
-                    img_data = pix.tobytes("jpg")
-                    zf.writestr(f"{i:04d}.jpg", img_data)
-                    
-                    self.report_progress(int((i / len(doc)) * 90))
-            
-            doc.close()
-            return output_path
-            
-        except Exception as e:
-            self._handle_pdf_error(e, options.get('password'))
-
-    def _pdf_ocr(self, input_path: str, output_path: str, options: Dict[str, Any]) -> str:
-        from .ocr import OCRService
-        ocr = OCRService(self._progress_callback)
-        return ocr.convert(input_path, output_path, 'pdf', options)
-
-    def _md_to_pdf(self, input_path: str, output_path: str, options: Dict[str, Any]) -> str:
+    def _pdf_to_cbz(self, input_path, output_path, options):
         import fitz
-        import markdown
+        with self._open_pdf(input_path, options) as doc, zipfile.ZipFile(output_path, 'w', zipfile.ZIP_STORED) as archive:
+            for index, page in self._pages(doc):
+                archive.writestr(f'{index:04d}.jpg', page.get_pixmap(matrix=fitz.Matrix(2, 2)).tobytes('jpg'))
+        return None if self.is_cancelled else output_path
+
+    def _md_to_pdf(self, input_path, output_path, options):
+        import fitz
+        story = fitz.Story(html=markdown_doc.render(markdown_doc.read_markdown(input_path)), user_css=markdown_doc.CSS)
+        fd, draft = tempfile.mkstemp(prefix='omniconv_md_', suffix='.pdf')
+        os.close(fd)
         try:
-            with open(input_path, 'r', encoding='utf-8') as f:
-                md_content = f.read()
-            self.report_progress(20)
-            body = markdown.markdown(md_content, extensions=['tables', 'fenced_code', 'sane_lists'])
-            css = (
-                "body { font-family: sans-serif; font-size: 11pt; line-height: 1.45; }"
-                "h1 { font-size: 20pt; } h2 { font-size: 16pt; } h3 { font-size: 13pt; }"
-                "pre, code { font-family: monospace; font-size: 9.5pt; background-color: #f2f2f2; }"
-                "table { border-collapse: collapse; } th, td { border: 1px solid #999; padding: 3px 6px; }"
-                "blockquote { color: #555; margin-left: 12pt; }"
-            )
-            story = fitz.Story(html=body, user_css=css)
-            writer = fitz.DocumentWriter(output_path)
+            writer = fitz.DocumentWriter(draft)
             mediabox = fitz.paper_rect('a4')
-            where = mediabox + (54, 54, -54, -54)
             more = True
-            while more:
+            while more and not self.is_cancelled:
                 device = writer.begin_page(mediabox)
-                more, _ = story.place(where)
+                more, _ = story.place(mediabox + (54, 54, -54, -54))
                 story.draw(device)
                 writer.end_page()
             writer.close()
-            self.report_progress(100)
+            if self.is_cancelled:
+                return None
+            shutil.copyfile(draft, output_path)
             return output_path
-        except Exception as e:
-            raise ConversionError(f"Markdown to PDF conversion failed: {str(e)}")
+        finally:
+            self._discard(draft)
 
-    def _handle_pdf_error(self, e: Exception, password: str = None):
-        error_msg = str(e).lower()
-        if 'password' in error_msg or 'encrypted' in error_msg:
-            if password:
-                raise InvalidPasswordError()
-            raise PasswordRequiredError()
-        raise ConversionError(str(e))
+    def _md_to_docx(self, input_path, output_path, options):
+        markdown_doc.write_docx(markdown_doc.read_markdown(input_path), output_path)
+        return output_path
+
+    def _md_to_html(self, input_path, output_path, options):
+        title = os.path.splitext(os.path.basename(output_path))[0]
+        with open(output_path, 'w', encoding='utf-8') as handle:
+            handle.write(markdown_doc.html_page(markdown_doc.read_markdown(input_path), title))
+        return output_path
+
+    def _md_to_text(self, input_path, output_path, options):
+        with open(output_path, 'w', encoding='utf-8') as handle:
+            handle.write(markdown_doc.plain_text(markdown_doc.read_markdown(input_path)))
+        return output_path
 
     @staticmethod
     def get_supported_input_formats() -> set:
-        return DocumentConverter.INPUT_FORMATS
+        return set(INPUTS['pdf'] + INPUTS['markdown'])
 
     @staticmethod
     def get_supported_output_formats() -> set:
-        return DocumentConverter.OUTPUT_FORMATS
-
-    def extract_text(self, input_path: str) -> str:
-        try:
-            import fitz
-            doc = fitz.open(input_path)
-            full_text = []
-            for page in doc:
-                text = page.get_text()
-                if text:
-                    full_text.append(text)
-            doc.close()
-            return "\n\n".join(full_text)
-        except Exception as e:
-            print(f"Fitz extraction failed: {e}. Trying text read.")
-            try:
-                with open(input_path, 'r', encoding='utf-8', errors='ignore') as f:
-                    return f.read()
-            except Exception as read_error:
-                raise ConversionError(f"Could not extract text: {str(e)} | Txt read: {str(read_error)}")
-
+        return {fmt for group in ('pdf', 'markdown') for fmt in OUTPUTS[group] if not fmt.startswith('ocr-')}

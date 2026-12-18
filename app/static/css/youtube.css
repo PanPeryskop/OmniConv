@@ -23,3 +23,7 @@
 
 .error-hint { display: flex; align-items: flex-start; gap: 6px; margin-top: var(--space-2); color: var(--text-muted); font-size: var(--text-xs); line-height: 1.5; }
 .error-hint svg { flex: none; width: 14px; height: 14px; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.yt-format-options { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+.yt-format-options .format-option { flex-direction: column; gap: 2px; }
+.yt-format-options small { font-weight: 400; text-transform: none; letter-spacing: 0; }

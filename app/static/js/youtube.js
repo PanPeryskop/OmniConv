@@ -1,568 +1,281 @@
-let selectedFormat = null;
-let videoData = null;
-let lastUrl = null;
-let lastFormatId = null;
-let lastIsPlaylist = false;
-let pollTimer = null;
-let currentJobId = null;
+(() => {
+    const $ = id => document.getElementById(id);
+    const API = '/api/youtube';
+    const HISTORY_KEY = 'omni_history';
+    const MP3_FORMAT = 'bestaudio/best';
+    const SECTIONS = ['inputSection', 'videoInfo', 'statusArea', 'resultSection', 'errorSection'];
+    const state = { url: '', info: null, format: null, request: null, jobId: null, watcher: null };
 
-const YT_ERROR_CATEGORIES = ['auth', 'geo_blocked', 'age_restricted', 'rate_limited', 'private', 'not_found', 'network', 'unsupported', 'format_error'];
-const YT_STATUS_KEYS = { 'Processing...': 'yt_status_processing' };
-
-function setRawText(el, text) {
-    delete el.dataset.i18n;
-    delete el.dataset.i18nVars;
-    el.textContent = text;
-}
-
-function setServerStatus(sData) {
-    const el = document.getElementById('statusText');
-    if (sData.status_text) {
-        const key = YT_STATUS_KEYS[sData.status_text];
-        if (key) i18n.set(el, key);
-        else setRawText(el, sData.status_text);
-    } else if (sData.status === 'downloading') {
-        i18n.set(el, 'yt_status_downloading');
-    } else if (sData.status === 'pending') {
-        i18n.set(el, 'yt_status_waiting');
+    function show(id) {
+        SECTIONS.forEach(section => $(section).classList.toggle('hidden', section !== id));
     }
-}
 
-function errorKeyFor(category) {
-    return YT_ERROR_CATEGORIES.includes(category) ? `yt_err_${category}` : null;
-}
+    function isWebUrl(text) {
+        return /^https?:\/\/\S+$/i.test(text);
+    }
 
-const SUPPORTED_DOMAINS = [
-    'youtube.com', 'youtu.be',
-    'instagram.com', 'instagr.am',
-    'tiktok.com', 'vm.tiktok.com',
-    'twitter.com', 'x.com', 't.co',
-    'vimeo.com',
-    'facebook.com', 'fb.watch', 'fb.com',
-    'reddit.com', 'redd.it',
-    'twitch.tv', 'clips.twitch.tv',
-    'dailymotion.com', 'dai.ly',
-    'soundcloud.com',
-    'threads.net',
-    'pinterest.com', 'pin.it',
-    'bilibili.com', 'b23.tv',
-    'streamable.com',
-    'rumble.com',
-];
+    function readUrl() {
+        const url = $('urlInput').value.trim();
+        if (!url) Toast.warning(t('yt_enter_url'));
+        else if (!isWebUrl(url)) Toast.warning(t('yt_invalid_url'));
+        else return url;
+        return null;
+    }
 
-document.addEventListener('dragover', (e) => e.preventDefault());
-document.addEventListener('drop', (e) => {
-    e.preventDefault();
-    const url = e.dataTransfer.getData('text') || e.dataTransfer.getData('text/uri-list');
-    if(url && (url.startsWith('http://') || url.startsWith('https://'))) {
-        document.getElementById('urlInput').value = url;
+    function busy(active) {
+        ['fetchBtn', 'quickMp3Btn', 'urlInput'].forEach(id => { $(id).disabled = active; });
+        i18n.set($('fetchLabel'), active ? 'yt_loading' : 'yt_get_info');
+    }
+
+    async function fetchInfo() {
+        const url = readUrl();
+        if (!url || $('fetchBtn').disabled) return;
+        state.url = url;
+        state.request = null;
+        busy(true);
+        try {
+            state.info = await MediaJob.call(`${API}/info`, { url });
+            renderInfo();
+            show('videoInfo');
+        } catch (error) {
+            fail(error);
+        } finally {
+            busy(false);
+        }
+    }
+
+    function renderInfo() {
+        const info = state.info;
+        $('thumbnail').classList.toggle('hidden', !info.thumbnail);
+        if (info.thumbnail) $('thumbnail').src = info.thumbnail;
+        if (info.title) MediaJob.setRaw($('videoTitle'), info.title);
+        else i18n.set($('videoTitle'), 'yt_unknown_title');
+        $('videoUploader').textContent = info.uploader || '';
+        $('videoDuration').textContent = MediaJob.formatDuration(info.duration);
+        const named = info.platform && info.platform !== 'other';
+        $('platformBadge').classList.toggle('hidden', !named);
+        $('platformBadge').textContent = named ? info.platform : '';
+        $('playlistInfo').classList.toggle('hidden', !info.is_playlist);
+        if (info.is_playlist) {
+            const count = info.playlist_count || info.entries?.length;
+            i18n.set($('playlistCount'), count ? 'yt_playlist_count' : 'yt_playlist_count_unknown', count ? { count } : undefined);
+        }
+        renderFormats(info.is_playlist ? [] : info.formats || []);
+    }
+
+    function formatButton(id, label, detail) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'format-option';
+        button.dataset.format = id;
+        button.setAttribute('role', 'radio');
+        button.append(label);
+        if (detail) button.append(Object.assign(document.createElement('small'), { textContent: detail }));
+        button.addEventListener('click', () => selectFormat(id));
+        return button;
+    }
+
+    function renderFormats(formats) {
+        const seen = new Set();
+        const buttons = [];
+        formats.forEach(format => {
+            const label = format.resolution || format.note || format.ext || t('yt_unknown_format');
+            if (seen.has(label)) return;
+            seen.add(label);
+            buttons.push(formatButton(format.format_id || 'best', label, format.filesize ? SizeSlider.formatSize(format.filesize) : ''));
+        });
+        if (!buttons.length) buttons.push(formatButton('best', t('yt_best_quality')));
+        if (!formats.some(format => format.format_id === MP3_FORMAT)) buttons.push(formatButton(MP3_FORMAT, 'MP3'));
+        $('formatOptions').replaceChildren(...buttons);
+        selectFormat(buttons[0].dataset.format);
+    }
+
+    function selectFormat(id) {
+        state.format = id;
+        $('formatOptions').querySelectorAll('button').forEach(button => {
+            const active = button.dataset.format === id;
+            button.classList.toggle('active', active);
+            button.setAttribute('aria-checked', active);
+        });
+    }
+
+    function startDownload() {
+        const { info, format, url } = state;
+        download({
+            url,
+            format_id: format,
+            is_playlist: Boolean(info?.is_playlist && $('playlistCheckbox').checked),
+            title: info?.title || '',
+            label: format === MP3_FORMAT ? 'mp3' : info?.formats?.find(item => item.format_id === format)?.resolution || ''
+        });
+    }
+
+    function quickMp3() {
+        const url = readUrl();
+        if (!url) return;
+        state.url = url;
+        state.info = null;
+        download({ url, format_id: MP3_FORMAT, is_playlist: false, title: '', label: 'mp3' });
+    }
+
+    async function download(request) {
+        state.request = request;
+        show('statusArea');
+        MediaJob.setRing(0);
+        $('speedText').textContent = '';
+        $('cancelDownload').disabled = false;
+        i18n.set($('statusText'), request.label === 'mp3' ? 'yt_status_mp3' : 'yt_status_starting');
+        try {
+            const started = await MediaJob.call(`${API}/download`, request);
+            state.jobId = started.job_id;
+            OmniJobs.refresh();
+            state.watcher = MediaJob.watch(API, started.job_id, renderStatus);
+            finish(await state.watcher.promise);
+        } catch (error) {
+            if (error.category === 'cancelled') {
+                Toast.info(t('err_cancelled'));
+                show(state.info ? 'videoInfo' : 'inputSection');
+            } else fail(error);
+        } finally {
+            OmniJobs.refresh();
+        }
+    }
+
+    function renderStatus(job) {
+        MediaJob.setRing(job.progress);
+        const key = { processing: 'yt_status_processing', queued: 'yt_status_queued' }[job.status_text]
+            || (job.status === 'pending' ? 'yt_status_waiting' : null);
+        if (key) i18n.set($('statusText'), key);
+        else if (job.status_text) MediaJob.setRaw($('statusText'), job.status_text);
+        else i18n.set($('statusText'), 'yt_status_downloading');
+        const eta = MediaJob.formatTime(job.eta);
+        $('speedText').textContent = [
+            job.speed ? `${SizeSlider.formatSize(job.speed)}/s` : '',
+            eta ? t('yt_remaining', { time: eta }) : ''
+        ].filter(Boolean).join(' · ');
+    }
+
+    function finish(job) {
+        $('resultFilename').textContent = job.filename || '';
+        $('resultDownloadBtn').href = `${API}/download-file/${state.jobId}`;
+        $('smartRenameBtn').classList.remove('hidden');
+        $('smartRenameBtn').disabled = false;
+        i18n.set($('renameLabel'), 'yt_ai_rename');
+        show('resultSection');
+        OmniJobs.showNextSteps($('nextSteps'), state.jobId);
+        Toast.success(t('yt_complete'));
+        remember(state.info?.title || job.filename || 'Audio', state.url, state.info?.platform || (state.request.label === 'mp3' ? 'MP3' : ''));
+    }
+
+    function fail(error) {
+        const text = $('errorText');
+        if (MediaJob.CATEGORIES.includes(error.category)) i18n.set(text, `yt_err_${error.category}`);
+        else if (error.message) MediaJob.setRaw(text, error.message);
+        else i18n.set(text, 'yt_failed');
+        const hint = { auth: 'yt_hint_auth', age_restricted: 'yt_hint_auth', rate_limited: 'yt_hint_rate_limited' }[error.category];
+        $('errorHint').classList.toggle('hidden', !hint);
+        if (hint) i18n.set($('errorHintText'), hint);
+        $('retryBtn').classList.toggle('hidden', error.retry === false);
+        show('errorSection');
+    }
+
+    function retry() {
+        if (state.request) return download(state.request);
+        show('inputSection');
         fetchInfo();
     }
-});
 
-document.addEventListener('paste', (e) => {
-    const active = document.activeElement;
-    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
-    const paste = (e.clipboardData || window.clipboardData).getData('text');
-    if (paste && (paste.startsWith('http://') || paste.startsWith('https://'))) {
-        document.getElementById('urlInput').value = paste;
-        fetchInfo();
-    }
-});
-
-document.getElementById('urlInput').addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') fetchInfo();
-});
-
-function loadHistory() {
-    const hist = JSON.parse(localStorage.getItem('omni_history') || '[]');
-    const container = document.getElementById('recentHistoryContainer');
-    if (!container) return;
-    if (hist.length === 0) {
-        container.innerHTML = '';
-        return;
-    }
-    
-    let html = `<h3 class="section-label" style="text-align: left; margin-top: var(--space-8);" data-i18n="yt_recent_downloads">${escapeHtml(t('yt_recent_downloads'))}</h3><div style="display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3);">`;
-    hist.forEach(item => {
-        html += `<div class="panel" style="padding: var(--space-3); display: flex; justify-content: space-between; align-items: center; background: var(--bg-primary);">
-            <div style="text-align: left; overflow: hidden;">
-                <div style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px;">${escapeHtml(item.title)}</div>
-                <div style="font-size: var(--text-xs); color: var(--text-muted);">${escapeHtml(item.date)} • ${escapeHtml(item.platform || 'URL')}</div>
-            </div>
-            <a class="btn btn-ghost" href="${escapeHtml(item.url)}" target="_blank" rel="noopener" style="padding: var(--space-2); min-width: auto;" data-i18n="yt_open">${escapeHtml(t('yt_open'))}</a>
-        </div>`;
-    });
-    html += '</div>';
-    container.innerHTML = html;
-}
-
-function addToHistory(title, url, platform) {
-    let hist = JSON.parse(localStorage.getItem('omni_history') || '[]');
-    hist.unshift({title, url, platform, date: new Date().toLocaleDateString()});
-    if(hist.length > 5) hist.pop();
-    localStorage.setItem('omni_history', JSON.stringify(hist));
-    loadHistory();
-}
-document.addEventListener('DOMContentLoaded', () => {
-    loadHistory();
-    const urlParams = new URLSearchParams(window.location.search);
-    const passedUrl = urlParams.get('url');
-    if (passedUrl) {
-        const input = document.getElementById('urlInput');
-        if (input) {
-            input.value = passedUrl;
-            fetchInfo();
-        }
-    }
-});
-
-async function quickMp3() {
-    const url = document.getElementById('urlInput').value.trim();
-    if (!url) {
-        Toast.error(t('yt_enter_url'));
-        return;
-    }
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-        Toast.error(t('yt_invalid_url'));
-        return;
+    function reset() {
+        state.watcher?.stop();
+        Object.assign(state, { url: '', info: null, format: null, request: null, jobId: null, watcher: null });
+        $('urlInput').value = '';
+        show('inputSection');
+        $('urlInput').focus();
     }
 
-    lastUrl = url;
-    document.getElementById('inputSection').classList.add('hidden');
-    document.getElementById('statusArea').classList.remove('hidden');
-    i18n.set(document.getElementById('statusText'), 'yt_status_mp3');
-    document.getElementById('speedText').textContent = '';
-    document.getElementById('progressPercent').textContent = '0%';
-    document.getElementById('progressCircle').style.strokeDashoffset = '339.292';
-
-    selectedFormat = 'bestaudio/best';
-    
-    try {
-        const response = await fetch('/api/youtube/download', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                url: url,
-                format_id: selectedFormat,
-                is_playlist: false,
-                title: videoData?.title || '',
-                label: 'mp3'
-            })
-        });
-
-        const data = await response.json();
-        if (!data.success) throw new Error(data.error || t('yt_failed'));
-
-        const jobId = data.job_id;
-        OmniJobs.refresh();
-        currentJobId = jobId;
-        const renameBtn = document.getElementById('smartRenameBtn');
-        if (renameBtn) {
-            renameBtn.style.display = 'inline-flex';
-            renameBtn.disabled = false;
-            renameBtn.innerHTML = `<svg viewBox="0 0 24 24" style="width: 18px; height: 18px; margin-right: 6px;"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg> ${i18n.html('yt_ai_rename')}`;
-        }
-        let pollInterval = 1000;
-        const maxPollInterval = 5000;
-        const pollTimeout = 15 * 60 * 1000;
-        const startTime = Date.now();
-
-        function pollStatusQuick() {
-            if (Date.now() - startTime > pollTimeout) {
-                showYouTubeError(null, true, '', 'yt_err_timeout');
-                return;
-            }
-
-            fetch(`/api/youtube/status/${jobId}`)
-                .then(res => res.json())
-                .then(sData => {
-                    if (sData.progress !== undefined) {
-                        const pct = Math.round(sData.progress);
-                        document.getElementById('progressPercent').textContent = `${pct}%`;
-                        const circle = document.getElementById('progressCircle');
-                        circle.style.strokeDashoffset = 339.292 * (1 - pct / 100);
-                    }
-
-                    setServerStatus(sData);
-
-                    const speedParts = [];
-                    if (sData.speed) speedParts.push(formatSpeed(sData.speed));
-                    if (sData.eta) speedParts.push(formatETA(sData.eta));
-                    document.getElementById('speedText').textContent = speedParts.join(' · ');
-
-                    if (sData.status === 'completed') {
-                        document.getElementById('statusArea').classList.add('hidden');
-                        document.getElementById('resultSection').classList.remove('hidden');
-                        document.getElementById('resultFilename').textContent = sData.filename || '';
-                        document.getElementById('resultDownloadBtn').href = `/api/youtube/download-file/${jobId}`;
-                        Toast.success(t('yt_complete'));
-                        addToHistory(sData.filename || 'Audio', url, 'MP3');
-                        return;
-                    }
-
-                    if (sData.status === 'error') {
-                        showYouTubeError(sData.error, true, sData.category);
-                        return;
-                    }
-
-                    if (sData.progress > 0 && sData.progress < 95) pollInterval = 1000;
-                    else pollInterval = Math.min(pollInterval + 500, maxPollInterval);
-                    
-                    pollTimer = setTimeout(pollStatusQuick, pollInterval);
-                })
-                .catch(err => {
-                    pollInterval = Math.min(pollInterval * 2, maxPollInterval);
-                    pollTimer = setTimeout(pollStatusQuick, pollInterval);
-                });
-        }
-        pollTimer = setTimeout(pollStatusQuick, pollInterval);
-
-    } catch (error) {
-        showYouTubeError(error.message, true);
-    }
-}
-
-async function fetchInfo() {
-    const url = document.getElementById('urlInput').value.trim();
-    if (!url) return;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-        Toast.error(t('yt_invalid_url'));
-        return;
-    }
-
-    lastUrl = url;
-    const fetchBtn = document.getElementById('fetchBtn');
-    fetchBtn.disabled = true;
-    fetchBtn.innerHTML = i18n.html('yt_loading');
-
-    try {
-        const response = await fetch('/api/youtube/info', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url })
-        });
-
-        const data = await response.json();
-        if (!data.success) {
-            const key = errorKeyFor(data.category);
-            throw new Error(key ? t(key) : (data.error || t('yt_info_failed')));
-        }
-
-        videoData = data;
-
-        const thumbEl = document.getElementById('thumbnail');
-        if (data.thumbnail) {
-            thumbEl.src = data.thumbnail;
-            thumbEl.style.display = '';
-        } else {
-            thumbEl.style.display = 'none';
-        }
-
-        const titleEl = document.getElementById('videoTitle');
-        if (data.title) setRawText(titleEl, data.title);
-        else i18n.set(titleEl, 'yt_unknown_title');
-        document.getElementById('videoUploader').textContent = data.uploader || '';
-        document.getElementById('videoDuration').textContent = data.duration ? formatDuration(data.duration) : '';
-
-        const badge = document.getElementById('platformBadge');
-        if (data.platform && data.platform !== 'other') {
-            badge.textContent = data.platform;
-            badge.style.display = 'inline-block';
-        } else {
-            badge.style.display = 'none';
-        }
-
-        if (data.is_playlist) {
-            document.getElementById('playlistInfo').classList.remove('hidden');
-            const playlistCount = data.playlist_count || data.entries?.length;
-            const countEl = document.getElementById('playlistCount');
-            if (playlistCount) i18n.set(countEl, 'yt_playlist_count', { count: playlistCount });
-            else i18n.set(countEl, 'yt_playlist_count_unknown');
-            selectedFormat = 'best';
-            document.getElementById('downloadBtn').disabled = false;
-        } else {
-            document.getElementById('playlistInfo').classList.add('hidden');
-            renderFormats(data.formats);
-        }
-
-        document.getElementById('inputSection').classList.add('hidden');
-        document.getElementById('videoInfo').classList.remove('hidden');
-        Toast.info(t('yt_info_loaded'));
-
-    } catch (error) {
-        Toast.error(error.message);
-    } finally {
-        fetchBtn.disabled = false;
-        fetchBtn.innerHTML = `
-            <svg viewBox="0 0 24 24" style="width: 18px; height: 18px;">
-                <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>
-            </svg>
-            ${i18n.html('yt_get_info')}
-        `;
-    }
-}
-
-function formatDuration(seconds) {
-    if (!seconds || isNaN(seconds)) return '';
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = Math.floor(seconds % 60);
-    if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function formatSpeed(bytesPerSec) {
-    if (!bytesPerSec) return '';
-    if (bytesPerSec > 1048576) return `${(bytesPerSec / 1048576).toFixed(1)} MB/s`;
-    if (bytesPerSec > 1024) return `${(bytesPerSec / 1024).toFixed(0)} KB/s`;
-    return `${bytesPerSec} B/s`;
-}
-
-function formatETA(seconds) {
-    if (!seconds || isNaN(seconds)) return '';
-    let time;
-    if (seconds < 60) time = `${Math.ceil(seconds)}s`;
-    else if (seconds < 3600) time = `${Math.ceil(seconds / 60)} min`;
-    else time = `${Math.floor(seconds / 3600)}h ${Math.ceil((seconds % 3600) / 60)} min`;
-    return t('yt_remaining', { time });
-}
-
-function renderFormats(formats) {
-    const container = document.getElementById('formatOptions');
-    container.innerHTML = '';
-
-    if (!formats || formats.length === 0) {
-        selectedFormat = 'best';
-        document.getElementById('downloadBtn').disabled = false;
-        container.innerHTML = `<div class="format-option active" data-i18n="yt_best_quality">${escapeHtml(t('yt_best_quality'))}</div>`;
-        return;
-    }
-
-    const seen = new Set();
-    formats.forEach((f, index) => {
-        const label = f.resolution || f.note || f.ext || t('yt_unknown_format');
-        if (seen.has(label)) return;
-        seen.add(label);
-
-        const btn = document.createElement('button');
-        btn.className = 'format-option';
-
-        let text = label;
-        if (f.filesize) {
-            const sizeMB = (f.filesize / 1048576).toFixed(1);
-            text += ` (${sizeMB} MB)`;
-        }
-        btn.textContent = text;
-
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('#formatOptions .format-option').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            selectedFormat = f.format_id || 'best';
-            document.getElementById('downloadBtn').disabled = false;
-        });
-
-        if (index === 0) {
-            btn.classList.add('active');
-            selectedFormat = f.format_id || 'best';
-            document.getElementById('downloadBtn').disabled = false;
-        }
-
-        container.appendChild(btn);
-    });
-}
-
-async function startDownload() {
-    if (!selectedFormat) return;
-
-    document.getElementById('videoInfo').classList.add('hidden');
-    document.getElementById('statusArea').classList.remove('hidden');
-    i18n.set(document.getElementById('statusText'), 'yt_status_starting');
-    document.getElementById('speedText').textContent = '';
-    document.getElementById('progressPercent').textContent = '0%';
-    document.getElementById('progressCircle').style.strokeDashoffset = '339.292';
-
-    const isPlaylist = document.getElementById('playlistCheckbox')?.checked && videoData?.is_playlist;
-    lastFormatId = selectedFormat;
-    lastIsPlaylist = isPlaylist;
-
-    try {
-        const response = await fetch('/api/youtube/download', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                url: document.getElementById('urlInput').value.trim(),
-                format_id: selectedFormat,
-                is_playlist: isPlaylist,
-                title: videoData?.title || '',
-                label: videoData?.formats?.find(f => f.format_id === selectedFormat)?.resolution || ''
-            })
-        });
-
-        const data = await response.json();
-        if (!data.success) throw new Error(data.error || t('yt_failed'));
-
-        const jobId = data.job_id;
-        OmniJobs.refresh();
-        currentJobId = jobId;
-        const renameBtn = document.getElementById('smartRenameBtn');
-        if (renameBtn) {
-            renameBtn.style.display = 'inline-flex';
-            renameBtn.disabled = false;
-            renameBtn.innerHTML = `<svg viewBox="0 0 24 24" style="width: 18px; height: 18px; margin-right: 6px;"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg> ${i18n.html('yt_ai_rename')}`;
-        }
-        let pollInterval = 1000;
-        const maxPollInterval = 5000;
-        const pollTimeout = 15 * 60 * 1000;
-        const startTime = Date.now();
-
-        function pollStatus() {
-            if (Date.now() - startTime > pollTimeout) {
-                showYouTubeError(null, true, '', 'yt_err_timeout_long');
-                return;
-            }
-
-            fetch(`/api/youtube/status/${jobId}`)
-                .then(res => res.json())
-                .then(sData => {
-                    if (sData.progress !== undefined) {
-                        const pct = Math.round(sData.progress);
-                        document.getElementById('progressPercent').textContent = `${pct}%`;
-                        const circle = document.getElementById('progressCircle');
-                        circle.style.strokeDashoffset = 339.292 * (1 - pct / 100);
-                    }
-
-                    setServerStatus(sData);
-
-                    const speedParts = [];
-                    if (sData.speed) speedParts.push(formatSpeed(sData.speed));
-                    if (sData.eta) speedParts.push(formatETA(sData.eta));
-                    document.getElementById('speedText').textContent = speedParts.join(' · ');
-
-                    if (sData.status === 'completed') {
-                        document.getElementById('statusArea').classList.add('hidden');
-                        document.getElementById('resultSection').classList.remove('hidden');
-                        document.getElementById('resultFilename').textContent = sData.filename || '';
-                        document.getElementById('resultDownloadBtn').href = `/api/youtube/download-file/${jobId}`;
-                        Toast.success(t('yt_complete'));
-                        if(videoData) {
-                             addToHistory(videoData.title, lastUrl, videoData.platform);
-                        }
-                        return;
-                    }
-
-                    if (sData.status === 'error') {
-                        const retryPossible = sData.retry_possible !== false;
-                        showYouTubeError(sData.error, retryPossible, sData.category);
-                        return;
-                    }
-
-                    if (sData.progress > 0 && sData.progress < 95) {
-                        pollInterval = 1000;
-                    } else {
-                        pollInterval = Math.min(pollInterval + 500, maxPollInterval);
-                    }
-                    pollTimer = setTimeout(pollStatus, pollInterval);
-                })
-                .catch(err => {
-                    pollInterval = Math.min(pollInterval * 2, maxPollInterval);
-                    pollTimer = setTimeout(pollStatus, pollInterval);
-                });
-        }
-
-        pollTimer = setTimeout(pollStatus, pollInterval);
-
-    } catch (error) {
-        showYouTubeError(error.message, true);
-    }
-}
-
-function showYouTubeError(message, retryPossible = true, category = '', key = null) {
-    if (pollTimer) {
-        clearTimeout(pollTimer);
-        pollTimer = null;
-    }
-
-    document.getElementById('statusArea').classList.add('hidden');
-    document.getElementById('videoInfo').classList.add('hidden');
-    document.getElementById('errorSection').classList.remove('hidden');
-    const errorEl = document.getElementById('errorText');
-    const errorKey = key || errorKeyFor(category);
-    if (errorKey) i18n.set(errorEl, errorKey);
-    else if (message) setRawText(errorEl, message);
-    else i18n.set(errorEl, 'yt_failed');
-
-    const retryBtn = document.getElementById('retryBtn');
-    retryBtn.style.display = retryPossible ? '' : 'none';
-
-    const hintEl = document.getElementById('errorHint');
-    if (category === 'auth') {
-        i18n.set(document.getElementById('errorHintText'), 'yt_hint_auth');
-        hintEl.style.display = '';
-    } else if (category === 'rate_limited') {
-        i18n.set(document.getElementById('errorHintText'), 'yt_hint_rate_limited');
-        hintEl.style.display = '';
-    } else {
-        hintEl.style.display = 'none';
-    }
-
-    Toast.error(errorEl.textContent);
-}
-
-function retryDownload() {
-    if (!lastUrl) {
-        resetYouTube();
-        return;
-    }
-    document.getElementById('errorSection').classList.add('hidden');
-    document.getElementById('statusArea').classList.remove('hidden');
-
-    startDownload();
-}
-
-function resetYouTube() {
-    if (pollTimer) {
-        clearTimeout(pollTimer);
-        pollTimer = null;
-    }
-    selectedFormat = null;
-    videoData = null;
-    lastUrl = null;
-    lastFormatId = null;
-    lastIsPlaylist = false;
-    document.getElementById('urlInput').value = '';
-    document.getElementById('inputSection').classList.remove('hidden');
-    document.getElementById('videoInfo').classList.add('hidden');
-    document.getElementById('statusArea').classList.add('hidden');
-    document.getElementById('resultSection').classList.add('hidden');
-    document.getElementById('errorSection').classList.add('hidden');
-    document.getElementById('downloadBtn').disabled = true;
-    document.getElementById('progressPercent').textContent = '0%';
-    document.getElementById('progressCircle').style.strokeDashoffset = '339.292';
-    document.getElementById('speedText').textContent = '';
-}
-
-async function smartRename() {
-    if (!currentJobId) return;
-    const btn = document.getElementById('smartRenameBtn');
-    btn.disabled = true;
-    const oldText = btn.innerHTML;
-    btn.innerHTML = i18n.html('yt_thinking');
-    
-    try {
-        const response = await fetch(`/api/youtube/smart-rename/${currentJobId}`, { method: 'POST' });
-        const data = await response.json();
-        if(data.success && data.new_name) {
-            setRawText(document.getElementById('resultFilename'), data.new_name);
-            document.getElementById('resultDownloadBtn').href = `/api/youtube/download-file/${currentJobId}`;
+    async function rename() {
+        const button = $('smartRenameBtn');
+        button.disabled = true;
+        i18n.set($('renameLabel'), 'yt_thinking');
+        try {
+            const data = await MediaJob.call(`${API}/smart-rename/${state.jobId}`);
+            $('resultFilename').textContent = data.new_name;
+            button.classList.add('hidden');
             Toast.success(t('yt_renamed'));
-            btn.style.display = 'none';
-        } else {
-            throw new Error(data.error || t('yt_rename_failed'));
+        } catch (error) {
+            Toast.error(error.message || t('yt_rename_failed'));
+            button.disabled = false;
+            i18n.set($('renameLabel'), 'yt_ai_rename');
         }
-    } catch(err) {
-        Toast.error(err.message);
-        btn.innerHTML = oldText;
-        btn.disabled = false;
     }
-}
+
+    function history() {
+        try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch (e) { return []; }
+    }
+
+    function remember(title, url, platform) {
+        const items = [{ title, url, platform, date: new Date().toLocaleDateString(i18n.currentLang) }, ...history().filter(item => item.url !== url)];
+        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, 5))); } catch (e) {}
+        renderHistory();
+    }
+
+    function renderHistory() {
+        const items = history().filter(item => isWebUrl(item.url));
+        $('recentHistoryContainer').innerHTML = !items.length ? '' : `
+            <div class="history-head">
+                <h3 class="section-label">${escapeHtml(t('yt_recent_downloads'))}</h3>
+                <button type="button" class="btn btn-ghost jobs-clear" data-clear-history>${escapeHtml(t('settings_clear_data'))}</button>
+            </div>
+            <div class="history-list">${items.map((item, index) => `
+                <div class="history-item">
+                    <span class="history-item-name">${escapeHtml(item.title)}</span>
+                    <span class="history-item-time">${escapeHtml([item.date, item.platform].filter(Boolean).join(' · '))}</span>
+                    <button type="button" class="btn btn-ghost btn-sm" data-again="${index}">${escapeHtml(t('yt_again'))}</button>
+                    <a class="btn btn-ghost btn-sm" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('yt_open'))}</a>
+                </div>`).join('')}
+            </div>`;
+        $('recentHistoryContainer').querySelectorAll('[data-again]').forEach(button => button.addEventListener('click', () => {
+            useUrl(items[button.dataset.again].url);
+        }));
+    }
+
+    $('recentHistoryContainer').addEventListener('click', e => {
+        if (!e.target.closest('[data-clear-history]')) return;
+        try { localStorage.removeItem(HISTORY_KEY); } catch (error) {}
+        renderHistory();
+    });
+
+    function useUrl(url) {
+        if (!isWebUrl(url) || !$('statusArea').classList.contains('hidden')) return;
+        $('urlInput').value = url;
+        show('inputSection');
+        fetchInfo();
+    }
+
+    document.addEventListener('dragover', e => e.preventDefault());
+    document.addEventListener('drop', e => {
+        e.preventDefault();
+        useUrl((e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text')).trim());
+    });
+    document.addEventListener('paste', e => {
+        if (!['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) useUrl(e.clipboardData.getData('text').trim());
+    });
+    $('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') fetchInfo(); });
+    $('fetchBtn').addEventListener('click', fetchInfo);
+    $('quickMp3Btn').addEventListener('click', quickMp3);
+    $('downloadBtn').addEventListener('click', startDownload);
+    $('backBtn').addEventListener('click', () => show('inputSection'));
+    $('cancelDownload').addEventListener('click', e => {
+        e.currentTarget.disabled = true;
+        i18n.set($('statusText'), 'conv_status_cancelling');
+        if (state.jobId) MediaJob.cancel(API, state.jobId);
+    });
+    $('retryBtn').addEventListener('click', retry);
+    $('smartRenameBtn').addEventListener('click', rename);
+    ['anotherBtn', 'otherUrlBtn'].forEach(id => $(id).addEventListener('click', reset));
+    document.addEventListener('languagechange', renderHistory);
+
+    renderHistory();
+    const passed = new URLSearchParams(location.search).get('url');
+    if (passed) useUrl(passed);
+})();

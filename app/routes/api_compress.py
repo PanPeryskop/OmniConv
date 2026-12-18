@@ -2,7 +2,8 @@ import os
 import threading
 from flask import Blueprint, request, current_app
 
-from .api_common import conversion_jobs, api_response, touch_file
+from .api_common import conversion_jobs, api_response, touch_file, unique_output_base
+from ..utils.exceptions import public_message
 from ..utils.file_handler import generate_file_id
 from ..services import VideoCompressor, AudioCompressor, ImageCompressor, PdfCompressor
 from ..services.compressor import CompressionError
@@ -40,15 +41,6 @@ def get_output_ext(kind, original_ext):
     return original_ext
 
 
-def unique_path(folder, base_name, ext):
-    path = os.path.join(folder, f"{base_name}_compressed{ext}")
-    counter = 2
-    while os.path.exists(path):
-        path = os.path.join(folder, f"{base_name}_compressed_{counter}{ext}")
-        counter += 1
-    return path
-
-
 @compress_bp.route('/compress', methods=['POST'])
 def start_compression():
     data = request.get_json(silent=True)
@@ -70,7 +62,7 @@ def start_compression():
     except (TypeError, ValueError):
         return api_response(error={'type': 'InvalidRequestError', 'message': 'target_size_mb must be a number'}, success=False), 400
 
-    if target_size_mb <= 0:
+    if not 0 < target_size_mb < 1_000_000:
         return api_response(error={'type': 'InvalidRequestError', 'message': 'target_size_mb must be greater than 0'}, success=False), 400
 
     kind = get_compress_kind(source)
@@ -92,9 +84,17 @@ def start_compression():
             'strip_metadata': bool(data.get('strip_metadata', False)),
         }
 
+    if kind == 'image':
+        image_format = data.get('image_format', 'auto')
+        if image_format not in ImageCompressor.FORMATS:
+            return api_response(error={'type': 'InvalidRequestError', 'message': f"image_format must be one of: {', '.join(sorted(ImageCompressor.FORMATS))}"}, success=False), 400
+        options = {'image_format': image_format}
+
     output_folder = current_app.config['OUTPUT_FOLDER']
     base_name, original_ext = os.path.splitext(source['original_filename'])
-    output_path = unique_path(output_folder, base_name, get_output_ext(kind, original_ext))
+    output_ext = get_output_ext(kind, original_ext)
+    extensions = {output_ext, original_ext.lower(), '.jpg', '.png', '.webp'}
+    output_path = unique_output_base(output_folder, base_name, 'compressed', extensions) + output_ext
 
     job_id = generate_file_id()
     touch_file(file_id)
@@ -142,6 +142,8 @@ def run_compression(job, kind, target_size_mb, options, progress_callback):
 
         result_path = compressor.compress(input_path, output_path, target_size_mb, options)
         if job.get('cancel_requested'):
+            if result_path and os.path.exists(result_path):
+                os.remove(result_path)
             job['status'] = 'cancelled'
             job['error_code'] = 'err_cancelled'
             registry.fail(job['job_id'], error_code='err_cancelled', cancelled=True)
@@ -165,9 +167,9 @@ def run_compression(job, kind, target_size_mb, options, progress_callback):
 
     except Exception as e:
         job['status'] = 'failed'
-        job['error'] = str(e)
+        job['error'] = public_message(e)
         job['error_code'] = getattr(e, 'code', 'err_compress_failed')
         registry.fail(job['job_id'], job['error'], job['error_code'])
-        emit_error(job['job_id'], str(e))
+        emit_error(job['job_id'], job['error'])
     finally:
         job.pop('_worker', None)

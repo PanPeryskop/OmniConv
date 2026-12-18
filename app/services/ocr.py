@@ -13,6 +13,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Tuple
 
+from . import pdf_text
 from .converter import BaseConverter
 from ..utils.exceptions import OCRError
 from .llm import LLMService
@@ -21,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 OCR_DPI = 200
 IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff'}
+CONVERTED_EXTENSIONS = {'.heic', '.heif', '.gif', '.ico', '.webp'}
 
 RAPID_QUALITIES = {
     'fast': {'det': 'tiny', 'rec': 'tiny', 'dpi': 150, 'max_side': 2000},
@@ -258,6 +260,7 @@ class OCRService(BaseConverter):
         super().__init__(*args, **kwargs)
         self.llm = LLMService()
         self.info: Dict[str, Any] = {}
+        self.correction_failures = 0
         self.rapid_quality = DEFAULT_RAPID_QUALITY
         self.rapid_script = DEFAULT_RAPID_SCRIPT
 
@@ -276,12 +279,12 @@ class OCRService(BaseConverter):
         except ImportError:
             status['rapid'] = {'available': False, 'reason': 'missing_rapidocr'}
 
-        ocr_model = os.environ.get('LLM_OCR_MODEL', 'qwen/qwen3-vl-8b')
+        ocr_model = llm.ocr_model()
         qwen = llm.model_status(ocr_model)
         status['qwen'] = {'available': qwen == 'ok', 'reason': None if qwen == 'ok' else qwen, 'model': ocr_model}
 
 
-        formatting_model = os.environ.get('LLM_FORMATTING_MODEL', 'ministral-3-8b-instruct-2512')
+        formatting_model = llm.formatting_model()
         correction = llm.model_status(formatting_model)
         status['correction'] = {'available': correction == 'ok', 'reason': None if correction == 'ok' else correction, 'model': formatting_model}
 
@@ -530,13 +533,23 @@ class OCRService(BaseConverter):
 
     def _correct_pages(self, texts: List[str], output_format: str, start: int, end: int) -> List[str]:
         corrected = []
+        self.correction_failures = 0
         with LLMService.using(LLMService.formatting_model()):
             for i, text in enumerate(texts):
                 if self.is_cancelled:
                     return []
-                corrected.append(self.llm.correct_text(text, output_format) if text.strip() else text)
+                fixed = self.llm.correct_text(text, output_format) if text.strip() else text
+                if fixed is None:
+                    self.correction_failures += 1
+                corrected.append(text if fixed is None else fixed)
                 self.report_progress(start + int((i + 1) / len(texts) * (end - start)))
         return corrected
+
+    def _report_correction(self, requested: bool, pages: int):
+        if requested and self.correction_failures:
+            self.info['correction_failed'] = self.correction_failures
+            if self.correction_failures >= pages:
+                self.info['correction'] = False
 
     def _recognize_document(self, input_path: str, output_format: str, options: Dict[str, Any]) -> List[str]:
         engine, correct = self._resolve_engine(options)
@@ -558,17 +571,34 @@ class OCRService(BaseConverter):
             if self.is_cancelled:
                 return []
         self.info = {'engine': engine, 'correction': correct, 'pages': len(texts)}
+        self._report_correction(correct_pages, len(texts))
         if engine == 'rapid':
             self.info.update({'quality': self.rapid_quality, 'script': self.rapid_script})
         if not any(t.strip() for t in texts):
             raise OCRError("No text was recognized", code='err_ocr_no_text')
         return texts
 
+    @contextlib.contextmanager
+    def _readable_input(self, input_path: str):
+        suffix = Path(input_path).suffix.lower()
+        if suffix not in CONVERTED_EXTENSIONS:
+            yield input_path
+            return
+        from .image import flatten, open_upright
+        fd, path = tempfile.mkstemp(prefix='ocr_input_', suffix='.png')
+        os.close(fd)
+        try:
+            flatten(open_upright(input_path)).save(path)
+            yield path
+        finally:
+            os.remove(path)
+
     def get_text_from_image(self, input_path: str, lang: Optional[str] = None, options: Optional[Dict[str, Any]] = None) -> str:
         options = dict(options or {})
         if lang and 'ocr_script' not in options:
             options['ocr_script'] = LANG_TO_SCRIPT.get(lang.lower().split('-')[0], DEFAULT_RAPID_SCRIPT)
-        return '\n\n'.join(self._recognize_document(input_path, 'txt', options))
+        with self._readable_input(input_path) as path:
+            return '\n\n'.join(self._recognize_document(path, 'txt', options))
 
     def recognize_pages(self, input_path: str, options: Optional[Dict[str, Any]] = None, pages: Optional[List[int]] = None) -> List[Tuple[int, str]]:
         options = options or {}
@@ -679,6 +709,7 @@ class OCRService(BaseConverter):
             doc.close()
             shutil.rmtree(temp_dir, ignore_errors=True)
         self.info = {'engine': engine, 'pages_ocr': recognized, 'pages_skipped': skipped}
+        self._report_correction(correct, len(blocks))
         if blocks:
             self.info['pages_positioned'] = positioned
         if engine == 'rapid':
@@ -702,7 +733,7 @@ class OCRService(BaseConverter):
             writer = fitz.TextWriter(page.rect)
             writer.append(start, text, font=font, fontsize=fontsize)
             morph = (start, fitz.Matrix(-angle)) if abs(angle) > 0.5 else None
-            writer.write_text(page, render_mode=3, morph=morph)
+            pdf_text.write(writer, page, font, render_mode=3, morph=morph)
 
     @staticmethod
     def _place_block(page, text, font):
@@ -712,11 +743,14 @@ class OCRService(BaseConverter):
             writer = fitz.TextWriter(page.rect)
             overflow = writer.fill_textbox(rect, text, font=font, fontsize=fontsize)
             if not overflow or fontsize == 3:
-                writer.write_text(page, render_mode=3)
+                pdf_text.write(writer, page, font, render_mode=3)
                 return
 
     def convert(self, input_path: str, output_path: str, output_format: str, options: Optional[Dict[str, Any]] = None) -> str:
-        options = options or {}
+        with self._readable_input(input_path) as path:
+            return self._convert(path, output_path, output_format, options or {})
+
+    def _convert(self, input_path: str, output_path: str, output_format: str, options: Dict[str, Any]) -> str:
         output_format = output_format.lower()
         if output_format.startswith('ocr-'):
             output_format = output_format[4:]
@@ -756,7 +790,7 @@ class OCRService(BaseConverter):
 
     @staticmethod
     def get_supported_input_formats() -> set:
-        return {'png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff', 'tif', 'pdf'}
+        return {ext.lstrip('.') for ext in IMAGE_EXTENSIONS | CONVERTED_EXTENSIONS} | {'pdf'}
 
     @staticmethod
     def get_supported_output_formats() -> set:

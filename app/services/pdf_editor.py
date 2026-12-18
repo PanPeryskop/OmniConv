@@ -1,3 +1,4 @@
+import logging
 import base64
 import hashlib
 import json
@@ -11,10 +12,12 @@ import fitz
 import pymupdf.mupdf as mupdf
 from pymupdf import _make_PdfFilterOptions
 
-from . import pdf_scan, pdf_tags, shaping
+from . import pdf_scan, pdf_tags, pdf_text, shaping
 from .font_match import FontLibrary, family_key, pdf_font_profile
 from .pdf_search import MAX_MATCHES, search_page
 from .web_fonts import web_font_bytes
+
+logger = logging.getLogger(__name__)
 
 GENERIC_FONTS = {
     'sans': ('helv', 'hebo', 'heit', 'hebi'),
@@ -109,7 +112,7 @@ class EditContext:
                 if buffer and ext != 'n/a':
                     self.programs[xref] = (fitz.Font(fontbuffer=buffer), hashlib.blake2b(buffer, digest_size=16).digest())
             except Exception:
-                pass
+                logger.debug('Embedded font could not be read', exc_info=True)
         return self.programs[xref]
 
     def profile(self, xref):
@@ -682,7 +685,7 @@ def visual_order(line):
 
 def draw_layout(page, layout, align, ctx, rtl=False):
     rect, width = layout['rect'], layout['width']
-    writers = {}
+    writers, fonts = {}, {}
     if rtl and align == 'left':
         align = 'right'
     for line, last, baseline in layout['lines']:
@@ -704,12 +707,14 @@ def draw_layout(page, layout, align, ctx, rtl=False):
             if token['space']:
                 for text, font, source, _glyphs in token['pieces']:
                     writer = writers.setdefault((color, source), fitz.TextWriter(page.rect))
+                    fonts.setdefault(writer, set()).add(font)
                     writer.append((x, y), text, font=font, fontsize=token['size'])
                 x += token['width'] + gap_extra
                 continue
             pieces = token['pieces'][::-1] if rtl and any(shaping.is_rtl(p[0]) for p in token['pieces']) else token['pieces']
             for text, font, source, glyphs in pieces:
                 writer = writers.setdefault((color, source), fitz.TextWriter(page.rect))
+                fonts.setdefault(writer, set()).add(font)
                 if glyphs is not None:
                     x += shaping.append(writer, (x, y), font, token['size'], glyphs, token['cs'])
                     continue
@@ -717,10 +722,9 @@ def draw_layout(page, layout, align, ctx, rtl=False):
                     writer.append((x, y), chunk, font=font, fontsize=token['size'])
                     x += font.text_length(chunk, fontsize=token['size']) + token['cs'] * len(chunk)
     for (color, source), writer in writers.items():
-        before = {f[0] for f in page.get_fonts()}
-        writer.write_text(page, color=rgb(color))
+        added = pdf_text.write(writer, page, *fonts[writer], color=rgb(color))
         if source:
-            for xref in {f[0] for f in page.get_fonts()} - before:
+            for xref in added:
                 ctx.origins[xref] = ctx.stable_font(source)
 
 

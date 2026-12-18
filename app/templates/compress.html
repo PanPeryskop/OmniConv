@@ -22,13 +22,14 @@
             <h2 class="drop-heading" data-i18n="drop_heading">Drop your file here</h2>
             <p class="drop-subtext" data-i18n="drop_subtext">or click to browse files</p>
             <p class="drop-formats" data-i18n="compress_formats">Video • Audio • Images • PDF</p>
-            <input type="file" id="fileInput" class="file-picker" accept="video/*,audio/*,image/*,.pdf,application/pdf" />
+            <input type="file" id="fileInput" class="file-picker" accept="{{ accepted_extensions('video', 'audio', 'image', 'pdf') }}" aria-label="Choose a file" data-i18n-aria="choose_file" />
         </div>
         <div class="upload-status" id="uploadProgress">
             <div class="progress-track large">
                 <div class="progress-bar" id="progressFill"></div>
             </div>
             <p class="progress-label"><span data-i18n="uploading">Uploading...</span> <span id="uploadPercent">0%</span></p>
+            <button type="button" class="btn btn-ghost" id="cancelUpload" data-i18n="cancel">Cancel</button>
         </div>
     </div>
 
@@ -90,6 +91,16 @@
             </div>
         </div>
 
+        <div class="image-options hidden" id="imageOptions">
+            <h3 class="section-label" data-i18n="image_format">Image format</h3>
+            <select id="imageFormat" class="preset-dropdown" aria-label="Image format" data-i18n-aria="image_format">
+                <option value="auto" selected data-i18n="image_format_auto">Automatic (JPG, or WebP when the image is transparent)</option>
+                <option value="jpg">JPG</option>
+                <option value="webp">WebP</option>
+                <option value="png">PNG</option>
+            </select>
+        </div>
+
         <div class="size-control" id="sizeControl">
             <h3 class="section-label" data-i18n="target_size">Target File Size</h3>
 
@@ -145,7 +156,8 @@
             <div class="progress-bar" id="compressionFill"></div>
         </div>
         <p class="status-message" id="compressionStatus" data-i18n="status_analyzing">Analyzing file...</p>
-        <p class="job-bg-hint"><span data-i18n="jobs_bg_hint">You can close this page. The result will be waiting in</span> <a href="/dashboard#jobs" data-i18n="jobs_bg_hint_link">Jobs</a></p>
+        <p class="job-bg-hint"><span data-i18n="jobs_bg_hint">You can close this page. The result will be waiting in</span> <a href="/jobs" data-i18n="jobs_bg_hint_link">Jobs</a></p>
+        <button type="button" class="btn btn-ghost cancel-btn" id="cancelCompression" data-i18n="cancel">Cancel</button>
     </div>
 
     <div class="panel result-panel hidden" id="downloadSection">
@@ -159,6 +171,10 @@
         <p class="result-filename" id="resultFilename"></p>
         <div class="result-stats">
             <div class="result-stat">
+                <span class="result-stat-value is-plain" id="originalSize">0 MB</span>
+                <span class="result-stat-label" data-i18n="size_original">Original</span>
+            </div>
+            <div class="result-stat">
                 <span class="result-stat-value" id="finalSize">0 MB</span>
                 <span class="result-stat-label" data-i18n="final_size">Final Size</span>
             </div>
@@ -168,15 +184,19 @@
             </div>
         </div>
         <p class="result-note hidden" id="resultNote"></p>
-        <button class="btn btn-primary" id="downloadBtn">
+        <a class="btn btn-primary" id="downloadBtn" href="#" download>
             <svg viewBox="0 0 24 24">
                 <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
                 <polyline points="7 10 12 15 17 10"/>
                 <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
             <span data-i18n="download">Download File</span>
-        </button>
-        <button class="btn btn-ghost" id="compressAnother" style="margin-top: var(--space-4);" data-i18n="compress_another">Compress another file</button>
+        </a>
+        <div class="next-steps hidden" id="nextSteps"></div>
+        <div class="result-actions">
+            <button type="button" class="btn btn-ghost" id="otherSettings" data-i18n="other_settings">Same file, other settings</button>
+            <button type="button" class="btn btn-ghost" id="compressAnother" data-i18n="compress_another">Compress another file</button>
+        </div>
     </div>
 
     <div class="panel error-panel hidden" id="errorMessage">
@@ -189,519 +209,16 @@
         </div>
         <h3 class="error-heading" data-i18n="error_title">Something went wrong</h3>
         <p class="error-description" id="errorText" data-i18n="err_compress_failed">An error occurred during compression</p>
-        <button class="btn btn-primary" id="tryAgain" data-i18n="try_again">Try Again</button>
+        <div class="result-actions">
+            <button type="button" class="btn btn-primary" id="tryAgain" data-i18n="try_again">Try Again</button>
+            <button type="button" class="btn btn-ghost" id="errorAnother" data-i18n="choose_other_file">Choose another file</button>
+        </div>
     </div>
 </section>
 
-<style>
-.compression-settings {
-    margin-top: var(--space-6);
-    padding: var(--space-8);
-    background: var(--surface-glass);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-2xl);
-    animation: slide-up var(--duration-slow) var(--ease-out);
-}
-
-.pdf-options {
-    margin-bottom: var(--space-6);
-}
-
-.mode-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-    gap: var(--space-3);
-    margin-top: var(--space-3);
-}
-
-.mode-option {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding: var(--space-4);
-    text-align: left;
-    background: var(--surface-glass);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    color: var(--text-primary);
-    cursor: pointer;
-    font: inherit;
-    transition: border-color var(--duration-fast), background var(--duration-fast);
-}
-
-.mode-option:hover {
-    background: var(--surface-glass-hover);
-    border-color: var(--border-default);
-}
-
-.mode-option.active {
-    border-color: var(--accent-primary);
-    background: var(--surface-glass-active);
-}
-
-.mode-option:focus-visible {
-    outline: 2px solid var(--accent-primary);
-    outline-offset: 2px;
-}
-
-.mode-title {
-    font-weight: 600;
-    font-size: var(--text-sm);
-}
-
-.mode-desc {
-    font-size: var(--text-xs);
-    color: var(--text-tertiary);
-    line-height: 1.4;
-}
-
-.pdf-toggles {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3) var(--space-6);
-    margin-top: var(--space-4);
-}
-
-.toggle-row {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--text-sm);
-    color: var(--text-secondary);
-    cursor: pointer;
-}
-
-.toggle-row input {
-    width: 16px;
-    height: 16px;
-    accent-color: var(--accent-primary);
-    cursor: pointer;
-}
-
-.compress-btn {
-    width: 100%;
-    padding: var(--space-4) var(--space-6);
-    font-size: var(--text-base);
-    margin-top: var(--space-6);
-}
-
-.result-filename {
-    font-size: var(--text-sm);
-    color: var(--text-tertiary);
-    word-break: break-all;
-}
-
-.result-stats {
-    display: flex;
-    justify-content: center;
-    gap: var(--space-10);
-    margin: var(--space-4) 0 var(--space-6);
-}
-
-.result-stat {
-    text-align: center;
-}
-
-.result-stat-value {
-    display: block;
-    font-size: var(--text-2xl);
-    font-weight: 700;
-    color: var(--color-success);
-}
-
-.result-stat-label {
-    font-size: var(--text-xs);
-    color: var(--text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-}
-
-.result-note {
-    max-width: 440px;
-    margin: 0 auto var(--space-6);
-    font-size: var(--text-sm);
-    color: var(--color-warning);
-    text-align: center;
-}
-
-@media (max-width: 520px) {
-    .compression-settings {
-        padding: var(--space-5);
-    }
-}
-</style>
-
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-    const COMPRESSIBLE = ['video', 'audio', 'image'];
-
-    const state = {
-        fileId: null,
-        jobId: null,
-        fileName: null,
-        fileType: null,
-        isPdf: false,
-        pdfMode: 'balanced',
-        originalSizeMB: 0,
-        isCompressing: false,
-        pollInterval: null
-    };
-
-    const els = {
-        zone: document.getElementById('uploadZone'),
-        fileInput: document.getElementById('fileInput'),
-        progressFill: document.getElementById('progressFill'),
-        uploadPercent: document.getElementById('uploadPercent'),
-        fileInfo: document.getElementById('fileInfo'),
-        fileName: document.getElementById('fileName'),
-        fileSize: document.getElementById('fileSize'),
-        fileIcon: document.getElementById('fileIcon'),
-        removeFile: document.getElementById('removeFile'),
-        settings: document.getElementById('compressionSettings'),
-        pdfOptions: document.getElementById('pdfOptions'),
-        modeOptions: document.querySelectorAll('.mode-option'),
-        pdfGrayscale: document.getElementById('pdfGrayscale'),
-        pdfStripMeta: document.getElementById('pdfStripMeta'),
-        sizeControl: document.getElementById('sizeControl'),
-        compressBtn: document.getElementById('compressBtn'),
-        progress: document.getElementById('compressionProgress'),
-        compressionFill: document.getElementById('compressionFill'),
-        compressionPercent: document.getElementById('compressionPercentage'),
-        compressionStatus: document.getElementById('compressionStatus'),
-        download: document.getElementById('downloadSection'),
-        resultFilename: document.getElementById('resultFilename'),
-        finalSize: document.getElementById('finalSize'),
-        savedPercent: document.getElementById('savedPercent'),
-        resultNote: document.getElementById('resultNote'),
-        downloadBtn: document.getElementById('downloadBtn'),
-        compressAnother: document.getElementById('compressAnother'),
-        error: document.getElementById('errorMessage'),
-        errorText: document.getElementById('errorText'),
-        tryAgain: document.getElementById('tryAgain')
-    };
-
-    const ERROR_KEYS = {
-        UnsupportedError: 'unsupported_compress',
-        UnsupportedFormatError: 'unsupported_compress',
-        NoFileError: 'err_no_file',
-        UploadError: 'err_upload_failed',
-        BusyError: 'err_busy',
-        NotFoundError: 'err_file_missing',
-        FileTooLargeError: 'err_too_large',
-        InvalidRequestError: 'err_generic'
-    };
-
-    class AppError extends Error {
-        constructor(key, message) {
-            super(message || t(key));
-            this.key = key;
-        }
-    }
-
-    function apiError(error, code, fallbackKey) {
-        const key = code || ERROR_KEYS[error?.type];
-        if (key) return new AppError(key);
-        if (error?.message) return new AppError(null, error.message);
-        return new AppError(fallbackKey);
-    }
-
-    function setText(el, key) {
-        el.dataset.i18n = key;
-        el.textContent = t(key);
-    }
-
-    function setRawText(el, text) {
-        delete el.dataset.i18n;
-        el.textContent = text;
-    }
-
-    function initDropZone() {
-        ['dragenter', 'dragover'].forEach(e => {
-            els.zone.addEventListener(e, ev => {
-                ev.preventDefault();
-                ev.stopPropagation();
-                els.zone.classList.add('dragging');
-            });
-        });
-
-        ['dragleave', 'drop'].forEach(e => {
-            els.zone.addEventListener(e, ev => {
-                ev.preventDefault();
-                ev.stopPropagation();
-                els.zone.classList.remove('dragging');
-            });
-        });
-
-        els.zone.addEventListener('drop', e => {
-            if (e.dataTransfer.files.length > 0) handleFile(e.dataTransfer.files[0]);
-        });
-
-        els.fileInput.addEventListener('change', e => {
-            if (e.target.files.length > 0) handleFile(e.target.files[0]);
-        });
-    }
-
-    async function handleFile(file) {
-
-        state.originalSizeMB = file.size / (1024 * 1024);
-        state.fileName = file.name;
-        state.isPdf = file.name.toLowerCase().endsWith('.pdf');
-
-        els.zone.classList.add('uploading');
-        updateUploadProgress(0);
-
-        try {
-            const formData = new FormData();
-            formData.append('file', file);
-
-            const data = await new Promise((resolve, reject) => {
-                const xhr = new XMLHttpRequest();
-                xhr.open('POST', '/api/upload');
-                xhr.upload.addEventListener('progress', (e) => {
-                    if (e.lengthComputable) updateUploadProgress((e.loaded / e.total) * 100);
-                });
-                xhr.addEventListener('load', () => {
-                    try { resolve(JSON.parse(xhr.responseText)); }
-                    catch { reject(new AppError(xhr.status === 413 ? 'err_too_large' : 'err_upload_failed')); }
-                });
-                xhr.addEventListener('error', () => reject(new AppError('err_upload_failed')));
-                xhr.send(formData);
-            });
-
-            updateUploadProgress(100);
-
-            if (!data.success) throw apiError(data.error, null, 'err_upload_failed');
-
-            state.fileId = data.data.file_id;
-            state.fileType = data.data.file_type;
-
-            if (!COMPRESSIBLE.includes(state.fileType) && !state.isPdf) {
-                throw new AppError('unsupported_compress');
-            }
-
-            setTimeout(() => {
-                els.zone.classList.remove('uploading');
-                els.zone.classList.add('hidden');
-                showFileInfo(file);
-                showSettings();
-            }, 400);
-
-        } catch (err) {
-            els.zone.classList.remove('uploading');
-            showError(err);
-        }
-    }
-
-    function updateUploadProgress(percent) {
-        els.progressFill.style.width = `${Math.min(100, percent)}%`;
-        els.uploadPercent.textContent = `${Math.round(percent)}%`;
-    }
-
-    function showFileInfo(file) {
-        els.fileName.textContent = file.name;
-        els.fileSize.textContent = formatSize(file.size);
-        els.fileIcon.innerHTML = getFileIcon(state.isPdf ? 'pdf' : state.fileType);
-        els.fileInfo.classList.remove('hidden');
-        els.fileInfo.classList.add('animate-slide');
-    }
-
-    function getFileIcon(type) {
-        const icons = {
-            audio: `<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
-            video: `<svg viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>`,
-            image: `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`,
-            pdf: `<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>`
-        };
-        return icons[type] || icons.image;
-    }
-
-    const formatSize = SizeSlider.formatSize;
-    const slider = SizeSlider.create(els.sizeControl);
-
-    function showSettings() {
-        els.settings.classList.remove('hidden');
-        els.pdfOptions.classList.toggle('hidden', !state.isPdf);
-        if (state.isPdf) setPdfMode(state.pdfMode);
-        else els.sizeControl.classList.remove('hidden');
-
-        slider.configure(state.originalSizeMB * 1048576, state.isPdf ? { ratio: 0.3, minRatio: 0.01 } : { ratio: 0.6, minRatio: 0.1 });
-    }
-
-    function setPdfMode(mode) {
-        state.pdfMode = mode;
-        els.modeOptions.forEach(btn => {
-            const active = btn.dataset.mode === mode;
-            btn.classList.toggle('active', active);
-            btn.setAttribute('aria-checked', active ? 'true' : 'false');
-        });
-        els.sizeControl.classList.toggle('hidden', mode !== 'target');
-    }
-
-    els.modeOptions.forEach(btn => {
-        btn.addEventListener('click', () => setPdfMode(btn.dataset.mode));
-    });
-
-    els.compressBtn.addEventListener('click', startCompression);
-
-    async function startCompression() {
-        if (state.isCompressing) return;
-        state.isCompressing = true;
-
-        els.settings.classList.add('hidden');
-        els.fileInfo.classList.add('hidden');
-        els.progress.classList.remove('hidden');
-        els.progress.classList.add('animate-scale');
-
-        updateCompressionProgress(0, 'status_starting');
-
-        const payload = {
-            file_id: state.fileId,
-            target_size_mb: slider.target()
-        };
-        if (state.isPdf) {
-            payload.mode = state.pdfMode;
-            payload.grayscale = els.pdfGrayscale.checked;
-            payload.strip_metadata = els.pdfStripMeta.checked;
-        }
-
-        try {
-            const res = await fetch('/api/compress', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            const data = await res.json();
-            if (!data.success) throw apiError(data.error, null, 'err_compress_failed');
-
-            state.jobId = data.data.job_id;
-            OmniJobs.refresh();
-            pollStatus();
-
-        } catch (err) {
-            state.isCompressing = false;
-            showError(err);
-        }
-    }
-
-    function pollStatus() {
-        state.pollInterval = setInterval(async () => {
-            try {
-                const res = await fetch(`/api/status/${state.jobId}`);
-                const data = await res.json();
-
-                if (!data.success) throw apiError(data.error, null, 'err_file_missing');
-
-                const { status, progress } = data.data;
-                updateCompressionProgress(progress, getStatusKey(progress));
-
-                if (status === 'completed') {
-                    clearInterval(state.pollInterval);
-                    state.isCompressing = false;
-                    showDownload(data.data);
-                } else if (status === 'failed') {
-                    clearInterval(state.pollInterval);
-                    state.isCompressing = false;
-                    showError(apiError({ message: data.data.error }, data.data.error_code, 'err_compress_failed'));
-                }
-            } catch (err) {
-                clearInterval(state.pollInterval);
-                state.isCompressing = false;
-                showError(err instanceof AppError ? err : new AppError('err_connection'));
-            }
-        }, 1000);
-    }
-
-    function updateCompressionProgress(percent, key) {
-        els.compressionPercent.textContent = Math.round(percent) + '%';
-        els.compressionFill.style.width = percent + '%';
-        setText(els.compressionStatus, key);
-    }
-
-    function getStatusKey(progress) {
-        if (progress < 15) return 'status_analyzing';
-        if (progress < 40) return 'status_optimizing';
-        if (progress < 70) return 'status_compressing';
-        if (progress < 90) return 'status_finalizing';
-        if (progress < 100) return 'status_almost';
-        return 'status_complete';
-    }
-
-    function showDownload(result) {
-        els.progress.classList.add('hidden');
-        els.download.classList.remove('hidden');
-        els.download.classList.add('animate-scale');
-        Toast.success(t('compression_complete'));
-
-        const inputSize = result.input_size || state.originalSizeMB * 1048576;
-        const outputSize = result.output_size ?? slider.target() * 1048576;
-        const inputExt = OmniStats.extOf(state.fileName);
-        OmniStats.record({ jobId: state.jobId, kind: 'compression', from: inputExt, to: OmniStats.extOf(result.filename) || inputExt, inputSize, outputSize });
-        const saved = Math.max(0, (1 - outputSize / inputSize) * 100);
-
-        els.resultFilename.textContent = result.filename || '';
-        els.finalSize.textContent = formatSize(outputSize);
-        els.savedPercent.textContent = (saved > 0 && saved < 1 ? saved.toFixed(1) : saved.toFixed(0)) + '%';
-
-        const info = result.compression_info || {};
-        let noteKey = null;
-        if (info.kept_original) {
-            noteKey = 'note_kept_original';
-        } else if (info.target_reached === false || (!state.isPdf && outputSize > slider.target() * 1048576 * 1.05)) {
-            noteKey = 'note_target_missed';
-        }
-        if (noteKey) setText(els.resultNote, noteKey);
-        els.resultNote.classList.toggle('hidden', !noteKey);
-
-        els.downloadBtn.onclick = () => {
-            window.location.href = `/api/download/${state.jobId}`;
-        };
-    }
-
-    function showError(err) {
-        els.zone.classList.add('hidden');
-        els.fileInfo.classList.add('hidden');
-        els.settings.classList.add('hidden');
-        els.progress.classList.add('hidden');
-        els.download.classList.add('hidden');
-        if (err.key) setText(els.errorText, err.key);
-        else setRawText(els.errorText, err.message);
-        els.error.classList.remove('hidden');
-        els.error.classList.add('animate-scale');
-        Toast.error(els.errorText.textContent);
-    }
-
-    function reset() {
-        state.fileId = null;
-        state.jobId = null;
-        state.fileName = null;
-        state.fileType = null;
-        state.isPdf = false;
-        state.originalSizeMB = 0;
-        state.isCompressing = false;
-
-        if (state.pollInterval) {
-            clearInterval(state.pollInterval);
-            state.pollInterval = null;
-        }
-
-        els.zone.classList.remove('hidden', 'uploading');
-        els.fileInfo.classList.add('hidden');
-        els.settings.classList.add('hidden');
-        els.progress.classList.add('hidden');
-        els.download.classList.add('hidden');
-        els.error.classList.add('hidden');
-        els.resultNote.classList.add('hidden');
-        els.fileInput.value = '';
-        els.progressFill.style.width = '0%';
-        els.compressionFill.style.width = '0%';
-    }
-
-    els.removeFile.addEventListener('click', reset);
-    els.compressAnother.addEventListener('click', reset);
-    els.tryAgain.addEventListener('click', reset);
-
-    initDropZone();
-});
-</script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/compress.css') }}">
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/compress.js') }}"></script>
 {% endblock %}

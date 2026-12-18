@@ -1,11 +1,77 @@
-from typing import Dict, Any, List, Optional, Tuple
-import yt_dlp
+from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
+import contextlib
+import logging
 import os
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
 import time
-import logging
+import uuid
+import zipfile
+
+import yt_dlp
+
+from ..utils.remote import RemoteAddressError, check_free_space, check_remote_url
 
 logger = logging.getLogger(__name__)
+
+FREE_SPACE_INTERVAL = 5
+WORK_PREFIX = '.work_'
+NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+PARTIAL_SUFFIXES = ('.part', '.ytdl', '.temp')
+ERROR_RULES = [
+    ('invalid_url', False, 'This address cannot be downloaded from.',
+     r'address cannot be downloaded from|only http and https links'),
+    ('disk_full', True, 'There is not enough free disk space.',
+     r'no space left|not enough free disk space'),
+    ('age_restricted', False, 'This content is age-restricted. Try configuring browser cookies.',
+     r'\bage[- _]?(?:restrict|limit|verif|gate)|confirm your age|inappropriate for some users'),
+    ('private', False, 'This content is private and cannot be downloaded.',
+     r'\bprivate\b|\bnot public\b'),
+    ('geo_blocked', False, 'This content is not available in your region.',
+     r'\bgeo(?:[- _]?(?:restrict|block)\w*)?\b|(?:not|n.t) (?:made this \w+ )?available (?:in|from) your (?:country|region|location)|blocked (?:it )?in your country'),
+    ('rate_limited', True, 'Too many requests. Please wait a minute and try again.',
+     r'\b429\b|rate[- ]limit|too many requests|throttl'),
+    ('auth', False, 'This content requires login. Try configuring browser cookies or use a cookies.txt file.',
+     r'\blog ?in\b|\bsign in\b|\bauthenticat|\bcookies?\b|\bsession\b|\b401\b|\b403\b'),
+    ('network', True, 'Network error. Check your internet connection and try again.',
+     r'\btime(?:d )?out\b|\bconnection\b|\bnetwork\b|\bsocket\b|\burlopen\b|\beof\b|reset by peer|getaddrinfo|failed to resolve|name resolution|\bhttp error 5\d\d\b|service unavailable'),
+    ('not_found', False, 'Content not found. It may have been removed or the URL is incorrect.',
+     r'\b404\b|\b410\b|not found|\bremoved\b|\bdeleted\b|does not exist|\bunavailable\b'),
+    ('format_error', True, 'The requested format is not available. Try a different quality.',
+     r'requested format|no video formats'),
+    ('unsupported', False, 'This URL is not supported or does not contain downloadable media.',
+     r'unsupported url|no video|unable to extract|not a valid url'),
+]
+PLATFORMS = {
+    'youtube': ('youtube.com', 'youtu.be', 'youtube-nocookie.com'),
+    'instagram': ('instagram.com', 'instagr.am'),
+    'tiktok': ('tiktok.com',),
+    'twitter': ('twitter.com', 'x.com', 't.co'),
+    'facebook': ('facebook.com', 'fb.watch', 'fb.com'),
+    'reddit': ('reddit.com', 'redd.it'),
+    'vimeo': ('vimeo.com',),
+    'twitch': ('twitch.tv',),
+    'dailymotion': ('dailymotion.com', 'dai.ly'),
+    'threads': ('threads.net', 'threads.com'),
+    'pinterest': ('pinterest.com', 'pin.it'),
+    'snapchat': ('snapchat.com',),
+    'bilibili': ('bilibili.com', 'b23.tv'),
+    'soundcloud': ('soundcloud.com',),
+    'spotify': ('spotify.com',),
+}
+
+_active_folders = set()
+_files_lock = threading.Lock()
+
+
+def active_folders() -> set:
+    with _files_lock:
+        return set(_active_folders)
 
 
 class DownloadError(Exception):
@@ -13,6 +79,40 @@ class DownloadError(Exception):
         super().__init__(message)
         self.category = category
         self.retry_possible = retry_possible
+
+
+class DownloadCancelledError(DownloadError):
+    def __init__(self):
+        super().__init__('Cancelled', category='cancelled')
+
+
+class GuardedYoutubeDL(yt_dlp.YoutubeDL):
+    def __init__(self, params, check_cancelled):
+        self._check_cancelled = check_cancelled
+        super().__init__(params)
+
+    def urlopen(self, req):
+        self._check_cancelled()
+        self._check_url(req if isinstance(req, str) else getattr(req, 'url', None) or req.get_full_url())
+        response = super().urlopen(req)
+        try:
+            self._check_url(response.url)
+        except RemoteAddressError:
+            response.close()
+            raise
+        return response
+
+    @staticmethod
+    def _check_url(url):
+        if not url.startswith('data:'):
+            check_remote_url(url, require_dns=False)
+
+
+def wait_for_slot(semaphore: threading.Semaphore, is_cancelled: Callable[[], bool]) -> bool:
+    while not semaphore.acquire(timeout=1):
+        if is_cancelled():
+            return False
+    return True
 
 
 class VideoDownloaderService:
@@ -27,10 +127,61 @@ class VideoDownloaderService:
         'threads', 'snapchat', 'pinterest',
     }
 
-    def __init__(self, download_path: str, cookies_file: Optional[str] = None):
-        self.download_path = download_path
+    def __init__(self, download_path: str, cookies_file: Optional[str] = None,
+                 is_cancelled: Optional[Callable[[], bool]] = None):
+        self.download_path = str(download_path)
         self.cookies_file = cookies_file
-        os.makedirs(download_path, exist_ok=True)
+        self.is_cancelled = is_cancelled or (lambda: False)
+        self._space_checked = 0.0
+        os.makedirs(self.download_path, exist_ok=True)
+
+    def check_cancelled(self) -> None:
+        if self.is_cancelled():
+            raise yt_dlp.utils.DownloadCancelled('Cancelled')
+
+    def _check_space(self) -> None:
+        now = time.time()
+        if now - self._space_checked > FREE_SPACE_INTERVAL:
+            self._space_checked = now
+            check_free_space(self.download_path)
+
+    def _hook(self, progress_hook=None):
+        def hook(data):
+            self.check_cancelled()
+            self._check_space()
+            if progress_hook:
+                progress_hook(data)
+        return hook
+
+    @contextlib.contextmanager
+    def _work_folder(self):
+        folder = os.path.join(self.download_path, f'{WORK_PREFIX}{uuid.uuid4().hex[:12]}')
+        os.makedirs(folder)
+        with _files_lock:
+            _active_folders.add(folder)
+        try:
+            yield folder
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+            with _files_lock:
+                _active_folders.discard(folder)
+
+    def _store(self, path: str, name: Optional[str] = None) -> str:
+        stem, ext = os.path.splitext(name or os.path.basename(path))
+        counter = 2
+        with _files_lock:
+            target = os.path.join(self.download_path, stem + ext)
+            while os.path.exists(target):
+                target = os.path.join(self.download_path, f'{stem} ({counter}){ext}')
+                counter += 1
+            os.replace(path, target)
+        os.utime(target, None)
+        return target
+
+    @staticmethod
+    def _finished_files(folder: str) -> List[str]:
+        paths = (os.path.join(folder, name) for name in sorted(os.listdir(folder)) if not name.endswith(PARTIAL_SUFFIXES))
+        return [path for path in paths if os.path.isfile(path) and os.path.getsize(path) > 0]
 
     def _get_base_opts(self, use_cookies: bool = True) -> dict:
         opts = {
@@ -74,98 +225,16 @@ class VideoDownloaderService:
 
     @staticmethod
     def _classify_error(error: Exception) -> Tuple[str, str, bool]:
-        msg = str(error).lower()
-
-        if any(kw in msg for kw in ['login', 'sign in', 'authentication', 'cookie', 'session', '401', '403 forbidden']):
-            return (
-                'auth',
-                'This content requires login. Try configuring browser cookies or use a cookies.txt file.',
-                False
-            )
-
-        if any(kw in msg for kw in ['geo', 'not available in your country', 'blocked', 'geo_restricted']):
-            return (
-                'geo_blocked',
-                'This content is not available in your region.',
-                False
-            )
-
-        if any(kw in msg for kw in ['age', 'age-restricted', 'age_limit']):
-            return (
-                'age_restricted',
-                'This content is age-restricted. Try configuring browser cookies.',
-                False
-            )
-
-        if any(kw in msg for kw in ['429', 'rate limit', 'too many requests', 'throttl']):
-            return (
-                'rate_limited',
-                'Too many requests. Please wait a minute and try again.',
-                True
-            )
-
-        if any(kw in msg for kw in ['private', 'not public', 'is private']):
-            return (
-                'private',
-                'This content is private and cannot be downloaded.',
-                False
-            )
-
-        if any(kw in msg for kw in ['404', 'not found', 'removed', 'deleted', 'does not exist', 'unavailable']):
-            return (
-                'not_found',
-                'Content not found. It may have been removed or the URL is incorrect.',
-                False
-            )
-
-        if any(kw in msg for kw in ['timeout', 'timed out', 'connection', 'network', 'socket', 'urlopen', 'eof', 'reset by peer']):
-            return (
-                'network',
-                'Network error. Check your internet connection and try again.',
-                True
-            )
-
-        if any(kw in msg for kw in ['unsupported url', 'no video', 'unable to extract', 'not a valid url']):
-            return (
-                'unsupported',
-                'This URL is not supported or does not contain downloadable media.',
-                False
-            )
-
-        if any(kw in msg for kw in ['format', 'requested format', 'no video formats']):
-            return (
-                'format_error',
-                'The requested format is not available. Try a different quality.',
-                True
-            )
-
-        return (
-            'unknown',
-            f'Download error: {str(error)[:200]}',
-            True
-        )
+        text = str(error)
+        for category, retry_possible, message, pattern in ERROR_RULES:
+            if re.search(pattern, text, re.IGNORECASE):
+                return category, message, retry_possible
+        return 'unknown', f'Download error: {text[:200]}', True
 
     def _detect_platform(self, url: str) -> Optional[str]:
-        url_lower = url.lower()
-        platforms = {
-            'youtube': ['youtube.com', 'youtu.be'],
-            'instagram': ['instagram.com', 'instagr.am'],
-            'tiktok': ['tiktok.com', 'vm.tiktok.com'],
-            'twitter': ['twitter.com', 'x.com', 't.co'],
-            'facebook': ['facebook.com', 'fb.watch', 'fb.com'],
-            'reddit': ['reddit.com', 'redd.it'],
-            'vimeo': ['vimeo.com'],
-            'twitch': ['twitch.tv', 'clips.twitch.tv'],
-            'dailymotion': ['dailymotion.com', 'dai.ly'],
-            'threads': ['threads.net'],
-            'pinterest': ['pinterest.com', 'pin.it'],
-            'snapchat': ['snapchat.com'],
-            'bilibili': ['bilibili.com', 'b23.tv'],
-            'soundcloud': ['soundcloud.com'],
-            'spotify': ['spotify.com', 'open.spotify.com'],
-        }
-        for platform, domains in platforms.items():
-            if any(domain in url_lower for domain in domains):
+        host = (urlparse(url).hostname or '').lower().rstrip('.')
+        for platform, domains in PLATFORMS.items():
+            if any(host == domain or host.endswith(f'.{domain}') for domain in domains):
                 return platform
         return None
 
@@ -175,9 +244,13 @@ class VideoDownloaderService:
 
         for attempt in range(retries + 1):
             try:
-                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                with GuardedYoutubeDL(ydl_opts, self.check_cancelled) as ydl:
                     return operation(ydl, url)
             except Exception as e:
+                if self.is_cancelled():
+                    raise DownloadCancelledError() from e
+                if isinstance(e, DownloadError):
+                    raise
                 last_error = e
                 category, user_msg, retry_possible = self._classify_error(e)
 
@@ -187,9 +260,16 @@ class VideoDownloaderService:
 
                 wait_time = self.RETRY_DELAY * (2 ** attempt)
                 logger.warning(f"Attempt {attempt + 1} failed ({category}), retrying in {wait_time}s: {e}")
-                time.sleep(wait_time)
+                self._pause(wait_time)
 
         raise DownloadError(str(last_error), category='unknown', retry_possible=False)
+
+    def _pause(self, seconds: float) -> None:
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if self.is_cancelled():
+                raise DownloadCancelledError()
+            time.sleep(0.25)
 
     def get_video_info(self, url: str) -> Dict[str, Any]:
         platform = self._detect_platform(url)
@@ -255,59 +335,30 @@ class VideoDownloaderService:
                     'note': 'best quality',
                 }]
             else:
-                result['formats'] = self._get_formats(url)
+                result['formats'] = self._get_formats(info)
 
         return result
 
-    def _get_formats(self, url: str) -> List[Dict[str, Any]]:
-        ydl_opts = self._get_base_opts()
+    def _get_formats(self, info: Dict[str, Any]) -> List[Dict[str, Any]]:
+        best: Dict[str, Dict[str, Any]] = {}
 
-        def _extract(ydl, url):
-            return ydl.extract_info(url, download=False)
+        def quality(f):
+            return f.get('height') or 0, f.get('fps') or 0, f.get('tbr') or f.get('vbr') or 0
 
-        info = self._execute_with_retry(_extract, url, ydl_opts)
-
-        formats = []
-        seen = set()
-
-        raw_formats = info.get('formats', [])
-
-        for f in raw_formats:
-            if f.get('vcodec') == 'none':
+        for f in info.get('formats') or []:
+            if f.get('vcodec') == 'none' or 'premium' in (f.get('format_note') or '').lower():
                 continue
-            if 'premium' in (f.get('format_note') or '').lower():
-                continue
+            resolution = f.get('resolution') or f.get('format_note') or (f"{f['height']}p" if f.get('height') else '')
+            if resolution and (resolution not in best or quality(f) > quality(best[resolution])):
+                best[resolution] = f
 
-            resolution = f.get('resolution') or f.get('format_note') or ''
-            if not resolution and f.get('height'):
-                resolution = f"{f.get('height')}p"
-            if not resolution:
-                continue
-
-            if resolution in seen:
-                continue
-            seen.add(resolution)
-
-            formats.append({
-                'format_id': f.get('format_id'),
-                'ext': f.get('ext', 'mp4'),
-                'resolution': resolution,
-                'filesize': f.get('filesize') or f.get('filesize_approx'),
-                'note': f.get('format_note', ''),
-            })
-
-        def sort_key(fmt):
-            note = fmt.get('note', '') or ''
-            res = fmt.get('resolution', '') or ''
-            for s in [res, note]:
-                for part in s.replace('p', ' ').split():
-                    try:
-                        return -int(part)
-                    except ValueError:
-                        continue
-            return 0
-
-        formats.sort(key=sort_key)
+        formats = [{
+            'format_id': f.get('format_id'),
+            'ext': f.get('ext', 'mp4'),
+            'resolution': resolution,
+            'filesize': f.get('filesize') or f.get('filesize_approx'),
+            'note': f.get('format_note') or '',
+        } for resolution, f in sorted(best.items(), key=lambda item: quality(item[1]), reverse=True)]
 
         if formats:
             formats.insert(0, {
@@ -358,129 +409,83 @@ class VideoDownloaderService:
         os.replace(path, new_path)
         return new_path
 
+    def _download_opts(self, folder: str, template: str, format_id: Optional[str], progress_hook) -> dict:
+        opts = self._get_base_opts()
+        opts['outtmpl'] = os.path.join(folder, template)
+        opts['progress_hooks'] = [self._hook(progress_hook)]
+        opts['postprocessor_hooks'] = [lambda data: self.check_cancelled()]
+        if format_id == 'bestaudio/best':
+            opts['format'] = 'bestaudio/best'
+            opts['postprocessors'] = [{
+                'key': 'FFmpegExtractAudio',
+                'preferredcodec': 'mp3',
+                'preferredquality': '192',
+            }]
+        else:
+            opts['format'] = self._video_format(format_id)
+        return opts
+
     def download_video(self, url: str, format_id: str = None, progress_hook=None) -> str:
-        platform = self._detect_platform(url)
-        if platform == 'spotify':
-            return self._download_spotify(url, False)
+        with self._work_folder() as folder:
+            if self._detect_platform(url) == 'spotify':
+                return self._store(self._download_spotify(url, folder)[0])
 
-        ydl_opts = self._get_base_opts()
-        ydl_opts['outtmpl'] = os.path.join(self.download_path, '%(title)s.%(ext)s')
-        ydl_opts['noplaylist'] = True
+            opts = self._download_opts(folder, '%(title).180B.%(ext)s', format_id, progress_hook)
+            opts['noplaylist'] = True
+            info = self._execute_with_retry(lambda ydl, u: ydl.extract_info(u, download=True), url, opts) or {}
+            downloads = info.get('requested_downloads') or []
+            path = downloads[0].get('filepath') if downloads else None
+            if not path or not os.path.isfile(path):
+                path = max(self._finished_files(folder), key=os.path.getsize, default=None)
+            if not path or os.path.getsize(path) == 0:
+                raise DownloadError('The source sent no file. It may be unavailable.', category='not_found')
+            return self._store(self._ensure_named(path, info))
 
-        if progress_hook:
-            ydl_opts['progress_hooks'] = [progress_hook]
-
-        is_audio = format_id == 'bestaudio/best'
-
-        if is_audio:
-            ydl_opts['format'] = 'bestaudio/best'
-            ydl_opts['postprocessors'] = [{
-                'key': 'FFmpegExtractAudio',
-                'preferredcodec': 'mp3',
-                'preferredquality': '192',
-            }]
-        else:
-            ydl_opts['format'] = self._video_format(format_id)
-
-        if not is_audio:
-            ydl_opts['merge_output_format'] = 'mp4'
-
-        def _download(ydl, url):
-            info = ydl.extract_info(url, download=True)
-            if 'requested_downloads' in info:
-                return self._ensure_named(info['requested_downloads'][0]['filepath'], info)
-            filename = ydl.prepare_filename(info)
-            if is_audio:
-                filename = os.path.splitext(filename)[0] + '.mp3'
-            return self._ensure_named(filename, info)
-
-        return self._execute_with_retry(_download, url, ydl_opts)
-
-    def download_playlist(self, url: str, format_id: str = None, progress_hook=None) -> List[str]:
-        platform = self._detect_platform(url)
-        if platform == 'spotify':
-            return self._download_spotify(url, True)
-
-        import uuid
-        playlist_id = uuid.uuid4().hex[:8]
-        playlist_folder = os.path.join(self.download_path, f"playlist_{playlist_id}")
-        os.makedirs(playlist_folder, exist_ok=True)
-
-        ydl_opts = self._get_base_opts()
-        ydl_opts['outtmpl'] = os.path.join(playlist_folder, '%(title)s.%(ext)s')
-        ydl_opts['yes_playlist'] = True
-        ydl_opts['ignoreerrors'] = True
-
-        if progress_hook:
-            ydl_opts['progress_hooks'] = [progress_hook]
-
-        is_audio = format_id == 'bestaudio/best'
-
-        if is_audio:
-            ydl_opts['format'] = 'bestaudio/best'
-            ydl_opts['postprocessors'] = [{
-                'key': 'FFmpegExtractAudio',
-                'preferredcodec': 'mp3',
-                'preferredquality': '192',
-            }]
-        else:
-            ydl_opts['format'] = self._video_format(format_id)
-
-        if not is_audio:
-            ydl_opts['merge_output_format'] = 'mp4'
-
-        def _download(ydl, url):
-            ydl.extract_info(url, download=True)
-            return None
-
-        self._execute_with_retry(_download, url, ydl_opts)
-
-        final_files = []
-        for f in os.listdir(playlist_folder):
-            full_path = os.path.join(playlist_folder, f)
-            if os.path.isfile(full_path) and not f.endswith(('.part', '.ytdl', '.temp')):
-                if os.path.getsize(full_path) > 0:
-                    final_files.append(full_path)
-
-        return final_files
-
-    def _download_spotify(self, url: str, is_playlist: bool):
-        import sys
-        import subprocess
-        import tempfile
-        import shutil
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            cmd = [sys.executable, '-m', 'spotdl', url, '--output', '{title} - {artist}.{ext}', '--format', 'mp3']
-            process = subprocess.run(cmd, capture_output=True, text=True, cwd=tmpdir)
-            
-            if process.returncode != 0:
-                logger.error(f"SpotDL failed: {process.stderr}")
-                raise DownloadError(f"Spotify download failed. Ensure URL is correct. {process.stderr[:100]}", category='unknown')
-                
-            downloaded_files = [f for f in os.listdir(tmpdir) if os.path.isfile(os.path.join(tmpdir, f))]
-            if not downloaded_files:
-                raise DownloadError("No files downloaded from Spotify.", category='not_found')
-                
-            if is_playlist:
-                import uuid
-                playlist_id = uuid.uuid4().hex[:8]
-                playlist_folder = os.path.join(self.download_path, f"playlist_{playlist_id}")
-                os.makedirs(playlist_folder, exist_ok=True)
-                final_files = []
-                for f in downloaded_files:
-                    src = os.path.join(tmpdir, f)
-                    dst = os.path.join(playlist_folder, f)
-                    shutil.move(src, dst)
-                    final_files.append(dst)
-                return final_files
+    def download_playlist(self, url: str, format_id: str = None, progress_hook=None) -> str:
+        with self._work_folder() as folder:
+            title = None
+            if self._detect_platform(url) == 'spotify':
+                files = self._download_spotify(url, folder)
             else:
-                src_file = os.path.join(tmpdir, downloaded_files[0])
-                dst_file = os.path.join(self.download_path, downloaded_files[0])
-                if os.path.exists(dst_file):
-                    try:
-                        os.remove(dst_file)
-                    except:
-                        pass
-                shutil.move(src_file, dst_file)
-                return dst_file
+                opts = self._download_opts(folder, '%(playlist_index)03d - %(title).150B.%(ext)s', format_id, progress_hook)
+                opts['yes_playlist'] = True
+                opts['ignoreerrors'] = True
+                info = self._execute_with_retry(lambda ydl, u: ydl.extract_info(u, download=True), url, opts) or {}
+                title = info.get('title')
+                files = self._finished_files(folder)
+            if not files:
+                raise DownloadError(
+                    'No files were downloaded from the playlist. Some videos may be unavailable.', category='not_found')
+            check_free_space(self.download_path, sum(os.path.getsize(path) for path in files))
+            archive_path = os.path.join(folder, 'playlist.zip')
+            with zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_STORED) as archive:
+                for path in files:
+                    if self.is_cancelled():
+                        raise DownloadCancelledError()
+                    archive.write(path, os.path.basename(path))
+            name = re.sub(r'[\\/*?:"<>|\x00-\x1f]', '', title or '').strip(' .')[:150] or 'playlist'
+            return self._store(archive_path, f'{name}.zip')
+
+    def _download_spotify(self, url: str, folder: str) -> List[str]:
+        command = [sys.executable, '-m', 'spotdl', url, '--output', '{title} - {artist}.{ext}', '--format', 'mp3']
+        with tempfile.TemporaryFile() as errors:
+            process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                       stderr=errors, creationflags=NO_WINDOW)
+            try:
+                while process.poll() is None:
+                    if self.is_cancelled():
+                        raise DownloadCancelledError()
+                    self._check_space()
+                    time.sleep(0.5)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
+            if process.returncode != 0:
+                errors.seek(0)
+                logger.error('SpotDL failed: %s', errors.read().decode('utf-8', 'replace')[-2000:])
+                raise DownloadError('Spotify download failed. Check that the link is correct.', category='unknown')
+        files = [path for path in self._finished_files(folder) if path.endswith('.mp3')]
+        if not files:
+            raise DownloadError('No files downloaded from Spotify.', category='not_found')
+        return files

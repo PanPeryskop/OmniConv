@@ -1,14 +1,23 @@
-import os
+import logging
 import glob
+import io
+import math
+import os
 import shutil
 import subprocess
 import tempfile
-from typing import Optional, Callable, Dict, Any, List, Tuple
-from pathlib import Path
-from PIL import Image
-from pydub import AudioSegment
+from typing import Any, Callable, Dict, List, Optional
+
+from PIL import Image, ImageOps, ImageSequence
+
+from . import ffmpeg
+from .audio import CODECS as AUDIO_CODECS
+from .image import flatten, has_transparency, open_upright
+
+logger = logging.getLogger(__name__)
 
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+MEGABYTE = 1024 * 1024
 
 
 class CompressionError(Exception):
@@ -21,6 +30,7 @@ class BaseCompressor:
     def __init__(self, progress_callback: Optional[Callable[[int], None]] = None):
         self.progress_callback = progress_callback
         self.is_cancelled = False
+        self.info: Dict[str, Any] = {}
 
     def report_progress(self, progress: int):
         if self.progress_callback:
@@ -29,91 +39,107 @@ class BaseCompressor:
     def cancel(self):
         self.is_cancelled = True
 
+    def keep_original(self, input_path: str, output_path: str, partial: Optional[str] = None) -> str:
+        if partial:
+            ffmpeg.remove_partial(partial)
+        kept = os.path.splitext(output_path)[0] + os.path.splitext(input_path)[1].lower()
+        shutil.copyfile(input_path, kept)
+        self.info['kept_original'] = True
+        self.report_progress(100)
+        return kept
+
+
+def _swap_extension(path: str, extension: str) -> str:
+    return f'{os.path.splitext(path)[0]}.{extension}'
+
 
 class VideoCompressor(BaseCompressor):
-    SUPPORTED_FORMATS = {'mp4', 'avi', 'mkv', 'mov', 'webm', 'wmv', 'flv', 'm4v'}
-    
-    def compress(
-        self,
-        input_path: str,
-        output_path: str,
-        target_size_mb: float,
-        options: Optional[Dict[str, Any]] = None
-    ) -> str:
-        from moviepy import VideoFileClip
-        
-        options = options or {}
-        self.report_progress(5)
-        
-        video = VideoFileClip(input_path)
-        duration = video.duration
-        original_width = video.w
-        original_height = video.h
-        video.close()
-        
-        self.report_progress(10)
-        
-        target_size_bits = target_size_mb * 8 * 1024 * 1024
-        audio_bitrate = 128000
-        video_bitrate = int((target_size_bits / duration) - audio_bitrate)
-        video_bitrate = max(100000, video_bitrate)
-        
-        self.report_progress(20)
-        
-        scale_filter = ""
-        if video_bitrate < 500000 and original_width > 1280:
-            scale_filter = "-vf scale=1280:-2"
-        elif video_bitrate < 300000 and original_width > 854:
-            scale_filter = "-vf scale=854:-2"
-        elif video_bitrate < 150000 and original_width > 640:
-            scale_filter = "-vf scale=640:-2"
-        
-        cmd = [
-            'ffmpeg', '-y', '-i', input_path,
-            '-c:v', 'libx264',
-            '-b:v', f'{video_bitrate}',
-            '-maxrate', f'{int(video_bitrate * 1.5)}',
-            '-bufsize', f'{int(video_bitrate * 2)}',
-            '-preset', 'slow',
-            '-c:a', 'aac',
-            '-b:a', '128k',
-        ]
-        
-        if scale_filter:
-            cmd.extend(scale_filter.split())
-        
-        cmd.append(output_path)
-        
-        cmd[1:1] = ['-progress', 'pipe:1', '-nostats', '-loglevel', 'error']
+    SUPPORTED_FORMATS = {'mp4', 'avi', 'mkv', 'mov', 'webm', 'wmv', 'flv', 'm4v', '3gp', 'mpeg', 'mpg', 'ts', 'mts', 'vob'}
+    WIDTHS = (1920, 1600, 1280, 960, 854, 640, 480, 360)
+    BITS_PER_PIXEL = 0.045
+    CONTAINER_SHARE = 0.985
+    MIN_VIDEO_BITRATE = 60_000
 
-        self.report_progress(30)
+    def compress(self, input_path: str, output_path: str, target_size_mb: float,
+                 options: Optional[Dict[str, Any]] = None) -> Optional[str]:
+        target = target_size_mb * MEGABYTE
+        original = os.path.getsize(input_path)
+        self.report_progress(3)
+        if original <= target:
+            return self.keep_original(input_path, output_path)
+        try:
+            media = ffmpeg.probe(input_path)
+        except ffmpeg.FFmpegError as e:
+            raise CompressionError('err_compress_failed', f'Video compression failed: {e}')
+        if not media['video'] or media['duration'] <= 0:
+            raise CompressionError('err_compress_failed', 'The video could not be read')
 
-        process = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-            creationflags=NO_WINDOW
-        )
+        duration = media['duration']
+        total = target * 8 * self.CONTAINER_SHARE / duration
+        audio_rate = self._audio_rate(media['audio'], total)
+        video_rate = max(self.MIN_VIDEO_BITRATE, total - audio_rate)
 
-        for line in process.stdout:
-            if self.is_cancelled:
-                process.kill()
+        with tempfile.TemporaryDirectory(prefix='omniconv_video_') as tmp:
+            log = os.path.join(tmp, 'pass')
+            first = self._video_args(input_path, media, video_rate, log, 1)
+            if not self._run([*first, '-an', '-f', 'null', os.devnull], duration, 5, 40, output_path):
                 return None
-            if line.startswith('out_time_us=') or line.startswith('out_time_ms='):
-                try:
-                    seconds = int(line.split('=', 1)[1]) / 1_000_000
-                except ValueError:
-                    continue
-                self.report_progress(30 + int(min(1.0, seconds / duration) * 65))
+            span = (40, 92)
+            for attempt in range(2):
+                args = self._video_args(input_path, media, video_rate, log, 2)
+                args += ['-map', '0:a:0?', '-c:a', 'aac', '-b:a', str(int(audio_rate or 64_000))]
+                if audio_rate < 64_000:
+                    args += ['-ac', '1']
+                if output_path.lower().endswith(('.mp4', '.m4v', '.mov')):
+                    args += ['-movflags', '+faststart']
+                if not self._run([*args, output_path], duration, *span, output_path):
+                    return None
+                size = os.path.getsize(output_path)
+                if size <= target or video_rate <= self.MIN_VIDEO_BITRATE:
+                    break
+                video_rate = max(self.MIN_VIDEO_BITRATE, video_rate * target / size * 0.97)
+                span = (60, 97)
 
-        process.wait()
-
-        if process.returncode != 0 or not os.path.exists(output_path):
-            raise CompressionError('err_compress_failed', "Video compression failed")
-        
+        if os.path.getsize(output_path) >= original:
+            return self.keep_original(input_path, output_path, output_path)
+        self.info['target_reached'] = os.path.getsize(output_path) <= target * 1.01
         self.report_progress(100)
         return output_path
+
+    @staticmethod
+    def _audio_rate(audio, total: float) -> float:
+        if not audio:
+            return 0
+        ceiling = min(128_000, audio['bitrate'] or 128_000)
+        return max(24_000, min(ceiling, total * 0.15))
+
+    def _video_args(self, input_path, media, video_rate, log, number) -> List[str]:
+        rate = int(video_rate)
+        return ['-i', input_path, '-map', '0:V:0', '-vf', self._scale(media['video'], video_rate), '-pix_fmt', 'yuv420p',
+                '-c:v', 'libx264', '-preset', 'medium', '-b:v', str(rate), '-maxrate', str(int(rate * 1.5)),
+                '-bufsize', str(rate * 2), '-pass', str(number), '-passlogfile', log]
+
+    def _scale(self, video, video_rate: float) -> str:
+        width, height = video['width'], video['height']
+        if not width or not height:
+            return 'scale=trunc(iw/2)*2:trunc(ih/2)*2'
+        pixels = video_rate / (min(video['fps'], 60) * self.BITS_PER_PIXEL)
+        ideal = math.sqrt(pixels * width / height)
+        if ideal >= width * 0.9:
+            return 'scale=trunc(iw/2)*2:trunc(ih/2)*2'
+        chosen = next((candidate for candidate in self.WIDTHS if candidate <= max(ideal, self.WIDTHS[-1])), self.WIDTHS[-1])
+        return f"scale='min({chosen},iw)':-2"
+
+    def _run(self, args, duration, start, end, output_path) -> bool:
+        try:
+            done = ffmpeg.run(args, duration, lambda share: self.report_progress(int(start + share * (end - start))),
+                              lambda: self.is_cancelled)
+        except ffmpeg.FFmpegError as e:
+            ffmpeg.remove_partial(output_path)
+            raise CompressionError('err_compress_failed', f'Video compression failed: {e}')
+        if not done:
+            ffmpeg.remove_partial(output_path)
+        return done
 
     @staticmethod
     def get_supported_formats() -> set:
@@ -121,49 +147,39 @@ class VideoCompressor(BaseCompressor):
 
 
 class AudioCompressor(BaseCompressor):
-    SUPPORTED_FORMATS = {'mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac', 'wma'}
-    BITRATE_STEPS = ['320k', '256k', '192k', '160k', '128k', '96k', '64k']
-    
-    def compress(
-        self,
-        input_path: str,
-        output_path: str,
-        target_size_mb: float,
-        options: Optional[Dict[str, Any]] = None
-    ) -> str:
-        options = options or {}
-        self.report_progress(10)
-        
-        audio = AudioSegment.from_file(input_path)
-        self.report_progress(30)
-        
-        if self.is_cancelled:
-            return None
-        
-        target_size_bytes = target_size_mb * 1024 * 1024
-        duration_seconds = len(audio) / 1000
-        
-        target_bitrate_kbps = int((target_size_bytes * 8) / duration_seconds / 1000)
-        target_bitrate_kbps = max(32, min(320, target_bitrate_kbps))
-        
-        selected_bitrate = '64k'
-        for bitrate in self.BITRATE_STEPS:
-            bitrate_val = int(bitrate.replace('k', ''))
-            if bitrate_val <= target_bitrate_kbps:
-                selected_bitrate = bitrate
-                break
-        
-        self.report_progress(50)
-        
-        output_format = Path(output_path).suffix.lstrip('.').lower()
-        output_format = {'m4a': 'ipod', 'aac': 'adts'}.get(output_format, output_format)
+    SUPPORTED_FORMATS = {'mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac', 'wma', 'opus', 'aiff', 'ac3'}
+    BITRATE_STEPS = (320, 256, 224, 192, 160, 128, 112, 96, 80, 64, 48, 32)
+    MONO_BELOW = 64
 
-        audio.export(
-            output_path,
-            format=output_format,
-            bitrate=selected_bitrate
-        )
-        
+    def compress(self, input_path: str, output_path: str, target_size_mb: float,
+                 options: Optional[Dict[str, Any]] = None) -> Optional[str]:
+        target = target_size_mb * MEGABYTE
+        original = os.path.getsize(input_path)
+        self.report_progress(5)
+        if original <= target:
+            return self.keep_original(input_path, output_path)
+        try:
+            media = ffmpeg.probe(input_path)
+            if not media['audio'] or media['duration'] <= 0:
+                raise CompressionError('err_compress_failed', 'The audio could not be read')
+            wanted = target * 8 * 0.98 / media['duration'] / 1000
+            bitrate = next((step for step in self.BITRATE_STEPS if step <= wanted), self.BITRATE_STEPS[-1])
+            container, codec = AUDIO_CODECS.get(os.path.splitext(output_path)[1].lstrip('.').lower(), AUDIO_CODECS['mp3'])
+            args = ['-i', input_path, '-vn', '-map', '0:a:0', '-map_metadata', '0', '-c:a', codec, '-b:a', f'{bitrate}k']
+            if bitrate < self.MONO_BELOW:
+                args += ['-ac', '1', '-ar', '22050']
+            done = ffmpeg.run([*args, '-f', container, output_path], media['duration'],
+                              lambda share: self.report_progress(8 + int(share * 90)), lambda: self.is_cancelled)
+        except ffmpeg.FFmpegError as e:
+            ffmpeg.remove_partial(output_path)
+            raise CompressionError('err_compress_failed', f'Audio compression failed: {e}')
+        if not done:
+            ffmpeg.remove_partial(output_path)
+            return None
+        size = os.path.getsize(output_path)
+        if size >= original:
+            return self.keep_original(input_path, output_path, output_path)
+        self.info['target_reached'] = size <= target * 1.01
         self.report_progress(100)
         return output_path
 
@@ -173,107 +189,121 @@ class AudioCompressor(BaseCompressor):
 
 
 class ImageCompressor(BaseCompressor):
-    SUPPORTED_FORMATS = {'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'webp'}
-    
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._register_heif_support()
-    
-    def _register_heif_support(self):
-        try:
-            from pillow_heif import register_heif_opener
-            register_heif_opener()
-        except ImportError:
-            pass
-    
-    def compress(
-        self,
-        input_path: str,
-        output_path: str,
-        target_size_mb: float,
-        options: Optional[Dict[str, Any]] = None
-    ) -> str:
-        options = options or {}
+    SUPPORTED_FORMATS = {'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'tif', 'webp', 'ico', 'heic', 'heif'}
+    FORMATS = {'auto', 'jpg', 'png', 'webp'}
+    MIN_QUALITY = 40
+    MAX_QUALITY = 95
+    SCALES = (1.0, 0.85, 0.7, 0.55, 0.45, 0.35, 0.25, 0.18, 0.12)
+    PNG_COLORS = (256, 128, 64, 32)
+
+    def compress(self, input_path: str, output_path: str, target_size_mb: float,
+                 options: Optional[Dict[str, Any]] = None) -> Optional[str]:
+        target = target_size_mb * MEGABYTE
+        original = os.path.getsize(input_path)
+        wanted = (options or {}).get('image_format') or 'auto'
+        if wanted not in self.FORMATS:
+            wanted = 'auto'
+        source_format = {'.jpeg': 'jpg'}.get(os.path.splitext(input_path)[1].lower(), os.path.splitext(input_path)[1].lower().lstrip('.'))
         self.report_progress(10)
-        
-        image = Image.open(input_path)
-        original_size = os.path.getsize(input_path)
-        target_size_bytes = target_size_mb * 1024 * 1024
+        if original <= target and wanted in ('auto', source_format):
+            return self.keep_original(input_path, output_path)
 
-        self.report_progress(20)
-
-        if image.mode in ('RGBA', 'LA', 'P'):
-            background = Image.new('RGB', image.size, (255, 255, 255))
-            if image.mode == 'P':
-                image = image.convert('RGBA')
-            if image.mode in ('RGBA', 'LA'):
-                background.paste(image, mask=image.split()[-1])
-                image = background
-            else:
-                image = image.convert('RGB')
-        elif image.mode != 'RGB':
-            image = image.convert('RGB')
-
-        if original_size <= target_size_bytes:
-            image.save(output_path, 'JPEG', quality=95, optimize=True)
-            self.report_progress(100)
-            return output_path
-
-        self.report_progress(30)
-        
-        quality_levels = [95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40]
-        
-        for quality in quality_levels:
-            if self.is_cancelled:
-                return None
-            
-            temp_path = output_path + '.temp.jpg'
-            image.save(temp_path, 'JPEG', quality=quality, optimize=True)
-            
-            current_size = os.path.getsize(temp_path)
-            progress = 30 + int((95 - quality) / 55 * 40)
-            self.report_progress(progress)
-            
-            if current_size <= target_size_bytes:
-                os.rename(temp_path, output_path)
-                self.report_progress(100)
-                return output_path
-            
-            os.remove(temp_path)
-        
-        self.report_progress(75)
-        
-        scale_factors = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3]
-        
-        for scale in scale_factors:
-            if self.is_cancelled:
-                return None
-            
-            new_width = int(image.width * scale)
-            new_height = int(image.height * scale)
-            resized = image.resize((new_width, new_height), Image.Resampling.LANCZOS)
-            
-            temp_path = output_path + '.temp.jpg'
-            resized.save(temp_path, 'JPEG', quality=70, optimize=True)
-            
-            current_size = os.path.getsize(temp_path)
-            progress = 75 + int((1 - scale) / 0.7 * 20)
-            self.report_progress(progress)
-            
-            if current_size <= target_size_bytes:
-                os.rename(temp_path, output_path)
-                self.report_progress(100)
-                return output_path
-            
-            os.remove(temp_path)
-        
-        final_width = int(image.width * 0.25)
-        final_height = int(image.height * 0.25)
-        final_image = image.resize((final_width, final_height), Image.Resampling.LANCZOS)
-        final_image.save(output_path, 'JPEG', quality=60, optimize=True)
-        
+        with Image.open(input_path) as probe:
+            frames = getattr(probe, 'n_frames', 1) if probe.format in ('GIF', 'WEBP', 'PNG') else 1
+        if frames > 1 and wanted in ('auto', 'webp'):
+            result = self._compress_animation(input_path, _swap_extension(output_path, 'webp'), target)
+        else:
+            image = open_upright(input_path)
+            transparent = has_transparency(image)
+            if wanted == 'auto':
+                wanted = 'webp' if transparent or source_format == 'webp' else 'jpg'
+            result = self._compress_still(image, transparent, wanted, _swap_extension(output_path, wanted), target)
+        if not result:
+            return None
+        size = os.path.getsize(result)
+        if size >= original and os.path.splitext(result)[1].lstrip('.') == source_format:
+            return self.keep_original(input_path, output_path, result)
+        self.info['target_reached'] = size <= target
         self.report_progress(100)
-        return output_path
+        return result
+
+    def _compress_still(self, image, transparent, fmt, path, target) -> Optional[str]:
+        profile = image.info.get('icc_profile') if image.mode in ('RGB', 'RGBA') else None
+        base = flatten(image) if fmt == 'jpg' or not transparent else image.convert('RGBA')
+        extra = {'icc_profile': profile} if profile else {}
+        smallest = None
+        for step, scale in enumerate(self.SCALES):
+            if self.is_cancelled:
+                return None
+            picture = base if scale == 1.0 else base.resize(
+                (max(1, int(base.width * scale)), max(1, int(base.height * scale))), Image.Resampling.LANCZOS)
+            data = self._best_png(picture, target) if fmt == 'png' else self._best_lossy(picture, fmt, target, extra)
+            if smallest is None or len(data) < len(smallest):
+                smallest = data
+            self.report_progress(20 + int((step + 1) / len(self.SCALES) * 75))
+            if len(smallest) <= target:
+                break
+        with open(path, 'wb') as handle:
+            handle.write(smallest)
+        return path
+
+    def _best_lossy(self, image, fmt, target, extra) -> bytes:
+        low, high = self.MIN_QUALITY, self.MAX_QUALITY
+        fitting = None
+        smallest = self._encode(image, fmt, low, extra)
+        if len(smallest) > target:
+            return smallest
+        while low <= high and not self.is_cancelled:
+            middle = (low + high) // 2
+            data = self._encode(image, fmt, middle, extra)
+            if len(data) <= target:
+                fitting, low = data, middle + 1
+            else:
+                high = middle - 1
+        return fitting or smallest
+
+    @staticmethod
+    def _encode(image, fmt, quality, extra) -> bytes:
+        buffer = io.BytesIO()
+        if fmt == 'webp':
+            image.save(buffer, 'WEBP', quality=quality, method=4, **extra)
+        else:
+            image.save(buffer, 'JPEG', quality=quality, optimize=True, progressive=True, **extra)
+        return buffer.getvalue()
+
+    def _best_png(self, image, target) -> bytes:
+        data = b''
+        variants = [image] + [None] * len(self.PNG_COLORS)
+        for index, variant in enumerate(variants):
+            if variant is None:
+                method = Image.Quantize.FASTOCTREE if image.mode == 'RGBA' else Image.Quantize.MEDIANCUT
+                variant = image.quantize(self.PNG_COLORS[index - 1], method=method)
+            buffer = io.BytesIO()
+            variant.save(buffer, 'PNG', optimize=True)
+            if not data or len(buffer.getvalue()) < len(data):
+                data = buffer.getvalue()
+            if len(data) <= target or self.is_cancelled:
+                break
+        return data
+
+    def _compress_animation(self, input_path, path, target) -> Optional[str]:
+        with Image.open(input_path) as source:
+            durations = [frame.info.get('duration', 100) for frame in ImageSequence.Iterator(source)]
+            frames = [frame.convert('RGBA') for frame in ImageSequence.Iterator(source)]
+            loop = source.info.get('loop', 0)
+        steps = [(1.0, 80), (1.0, 60), (0.8, 55), (0.6, 50), (0.45, 45), (0.3, 40)]
+        for step, (scale, quality) in enumerate(steps):
+            if self.is_cancelled:
+                ffmpeg.remove_partial(path)
+                return None
+            size = (max(1, int(frames[0].width * scale)), max(1, int(frames[0].height * scale)))
+            scaled = frames if scale == 1.0 else [ImageOps.contain(frame, size) for frame in frames]
+            scaled[0].save(path, 'WEBP', save_all=True, append_images=scaled[1:], duration=durations,
+                           loop=loop, quality=quality, method=4)
+            self.report_progress(20 + int((step + 1) / len(steps) * 75))
+            if os.path.getsize(path) <= target:
+                break
+        return path
 
     @staticmethod
     def get_supported_formats() -> set:
@@ -451,7 +481,7 @@ class PdfCompressor(BaseCompressor):
                     try:
                         doc.subset_fonts()
                     except Exception:
-                        pass
+                        logger.debug('Font subsetting failed', exc_info=True)
                 self._save_structural(doc, out_path, strip_metadata)
             return out_path
         except Exception:
@@ -471,7 +501,7 @@ class PdfCompressor(BaseCompressor):
                 try:
                     doc.subset_fonts()
                 except Exception:
-                    pass
+                    logger.debug('Font subsetting failed', exc_info=True)
                 self._save_structural(doc, out_path, strip_metadata)
             return out_path
         except Exception:

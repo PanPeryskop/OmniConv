@@ -1,0 +1,144 @@
+import functools
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from typing import Any, Callable, Dict, List, Optional
+
+NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+
+
+class FFmpegError(Exception):
+    pass
+
+
+@functools.lru_cache(maxsize=1)
+def ffmpeg_path() -> str:
+    path = shutil.which('ffmpeg')
+    if path:
+        return path
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        raise FFmpegError('FFmpeg is not installed')
+
+
+def _number(value, default=0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _rate(value) -> float:
+    top, _, bottom = str(value or '').partition('/')
+    return _number(top) / (_number(bottom, 1.0) or 1.0)
+
+
+def _capture(command: List[str]):
+    return subprocess.run(
+        command, capture_output=True, text=True, encoding='utf-8', errors='replace',
+        timeout=60, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL,
+    )
+
+
+def _probe_with_ffprobe(path: str) -> Optional[Dict[str, Any]]:
+    ffprobe = shutil.which('ffprobe')
+    if not ffprobe:
+        return None
+    result = _capture([ffprobe, '-v', 'error', '-show_streams', '-show_format', '-of', 'json', path])
+    if result.returncode != 0:
+        raise FFmpegError(error_summary(result.stderr))
+    return json.loads(result.stdout or '{}')
+
+
+def _probe_with_ffmpeg(path: str) -> Dict[str, Any]:
+    text = _capture([ffmpeg_path(), '-hide_banner', '-i', path]).stderr
+    streams = []
+    for match in re.finditer(r'Stream #\S+: (Video|Audio): (\w+)(.*)', text):
+        stream = {'codec_type': match.group(1).lower(), 'codec_name': match.group(2)}
+        size = re.search(r'\b(\d{2,5})x(\d{2,5})\b', match.group(3))
+        fps = re.search(r'([\d.]+) fps', match.group(3))
+        if size:
+            stream.update(width=int(size.group(1)), height=int(size.group(2)))
+        if fps:
+            stream['avg_frame_rate'] = fps.group(1)
+        if 'attached pic' in match.group(3):
+            stream['disposition'] = {'attached_pic': 1}
+        streams.append(stream)
+    if not streams:
+        raise FFmpegError(error_summary(text))
+    duration = re.search(r'Duration: (\d+):(\d+):([\d.]+)', text)
+    seconds = sum(float(value) * unit for value, unit in zip(duration.groups(), (3600, 60, 1))) if duration else 0
+    return {'streams': streams, 'format': {'duration': seconds}}
+
+
+def probe(path: str) -> Dict[str, Any]:
+    data = _probe_with_ffprobe(path) or _probe_with_ffmpeg(path)
+    streams = data.get('streams', [])
+    video = next((s for s in streams if s.get('codec_type') == 'video'
+                  and not (s.get('disposition') or {}).get('attached_pic')), None)
+    audio = next((s for s in streams if s.get('codec_type') == 'audio'), None)
+    container = data.get('format', {})
+    duration = _number(container.get('duration')) or max((_number(s.get('duration')) for s in streams), default=0.0)
+    return {
+        'duration': duration,
+        'bitrate': _number(container.get('bit_rate')),
+        'video': video and {
+            'codec': video.get('codec_name'),
+            'width': int(video.get('width') or 0),
+            'height': int(video.get('height') or 0),
+            'fps': _rate(video.get('avg_frame_rate')) or 25.0,
+        },
+        'audio': audio and {
+            'codec': audio.get('codec_name'),
+            'bitrate': _number(audio.get('bit_rate')),
+            'bits': int(_number(audio.get('bits_per_raw_sample')) or _number(audio.get('bits_per_sample'))),
+        },
+    }
+
+
+def error_summary(text: str) -> str:
+    lines = [line.strip() for line in (text or '').splitlines() if line.strip()]
+    return ' '.join(lines[-2:])[-300:] or 'FFmpeg failed'
+
+
+def run(args: List[str], duration: float = 0, on_progress: Optional[Callable[[float], None]] = None,
+        is_cancelled: Optional[Callable[[], bool]] = None) -> bool:
+    command = [ffmpeg_path(), '-y', '-hide_banner', '-nostdin', '-loglevel', 'error',
+               '-progress', 'pipe:1', '-nostats', *args]
+    with tempfile.TemporaryFile() as errors:
+        process = subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=errors, stdin=subprocess.DEVNULL,
+            text=True, encoding='utf-8', errors='replace', creationflags=NO_WINDOW,
+        )
+        try:
+            for line in process.stdout:
+                if is_cancelled and is_cancelled():
+                    return False
+                key, _, value = line.strip().partition('=')
+                if key == 'out_time_us' and on_progress and duration > 0 and value.lstrip('-').isdigit():
+                    on_progress(min(1.0, max(0.0, int(value) / 1_000_000 / duration)))
+            process.wait()
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            process.stdout.close()
+        if is_cancelled and is_cancelled():
+            return False
+        if process.returncode != 0:
+            errors.seek(0)
+            raise FFmpegError(error_summary(errors.read().decode('utf-8', 'replace')))
+    return True
+
+
+def remove_partial(path: str) -> None:
+    if os.path.exists(path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass

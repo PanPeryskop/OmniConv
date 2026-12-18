@@ -12,7 +12,8 @@ from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlunparse
 
 import requests
 
-from .video_downloader import DownloadError, VideoDownloaderService
+from ..utils.remote import RemoteAddressError, guard_session
+from .video_downloader import DownloadCancelledError, DownloadError, VideoDownloaderService
 
 logger = logging.getLogger(__name__)
 
@@ -69,16 +70,6 @@ def _filename_from_disposition(header: str) -> Optional[str]:
 def _safe_filename(name: str, fallback: str = 'download') -> str:
     name = re.sub(r'[\\/*?:"<>|\x00-\x1f]', '', name or '').strip(' .')
     return name[:200] or fallback
-
-
-def _unique_path(folder: str, filename: str) -> str:
-    stem, ext = os.path.splitext(filename)
-    candidate = os.path.join(folder, filename)
-    counter = 1
-    while os.path.exists(candidate):
-        candidate = os.path.join(folder, f'{stem} ({counter}){ext}')
-        counter += 1
-    return candidate
 
 
 def _is_sharepoint(url: str) -> bool:
@@ -166,7 +157,7 @@ class SharePointDownloaderService(VideoDownloaderService):
         }
 
     def _session(self) -> requests.Session:
-        session = requests.Session()
+        session = guard_session(requests.Session())
         session.headers['User-Agent'] = self._get_base_opts()['http_headers']['User-Agent']
         session.headers['Accept-Encoding'] = 'identity'
         if self.cookies_file and os.path.exists(self.cookies_file):
@@ -184,6 +175,8 @@ class SharePointDownloaderService(VideoDownloaderService):
         session = self._session()
         try:
             response = session.get(target, stream=True, allow_redirects=True, timeout=self.SOCKET_TIMEOUT)
+        except RemoteAddressError as e:
+            raise DownloadError(str(e), category='invalid_url') from e
         except requests.RequestException as e:
             raise DownloadError('Network error. Check your internet connection and try again.', category='network', retry_possible=True) from e
 
@@ -229,12 +222,15 @@ class SharePointDownloaderService(VideoDownloaderService):
         return self.download_media(url, mode, format_id, progress_hook)
 
     def download_media(self, url: str, mode: str, format_id: Optional[str], progress_hook=None) -> str:
+        with self._work_folder() as folder:
+            return self._store(self._fetch_media(url, folder, mode, format_id, progress_hook))
+
+    def _fetch_media(self, url: str, folder: str, mode: str, format_id: Optional[str], progress_hook) -> str:
         opts = self._get_base_opts()
         opts['noplaylist'] = True
-        opts['outtmpl'] = os.path.join(self.download_path, '%(title).180B.%(ext)s')
-        opts['overwrites'] = False
-        if progress_hook:
-            opts['progress_hooks'] = [progress_hook]
+        opts['outtmpl'] = os.path.join(folder, '%(title).180B.%(ext)s')
+        opts['progress_hooks'] = [self._hook(progress_hook)]
+        opts['postprocessor_hooks'] = [lambda data: self.check_cancelled()]
 
         is_audio = mode == 'audio'
         if is_audio:
@@ -273,15 +269,20 @@ class SharePointDownloaderService(VideoDownloaderService):
 
     def download_direct(self, url: str, progress_hook=None) -> str:
         response, name, size, _ = self._open_direct(url)
-        path = _unique_path(self.download_path, name)
-        part = path + '.part'
+        with self._work_folder() as folder:
+            return self._store(self._save_direct(response, os.path.join(folder, name), size, progress_hook))
+
+    def _save_direct(self, response, path: str, size: Optional[int], progress_hook) -> str:
         done = 0
         started = time.time()
         try:
-            with open(part, 'wb') as fh:
+            with open(path, 'wb') as fh:
                 for chunk in response.iter_content(CHUNK_SIZE):
+                    if self.is_cancelled():
+                        raise DownloadCancelledError()
                     if not chunk:
                         continue
+                    self._check_space()
                     fh.write(chunk)
                     done += len(chunk)
                     if progress_hook:
@@ -289,7 +290,7 @@ class SharePointDownloaderService(VideoDownloaderService):
                         speed = done / elapsed
                         progress_hook({
                             'status': 'downloading',
-                            'filename': part,
+                            'filename': path,
                             'downloaded_bytes': done,
                             'total_bytes': size,
                             'speed': speed,
@@ -299,14 +300,10 @@ class SharePointDownloaderService(VideoDownloaderService):
             raise DownloadError('The connection dropped during the download. Try again.', category='network', retry_possible=True) from e
         finally:
             response.close()
-            if done == 0 and os.path.exists(part):
-                os.remove(part)
         if done == 0:
             raise DownloadError('The server sent an empty file.', category='not_found')
         if size and done < size:
-            os.remove(part)
             raise DownloadError('The download was cut short. Try again.', category='network', retry_possible=True)
-        os.replace(part, path)
         return path
 
     def _ffprobe(self) -> Optional[str]:

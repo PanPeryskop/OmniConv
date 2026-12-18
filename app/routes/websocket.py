@@ -7,33 +7,34 @@ from ..utils.client import COOKIE_NAME, VALID_ID
 socketio = SocketIO()
 
 def init_socketio(app):
-    socketio.init_app(app, cors_allowed_origins="*", async_mode='threading')
+    socketio.init_app(app, async_mode='threading')
     return socketio
 
+def emit_to_owner(event, job_id, payload):
+    from .api_common import conversion_jobs
+    owner = (conversion_jobs.get(job_id) or {}).get('owner')
+    if owner:
+        socketio.emit(event, {'job_id': job_id, **payload}, to=client_room(owner))
+
 def emit_progress(job_id, progress, status='converting'):
-    socketio.emit('conversion_progress', {
-        'job_id': job_id,
-        'progress': progress,
-        'status': status
-    })
+    emit_to_owner('conversion_progress', job_id, {'progress': progress, 'status': status})
 
 def emit_complete(job_id, filename):
-    socketio.emit('conversion_complete', {
-        'job_id': job_id,
-        'filename': filename,
-        'status': 'completed'
-    })
+    emit_to_owner('conversion_complete', job_id, {'filename': filename, 'status': 'completed'})
 
 def emit_error(job_id, error_message):
-    socketio.emit('conversion_error', {
-        'job_id': job_id,
-        'error': error_message,
-        'status': 'failed'
-    })
+    emit_to_owner('conversion_error', job_id, {'error': error_message, 'status': 'failed'})
 
 
 def client_room(owner):
     return f'client:{owner}'
+
+
+@socketio.on('connect')
+def join_owner_room(*_):
+    value = request.cookies.get(COOKIE_NAME, '')
+    if VALID_ID.match(value):
+        join_room(client_room(value))
 
 
 @socketio.on('editor_join')

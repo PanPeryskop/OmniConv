@@ -1,7 +1,6 @@
-from flask import Blueprint, render_template, session, jsonify, send_from_directory, current_app
-import json
 import os
-from datetime import datetime
+
+from flask import Blueprint, current_app, render_template, send_from_directory
 
 views_bp = Blueprint('views', __name__)
 
@@ -34,43 +33,39 @@ def settings():
 
 @views_bp.route('/about')
 def about():
-    from ..services import (
-        AudioConverter, 
-        VideoConverter, 
-        ImageConverter, 
-        DocumentConverter,
-        OCRService
-    )
-    
+    from ..services.formats import INPUTS, OUTPUTS
     formats = {
-        'audio': {
-            'input': sorted(AudioConverter.get_supported_input_formats()),
-            'output': sorted(AudioConverter.get_supported_output_formats())
-        },
-        'video': {
-            'input': sorted(VideoConverter.get_supported_input_formats()),
-            'output': sorted(VideoConverter.get_supported_output_formats())
-        },
-        'image': {
-            'input': sorted(ImageConverter.get_supported_input_formats()),
-            'output': sorted(ImageConverter.get_supported_output_formats())
-        },
-        'document': {
-            'input': sorted(DocumentConverter.get_supported_input_formats()),
-            'output': sorted(DocumentConverter.get_supported_output_formats())
-        },
-        'ocr': {
-            'input': sorted(OCRService.get_supported_input_formats()),
-            'output': sorted(OCRService.get_supported_output_formats())
-        }
+        group: {'input': INPUTS[group], 'output': [fmt for fmt in OUTPUTS[group] if not fmt.startswith('ocr-')]}
+        for group in OUTPUTS
     }
-    
+    formats['ocr'] = {
+        'input': sorted({fmt for group in ('image', 'pdf') for fmt in INPUTS[group]}),
+        'output': ['txt', 'docx', 'pdf', 'md', 'html'],
+    }
     return render_template('about.html', formats=formats)
 
 
 @views_bp.route('/dashboard')
 def dashboard():
     return render_template('dashboard.html')
+
+
+@views_bp.route('/sw.js')
+def service_worker():
+    response = send_from_directory(current_app.static_folder, 'sw.js', mimetype='text/javascript')
+    response.headers['Cache-Control'] = 'no-cache'
+    return response
+
+
+@views_bp.app_template_global()
+def accepted_extensions(*groups):
+    from ..services.formats import INPUTS
+    return ','.join(f'.{extension}' for group in groups or INPUTS for extension in INPUTS[group])
+
+
+@views_bp.route('/jobs')
+def jobs():
+    return render_template('jobs.html')
 
 
 @views_bp.route('/pdf')

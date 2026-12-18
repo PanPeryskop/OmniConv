@@ -6,6 +6,7 @@ class BaseConverter(ABC):
     def __init__(self, progress_callback: Optional[Callable[[int], None]] = None):
         self._progress_callback = progress_callback
         self._cancelled = False
+        self.cancel_check: Optional[Callable[[], bool]] = None
     
     def report_progress(self, percentage: int) -> None:
         if self._progress_callback:
@@ -16,7 +17,7 @@ class BaseConverter(ABC):
     
     @property
     def is_cancelled(self) -> bool:
-        return self._cancelled
+        return self._cancelled or bool(self.cancel_check and self.cancel_check())
     
     @abstractmethod
     def convert(

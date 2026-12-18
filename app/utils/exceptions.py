@@ -1,11 +1,23 @@
+import re
+
 from flask import jsonify
+
+PATH_PREFIX = re.compile(r'(?:[A-Za-z]:[\\/]+|(?<![\w:/.])/)(?:[^\\/:*?"<>|\r\n\']+[\\/]+)+')
+
+
+def public_message(error) -> str:
+    return PATH_PREFIX.sub('', str(error))[:500]
 
 
 class ConversionError(Exception):
-    def __init__(self, message: str, status_code: int = 400):
+    code = None
+
+    def __init__(self, message: str, status_code: int = 400, code: str = None):
         super().__init__(message)
         self.message = message
         self.status_code = status_code
+        if code:
+            self.code = code
 
 
 class UnsupportedFormatError(ConversionError):
@@ -29,12 +41,16 @@ class FileNotFoundError(ConversionError):
 
 
 class PasswordRequiredError(ConversionError):
+    code = 'err_pdf_password'
+
     def __init__(self):
         message = "Password required for encrypted PDF"
         super().__init__(message, 401)
 
 
 class InvalidPasswordError(ConversionError):
+    code = 'err_pdf_wrong_password'
+
     def __init__(self):
         message = "Invalid password for encrypted PDF"
         super().__init__(message, 401)
@@ -62,7 +78,7 @@ def register_error_handlers(app):
             'success': False,
             'error': {
                 'type': error.__class__.__name__,
-                'message': error.message
+                'message': public_message(error.message)
             },
             'data': None
         }

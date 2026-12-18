@@ -7,6 +7,8 @@ function escapeHtml(value) {
         .replace(/'/g, '&#39;');
 }
 
+const LANGUAGES = ['en', 'pl', 'de'];
+
 class I18n {
     constructor() {
         this.currentLang = this.detectLanguage();
@@ -14,15 +16,14 @@ class I18n {
 
     static extend(lang, dict) {
         translations[lang] = Object.assign(translations[lang] || {}, dict);
-        if (typeof i18n !== 'undefined' && document.readyState !== 'loading') i18n.apply();
+        if (typeof i18n !== 'undefined') i18n.apply();
     }
 
     detectLanguage() {
         let saved = null;
         try { saved = localStorage.getItem('lang'); } catch (e) {}
-        if (saved && translations?.[saved]) return saved;
         const browser = (navigator.language || 'en').slice(0, 2).toLowerCase();
-        return translations?.[browser] ? browser : 'en';
+        return [saved, browser].find(lang => LANGUAGES.includes(lang)) || 'en';
     }
 
     lookup(lang, key, vars) {
@@ -57,8 +58,20 @@ class I18n {
         el.textContent = this.t(key, vars);
     }
 
-    setLanguage(lang) {
-        if (!translations?.[lang]) return;
+    load(lang) {
+        if (translations[lang] && 'convert_btn' in translations[lang]) return Promise.resolve();
+        return new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = `/static/js/i18n/${lang}.js`;
+            script.onload = resolve;
+            script.onerror = reject;
+            document.head.appendChild(script);
+        });
+    }
+
+    async setLanguage(lang) {
+        if (!LANGUAGES.includes(lang)) return;
+        await this.load(lang);
         this.currentLang = lang;
         try { localStorage.setItem('lang', lang); } catch (e) {}
         this.apply();

@@ -179,7 +179,7 @@ def detect(path, level=1, source='auto'):
         raise ChapterError('err_pdf_damaged', 'The PDF could not be opened') from e
     with doc:
         if doc.needs_pass:
-            raise ChapterError('err_pdf_encrypted', 'The PDF is password protected')
+            raise ChapterError('err_pdf_password', 'The PDF is password protected')
         toc = doc.get_toc(simple=True)
         levels = max((depth for depth, *_ in toc), default=0)
         level = max(1, min(int(level or 1), max(levels, 1)))

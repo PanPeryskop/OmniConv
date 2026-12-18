@@ -58,7 +58,10 @@
             sp_err_unsupported: 'This link does not lead to a video or a downloadable file.',
             sp_err_rate_limited: 'Too many downloads at once. Wait a moment and try again.',
             sp_err_private: 'This content is private.',
-            sp_err_timeout: 'The download is taking very long. Check Jobs on the Stats page later.',
+            sp_status_queued: 'Too many downloads are running. This one starts on its own.',
+            sp_err_disk_full: 'There is not enough free disk space.',
+            sp_err_invalid_url: 'This link is not valid or its address is not allowed.',
+            sp_cookies_kept: 'The uploaded cookies are kept for {days} days after the last use.',
             sp_hint_auth: 'Open the link in your browser to make sure you still have access, then export and upload fresh cookies.',
             sp_hint_auth_none: 'This link needs a login. Upload cookies.txt from a browser where you are signed in.',
             sp_hint_format: 'Open "All formats" and pick a DASH format.',
@@ -121,7 +124,10 @@
             sp_err_unsupported: 'Ten link nie prowadzi do wideo ani do pliku do pobrania.',
             sp_err_rate_limited: 'Za dużo pobrań naraz. Odczekaj chwilę i spróbuj ponownie.',
             sp_err_private: 'Ta treść jest prywatna.',
-            sp_err_timeout: 'Pobieranie trwa bardzo długo. Zajrzyj później do Zadań na stronie Statystyki.',
+            sp_status_queued: 'Trwa już kilka pobrań. To zacznie się samo.',
+            sp_err_disk_full: 'Na dysku jest za mało wolnego miejsca.',
+            sp_err_invalid_url: 'Ten link jest nieprawidłowy albo jego adres jest niedozwolony.',
+            sp_cookies_kept: 'Wgrane ciasteczka są trzymane {days} dni od ostatniego użycia.',
             sp_hint_auth: 'Otwórz link w przeglądarce, żeby upewnić się, że nadal masz dostęp, potem wyeksportuj i wgraj świeże ciasteczka.',
             sp_hint_auth_none: 'Ten link wymaga logowania. Wgraj cookies.txt z przeglądarki, w której jesteś zalogowany.',
             sp_hint_format: 'Otwórz „Wszystkie formaty” i wybierz format DASH.',
@@ -184,7 +190,10 @@
             sp_err_unsupported: 'Dieser Link führt weder zu einem Video noch zu einer herunterladbaren Datei.',
             sp_err_rate_limited: 'Zu viele Downloads gleichzeitig. Warte kurz und versuche es erneut.',
             sp_err_private: 'Dieser Inhalt ist privat.',
-            sp_err_timeout: 'Der Download dauert sehr lange. Sieh später unter Aufträge auf der Statistikseite nach.',
+            sp_status_queued: 'Es laufen schon mehrere Downloads. Dieser startet von selbst.',
+            sp_err_disk_full: 'Auf dem Datenträger ist zu wenig Platz.',
+            sp_err_invalid_url: 'Dieser Link ist ungültig oder seine Adresse ist nicht erlaubt.',
+            sp_cookies_kept: 'Die hochgeladenen Cookies werden {days} Tage nach der letzten Nutzung aufbewahrt.',
             sp_hint_auth: 'Öffne den Link im Browser, um sicherzugehen, dass du noch Zugriff hast, und lade dann neue Cookies hoch.',
             sp_hint_auth_none: 'Dieser Link erfordert eine Anmeldung. Lade cookies.txt aus einem Browser hoch, in dem du angemeldet bist.',
             sp_hint_format: 'Öffne „Alle Formate“ und wähle ein DASH-Format.',
@@ -193,24 +202,20 @@
     Object.entries(STRINGS).forEach(([lang, dict]) => I18n.extend(lang, dict));
 })();
 
-const SP_ERROR_KEYS = ['auth', 'not_found', 'network', 'unsupported', 'rate_limited', 'private'];
-const SP_RING = 339.292;
+const SP_ERROR_KEYS = ['auth', 'not_found', 'network', 'unsupported', 'rate_limited', 'private', 'disk_full', 'invalid_url'];
+const SP_API = '/api/sharepoint';
 
 const sp = {
     info: null,
     url: null,
     jobId: null,
-    pollTimer: null,
+    watcher: null,
     hasCookies: false,
 };
 
 function spEl(id) { return document.getElementById(id); }
 
-function setRaw(el, text) {
-    delete el.dataset.i18n;
-    delete el.dataset.i18nVars;
-    el.textContent = text;
-}
+const { setRaw, formatDuration, setRing: setProgress } = MediaJob;
 
 function show(id, visible = true) { spEl(id).classList.toggle('hidden', !visible); }
 
@@ -221,25 +226,6 @@ function formatBytes(bytes) {
     if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
     return `${bytes} B`;
 }
-
-function formatDuration(seconds) {
-    if (!seconds) return '';
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = Math.floor(seconds % 60);
-    return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function formatEta(seconds) {
-    if (!seconds) return '';
-    let time;
-    if (seconds < 60) time = `${Math.ceil(seconds)} s`;
-    else if (seconds < 3600) time = `${Math.ceil(seconds / 60)} min`;
-    else time = `${Math.floor(seconds / 3600)} h ${Math.ceil((seconds % 3600) / 60)} min`;
-    return t('sp_remaining', { time });
-}
-
-/* ---------- cookies ---------- */
 
 function renderCookies(state) {
     sp.cookieState = state;
@@ -262,6 +248,7 @@ function renderCookies(state) {
     const vars = { count: state.count, filename: state.filename || 'cookies.txt', date };
     let text = t('sp_cookies_loaded', vars);
     if (state.expired) text += ' ' + t('sp_cookies_expired', { expired: state.expired });
+    else if (state.kept_days) text += '. ' + t('sp_cookies_kept', { days: state.kept_days });
     setRaw(status, text);
     domains.innerHTML = (state.domains || []).slice(0, 12)
         .map(d => `<span class="sp-domain">${escapeHtml(d)}</span>`).join('')
@@ -320,8 +307,6 @@ spEl('cookieInput').addEventListener('change', e => uploadCookies(e.target.files
         uploadCookies(e.dataTransfer.files[0]);
     });
 })();
-
-/* ---------- info ---------- */
 
 function formatTags(f) {
     const tags = [];
@@ -430,20 +415,12 @@ async function fetchInfo() {
 
 spEl('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') fetchInfo(); });
 
-/* ---------- download ---------- */
-
 function selectedMode() {
     if (sp.info?.kind === 'file') return { mode: 'file' };
     const input = document.querySelector('input[name="spMode"]:checked');
     if (!input) return { mode: 'auto' };
     if (input.value === 'format') return { mode: 'format', format_id: input.dataset.format };
     return { mode: input.value };
-}
-
-function setProgress(pct) {
-    const value = Math.max(0, Math.min(100, Math.round(pct || 0)));
-    spEl('progressPercent').textContent = `${value}%`;
-    spEl('progressCircle').style.strokeDashoffset = SP_RING * (1 - value / 100);
 }
 
 async function startDownload() {
@@ -454,67 +431,54 @@ async function startDownload() {
     i18n.set(spEl('statusText'), 'sp_status_starting');
     spEl('speedText').textContent = '';
 
+    spEl('cancelBtn').disabled = false;
     try {
-        const res = await fetch('/api/sharepoint/download', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url: sp.url, title: sp.info?.title || '', ...selectedMode() }),
-        });
-        const data = await res.json();
-        if (!data.success) throw new Error(data.error || t('sp_failed'));
-        sp.jobId = data.job_id;
-        if (window.OmniJobs) OmniJobs.refresh();
-        poll(Date.now(), 1000);
+        const started = await MediaJob.call(`${SP_API}/download`, { url: sp.url, title: sp.info?.title || '', ...selectedMode() });
+        sp.jobId = started.job_id;
+        OmniJobs.refresh();
+        sp.watcher = MediaJob.watch(SP_API, sp.jobId, renderStatus);
+        const job = await sp.watcher.promise;
+        show('statusArea', false);
+        show('resultSection');
+        setRaw(spEl('resultFilename'), job.filename || '');
+        spEl('resultDownloadBtn').href = `${SP_API}/download-file/${sp.jobId}`;
+        Toast.success(t('sp_complete'));
     } catch (e) {
-        showError(e.message, 'unknown', true);
+        if (e.category === 'cancelled') {
+            show('statusArea', false);
+            show('infoSection');
+            Toast.info(t('err_cancelled'));
+        } else showError(e.message, e.category, e.retry !== false);
+    } finally {
+        OmniJobs.refresh();
     }
 }
 
-function poll(startedAt, interval) {
-    if (Date.now() - startedAt > 3 * 60 * 60 * 1000) {
-        showError(null, 'timeout', false);
-        return;
-    }
-    sp.pollTimer = setTimeout(async () => {
-        try {
-            const res = await fetch(`/api/sharepoint/status/${sp.jobId}`);
-            const s = await res.json();
-            if (s.status === 'completed') {
-                show('statusArea', false);
-                show('resultSection');
-                setRaw(spEl('resultFilename'), s.filename || '');
-                spEl('resultDownloadBtn').href = `/api/sharepoint/download-file/${sp.jobId}`;
-                Toast.success(t('sp_complete'));
-                return;
-            }
-            if (s.status === 'error') {
-                showError(s.error, s.category, s.retry_possible !== false);
-                return;
-            }
-            setProgress(s.progress);
-            const statusKey = s.status_text === 'processing' ? 'sp_status_processing'
-                : s.status === 'pending' ? 'sp_status_waiting' : 'sp_status_downloading';
-            i18n.set(spEl('statusText'), statusKey);
-            const parts = [];
-            if (s.downloaded) parts.push(s.total ? `${formatBytes(s.downloaded)} / ${formatBytes(s.total)}` : formatBytes(s.downloaded));
-            if (s.speed) parts.push(`${formatBytes(s.speed)}/s`);
-            if (s.eta) parts.push(formatEta(s.eta));
-            spEl('speedText').textContent = parts.join(' · ');
-            poll(startedAt, 1000);
-        } catch (e) {
-            poll(startedAt, Math.min(interval * 2, 8000));
-        }
-    }, interval);
+function renderStatus(s) {
+    setProgress(s.progress);
+    const statusKey = s.status_text === 'processing' ? 'sp_status_processing'
+        : s.status_text === 'queued' ? 'sp_status_queued'
+        : s.status === 'pending' ? 'sp_status_waiting' : 'sp_status_downloading';
+    i18n.set(spEl('statusText'), statusKey);
+    const parts = [];
+    if (s.downloaded) parts.push(s.total ? `${formatBytes(s.downloaded)} / ${formatBytes(s.total)}` : formatBytes(s.downloaded));
+    if (s.speed) parts.push(`${formatBytes(s.speed)}/s`);
+    if (s.eta) parts.push(t('sp_remaining', { time: MediaJob.formatTime(s.eta) }));
+    spEl('speedText').textContent = parts.join(' · ');
+}
+
+function cancelDownload() {
+    spEl('cancelBtn').disabled = true;
+    i18n.set(spEl('statusText'), 'conv_status_cancelling');
+    if (sp.jobId) MediaJob.cancel(SP_API, sp.jobId);
 }
 
 function showError(message, category, retryPossible) {
-    clearTimeout(sp.pollTimer);
     ['statusArea', 'infoSection', 'inputSection', 'resultSection'].forEach(id => show(id, false));
     show('errorSection');
 
     const text = spEl('errorText');
-    if (category === 'timeout') i18n.set(text, 'sp_err_timeout');
-    else if (SP_ERROR_KEYS.includes(category)) i18n.set(text, `sp_err_${category}`);
+    if (SP_ERROR_KEYS.includes(category)) i18n.set(text, `sp_err_${category}`);
     else if (message) setRaw(text, message);
     else i18n.set(text, 'sp_failed');
 
@@ -524,11 +488,10 @@ function showError(message, category, retryPossible) {
     if (hintKey) i18n.set(spEl('errorHintText'), hintKey);
 
     show('retryBtn', !!retryPossible && !!sp.info);
-    Toast.error(text.textContent);
 }
 
 function resetPage() {
-    clearTimeout(sp.pollTimer);
+    sp.watcher?.stop();
     sp.jobId = null;
     ['infoSection', 'statusArea', 'resultSection', 'errorSection'].forEach(id => show(id, false));
     show('inputSection');

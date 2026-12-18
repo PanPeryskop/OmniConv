@@ -1,7 +1,10 @@
+import logging
 import secrets
 import threading
 import time
 from dataclasses import asdict, dataclass, field
+
+logger = logging.getLogger(__name__)
 
 KINDS = ('ocr', 'translate', 'search', 'save', 'sign', 'ai', 'agent', 'fonts')
 FINAL = ('done', 'failed', 'cancelled')
@@ -49,7 +52,7 @@ class TaskRegistry:
             try:
                 listener(task)
             except Exception:
-                pass
+                logger.debug('Task listener failed', exc_info=True)
 
     def prune(self):
         now = time.time()

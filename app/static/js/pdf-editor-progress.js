@@ -186,7 +186,7 @@ const PdfProgress = (() => {
 
     function connect() {
         if (socket) return;
-        socket = (typeof appState !== 'undefined' && appState.socket) || (typeof io !== 'undefined' ? io() : null);
+        socket = typeof io !== 'undefined' ? io() : null;
         if (!socket) return;
         socket.on('connect', join);
         socket.on('disconnect', () => {

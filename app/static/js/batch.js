@@ -1,0 +1,321 @@
+(() => {
+    const $ = id => document.getElementById(id);
+    const MAX_FILES = 20;
+    const PARALLEL = 2;
+    const ARCHIVE = /\.(zip|tar|tgz|tar\.gz|gz)$/i;
+    const GROUP_ORDER = ['pdf', 'markdown', 'image', 'audio', 'video', 'other'];
+    const STATUS_ICONS = {
+        processing: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>',
+        done: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+        error: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+    };
+    const state = { items: [], formats: {}, capabilities: null, running: false, stopped: false, collapsed: new Set(), nextId: 1 };
+
+    const ready = OmniApi.request('/api/capabilities').then(value => { state.capabilities = value; });
+
+    function groupOf(name) {
+        const extension = OmniFormats.extension(name);
+        return OmniFormats.GROUPS.find(group => state.capabilities[group].input.includes(extension)) || 'other';
+    }
+
+    function formatFor(group) {
+        const capability = state.capabilities[group];
+        if (!capability) return null;
+        if (state.formats[group]) return state.formats[group];
+        const present = new Set(state.items.filter(item => item.group === group).map(item => OmniFormats.extension(item.name).replace('jpeg', 'jpg')));
+        const preferred = OmniFormats.preferred(group, capability.output, capability.default);
+        return [preferred, ...capability.popular].find(format => !present.has(format)) || preferred;
+    }
+
+    function pending() {
+        return state.items.filter(item => item.status !== 'done' && item.group !== 'other');
+    }
+
+    function addItem(values) {
+        state.items.push({ id: state.nextId++, status: 'waiting', progress: 0, error: null, group: groupOf(values.name), ...values });
+    }
+
+    async function addFiles(list) {
+        try {
+            await ready;
+        } catch (error) {
+            return Toast.error(error.message);
+        }
+        let left = 0;
+        const unsupported = [];
+        for (const file of list) {
+            if (ARCHIVE.test(file.name)) {
+                left += await addArchive(file);
+            } else if (groupOf(file.name) === 'other') {
+                unsupported.push(file.name);
+            } else if (state.items.length >= MAX_FILES) {
+                left += 1;
+            } else {
+                addItem({ name: file.name, size: file.size, file });
+            }
+        }
+        if (unsupported.length) Toast.warning(t('batch_unsupported', { names: unsupported.slice(0, 3).join(', ') + (unsupported.length > 3 ? '…' : '') }));
+        if (left) Toast.warning(t('batch_limit', { count: left, max: MAX_FILES }));
+        render();
+    }
+
+    async function addArchive(file) {
+        const toast = Toast.info(t('batch_extracting', { name: file.name }), 0);
+        try {
+            const { files, skipped } = await OmniApi.upload(file, { path: '/api/upload-archive' });
+            const room = Math.max(0, MAX_FILES - state.items.length);
+            files.slice(0, room).forEach(entry => addItem({ name: entry.filename, size: entry.size, fileId: entry.file_id }));
+            Toast.success(t('batch_extracted', { count: Math.min(room, files.length), name: file.name }));
+            if (skipped) Toast.warning(t('batch_archive_skipped', { count: skipped, name: file.name }));
+            return Math.max(0, files.length - room);
+        } catch (error) {
+            Toast.error(t('batch_extract_failed_reason', { name: file.name, reason: error.message }));
+            return 0;
+        } finally {
+            Toast.dismiss(toast);
+        }
+    }
+
+    function element(tag, className, text) {
+        const el = document.createElement(tag);
+        if (className) el.className = className;
+        if (text !== undefined) el.textContent = text;
+        return el;
+    }
+
+    function renderSelect(group) {
+        const select = element('select', 'file-group-select');
+        const { popular, output } = state.capabilities[group];
+        const add = (parent, format) => parent.append(new Option(OmniFormats.label(format), format));
+        popular.forEach(format => add(select, format));
+        output.filter(format => !popular.includes(format)).forEach(format => add(select, format));
+        select.value = formatFor(group);
+        select.disabled = state.running;
+        select.setAttribute('aria-label', t('batch_target_format', { group: t(`batch_group_${group}`) }));
+        select.addEventListener('change', () => {
+            state.formats[group] = select.value;
+            state.items.filter(item => item.group === group && item.status === 'error').forEach(resetItem);
+            render();
+        });
+        return select;
+    }
+
+    function renderGroup(group, items) {
+        const box = element('div', 'file-group');
+        const collapsed = state.collapsed.has(group);
+        box.classList.toggle('collapsed', collapsed);
+        const header = element('div', 'file-group-header');
+        const toggle = element('button', 'file-group-info');
+        toggle.type = 'button';
+        toggle.setAttribute('aria-expanded', !collapsed);
+        toggle.innerHTML = `<span class="file-group-toggle"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span><span class="file-group-icon type-${group}">${OmniFormats.icon(group)}</span>`;
+        toggle.append(element('span', 'file-group-title', t(`batch_group_${group}`)), element('span', 'file-group-count', items.length));
+        toggle.addEventListener('click', () => {
+            const now = !box.classList.toggle('collapsed');
+            state.collapsed[now ? 'delete' : 'add'](group);
+            toggle.setAttribute('aria-expanded', now);
+        });
+        header.append(toggle, group === 'other' ? element('span', 'queue-count', t('batch_no_conversion')) : renderSelect(group));
+        const body = element('div', 'file-group-body');
+        body.append(...items.map(renderItem));
+        box.append(header, body);
+        return box;
+    }
+
+    function renderItem(item) {
+        const row = element('div', 'file-item');
+        row.dataset.id = item.id;
+        const info = element('div', 'file-item-info');
+        const names = element('div', 'file-item-text');
+        names.append(element('span', 'file-item-name', item.name), element('span', 'file-item-size'));
+        info.append(names);
+        const actions = element('div', 'file-item-actions');
+        row.append(info, element('span', 'file-item-status'), actions);
+        updateItem(item, row);
+        return row;
+    }
+
+    function updateItem(item, row = document.querySelector(`.file-item[data-id="${item.id}"]`)) {
+        if (!row) return;
+        const note = row.querySelector('.file-item-size');
+        note.className = `file-item-size ${item.status === 'error' ? 'is-error' : ''}`;
+        note.textContent = item.status === 'error' ? item.error
+            : item.status === 'processing' ? `${t(item.phase)} ${Math.round(item.progress)}%`
+            : item.status === 'done' ? `${item.result} · ${SizeSlider.formatSize(item.resultSize)}`
+            : SizeSlider.formatSize(item.size);
+        const status = row.querySelector('.file-item-status');
+        status.className = `file-item-status ${item.status}`;
+        status.innerHTML = STATUS_ICONS[item.status] || '';
+        const actions = row.querySelector('.file-item-actions');
+        actions.replaceChildren();
+        if (item.status === 'done') {
+            const link = element('a', 'btn btn-ghost btn-sm', t('jobs_download'));
+            link.href = `/api/jobs/${item.jobId}/download`;
+            link.download = '';
+            actions.append(link);
+        } else if (!state.running) {
+            const remove = element('button', 'file-item-remove');
+            remove.type = 'button';
+            remove.title = t('remove_file');
+            remove.setAttribute('aria-label', `${t('remove_file')}: ${item.name}`);
+            remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+            remove.addEventListener('click', () => {
+                state.items = state.items.filter(other => other !== item);
+                render();
+            });
+            actions.append(remove);
+        }
+    }
+
+    function render() {
+        const failed = state.items.filter(item => item.status === 'error');
+        const done = state.items.filter(item => item.status === 'done');
+        const waiting = state.items.filter(item => item.status === 'waiting');
+        const finished = !state.running && done.length + failed.length > 0 && !waiting.length;
+
+        $('fileGroups').replaceChildren(...GROUP_ORDER.flatMap(group => {
+            const items = state.items.filter(item => item.group === group);
+            return items.length ? [renderGroup(group, items)] : [];
+        }));
+        i18n.set($('queueCount'), 'batch_file_count', { count: state.items.length });
+        $('batchUploadZone').classList.toggle('hidden', state.items.length > 0);
+        $('batchQueue').classList.toggle('hidden', !state.items.length);
+        $('addFilesBtn').classList.toggle('hidden', state.running || state.items.length >= MAX_FILES);
+        $('clearAllBtn').classList.toggle('hidden', state.running);
+        $('batchActions').classList.toggle('hidden', state.running || !waiting.length);
+        $('batchProgress').classList.toggle('hidden', !state.running);
+        $('batchComplete').classList.toggle('hidden', !finished);
+        if (finished) renderSummary(done, failed);
+        if (state.running) renderProgress();
+    }
+
+    function renderSummary(done, failed) {
+        i18n.set($('batchHeading'), done.length ? 'all_done' : 'batch_failed_heading');
+        i18n.set($('batchCompleteText'), 'batch_complete_text', { done: done.length, count: state.items.length });
+        $('batchResultIcon').classList.toggle('is-error', !done.length);
+        $('downloadAllBtn').classList.toggle('hidden', !done.length);
+        $('downloadAllBtn').href = OmniJobs.zipUrl(done.map(item => item.jobId));
+        $('retryFailed').classList.toggle('hidden', !failed.length);
+    }
+
+    function renderProgress() {
+        const active = state.items.filter(item => item.inRun);
+        const finished = active.filter(item => ['done', 'error'].includes(item.status)).length;
+        const total = active.reduce((sum, item) => sum + (['done', 'error'].includes(item.status) ? 100 : item.progress), 0);
+        $('batchProgressCount').textContent = `${finished} / ${active.length}`;
+        $('batchProgressBar').style.width = `${active.length ? total / active.length : 0}%`;
+    }
+
+    function resetItem(item) {
+        Object.assign(item, { status: 'waiting', progress: 0, error: null, jobId: null });
+    }
+
+    function progress(item, phase, percent) {
+        Object.assign(item, { phase, progress: percent });
+        updateItem(item);
+        renderProgress();
+    }
+
+    async function convert(item) {
+        const format = formatFor(item.group);
+        item.status = 'processing';
+        try {
+            if (OmniFormats.extension(item.name) === format) throw new AppError({ key: 'batch_same_format', vars: { format: OmniFormats.label(format) } });
+            if (!item.fileId) {
+                progress(item, 'uploading', 0);
+                item.controller = new AbortController();
+                const uploaded = await OmniApi.upload(item.file, {
+                    signal: item.controller.signal,
+                    onProgress: percent => progress(item, 'uploading', percent * 0.3)
+                });
+                item.fileId = uploaded.file_id;
+            }
+            if (state.stopped) throw new JobCancelled();
+            progress(item, 'conv_status_converting', 30);
+            const job = await OmniApi.post('/api/convert', { file_id: item.fileId, output_format: format }, 'err_conversion_failed');
+            item.jobId = job.job_id;
+            OmniJobs.refresh();
+            const result = await OmniApi.waitForJob(job.job_id, percent => progress(item, 'conv_status_converting', 30 + percent * 0.7));
+            Object.assign(item, { status: 'done', result: result.filename, resultSize: result.output_size || 0 });
+            OmniStats.record({
+                jobId: job.job_id, kind: 'conversion', from: OmniFormats.extension(item.name), to: format.replace('ocr-', ''),
+                inputSize: result.input_size, outputSize: result.output_size
+            });
+        } catch (error) {
+            if (error instanceof JobCancelled) resetItem(item);
+            else {
+                if (error.key === 'err_file_missing' && item.file) item.fileId = null;
+                Object.assign(item, { status: 'error', error: error.message });
+            }
+        } finally {
+            item.controller = null;
+            updateItem(item);
+            renderProgress();
+        }
+    }
+
+    async function start() {
+        if (state.running) return;
+        const queue = pending();
+        if (!queue.length) return;
+        state.running = true;
+        state.stopped = false;
+        state.items.forEach(item => { item.inRun = queue.includes(item); });
+        queue.forEach(resetItem);
+        $('stopBatch').disabled = false;
+        render();
+        const worker = async () => {
+            while (queue.length && !state.stopped) await convert(queue.shift());
+        };
+        await Promise.all(Array.from({ length: PARALLEL }, worker));
+        state.running = false;
+        OmniJobs.refresh();
+        render();
+        const done = state.items.filter(item => item.inRun && item.status === 'done').length;
+        const count = state.items.filter(item => item.inRun).length;
+        if (state.stopped) Toast.info(t('err_cancelled'));
+        else if (done) Toast[done === count ? 'success' : 'warning'](t('batch_toast_done', { done, count }));
+        else Toast.error(t('batch_failed'));
+    }
+
+    function stop() {
+        state.stopped = true;
+        $('stopBatch').disabled = true;
+        state.items.filter(item => item.status === 'processing').forEach(item => {
+            if (item.controller) item.controller.abort();
+            else if (item.jobId) OmniApi.cancel(item.jobId);
+        });
+    }
+
+    function clear() {
+        state.items = [];
+        state.collapsed.clear();
+        $('batchFileInput').value = '';
+        render();
+    }
+
+    document.addEventListener('dragover', e => {
+        e.preventDefault();
+        $('batchUploadZone').classList.add('dragging');
+    });
+    ['dragleave', 'drop'].forEach(name => document.addEventListener(name, e => {
+        e.preventDefault();
+        $('batchUploadZone').classList.remove('dragging');
+    }));
+    document.addEventListener('drop', e => {
+        if (!state.running && e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]);
+    });
+    $('batchFileInput').addEventListener('change', e => {
+        const files = [...e.target.files];
+        e.target.value = '';
+        addFiles(files);
+    });
+    $('addFilesBtn').addEventListener('click', () => $('batchFileInput').click());
+    $('clearAllBtn').addEventListener('click', clear);
+    $('batchAnother').addEventListener('click', clear);
+    $('startBatchBtn').addEventListener('click', start);
+    $('retryFailed').addEventListener('click', start);
+    $('stopBatch').addEventListener('click', stop);
+    window.addEventListener('beforeunload', e => { if (state.running) e.preventDefault(); });
+    document.addEventListener('languagechange', () => { if (state.items.length) render(); });
+})();

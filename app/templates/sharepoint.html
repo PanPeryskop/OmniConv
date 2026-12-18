@@ -112,7 +112,8 @@
         </div>
         <p class="status-text" id="statusText" data-i18n="sp_status_starting">Starting download...</p>
         <p class="status-text sp-speed" id="speedText"></p>
-        <p class="job-bg-hint"><span data-i18n="jobs_bg_hint">You can close this page. The result will be waiting in</span> <a href="/dashboard#jobs" data-i18n="jobs_bg_hint_link">Jobs</a></p>
+        <p class="job-bg-hint"><span data-i18n="jobs_bg_hint">You can close this page. The result will be waiting in</span> <a href="/jobs" data-i18n="jobs_bg_hint_link">Jobs</a></p>
+        <button type="button" class="btn btn-ghost cancel-btn" id="cancelBtn" onclick="cancelDownload()" data-i18n="cancel">Cancel</button>
     </div>
 
     <div class="panel hidden animate-scale sp-center" id="resultSection">
@@ -145,5 +146,6 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/media-job.js') }}"></script>
 <script src="{{ url_for('static', filename='js/sharepoint.js') }}"></script>
 {% endblock %}

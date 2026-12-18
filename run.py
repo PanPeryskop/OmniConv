@@ -12,6 +12,9 @@ import tempfile
 import threading
 import time
 import webbrowser
+from datetime import datetime, timedelta, timezone
+
+from dotenv import load_dotenv
 
 try:
     import pystray
@@ -22,6 +25,8 @@ except ImportError:
 
 FROZEN = getattr(sys, 'frozen', False)
 APP_DIR = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))
+START_ENV = dict(os.environ)
+load_dotenv(os.path.join(APP_DIR, '.env'))
 PORT = int(os.environ.get('OMNICONV_PORT', '5000'))
 LOCAL_URL = f'http://127.0.0.1:{PORT}'
 ARGS = set(sys.argv[1:])
@@ -31,6 +36,9 @@ IS_WINDOWS = sys.platform == 'win32'
 CREATE_NO_WINDOW = 0x08000000
 LOG_DIR = os.path.join(APP_DIR, 'logs')
 LOG_FILE = os.path.join(LOG_DIR, 'omniconv.log')
+YTDLP_UPDATE_FILE = os.path.join(APP_DIR, 'data', 'yt-dlp-update.json')
+YTDLP_WHEELS = os.path.join(APP_DIR, 'data', 'yt-dlp-wheels')
+YTDLP_MIN_AGE = timedelta(days=2)
 STARTUP_LNK = os.path.join(
     os.environ.get('APPDATA', ''), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'OmniConv.lnk'
 )
@@ -42,13 +50,14 @@ TEXTS = {
         'running': 'działa',
         'ytdlp': 'yt-dlp {version}',
         'ytdlp_updated': 'Zaktualizowano yt-dlp do wersji {version}.',
+        'ytdlp_ready': 'Pobrano yt-dlp {version}. Zainstaluje się przy następnym uruchomieniu.',
         'error': 'błąd serwera',
         'status': 'OmniConv: {state}',
         'open': 'Otwórz OmniConv',
         'youtube': 'Pobieranie wideo',
         'pdf': 'Narzędzia PDF',
         'outputs': 'Folder z plikami',
-        'copy_lan': 'Kopiuj adres w sieci ({url})',
+        'copy_lan': 'Kopiuj adres dla telefonu (kod: {code})',
         'autostart': 'Uruchamiaj razem z Windows',
         'logs': 'Pokaż logi',
         'restart': 'Uruchom ponownie',
@@ -67,13 +76,14 @@ TEXTS = {
         'running': 'running',
         'ytdlp': 'yt-dlp {version}',
         'ytdlp_updated': 'yt-dlp updated to {version}.',
+        'ytdlp_ready': 'yt-dlp {version} is downloaded and will be installed at the next start.',
         'error': 'server error',
         'status': 'OmniConv: {state}',
         'open': 'Open OmniConv',
         'youtube': 'Video downloader',
         'pdf': 'PDF tools',
         'outputs': 'Output folder',
-        'copy_lan': 'Copy network address ({url})',
+        'copy_lan': 'Copy the address for a phone (code: {code})',
         'autostart': 'Start with Windows',
         'logs': 'Show logs',
         'restart': 'Restart',
@@ -201,9 +211,16 @@ def installed_version(package):
         return None
 
 
-def latest_version(package, timeout=4):
+def newest_release(package, timeout=10):
     with urllib.request.urlopen(f'https://pypi.org/pypi/{package}/json', timeout=timeout) as response:
-        return json.load(response)['info']['version']
+        releases = json.load(response)['releases']
+    limit = datetime.now(timezone.utc) - YTDLP_MIN_AGE
+    ready = [
+        version for version, files in releases.items()
+        if re.fullmatch(r'[\d.]+', version) and files and not any(item.get('yanked') for item in files)
+        and all(datetime.fromisoformat(item['upload_time_iso_8601'].replace('Z', '+00:00')) <= limit for item in files)
+    ]
+    return max(ready, key=version_tuple) if ready else None
 
 
 def find_uv():
@@ -232,47 +249,83 @@ def start_lmstudio_server():
         logging.warning('LM Studio server could not be started: %s', e)
 
 
-def update_yt_dlp():
-    if FROZEN or '--no-update' in ARGS or os.environ.get('OMNICONV_NO_UPDATE'):
-        return None
+def run_quietly(command, timeout):
+    result = subprocess.run(
+        command, capture_output=True, text=True, timeout=timeout,
+        creationflags=CREATE_NO_WINDOW if IS_WINDOWS else 0,
+    )
+    if result.returncode != 0:
+        raise RuntimeError((result.stderr or result.stdout).strip()[-2000:])
+
+
+def updates_disabled():
+    return FROZEN or '--no-update' in ARGS or bool(os.environ.get('OMNICONV_NO_UPDATE'))
+
+
+def pending_update():
     try:
-        current = installed_version('yt-dlp')
-        latest = latest_version('yt-dlp')
-    except Exception as e:
-        logging.warning('yt-dlp update check skipped: %s', e)
+        with open(YTDLP_UPDATE_FILE, encoding='utf-8') as file:
+            version = json.load(file)['version']
+    except (OSError, ValueError, KeyError, TypeError):
         return None
-    if current and version_tuple(current) >= version_tuple(latest):
-        logging.info('yt-dlp %s is up to date', current)
+    current = installed_version('yt-dlp')
+    if not re.fullmatch(r'[\d.]+', str(version)) or (current and version_tuple(current) >= version_tuple(version)):
         return None
-    logging.info('Updating yt-dlp %s -> %s', current, latest)
-    spec = f'yt-dlp[default]=={latest}'
+    return version
+
+
+def clear_pending_update():
+    shutil.rmtree(YTDLP_WHEELS, ignore_errors=True)
+    if os.path.exists(YTDLP_UPDATE_FILE):
+        os.remove(YTDLP_UPDATE_FILE)
+
+
+def install_pending_update():
+    if updates_disabled():
+        return None
+    version = pending_update()
+    if not version:
+        return None
+    spec = f'yt-dlp[default]=={version}'
     uv = find_uv()
     if uv:
-        cmd = [uv, 'pip', 'install', '--python', sys.executable, '--quiet', spec]
+        command = [uv, 'pip', 'install', '--offline', '--python', sys.executable, '--quiet', spec]
     else:
-        cmd = [sys.executable, '-m', 'pip', 'install', '--upgrade', '--disable-pip-version-check', '--quiet', spec]
+        command = [sys.executable, '-m', 'pip', 'install', '--no-index', '--find-links', YTDLP_WHEELS, '--upgrade', '--quiet', spec]
     try:
-        result = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=300,
-            creationflags=CREATE_NO_WINDOW if IS_WINDOWS else 0,
-        )
+        run_quietly(command, 60)
+        logging.info('yt-dlp updated to %s', version)
+        return version
     except Exception as e:
         logging.error('yt-dlp update failed: %s', e)
         return None
-    if result.returncode != 0:
-        logging.error('yt-dlp update failed: %s', (result.stderr or result.stdout).strip()[-2000:])
+    finally:
+        clear_pending_update()
+
+
+def download_update():
+    if updates_disabled():
         return None
-    logging.info('yt-dlp updated to %s', latest)
-    return latest
-
-
-def get_local_ip():
     try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(('10.255.255.255', 1))
-            return s.getsockname()[0]
-    except Exception:
-        return '127.0.0.1'
+        current = installed_version('yt-dlp')
+        version = newest_release('yt-dlp')
+        if not version or (current and version_tuple(current) >= version_tuple(version)):
+            logging.info('yt-dlp %s is up to date', current)
+            return None
+        spec = f'yt-dlp[default]=={version}'
+        os.makedirs(YTDLP_WHEELS, exist_ok=True)
+        uv = find_uv()
+        if uv:
+            run_quietly([uv, 'pip', 'install', '--python', sys.executable, '--target', YTDLP_WHEELS, '--quiet', spec], 300)
+        else:
+            run_quietly([sys.executable, '-m', 'pip', 'download', '--disable-pip-version-check', '--quiet', '-d', YTDLP_WHEELS, spec], 300)
+        with open(YTDLP_UPDATE_FILE, 'w', encoding='utf-8') as file:
+            json.dump({'version': version}, file)
+        logging.info('yt-dlp %s is ready for the next start', version)
+        return version
+    except Exception as e:
+        logging.warning('yt-dlp update could not be downloaded: %s', e)
+        return None
 
 
 def open_url(path=''):
@@ -395,10 +448,8 @@ if TRAY_AVAILABLE:
 
 
 class TrayApp:
-    def __init__(self, local_ip):
+    def __init__(self):
         self.app = None
-        self.local_ip = local_ip
-        self.lan_url = f'http://{local_ip}:{PORT}'
         self.state = 'starting'
         self.ytdlp_version = installed_version('yt-dlp') or '?'
         self.open_when_ready = OPEN_BROWSER
@@ -419,7 +470,7 @@ class TrayApp:
             Item(tr('pdf'), lambda: self.open_page('/pdf')),
             pystray.Menu.SEPARATOR,
             Item(tr('outputs'), self.open_outputs),
-            Item(tr('copy_lan', url=self.lan_url), self.copy_lan, visible=not self.lan_url.startswith('http://127.')),
+            Item(lambda item: tr('copy_lan', code=self.lan_address()[1]), self.copy_lan, visible=lambda item: bool(self.lan_address()[0])),
             pystray.Menu.SEPARATOR,
             Item(tr('autostart'), self.toggle_autostart, checked=lambda item: autostart_enabled(), visible=IS_WINDOWS),
             Item(tr('logs'), self.open_logs),
@@ -462,9 +513,20 @@ class TrayApp:
     def open_logs(self):
         open_path(LOG_FILE if os.path.exists(LOG_FILE) else LOG_DIR)
 
+    def lan_address(self):
+        if not self.app:
+            return None, ''
+        from app.services.settings import settings
+        from app.utils.network import lan_server
+        if not lan_server.running:
+            return None, ''
+        return f'http://{lan_server.address}:{lan_server.port}', settings.get('access_code', '')
+
     def copy_lan(self):
-        copy_to_clipboard(self.lan_url)
-        self.notify(tr('copied', url=self.lan_url))
+        url, _ = self.lan_address()
+        if url:
+            copy_to_clipboard(url)
+            self.notify(tr('copied', url=url))
 
     def toggle_autostart(self):
         try:
@@ -479,7 +541,7 @@ class TrayApp:
             cmd = [sys.executable, '--wait-port', '--no-browser']
         else:
             cmd = [sys.executable, os.path.abspath(__file__), '--wait-port', '--no-browser']
-        subprocess.Popen(cmd, cwd=APP_DIR, creationflags=CREATE_NO_WINDOW if IS_WINDOWS else 0, close_fds=True)
+        subprocess.Popen(cmd, cwd=APP_DIR, env=START_ENV, creationflags=CREATE_NO_WINDOW if IS_WINDOWS else 0, close_fds=True)
         self.quit()
 
     def quit(self):
@@ -503,22 +565,31 @@ class TrayApp:
         else:
             self.fail()
 
+    def prepare_update(self):
+        version = download_update()
+        if version:
+            self.notify(tr('ytdlp_ready', version=version))
+
     def boot(self, icon):
         icon.visible = True
         threading.Thread(target=start_lmstudio_server, daemon=True, name='lmstudio').start()
-        self.set_state('updating')
-        updated = update_yt_dlp()
+        if pending_update():
+            self.set_state('updating')
+        updated = install_pending_update()
         if updated:
             self.ytdlp_version = updated
             self.notify(tr('ytdlp_updated', version=updated))
         self.set_state('starting')
         try:
-            self.app = create_application(self.local_ip)
+            self.app = create_application()
+            from app.utils.network import lan_server
+            lan_server.on_change = self.icon.update_menu
         except Exception:
             logging.exception('App initialisation failed')
             self.fail()
             return
         threading.Thread(target=self.watch_startup, daemon=True, name='startup-watch').start()
+        threading.Thread(target=self.prepare_update, daemon=True, name='yt-dlp-update').start()
         try:
             run_server(self.app)
         except Exception:
@@ -529,20 +600,21 @@ class TrayApp:
         self.icon.run(setup=self.boot)
 
 
-def create_application(local_ip):
+def create_application():
     from app import create_app
+    from app.utils.network import keep_tailnet_access, start_lan_access
     app = create_app()
-    app.config['LOCAL_IP'] = local_ip
-    print('\n=======================================================')
-    print('OmniConv is running!')
-    print(f'Local:   {LOCAL_URL}')
-    print(f'Network: http://{local_ip}:{PORT}')
-    print('=======================================================\n', flush=True)
+    print(f'\nOmniConv is running at {LOCAL_URL}')
+    keep_tailnet_access(app, PORT)
+    if start_lan_access(app, PORT):
+        from app.utils.network import lan_server
+        print(f'Other devices can connect at http://{lan_server.address}:{lan_server.port}')
+    print('', flush=True)
     return app
 
 
 def run_server(app):
-    app.socketio.run(app, host='0.0.0.0', port=PORT, debug=False, use_reloader=False, allow_unsafe_werkzeug=True)
+    app.socketio.run(app, host='127.0.0.1', port=PORT, debug=False, use_reloader=False, allow_unsafe_werkzeug=True)
 
 
 def main():
@@ -558,15 +630,14 @@ def main():
                 open_url()
             return
 
-    local_ip = get_local_ip()
-
     if TRAY_AVAILABLE:
-        TrayApp(local_ip).run()
+        TrayApp().run()
         return
 
     threading.Thread(target=start_lmstudio_server, daemon=True, name='lmstudio').start()
-    update_yt_dlp()
-    app = create_application(local_ip)
+    install_pending_update()
+    app = create_application()
+    threading.Thread(target=download_update, daemon=True, name='yt-dlp-update').start()
     if OPEN_BROWSER:
         threading.Thread(
             target=lambda: wait_until(port_in_use, timeout=120) and open_url(), daemon=True

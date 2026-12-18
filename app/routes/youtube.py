@@ -1,8 +1,10 @@
 from flask import Blueprint, render_template, request, jsonify, current_app, send_file
-from ..services.video_downloader import VideoDownloaderService, DownloadError
+from ..services.video_downloader import DownloadCancelledError, DownloadError, VideoDownloaderService, wait_for_slot
 from ..services.job_registry import registry
 from ..utils.client import client_id
 from ..utils.cookies import remove_quietly, request_cookie_file
+from ..utils.exceptions import public_message
+from ..utils.remote import RemoteAddressError, check_remote_url
 from .api_common import JobStore
 from urllib.parse import urlparse
 import os
@@ -10,7 +12,6 @@ import threading
 import uuid
 import time
 import re
-import shutil
 import logging
 
 logger = logging.getLogger(__name__)
@@ -23,136 +24,71 @@ JOBS_LOCK = threading.Lock()
 MAX_CONCURRENT_DOWNLOADS = 3
 download_semaphore = threading.Semaphore(MAX_CONCURRENT_DOWNLOADS)
 
-JOB_TTL_SECONDS = 3600
+ANSI_ESCAPE = re.compile(r'\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])')
 
 
-def cleanup_old_jobs():
-    now = time.time()
-    to_remove = []
+def update_job(job_id, **values):
     with JOBS_LOCK:
-        for job_id, job in JOBS.items():
-            age = now - job.get('created_at', now)
-            if age > JOB_TTL_SECONDS and job.get('status') in ('completed', 'error'):
-                to_remove.append(job_id)
-
-        for job_id in to_remove:
-            JOBS.pop(job_id, None)
+        if job_id in JOBS:
+            JOBS[job_id].update(values)
 
 
-def background_download(job_id, app, url, format_id, is_playlist, cookie_file=None):
-    acquired = download_semaphore.acquire(timeout=60)
-    if not acquired:
-        with JOBS_LOCK:
-            JOBS[job_id]['status'] = 'error'
-            JOBS[job_id]['error'] = 'Too many downloads in progress. Please wait and try again.'
-            JOBS[job_id]['category'] = 'rate_limited'
-        registry.fail(job_id, JOBS[job_id]['error'], 'rate_limited')
-        remove_quietly(cookie_file)
-        return
+def is_cancelled(job_id):
+    with JOBS_LOCK:
+        return bool(JOBS.get(job_id, {}).get('cancel_requested'))
 
+
+def background_download(job_id, app, url, format_id, is_playlist, cookie_file=None, use_shared_cookies=False):
+    acquired = False
     try:
-        with app.app_context():
-            with JOBS_LOCK:
-                JOBS[job_id]['status'] = 'downloading'
-                JOBS[job_id]['progress'] = 0
+        update_job(job_id, status_text='queued')
+        acquired = wait_for_slot(download_semaphore, lambda: is_cancelled(job_id))
+        if not acquired:
+            raise DownloadCancelledError()
+        update_job(job_id, status='downloading', progress=0, status_text=None)
+        service = VideoDownloaderService(
+            app.config['OUTPUT_FOLDER'],
+            cookies_file=cookie_file or (shared_cookies_file() if use_shared_cookies else None),
+            is_cancelled=lambda: is_cancelled(job_id),
+        )
 
-            service = VideoDownloaderService(
-                current_app.config['OUTPUT_FOLDER'],
-                cookies_file=cookie_file or shared_cookies_file()
-            )
+        def progress_hook(d):
+            if d['status'] == 'downloading':
+                total = d.get('total_bytes') or d.get('total_bytes_estimate')
+                if total:
+                    percent = min((d.get('downloaded_bytes') or 0) / total * 100, 99)
+                    update_job(job_id, progress=percent, speed=d.get('speed'), eta=d.get('eta'), status_text=None)
+                    registry.progress(job_id, percent)
+            elif d['status'] == 'finished':
+                update_job(job_id, progress=95, status_text='processing', speed=None, eta=None)
 
-            def progress_hook(d):
-                try:
-                    if d['status'] == 'downloading':
-                        total = d.get('total_bytes') or d.get('total_bytes_estimate')
-                        downloaded = d.get('downloaded_bytes', 0)
-                        if total and total > 0:
-                            p = min((downloaded / total) * 100, 99)
-                            with JOBS_LOCK:
-                                JOBS[job_id]['progress'] = p
-                                JOBS[job_id]['speed'] = d.get('speed')
-                                JOBS[job_id]['eta'] = d.get('eta')
-                            registry.progress(job_id, p)
-                    elif d['status'] == 'finished':
-                        with JOBS_LOCK:
-                            JOBS[job_id]['progress'] = 95
-                            JOBS[job_id]['status_text'] = 'Processing...'
-                except Exception as e:
-                    logger.debug(f"Progress hook error (non-fatal): {e}")
+        fetch = service.download_playlist if is_playlist else service.download_video
+        path = fetch(url, format_id, progress_hook=progress_hook)
+        if is_cancelled(job_id):
+            remove_quietly(path)
+            raise DownloadCancelledError()
+        update_job(job_id, status='completed', progress=100, path=path, filename=os.path.basename(path), status_text=None)
+        complete_registry_job(job_id, path)
 
-            if is_playlist:
-                files = service.download_playlist(url, format_id, progress_hook=progress_hook)
-
-                if not files:
-                    raise DownloadError(
-                        "No files were downloaded from the playlist. Some videos may be unavailable.",
-                        category='not_found'
-                    )
-
-                playlist_dir = os.path.dirname(files[0])
-                zip_path = shutil.make_archive(playlist_dir, 'zip', playlist_dir)
-                shutil.rmtree(playlist_dir, ignore_errors=True)
-
-                with JOBS_LOCK:
-                    JOBS[job_id]['status'] = 'completed'
-                    JOBS[job_id]['progress'] = 100
-                    JOBS[job_id]['path'] = zip_path
-                    JOBS[job_id]['filename'] = os.path.basename(zip_path)
-                complete_registry_job(job_id, zip_path)
-
-            else:
-                file_path = service.download_video(url, format_id, progress_hook=progress_hook)
-
-                if not file_path or not os.path.exists(file_path):
-                    raise DownloadError(
-                        "Download completed but file was not found on disk.",
-                        category='unknown',
-                        retry_possible=True
-                    )
-
-                if os.path.getsize(file_path) == 0:
-                    try:
-                        os.remove(file_path)
-                    except Exception:
-                        pass
-                    raise DownloadError(
-                        "Downloaded file is empty. The source may be unavailable.",
-                        category='not_found'
-                    )
-
-                with JOBS_LOCK:
-                    JOBS[job_id]['status'] = 'completed'
-                    JOBS[job_id]['progress'] = 100
-                    JOBS[job_id]['path'] = file_path
-                    JOBS[job_id]['filename'] = os.path.basename(file_path)
-                complete_registry_job(job_id, file_path)
-
+    except DownloadCancelledError:
+        update_job(job_id, status='cancelled', category='cancelled')
+        registry.fail(job_id, error_code='err_cancelled', cancelled=True)
     except DownloadError as e:
-        logger.error(f"Job {job_id} failed ({e.category}): {e}")
-        with JOBS_LOCK:
-            JOBS[job_id]['status'] = 'error'
-            JOBS[job_id]['error'] = str(e)
-            JOBS[job_id]['category'] = e.category
-            JOBS[job_id]['retry_possible'] = e.retry_possible
-        registry.fail(job_id, str(e), e.category)
-
+        logger.error('Job %s failed (%s): %s', job_id, e.category, e)
+        fail_job(job_id, str(e), e.category, e.retry_possible)
     except Exception as e:
-        msg = str(e)
-        ansi_escape = re.compile(r'\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])')
-        msg = ansi_escape.sub('', msg)
-        msg = msg.replace('ERROR:', '').strip()
-
-        logger.error(f"Job {job_id} unexpected error: {msg}")
-        with JOBS_LOCK:
-            JOBS[job_id]['status'] = 'error'
-            JOBS[job_id]['error'] = msg[:300] if len(msg) > 300 else msg
-            JOBS[job_id]['category'] = 'unknown'
-            JOBS[job_id]['retry_possible'] = True
-        registry.fail(job_id, JOBS[job_id]['error'], 'unknown')
-
+        logger.exception('Job %s failed unexpectedly', job_id)
+        fail_job(job_id, ANSI_ESCAPE.sub('', str(e)).replace('ERROR:', '').strip(), 'unknown', True)
     finally:
         remove_quietly(cookie_file)
-        download_semaphore.release()
+        if acquired:
+            download_semaphore.release()
+
+
+def fail_job(job_id, message, category, retry_possible):
+    message = public_message(message)[:300]
+    update_job(job_id, status='error', error=message, category=category, retry_possible=retry_possible)
+    registry.fail(job_id, message, category)
 
 
 def shared_cookies_file():
@@ -179,11 +115,19 @@ def format_label(format_id):
     return format_id
 
 
-def _validate_url(url: str) -> bool:
-    if not url or not isinstance(url, str):
-        return False
-    url = url.strip()
-    return url.startswith(('http://', 'https://')) and len(url) < 2048
+def url_error(url):
+    if not isinstance(url, str) or not url.startswith(('http://', 'https://')) or len(url) >= 2048:
+        return 'Please enter a valid URL'
+    try:
+        check_remote_url(url, require_dns=False)
+    except RemoteAddressError as e:
+        return str(e)
+    return None
+
+
+def request_url(data):
+    url = data.get('url')
+    return url.strip() if isinstance(url, str) else ''
 
 
 @youtube_bp.route('/youtube')
@@ -193,19 +137,17 @@ def index():
 
 @youtube_bp.route('/api/youtube/info', methods=['POST'])
 def get_info():
-    cleanup_old_jobs()
-
-    data = request.get_json()
-    url = (data or {}).get('url', '').strip()
-
-    if not _validate_url(url):
-        return jsonify({'success': False, 'error': 'Please enter a valid URL'}), 400
+    data = request.get_json(silent=True) or {}
+    url = request_url(data)
+    problem = url_error(url)
+    if problem:
+        return jsonify({'success': False, 'error': problem, 'category': 'invalid_url'}), 400
 
     cookie_file = request_cookie_file(data)
     try:
         service = VideoDownloaderService(
             current_app.config['OUTPUT_FOLDER'],
-            cookies_file=cookie_file or shared_cookies_file()
+            cookies_file=cookie_file or (shared_cookies_file() if request.environ.get('omniconv.local') else None)
         )
         info = service.get_video_info(url)
 
@@ -221,10 +163,10 @@ def get_info():
         }), 400
 
     except Exception as e:
-        logger.error(f"get_info error: {e}")
+        logger.error('get_info error: %s', e)
         return jsonify({
             'success': False,
-            'error': f'Failed to fetch video info: {str(e)[:200]}'
+            'error': f'Failed to fetch video info: {public_message(e)[:200]}'
         }), 500
 
     finally:
@@ -233,13 +175,14 @@ def get_info():
 
 @youtube_bp.route('/api/youtube/download', methods=['POST'])
 def download():
-    data = request.get_json() or {}
-    url = data.get('url', '').strip()
+    data = request.get_json(silent=True) or {}
+    url = request_url(data)
     format_id = data.get('format_id')
     is_playlist = data.get('is_playlist', data.get('playlist', False))
 
-    if not _validate_url(url):
-        return jsonify({'success': False, 'error': 'Please enter a valid URL'}), 400
+    problem = url_error(url)
+    if problem:
+        return jsonify({'success': False, 'error': problem, 'category': 'invalid_url'}), 400
 
     title = (data.get('title') or '').strip()[:300]
     job_id = str(uuid.uuid4())
@@ -259,7 +202,7 @@ def download():
 
     thread = threading.Thread(
         target=background_download,
-        args=(job_id, app, url, format_id, is_playlist, request_cookie_file(data)),
+        args=(job_id, app, url, format_id, is_playlist, request_cookie_file(data), bool(request.environ.get('omniconv.local'))),
         daemon=True,
         name=f"download-{job_id[:8]}"
     )
@@ -299,6 +242,17 @@ def job_status(job_id):
     return jsonify(response)
 
 
+@youtube_bp.route('/api/youtube/cancel/<job_id>', methods=['POST'])
+def cancel(job_id):
+    with JOBS_LOCK:
+        job = JOBS.owned(job_id)
+        if job:
+            job['cancel_requested'] = True
+    if not job:
+        return jsonify({'success': False, 'error': 'Job not found'}), 404
+    return jsonify({'success': True, 'status': job['status']})
+
+
 @youtube_bp.route('/api/youtube/download-file/<job_id>')
 @youtube_bp.route('/api/youtube/download_file/<job_id>')
 def download_file(job_id):
@@ -330,37 +284,21 @@ def smart_rename_youtube(job_id):
         from ..services.llm import LLMService
         service = LLMService()
         filename = job.get('filename')
-        
-        prompt = f"You are a file renamer. Extract a clean, highly readable, and professional title from this raw filename: '{filename}'. Remove generic phrases like 'official music video', random alphanumeric strings, hashes, IDs, 'hd', '1080p', underscores, and extensions. Keep author/artist names if present. Return ONLY the clean name, nothing else. DO NOT return the extension."
-        
-        payload = {
-            "model": "ministral-3-8b-instruct-2512",
-            "system_prompt": "You are a smart filename cleaner.",
-            "input": prompt,
-            "temperature": 0.1,
-            "stream": False
-        }
-        
-        if 'LLM_FORMATTING_MODEL' in os.environ:
-            payload["model"] = os.environ.get("LLM_FORMATTING_MODEL")
-            
-        result = service._send_request(payload)
-        
-        clean_name = filename
-        if 'output' in result and len(result['output']) > 0:
-            for item in result['output']:
-                if item.get('type') == 'message':
-                    clean_name = item['content'].strip()
-                    break
+        clean_name = service.clean_name(filename)
         
         ext = os.path.splitext(filename)[1]
         if not clean_name.endswith(ext):
             clean_name += ext
             
-        clean_name = re.sub(r'[\\/*?:"<>|]', "", clean_name)
+        clean_name = re.sub(r'[\\/*?:"<>|\x00-\x1f]', "", clean_name).strip(' .')[-180:]
             
         new_path = os.path.join(os.path.dirname(file_path), clean_name)
+        stem, counter = os.path.splitext(new_path)[0], 2
+        while os.path.exists(new_path) and not os.path.samefile(new_path, file_path):
+            new_path = f'{stem} ({counter}){ext}'
+            counter += 1
         os.rename(file_path, new_path)
+        clean_name = os.path.basename(new_path)
         
         with JOBS_LOCK:
             job['path'] = new_path
@@ -370,5 +308,5 @@ def smart_rename_youtube(job_id):
         return jsonify({'success': True, 'new_name': clean_name})
         
     except Exception as e:
-        logger.error(f"Rename error: {e}")
-        return jsonify({'error': f'Failed to rename: {str(e)}'}), 500
+        logger.error('Rename error: %s', e)
+        return jsonify({'error': f'Failed to rename: {public_message(e)}'}), 500
