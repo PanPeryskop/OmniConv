@@ -18,7 +18,7 @@ if (-not $iscc) { throw 'Inno Setup 6 not found. Install it with: winget install
 if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }
 New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 
-$skip = '^(tests|docs|extensions|installer|\.claude|\.github)/|^(autostart\.bat|start\.bat)$'
+$skip = '^(tests|docs|extensions|installer|\.claude|\.github)/|^(autostart\.bat|start\.bat|forfuture\.md|\.gitignore)$'
 $files = git -C $Root ls-files --cached --others --exclude-standard | Where-Object { $_ -notmatch $skip }
 foreach ($file in $files) {
     $source = Join-Path $Root $file

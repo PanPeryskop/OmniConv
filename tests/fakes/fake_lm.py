@@ -5,7 +5,8 @@ import sys
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-MODEL = 'ministral-3-8b-instruct-2512'
+MODEL = 'google/gemma-4-26b-a4b-qat'
+CAPABILITIES = {'vision': True, 'trained_for_tool_use': True, 'reasoning': {'allowed_options': ['off', 'on'], 'default': 'on'}}
 SEGMENT_RE = re.compile(r'<<(\d+)>>\s*(.*?)(?=\s*<<\d+>>|\Z)', re.S)
 
 
@@ -78,7 +79,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith('/api/v1/models') or self.path.startswith('/v1/models'):
-            return self.send_json({'models': [{'key': MODEL, 'loaded_instances': [{'id': 'fake'}]}], 'data': [{'id': MODEL}]})
+            return self.send_json({'models': [{'key': MODEL, 'capabilities': CAPABILITIES, 'loaded_instances': [{'id': 'fake'}]}], 'data': [{'id': MODEL}]})
         self.send_json({'error': 'not found'}, 404)
 
     def do_POST(self):

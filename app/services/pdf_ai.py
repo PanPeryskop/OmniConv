@@ -58,8 +58,7 @@ def ask(system_prompt, text):
         result = LLMService()._send_request(payload)
     except Exception as e:
         raise AiError('err_ai_failed', str(e)) from e
-    content = next((item.get('content', '') for item in result.get('output', []) if item.get('type') == 'message'), '')
-    content = re.sub(r'^```\w*\n?|\n?```$', '', content.strip()).strip()
+    content = re.sub(r'^```\w*\n?|\n?```$', '', LLMService.reply_text(result)).strip()
     if not content:
         raise AiError('err_ai_failed', 'The model returned no text')
     return content

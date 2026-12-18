@@ -68,8 +68,7 @@ pl.LineNeed=Doinstaluję:  %1
 pl.LineNone=nic
 pl.LineModels=Modele AI w LM Studio:
 pl.RoleOcr=OCR zdjęć i skanów
-pl.RoleText=Tekst, edytor PDF, poprawki OCR
-pl.RoleAnki=Fiszki Anki
+pl.RoleMain=Tekst, edytor PDF, poprawki OCR, fiszki Anki
 pl.StateHave=już pobrany
 pl.StateGet=do pobrania
 pl.StateEnv=ustawiony przez Ciebie w .env
@@ -107,8 +106,7 @@ en.LineNeed=Will install:  %1
 en.LineNone=nothing
 en.LineModels=AI models in LM Studio:
 en.RoleOcr=OCR of photos and scans
-en.RoleText=Text, PDF editor, OCR fixes
-en.RoleAnki=Anki flashcards
+en.RoleMain=Text, PDF editor, OCR fixes, Anki flashcards
 en.StateHave=already downloaded
 en.StateGet=to download
 en.StateEnv=set by you in .env
@@ -233,7 +231,7 @@ end;
 
 function HasModelPlan: Boolean;
 begin
-  Result := (InfoValue('model_ocr') <> '') or (InfoValue('model_text') <> '') or (InfoValue('model_anki') <> '');
+  Result := (InfoValue('model_ocr') <> '') or (InfoValue('model_main') <> '');
 end;
 
 function HasFirefox: Boolean;
@@ -305,8 +303,7 @@ begin
     FmtMessage(CustomMessage('LineNeed'), [JoinList(Need)]) + #13#10#13#10 +
     CustomMessage('LineModels') + #13#10 +
     ModelLine('ocr', CustomMessage('RoleOcr')) + #13#10 +
-    ModelLine('text', CustomMessage('RoleText')) + #13#10 +
-    ModelLine('anki', CustomMessage('RoleAnki')) + #13#10#13#10;
+    ModelLine('main', CustomMessage('RoleMain')) + #13#10#13#10;
   if InfoValue('pull') <> '' then
     Result := Result + FmtMessage(CustomMessage('LineDownload'), [InfoValue('download')])
   else

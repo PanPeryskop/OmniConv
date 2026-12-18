@@ -1,3 +1,4 @@
+import html
 import requests
 import json
 import logging
@@ -5,19 +6,22 @@ import os
 import base64
 import threading
 from contextlib import contextmanager
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_OCR_MODEL = 'qwen/qwen3-vl-8b'
-DEFAULT_FORMATTING_MODEL = 'ministral-3-8b-instruct-2512'
-DEFAULT_TEXT_MODEL = 'ministral-3-8b-instruct-2512'
-DEFAULT_ANKI_MODEL = 'google/gemma-4-26b-a4b-qat'
+DEFAULT_MODEL = 'google/gemma-4-26b-a4b-qat'
+
+
+def chosen_model(setting=None) -> str:
+    return (setting and os.environ.get(setting)) or os.environ.get('LLM_MODEL') or DEFAULT_MODEL
 
 
 class LLMService:
     OFFLINE_RETRY_SECONDS = 5.0
 
-    _models_cache = {'at': 0.0, 'keys': None, 'checked': False}
+    _models_cache = {'at': 0.0, 'keys': None, 'checked': False, 'thinkers': frozenset()}
     _models_lock = threading.Lock()
     _usage = {}
     _usage_lock = threading.Lock()
@@ -29,19 +33,33 @@ class LLMService:
 
     @staticmethod
     def ocr_model() -> str:
-        return os.environ.get('LLM_OCR_MODEL', DEFAULT_OCR_MODEL)
+        return os.environ.get('LLM_OCR_MODEL') or DEFAULT_OCR_MODEL
 
     @staticmethod
     def formatting_model() -> str:
-        return os.environ.get('LLM_FORMATTING_MODEL', DEFAULT_FORMATTING_MODEL)
+        return chosen_model('LLM_FORMATTING_MODEL')
 
     @staticmethod
     def text_model() -> str:
-        return os.environ.get('LLM_TEXT_MODEL', DEFAULT_TEXT_MODEL)
+        return chosen_model('LLM_TEXT_MODEL')
 
     @staticmethod
     def anki_model() -> str:
-        return os.environ.get('LLM_ANKI_MODEL') or DEFAULT_ANKI_MODEL
+        return chosen_model('LLM_ANKI_MODEL')
+
+    @staticmethod
+    def agent_model() -> str:
+        return os.environ.get('LLM_AGENT_MODEL') or LLMService.text_model()
+
+    @classmethod
+    def roles(cls) -> dict:
+        return {
+            'text': cls.text_model(),
+            'formatting': cls.formatting_model(),
+            'agent': cls.agent_model(),
+            'anki': cls.anki_model(),
+            'ocr': cls.ocr_model(),
+        }
 
     @property
     def base_url(self) -> str:
@@ -69,18 +87,36 @@ class LLMService:
         with cls._usage_lock:
             return set(cls._usage)
 
-    def loaded_instances(self):
+    def models_info(self):
         try:
             response = requests.get(f"{self.base_url}/api/v1/models", timeout=2)
             response.raise_for_status()
+            return response.json().get('models', [])
         except Exception:
             return None
+
+    def instances(self):
+        models = self.models_info()
+        if models is None:
+            return None
         return [
-            (model.get('key'), instance.get('id'))
-            for model in response.json().get('models', [])
+            (model['key'], instance)
+            for model in models
             for instance in model.get('loaded_instances') or []
             if model.get('key') and instance.get('id')
         ]
+
+    def loaded_instances(self):
+        found = self.instances()
+        return None if found is None else [(key, instance['id']) for key, instance in found]
+
+    def sees_images(self, model):
+        info = next((item for item in self.models_info() or () if item.get('key') == self.resolve_model(model)), None)
+        return (info.get('capabilities') or {}).get('vision') if info else None
+
+    def parallel_requests(self, model_key: str) -> int:
+        limits = [(instance.get('config') or {}).get('parallel') for key, instance in self.instances() or [] if key == model_key]
+        return max((limit for limit in limits if isinstance(limit, int)), default=1)
 
     def ensure_model_ready(self, model_key: str):
         if not model_key or os.environ.get('OMNICONV_LLM_SWAP', '1') == '0':
@@ -90,7 +126,7 @@ class LLMService:
             loaded = self.loaded_instances()
             if not loaded or any(key == target for key, _ in loaded):
                 return
-            managed = {self.resolve_model(m) for m in (self.ocr_model(), self.formatting_model(), self.text_model(), self.anki_model())}
+            managed = {self.resolve_model(model) for model in self.roles().values()}
             busy = self.busy_models()
             for key, instance_id in loaded:
                 if key == target or key not in managed or key in busy:
@@ -108,15 +144,20 @@ class LLMService:
             ttl = max_age if cache['keys'] is not None else min(max_age, self.OFFLINE_RETRY_SECONDS)
             if cache['checked'] and time.time() - cache['at'] < ttl:
                 return cache['keys']
-            keys = None
+            keys, thinkers = None, frozenset()
             try:
                 base = self.api_url.rsplit('/api/', 1)[0]
                 response = requests.get(f"{base}/api/v1/models", timeout=1.5)
                 response.raise_for_status()
-                keys = {m.get('key') for m in response.json().get('models', []) if m.get('key')}
+                found = [m for m in response.json().get('models', []) if m.get('key')]
+                keys = {m['key'] for m in found}
+                thinkers = frozenset(
+                    m['key'] for m in found
+                    if 'off' in (((m.get('capabilities') or {}).get('reasoning') or {}).get('allowed_options') or ())
+                )
             except Exception:
-                keys = None
-            cache['at'], cache['keys'], cache['checked'] = time.time(), keys, True
+                keys, thinkers = None, frozenset()
+            cache.update(at=time.time(), keys=keys, checked=True, thinkers=thinkers)
             return keys
 
     def resolve_model(self, model_key: str) -> str:
@@ -129,15 +170,25 @@ class LLMService:
                 return key
         return model_key
 
+    def can_think(self, model_key: str) -> bool:
+        key = self.resolve_model(model_key)
+        return key in (LLMService._models_cache.get('thinkers') or ())
+
     def model_status(self, model_key: str, max_age: float = 30.0) -> str:
         keys = self.available_models(max_age)
         if keys is None:
             return 'llm_offline'
         return 'ok' if self.resolve_model(model_key) in keys else 'llm_model_missing'
 
+    @staticmethod
+    def reply_text(result) -> str:
+        return next((item.get('content', '').strip() for item in result.get('output') or [] if item.get('type') == 'message'), '')
+
     def _send_request(self, payload):
         if payload.get('model'):
             payload = dict(payload, model=self.resolve_model(payload['model']))
+            if self.can_think(payload['model']):
+                payload['reasoning'] = 'off'
         try:
             with LLMService.using(payload.get('model')):
                 self.ensure_model_ready(payload.get('model'))
@@ -153,7 +204,7 @@ class LLMService:
             print(f"LLM request failed: {str(e)}")
             raise e
 
-    def correct_text(self, text: str, output_format: str = 'txt') -> str:
+    def correct_text(self, text: str, output_format: str = 'txt') -> Optional[str]:
         if not text or not text.strip():
             return text
 
@@ -171,93 +222,39 @@ class LLMService:
             system_prompt += " Maintain original meaning and structure. Output ONLY the corrected text."
 
         payload = {
-            "model": os.environ.get("LLM_FORMATTING_MODEL", "ministral-3-8b-instruct-2512"), 
+            "model": self.formatting_model(),
             "system_prompt": system_prompt,
             "input": text,
             "temperature": 0.3,
             "stream": False,
-            "presence_penalty": 0.6,
+            "presence_penalty": 0,
         }
 
         try:
-            result = self._send_request(payload)
-            if 'output' in result and len(result['output']) > 0:
-                for item in result['output']:
-                    if item.get('type') == 'message':
-                        return item['content'].strip()
-            return text
-        except Exception:
-            return text
+            return self.reply_text(self._send_request(payload)) or None
+        except Exception as e:
+            logger.warning('Text correction failed: %s', e)
+        return None
 
-    def translate_text(self, text: str, target_language: str) -> str:
-        if not text or not text.strip() or not target_language:
-            return text
-            
-        system_prompt = (
-            f"You are a professional translator. Translate the following text into {target_language}. "
-            "Preserve the original tone, style, and formatting. "
-            "CRITICAL: Output ONLY the translated text. Do NOT add ANY explanations, notes, or conversational filler. "
-            "Do NOT say 'Here is the translation'. Just output the text."
+    def clean_name(self, filename: str) -> str:
+        prompt = (
+            f"You are a file renamer. Extract a clean, highly readable, and professional title from this raw filename: '{filename}'. "
+            "Remove generic phrases like 'official music video', random alphanumeric strings, hashes, IDs, 'hd', '1080p', underscores, and extensions. "
+            "Keep author/artist names if present. Return ONLY the clean name, nothing else. DO NOT return the extension."
         )
-        
         payload = {
-            "model": os.environ.get("LLM_TEXT_MODEL", "ministral-3-8b-instruct-2512"),
-            "system_prompt": system_prompt,
-            "input": text,
-            "temperature": 0.3,
-            "stream": False
-        }
-        
-        try:
-            result = self._send_request(payload)
-            if 'output' in result and len(result['output']) > 0:
-                for item in result['output']:
-                    if item.get('type') == 'message':
-                        content = item['content'].strip()
-                        # Simple check to remove potential conversational prefixes
-                        if content.startswith("**") and "**" in content[2:]:
-                             content = content.split("**", 2)[-1].strip()
-                        if content.lower().startswith("here is the translation"):
-                            content = content.split(":", 1)[-1].strip()
-                        return content
-            return text
-        except Exception:
-            return text
-
-    def prep_text_for_audio(self, text: str) -> str:
-        if not text or not text.strip(): return ""
-        
-        system_prompt = (
-            "You are an expert editor preparing text for an audiobook. "
-            "Your task is to CLEAN and NORMALIZE the text for Text-to-Speech.\n"
-            "If the input is an error message, just output it as is.\n"
-            "output ONLY the result. Do NOT explain what you did.\n"
-            "RULES:\n"
-            "1. Remove page numbers, headers, footers, and citation markers.\n"
-            "2. Fix broken line breaks within sentences.\n"
-            "3. Remove URLs and non-narrative artifacts.\n"
-            "4. Expand abbreviations (e.g. 'St.' -> 'Saint').\n"
-            "CRITICAL: Output ONLY the clean, narrative text. Do NOT start with 'Here is the cleaned text'. "
-            "Do NOT list changes made. Just give the text."
-        )
-        
-        payload = {
-            "model": os.environ.get("LLM_FORMATTING_MODEL", "ministral-3-8b-instruct-2512"),
-            "system_prompt": system_prompt,
-            "input": text,
+            "model": self.formatting_model(),
+            "system_prompt": "You are a smart filename cleaner.",
+            "input": prompt,
             "temperature": 0.1,
             "stream": False
         }
-        
-        try:
-            result = self._send_request(payload)
-            if 'output' in result and len(result['output']) > 0:
-                for item in result['output']:
-                    if item.get('type') == 'message':
-                        return item['content'].strip()
-            return text
-        except Exception:
-            return text
+        return self.reply_text(self._send_request(payload)) or filename
+
+    @staticmethod
+    def _plain_html(text: str) -> str:
+        body = html.escape(text).replace('\n', '<br>')
+        return f'<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><p>{body}</p></body></html>'
 
     def generate_html(self, text: str, theme: str = 'light', css_limit: int = None) -> str:
         if not text or not text.strip():
@@ -285,7 +282,7 @@ class LLMService:
         )
 
         payload = {
-            "model": os.environ.get("LLM_FORMATTING_MODEL", "ministral-3-8b-instruct-2512"), 
+            "model": self.formatting_model(),
             "system_prompt": prompt,
             "input": text,
             "temperature": 0.3,
@@ -293,24 +290,14 @@ class LLMService:
         }
 
         try:
-            result = self._send_request(payload)
-            html = ""
-            if 'output' in result and len(result['output']) > 0:
-                for item in result['output']:
-                    if item.get('type') == 'message':
-                        html = item['content'].strip()
-                        break
-            
-            if not html:
-                return f"<html><body><p>{text}</p></body></html>"
+            page = self.reply_text(self._send_request(payload))
+            if not page:
+                return self._plain_html(text)
 
-            if html.startswith("```html"): html = html[7:]
-            if html.startswith("```"): html = html[3:]
-            if html.endswith("```"): html = html[:-3]
-            return html.strip()
+            return page.removeprefix("```html").removeprefix("```").removesuffix("```").strip()
 
         except Exception:
-            return f"<html><body><p>{text.replace(chr(10), '<br>')}</p></body></html>"
+            return self._plain_html(text)
 
     def generate_from_image(self, image_path: str, prompt: str = None) -> str:
         if not prompt:
@@ -328,7 +315,7 @@ class LLMService:
             )
 
             payload = {
-                "model": os.environ.get("LLM_OCR_MODEL", "qwen/qwen3-vl-8b"),
+                "model": self.ocr_model(),
                 "input": [
                     {
                         "type": "text",
@@ -343,179 +330,8 @@ class LLMService:
                 "stream": False
             }
 
-            result = self._send_request(payload)
-            if 'output' in result and len(result['output']) > 0:
-                for item in result['output']:
-                    if item.get('type') == 'message':
-                        return item['content'].strip()
-            return ""
+            return self.reply_text(self._send_request(payload))
 
         except Exception as e:
             print(f"LLM Image generation failed: {str(e)}")
             raise e
-
-    def chat_with_context(self, message: str, previous_response_id: str = None):
-        system_msg = None
-        if not previous_response_id:
-            context = self._get_project_context()
-            system_msg = (
-                "You are the OmniConv Project Assistant. You are an expert software engineer working on this specific project. "
-                "You have full knowledge of the project structure and key files provided below. "
-                "Answer questions about the codebase, features, and implementation details accurately. "
-                "Note: The system supports two OCR engines: RapidOCR (fast, local, default) and Qwen 3-VL via LM Studio, with optional AI text correction. "
-                "Be helpful, concise, and professional.\n\n"
-                f"PROJECT CONTEXT:\n{context}"
-            )
-
-        payload = {
-            "model": os.environ.get("LLM_TEXT_MODEL", "ministral-3-8b-instruct-2512"), 
-            "input": message,
-            "temperature": 0.7,
-            "stream": True,
-            "store": True
-        }
-        
-        if system_msg:
-            payload["system_prompt"] = system_msg
-        
-        if previous_response_id:
-            payload["previous_response_id"] = previous_response_id
-
-        try:
-            self.ensure_model_ready(payload["model"])
-            with LLMService.using(payload["model"]), requests.post(self.api_url, json=payload, stream=True, timeout=1800) as response:
-                response.raise_for_status()
-                
-                for line in response.iter_lines():
-                    if line:
-                        line = line.decode('utf-8')
-                        if line.startswith("data: "):
-                            json_str = line[6:]
-                            if json_str.strip() == "[DONE]":
-                                break
-                            try:
-                                data = json.loads(json_str)
-\
-                                
-                                content = ""
-                                if "choices" in data:
-                                    delta = data["choices"][0].get("delta", {})
-                                    content = delta.get("content", "")
-                                    
-                                if not content and "content" in data:
-                                    content = data["content"]
-                                    
-                                if content:
-                                    yield content
-                                    
-                            except json.JSONDecodeError:
-                                pass
-                                
-        except Exception as e:
-            yield f"Error: {str(e)}"
-
-    def generate_dialogue_stream(self, prompt: str, mode: str = "dialogue", character_count: int = 2):
-        if mode == "story":
-            system_prompt = (
-                "You are a creative storyteller. Write a compelling short story or monologue based on the user's prompt. "
-                "The output should be a single cohesive text suitable for a voiceover or audiobook. "
-                "Do NOT use script format (Character: Line). Write in standard prose. "
-                "Keep it engaging and within 200-300 words unless specified otherwise."
-            )
-        elif mode == "description":
-            system_prompt = (
-                "You are an expert audio director. Create a detailed voice description for a text-to-speech AI. "
-                "Based on the user's input/context, describe the speaker's gender, age, tone, emotion, pace, and accent. "
-                "Keep it concise (1-2 sentences). Example: 'A raspy, elderly male voice, speaking slowly with a hint of melancholy.'"
-            )
-        elif mode == "character_profiles":
-            system_prompt = (
-                "You are an expert casting director. Given a script or scene description, analyze the characters and propose detailed voice descriptions for a TTS engine. "
-                "Format the output strictly as:\n"
-                "Character Name: Voice Description\n"
-                "Character Name: Voice Description\n"
-                "Include details like gender, age, accent, tone, pitch, and emotion. Keep descriptions concise (under 20 words).\n"
-                "CRITICAL: Do NOT write any dialogue lines. Do NOT write a script. ONLY write the voice descriptions."
-            )
-        else:
-            system_prompt = (
-                f"You are an expert scriptwriter for audio dramas. Write a compelling, natural dialogue based on the user's prompt. "
-                f"The scene involves exactly {character_count} characters. "
-                "Format the output strictly as follows:\n"
-                "Character Name: [Dialogue line]\n"
-                "Character Name: [Dialogue line]\n\n"
-                "Do NOT include scene descriptions, parentheticals, or actions (e.g., *laughs*, (sighs)). "
-                "Focus purely on the spoken words. "
-                "Keep the dialogue engaging, with distinct character voices. "
-                "Ensure the conversation flows logically and has a clear beginning, middle, and end."
-            )
-
-        payload = {
-            "model": os.environ.get("LLM_TEXT_MODEL", "ministral-3-8b-instruct-2512"),
-            "system_prompt": system_prompt,
-            "input": prompt,
-            "temperature": 0.7,
-            "stream": True
-        }
-
-        try:
-            self.ensure_model_ready(payload["model"])
-            with LLMService.using(payload["model"]), requests.post(self.api_url, json=payload, stream=True, timeout=1800) as response:
-                response.raise_for_status()
-                for line in response.iter_lines():
-                    if line:
-                        line = line.decode('utf-8')
-                        if line.startswith("data: "):
-                            json_str = line[6:]
-                            if json_str.strip() == "[DONE]": break
-                            try:
-                                data = json.loads(json_str)
-                                content = ""
-                                if "choices" in data:
-                                    delta = data["choices"][0].get("delta", {})
-                                    content = delta.get("content", "")
-                                if not content and "content" in data:
-                                    content = data["content"]
-                                if content: yield content
-                            except json.JSONDecodeError: pass
-        except Exception as e:
-            yield f"Error: {str(e)}"
-
-    def generate_dialogue(self, prompt: str, character_count: int = 2) -> str:
-        full_text = ""
-        for chunk in self.generate_dialogue_stream(prompt, character_count):
-             if not chunk.startswith("Error:"):
-                 full_text += chunk
-        return full_text
-
-    def _get_project_context(self) -> str:
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        context = []
-        
-        ignore_dirs = {'.git', '__pycache__', 'venv', '.venv', 'env', '.env', 'node_modules', '.idea', '.vscode', 'upload', 'output', 'brain', 'Lib', 'site-packages', 'Scripts', 'Include'}
-        ignore_files = {'.DS_Store', 'Thumbs.db', 'package-lock.json'}
-        
-        context.append("File Structure:")
-        for root, dirs, files in os.walk(project_root):
-            dirs[:] = [d for d in dirs if d not in ignore_dirs]
-            rel_path = os.path.relpath(root, project_root)
-            if rel_path == '.': rel_path = ''
-            
-            for f in files:
-                if f in ignore_files: continue
-                context.append(os.path.join(rel_path, f))
-
-        key_files = ['pyproject.toml', 'app/routes/api.py', 'app/services/ocr.py']
-        context.append("\nKey File Contents:")
-        for kf in key_files:
-            kf_path = os.path.join(project_root, kf)
-            if os.path.exists(kf_path):
-                try:
-                    with open(kf_path, 'r', encoding='utf-8') as f:
-                        content = f.read()
-                        if len(content) > 2000: content = content[:2000] + "...[TRUNCATED]"
-                        context.append(f"--- {kf} ---\n{content}\n")
-                except:
-                    pass
-                    
-        return "\n".join(context)

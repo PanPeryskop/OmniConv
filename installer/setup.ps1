@@ -88,6 +88,27 @@ function Get-Uv {
     return Find-Command 'uv'
 }
 
+$UvVersion = '0.13.16'
+$UvSha256 = '340717c4fb84fe07e4ffe8fa44c2108626992f7a0c8607dfe780ff7cb915c351'
+
+function Install-PinnedUv {
+    $target = Join-Path $env:USERPROFILE '.local\bin'
+    $archive = Join-Path ([System.IO.Path]::GetTempPath()) ("uv-{0}.zip" -f [guid]::NewGuid())
+    $unpacked = Join-Path ([System.IO.Path]::GetTempPath()) ("uv-{0}" -f [guid]::NewGuid())
+    try {
+        $url = "https://github.com/astral-sh/uv/releases/download/$UvVersion/uv-x86_64-pc-windows-msvc.zip"
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
+        $hash = (Get-FileHash -Algorithm SHA256 -Path $archive).Hash
+        if ($hash -ne $UvSha256) { throw "uv checksum does not match ($hash)" }
+        Expand-Archive -Path $archive -DestinationPath $unpacked
+        New-Item -ItemType Directory -Force -Path $target | Out-Null
+        Copy-Item -Force -Path (Join-Path $unpacked '*.exe') -Destination $target
+    } finally {
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $archive, $unpacked
+    }
+    Update-Path
+}
+
 function Get-Gpu {
     $smi = Find-Command 'nvidia-smi'
     if (-not $smi) {
@@ -180,22 +201,18 @@ $Catalog = @{
         @{ Key = 'qwen/qwen3-vl-8b'; Gb = 6.2; Fits = { param($v, $r) $v -ge 10 } },
         @{ Key = 'qwen/qwen3-vl-4b'; Gb = 3.3; Fits = { param($v, $r) $v -ge 6 } }
     )
-    text = @(
-        @{ Key = 'ministral-3-8b-instruct-2512'; Gb = 5.2; Fits = { param($v, $r) $v -ge 8 -or $r -ge 16 }; Existing = $true },
-        @{ Key = 'mistralai/ministral-3-8b'; Gb = 5.2; Fits = { param($v, $r) $v -ge 8 -or $r -ge 16 } },
+    main = @(
+        @{ Key = 'google/gemma-4-26b-a4b-qat'; Gb = 15.6; Fits = { param($v, $r) $v -ge 16 -or ($v -ge 8 -and $r -ge 32) } },
+        @{ Key = 'google/gemma-4-e4b'; Gb = 6.3; Fits = { param($v, $r) $v -ge 6 -or $r -ge 16 } },
         @{ Key = 'mistralai/ministral-3-3b'; Gb = 2.2; Fits = { param($v, $r) $r -ge 8 } }
     )
-    anki = @(
-        @{ Key = 'google/gemma-4-26b-a4b-qat'; Gb = 15.6; Fits = { param($v, $r) $v -ge 16 -or ($v -ge 8 -and $r -ge 32) } },
-        @{ Key = 'google/gemma-4-e4b'; Gb = 6.3; Fits = { param($v, $r) $v -ge 6 -or $r -ge 16 } }
-    )
 }
-$EnvKeys = @{ ocr = 'LLM_OCR_MODEL'; text = 'LLM_TEXT_MODEL'; anki = 'LLM_ANKI_MODEL' }
+$EnvKeys = @{ ocr = 'LLM_OCR_MODEL'; main = 'LLM_MODEL' }
 
 function Get-ModelPlan([int]$Vram, [int]$Ram, [string[]]$Installed) {
     $envValues = Read-EnvFile
     $plan = [ordered]@{}
-    foreach ($role in @('ocr', 'text', 'anki')) {
+    foreach ($role in @('ocr', 'main')) {
         $configured = $envValues[$EnvKeys[$role]]
         if ($configured) {
             $plan[$role] = @{ Key = $configured; Gb = 0; Have = $true; Kept = $true }
@@ -207,12 +224,8 @@ function Get-ModelPlan([int]$Vram, [int]$Ram, [string[]]$Installed) {
             $plan[$role] = @{ Key = $have.Key; Gb = 0; Have = $true }
             continue
         }
-        $pick = $options | Where-Object { -not $_.Existing } | Select-Object -First 1
-        if ($pick) {
-            $plan[$role] = @{ Key = $pick.Key; Gb = $pick.Gb; Have = $false }
-        } elseif ($role -eq 'anki' -and $plan['text']) {
-            $plan[$role] = @{ Key = $plan['text'].Key; Gb = 0; Have = $true }
-        }
+        $pick = $options | Select-Object -First 1
+        if ($pick) { $plan[$role] = @{ Key = $pick.Key; Gb = $pick.Gb; Have = $false } }
     }
     return $plan
 }
@@ -294,9 +307,8 @@ function Invoke-Install {
                         try {
                             Install-WingetPackage 'astral-sh.uv'
                         } catch {
-                            Write-Log "winget uv failed, using the official script: $_"
-                            Invoke-RestMethod -Uri 'https://astral.sh/uv/install.ps1' | Invoke-Expression
-                            Update-Path
+                            Write-Log "winget uv failed, downloading the pinned release: $_"
+                            Install-PinnedUv
                         }
                     }
                     if (-not (Get-Uv)) { throw 'uv could not be installed' }
@@ -333,7 +345,6 @@ function Invoke-Install {
                     $plan = Get-ModelPlan $gpu.Vram $ram (Get-InstalledModels (Get-Lms))
                     $values = @{}
                     foreach ($role in $plan.Keys) { $values[$EnvKeys[$role]] = $plan[$role].Key }
-                    if ($plan['text']) { $values['LLM_FORMATTING_MODEL'] = $plan['text'].Key }
                     Add-EnvValues $values
                     $pull = @($plan.Values | Where-Object { -not $_.Have } | ForEach-Object { $_.Key } | Select-Object -Unique)
                     if ($pull.Count) {
