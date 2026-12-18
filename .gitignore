@@ -95,3 +95,6 @@ web-ext-artifacts/
 
 data/
 launch.json
+.claude/
+forfuture.md
+docs/plans/

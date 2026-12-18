@@ -20,18 +20,19 @@
 |---------|-------------|
 | **Audio Conversion** | Convert between MP3, WAV, FLAC, OGG, M4A, AAC, AIFF, WMA and more |
 | **Video Conversion** | MP4, AVI, MKV, MOV, WEBM conversions + GIF extraction |
-| **E-book Support** | **NEW!** Convert PDF to EPUB and CBZ formats |
+| **E-book Support** | Convert PDF to EPUB and CBZ |
 | **YouTube Downloader** | Direct browser download, playlist support, quality selection & realtime progress |
 | **Image Conversion** | PNG, JPG, WEBP, GIF, BMP, TIFF, HEIC, ICO support |
 | **Document Conversion** | PDF to DOCX with layout preservation |
 | **OCR** | RapidOCR (fast, local, default) or Qwen 3-VL via LM Studio; searchable PDF output with auto page orientation |
 | **PDF Tools** | Compress, organize pages (reorder/rotate/delete), split, merge, convert, password protect/unlock, watermark, page numbers, metadata, extract images |
-| **Anki Flashcards** | Question and answer or cloze cards from PDF, DOCX, TXT, scans (OCR) or pasted text; pick chapters or describe the scope, preview, edit, generate more, export to `.apkg` (a subdeck per chapter) or CSV |
+| **Anki Flashcards** | Question and answer or cloze cards from PDF, DOCX, TXT, scans (OCR) or pasted text; pick chapters or describe the scope, preview, edit, generate more, add pictures from the PDF, export to `.apkg` (a subdeck per chapter) or CSV. Decks are saved until you delete them |
+| **Keep Working** | Open a finished file in PDF tools, conversion, compression or flashcards without downloading it first |
 | **Smart Compression** | Video, audio, images and PDF. PDF: lossless / balanced / strong / max / target size, hybrid Ghostscript + MuPDF engine |
-| **Batch Processing** | Convert multiple files at once with drag & drop |
-| **Optimized Performance** | Smart caching for invalid files & multi-core processing support |
-| **System Integration** | Auto-start capability & persistent user settings |
-| **100% Local** | All processing happens on your machine - no data leaves |
+| **Batch Processing** | Convert multiple files or a whole archive at once and download the results as one ZIP |
+| **Phone Access** | Open OmniConv on a phone in the same Wi-Fi network with a QR code and an access code (off by default) |
+| **System Integration** | Tray icon, start with Windows, Firefox extension |
+| **Local** | Conversion, OCR and AI run on your computer. Only downloads, Spotify search and yt-dlp updates use the internet |
 
 
 
@@ -80,15 +81,23 @@ uv run run.py
 
 **GPU OCR (NVIDIA, optional):** install with `uv sync --extra gpu` (PaddlePaddle with CUDA 12.9, a few GB). RapidOCR then runs on the GPU automatically, about 10× faster. Set `OCR_DEVICE` in `.env` to `auto` (default: GPU when available), `gpu` or `cpu`.
 
-**Anki flashcards (LM Studio):** the generator uses the model from `LLM_ANKI_MODEL`, by default `google/gemma-4-26b-a4b-qat`. `python scripts/set_anki_model.py [model]` adds or updates only this entry in your `.env`; `.env.example` shows the format.
+**Language model (LM Studio):** flashcards, the PDF agent, translation, OCR correction and formatting share one model, set with `LLM_MODEL` (default `google/gemma-4-26b-a4b-qat`). OCR itself uses `LLM_OCR_MODEL` (default `qwen/qwen3-vl-8b`). `LLM_TEXT_MODEL`, `LLM_FORMATTING_MODEL`, `LLM_ANKI_MODEL` and `LLM_AGENT_MODEL` still work and override the shared model for a single task. `python scripts/set_model.py [model]` writes `LLM_MODEL` to your `.env` and removes these four overrides.
 
-On Windows you can also double-click `start.bat` (runs in the tray, no console window) and `autostart.bat` to launch OmniConv at login. yt-dlp updates itself on every start; pass `--no-update` or set `OMNICONV_NO_UPDATE=1` to disable it.
+On Windows you can also double-click `start.bat` (runs in the tray, no console window) and `autostart.bat` to launch OmniConv at login. New yt-dlp releases are downloaded in the background once they are at least 2 days old and installed at the next start; pass `--no-update` or set `OMNICONV_NO_UPDATE=1` to turn this off.
 
 ### Open in Browser
 
 ```
 http://localhost:5000
 ```
+
+### Access from a phone or another computer
+
+OmniConv listens only on your own computer. To open it on another device in the same network, click **Phone** in the menu and turn access on. The device then needs the access code (or the QR code, which contains it). "New code" signs out every connected device. The traffic is plain HTTP, so use it only in a network you trust. For access through a domain, put OmniConv behind a reverse proxy with HTTPS and add the domain to `OMNICONV_ALLOWED_HOSTS`.
+
+Devices in your Tailscale network connect without the code, at `http://<tailscale-ip>:5000` or through `tailscale serve` at `https://<machine>.<tailnet>.ts.net`. They cannot change settings on the computer running OmniConv. Tailscale Funnel requests are not trusted.
+
+The Firefox extension takes the same code in its options. It sends login cookies only to `localhost` or to an HTTPS server.
 
 ---
 
@@ -108,9 +117,7 @@ http://localhost:5000
 
 | Input | Output |
 |-------|--------|
-| MP4, AVI, MKV, MOV, WMV, FLV, WEBM, 3GP, MPEG, M4V, TS, MTS, VOB | MP4, WEBM, AVI, MKV, MOV, GIF |
-
-> **Tip:** You can also extract audio from videos to MP3, WAV, AAC, or OGG!
+| MP4, AVI, MKV, MOV, WMV, FLV, WEBM, 3GP, MPEG, MPG, M4V, TS, MTS, VOB | MP4, WEBM, AVI, MKV, MOV, GIF, or audio only: MP3, WAV, AAC, OGG |
 
 </details>
 
@@ -119,7 +126,7 @@ http://localhost:5000
 
 | Input | Output |
 |-------|--------|
-| JPG, JPEG, PNG, GIF, BMP, TIFF, WEBP, ICO, HEIC, HEIF | PNG, JPG, WEBP, GIF, BMP, TIFF, ICO, PDF |
+| JPG, JPEG, PNG, GIF, BMP, TIFF, WEBP, ICO, HEIC, HEIF | PNG, JPG, WEBP, GIF, BMP, TIFF, ICO, PDF, or OCR to TXT, DOCX, PDF, MD, HTML |
 
 </details>
 
@@ -128,12 +135,13 @@ http://localhost:5000
 
 | Input | Output |
 |-------|--------|
-| PDF, DOCX, DOC, TXT, RTF, ODT, XLS, XLSX, MD | DOCX, PDF, TXT, EPUB, CBZ |
+| PDF | DOCX, TXT, XLSX, CSV, MD, HTML, EPUB, CBZ, page images, or OCR to TXT, DOCX, PDF, MD, HTML |
+| MD | PDF, DOCX, HTML, TXT |
 
 > **OCR Engine Options:**
 > - **Qwen 3-VL:** State-of-the-art multimodal AI (high accuracy, slower).
 > - **RapidOCR:** Fast, local OCR (default). Works without any extra setup.
-> - **AI correction:** Optional post-correction of OCR text with Ministral 3 8B in LM Studio.
+> - **AI correction:** Optional post-correction of OCR text with the shared model in LM Studio.
 
 </details>
 
@@ -145,8 +153,8 @@ http://localhost:5000
 |------------|---------|
 | **Flask** | Web framework |
 | **RapidOCR** | Local OCR engine (ONNX Runtime on CPU, PaddlePaddle on NVIDIA GPU) |
-| **MoviePy** | Video processing |
-| **Pydub** | Audio processing |
+| **PyMuPDF** | PDF tools, editor and previews |
+| **yt-dlp, spotDL** | Media downloads |
 | **Pillow** | Image processing |
 | **FFmpeg** | Media encoding/decoding |
 | **python-docx** | Document handling |
@@ -173,36 +181,35 @@ Track all your conversions with timestamps and easy re-download.
 ```
 OmniConv/
 ├── app/
-│   ├── routes/
-│   │   ├── api.py          # REST API endpoints
-│   │   └── views.py        # Page routes
-│   ├── services/
-│   │   ├── audio.py        # Audio conversion
-│   │   ├── video.py        # Video conversion
-│   │   ├── image.py        # Image conversion
-│   │   ├── document.py     # Document conversion
-│   │   ├── compressor.py   # File compression
-│   │   └── ocr.py          # OCR service
-│   ├── static/
-│   │   ├── css/styles.css  # Styling
-│   │   └── js/app.js       # Frontend logic
-│   └── templates/          # HTML templates
-├── uploads/                # Temporary uploads
-├── outputs/                # Converted files
-├── pyproject.toml          # Dependencies (uv)
-├── uv.lock
-└── run.py                  # Entry point
+│   ├── routes/             # Pages and REST API
+│   ├── services/           # Conversion, compression, OCR, PDF, downloads, flashcards
+│   ├── utils/              # Files, network access, error texts
+│   ├── static/             # CSS, JS, texts in js/i18n/, bundled libraries in vendor/
+│   └── templates/
+├── extensions/firefox/     # Browser extension
+├── installer/              # Windows installer
+├── tests/                  # python -m unittest discover -s tests -t .
+├── data/                   # Job list, settings and login cookies
+├── uploads/, outputs/      # Temporary files and results
+└── run.py                  # Entry point with the tray icon
 ```
 
 ---
 
 ## Configuration
 
-Environment variables (optional):
+Environment variables, all optional. They can also be placed in a `.env` file next to `run.py`:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `FLASK_DEBUG` | `False` | Enable debug mode |
-| `MAX_CONTENT_LENGTH` | `500MB` | Maximum upload size |
-| `UPLOAD_FOLDER` | `./uploads` | Upload directory |
-| `OUTPUT_FOLDER` | `./outputs` | Output directory |
+| `OMNICONV_PORT` | `5000` | Port of the app |
+| `OMNICONV_MAX_UPLOAD_MB` | `10240` | Largest upload in MB |
+| `OMNICONV_RETENTION_HOURS` | `24` | How long results are kept. The value picked in Settings comes first |
+| `OMNICONV_ALLOWED_HOSTS` | empty | Extra host names, separated by commas, for a reverse proxy. The access code is still required |
+| `OMNICONV_ALLOW_PRIVATE_URLS` | `0` | `1` lets the app download from addresses in your own network |
+| `OMNICONV_NO_UPDATE` | empty | `1` turns off yt-dlp updates |
+| `OMNICONV_LMSTUDIO_AUTOSTART` | `1` | `0` stops OmniConv from starting the LM Studio server |
+| `LLM_MODEL` | `google/gemma-4-26b-a4b-qat` | Shared language model for every task except OCR |
+| `LLM_OCR_MODEL` | `qwen/qwen3-vl-8b` | Model that reads scans and photos |
+| `LMSTUDIO_API_URL` | `http://127.0.0.1:1234/api/v1/chat` | Address of LM Studio |
+| `OCR_DEVICE` | `auto` | `auto`, `gpu` or `cpu` |
