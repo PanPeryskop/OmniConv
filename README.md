@@ -54,7 +54,7 @@ Download `OmniConv_Setup_<version>.exe` from Releases and run it. No admin right
 To build the installer, install Inno Setup 6 (`winget install JRSoftware.InnoSetup`), then run:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Version 4.0.0
+powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Version 4.1.0
 ```
 
 The result is in `installer\dist`.
