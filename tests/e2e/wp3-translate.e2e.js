@@ -1,7 +1,7 @@
 const { chromium } = require('playwright');
 const { startApp, startFakeLm, openEditor, check } = require('./helpers');
 
-const port = Number(process.env.FAKE_LM_PORT || 1303);
+const port = Number(process.env.FAKE_LM_PORT || 5293);
 
 async function record(page) {
     await page.evaluate(() => {

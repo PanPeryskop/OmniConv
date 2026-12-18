@@ -9,7 +9,7 @@ const { mockAgent, openAgent, sendText, idle } = require('./wp6-mock');
         const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
         const errors = await openEditor(page, app.url);
         await openAgent(page);
-        check(await page.$('.pa-notice.off') !== null, 'unfinished backend (501) shows the unavailable state');
+        check(await page.$('.pa-notice.off') !== null, 'a missing language model shows the unavailable state');
         check(await page.$eval('.pa-send', el => el.disabled), 'Send is disabled when the assistant is unavailable');
         await page.click('.pa-head [data-pa="close"]');
 
@@ -28,7 +28,7 @@ const { mockAgent, openAgent, sendText, idle } = require('./wp6-mock');
 
         current = { status: 'ok', provider: 'lmstudio', model: 'local-test' };
         await page.click('.pa-notice [data-pa="retry"]');
-        await page.waitForFunction(() => !document.querySelector('.pa-notice.off'));
+        await page.waitForSelector('.pa-dot.ok');
         check((await page.textContent('.pa-model')).includes('LM Studio · local-test'), 'model line shows the local provider after retry');
         check(await page.$('.pa-notice') === null, 'no notice while the local model is ready');
         check(!(await page.$eval('.pa-send', el => el.disabled)), 'Send is enabled again after retry');

@@ -29,7 +29,7 @@ function launch(args, env) {
 }
 
 async function startApp({ port = Number(process.env.E2E_PORT || 5099), env = {} } = {}) {
-    const child = launch([path.join('tests', 'e2e', 'serve.py'), String(port)], env);
+    const child = launch([path.join('tests', 'e2e', 'serve.py'), String(port)], { LMSTUDIO_API_URL: 'http://127.0.0.1:9/api/v1/chat', ...env });
     const url = `http://127.0.0.1:${port}`;
     await waitFor(`${url}/pdf`);
     return { url, child, stop: () => child.kill() };
@@ -48,7 +48,7 @@ async function openEditor(page, url, fixture = 'pe_test.pdf', { touch = false } 
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(`${url}/pdf`);
-    await page.setInputFiles('#pdfInput', path.join(FIXTURES, fixture));
+    await page.setInputFiles('#pdfInput', path.resolve(FIXTURES, fixture));
     const card = '.tool-card[data-tool="edit"]';
     await page.waitForSelector(card);
     if (touch) await page.tap(card);

@@ -1,0 +1,109 @@
+import re
+import unittest
+from pathlib import Path
+
+from app import create_app
+
+ROOT = Path(__file__).resolve().parents[1]
+STATIC = ROOT / 'app' / 'static'
+TEMPLATES = ROOT / 'app' / 'templates'
+LANGUAGES = ('en', 'pl', 'de')
+SERVER_ONLY_CODES = {'err_access_code', 'err_access_host', 'err_access_origin', 'err_access_lan_off'}
+PLURAL = re.compile(r'_(one|few|many|other)$')
+PAGES = ('/', '/batch', '/compress', '/youtube', '/sharepoint', '/pdf', '/anki', '/jobs', '/dashboard', '/settings', '/about', '/api/docs')
+
+
+def read(path):
+    return path.read_text(encoding='utf-8')
+
+
+def dictionary(language):
+    return dict(re.findall(r'^\s*"([a-z0-9_]+)":\s*"((?:[^"\\]|\\.)*)"', read(STATIC / 'js' / 'i18n' / f'{language}.js'), re.M))
+
+
+def own_scripts():
+    return [path for path in (STATIC / 'js').glob('*.js')]
+
+
+class TranslationTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.texts = {language: dictionary(language) for language in LANGUAGES}
+
+    def test_every_language_has_the_same_keys(self):
+        bases = {language: {PLURAL.sub('', key) for key in texts} for language, texts in self.texts.items()}
+        for language in ('pl', 'de'):
+            self.assertEqual(bases['en'] ^ bases[language], set(), language)
+
+    def test_placeholders_match(self):
+        for language in ('pl', 'de'):
+            for key, text in self.texts[language].items():
+                source = self.texts['en'].get(key)
+                if source is None or PLURAL.search(key):
+                    continue
+                self.assertEqual(set(re.findall(r'\{\w+\}', source)), set(re.findall(r'\{\w+\}', text)), f'{language}:{key}')
+
+    def test_used_keys_exist(self):
+        everything = ''.join(read(path) for path in own_scripts())
+        local = set(re.findall(r'^\s+([a-z0-9_]+): [\'"`]', everything, re.M))
+        known = set(self.texts['en']) | local
+        known |= {PLURAL.sub('', key) for key in known}
+        used = set()
+        for path in TEMPLATES.rglob('*.html'):
+            text = read(path)
+            used |= set(re.findall(r'data-i18n(?:-aria|-title|-alt)?="([a-z0-9_]+)"', text))
+            used |= set(re.findall(r'\bt\(\'([a-z0-9_]+)\'[,)]', text))
+        used |= set(re.findall(r'(?<![\w.])t\(\'([a-z0-9_]+)\'[,)]', everything))
+        used |= set(re.findall(r'i18n\.(?:set|html)\([^;\n]*?\'([a-z0-9]+_[a-z0-9_]+)\'', everything))
+        self.assertEqual(sorted(used - known), [])
+
+    def test_server_error_codes_are_translated(self):
+        codes = set()
+        for path in (ROOT / 'app').rglob('*.py'):
+            codes |= set(re.findall(r'[\'"](err_[a-z0-9_]+)[\'"]', read(path)))
+        scripts = ''.join(read(path) for path in own_scripts())
+        local = set(re.findall(r'^\s+(err_[a-z0-9_]+): [\'"`]', scripts, re.M))
+        local |= {PLURAL.sub('', key) for key in local}
+        self.assertEqual(sorted(codes - set(self.texts['en']) - local - SERVER_ONLY_CODES), [])
+
+
+class PageTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        app = create_app()
+        app.config['TESTING'] = True
+        cls.client = app.test_client()
+
+    def test_pages_render_without_outside_resources(self):
+        for page in PAGES:
+            with self.subTest(page=page):
+                response = self.client.get(page)
+                self.assertEqual(response.status_code, 200)
+                html = response.get_data(as_text=True)
+                self.assertEqual(re.findall(r'<(?:script|link)[^>]+(?:src|href)="(?:https?:)?//[^"]+"', html), [])
+
+    def test_static_files_exist(self):
+        for page in PAGES:
+            html = self.client.get(page).get_data(as_text=True)
+            for path in set(re.findall(r'(?:src|href)="(/static/[^"\'?]+)"', html)):
+                with self.subTest(page=page, path=path):
+                    response = self.client.get(path)
+                    self.assertEqual(response.status_code, 200)
+                    response.close()
+
+    def test_inline_handlers_have_functions(self):
+        scripts = ''.join(read(path) for path in own_scripts()) + ''.join(read(path) for path in TEMPLATES.rglob('*.html'))
+        for path in TEMPLATES.rglob('*.html'):
+            for name in re.findall(r'on(?:click|change|input)="([A-Za-z]\w*)\(', read(path)):
+                with self.subTest(template=path.name, name=name):
+                    self.assertRegex(scripts, rf'(function {name}\b|window\.{name}\s*=|const {name}\s*=)')
+
+    def test_service_worker_covers_the_whole_app(self):
+        response = self.client.get('/sw.js')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('javascript', response.mimetype)
+        response.close()
+
+
+if __name__ == '__main__':
+    unittest.main()

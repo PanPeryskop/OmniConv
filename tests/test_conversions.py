@@ -1,0 +1,296 @@
+import io
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+import warnings
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from PIL import Image
+
+from app.services import formats
+from app.services.ffmpeg import NO_WINDOW, ffmpeg_path, probe
+from tests.test_anki import AppCase
+
+AUDIO_ARGS = {'alac': ['-c:a', 'alac', '-f', 'ipod'], 'dts': ['-c:a', 'dca', '-strict', '-2'], 'tta': [], 'wma': []}
+VIDEO_ARGS = {
+    'webm': ['-c:v', 'libvpx-vp9', '-deadline', 'realtime'],
+    '3gp': ['-c:v', 'libx264', '-c:a', 'aac'],
+    'mpg': ['-r', '25'], 'mpeg': ['-r', '25'], 'vob': ['-r', '25'],
+    'mts': ['-c:v', 'libx264', '-c:a', 'ac3', '-f', 'mpegts'],
+    'flv': ['-c:v', 'libx264', '-c:a', 'aac'],
+}
+NO_ENCODER = {'ape'}
+MARKDOWN = '# Tytuł\n\nZażółć **gęślą** jaźń.\n\n- raz\n- dwa\n\n| A | B |\n|---|---|\n| 1 | 2 |\n'
+
+
+def ffmpeg(*args):
+    subprocess.run([ffmpeg_path(), '-y', '-v', 'error', *args], check=True, creationflags=NO_WINDOW,
+                   stdin=subprocess.DEVNULL, capture_output=True)
+
+
+def make_audio(path, extension):
+    ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:duration=1:sample_rate=44100', '-ac', '2',
+           *AUDIO_ARGS.get(extension, []), str(path))
+
+
+def make_video(path, extension):
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc=duration=1:size=176x144:rate=25', '-f', 'lavfi', '-i', 'sine=duration=1:sample_rate=44100',
+           '-pix_fmt', 'yuv420p', *VIDEO_ARGS.get(extension, []), str(path))
+
+
+def make_image(path, extension):
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+    image = Image.new('RGB', (80, 40), (200, 30, 30))
+    names = {'jpg': 'JPEG', 'jpeg': 'JPEG', 'tif': 'TIFF', 'heic': 'HEIF', 'heif': 'HEIF'}
+    image.save(path, names.get(extension, extension.upper()))
+
+
+def make_pdf(path, extension=None):
+    import fitz
+    picture = io.BytesIO()
+    Image.new('RGB', (30, 30), (0, 90, 200)).save(picture, 'PNG')
+    with fitz.open() as doc:
+        page = doc.new_page()
+        page.insert_text((72, 72), 'Hello table')
+        for row in range(3):
+            for column in range(2):
+                page.draw_rect(fitz.Rect(72 + column * 100, 100 + row * 20, 172 + column * 100, 120 + row * 20))
+                page.insert_text((76 + column * 100, 114 + row * 20), '=1+1' if (row, column) == (1, 1) else f'c{row}{column}')
+        page.insert_image(fitz.Rect(72, 200, 102, 230), stream=picture.getvalue())
+        doc.save(path)
+
+
+def make_markdown(path, extension=None):
+    Path(path).write_text(MARKDOWN, encoding='utf-8')
+
+
+MAKERS = {'audio': make_audio, 'video': make_video, 'image': make_image, 'pdf': make_pdf, 'markdown': make_markdown}
+
+
+class ConversionCase(AppCase):
+    @classmethod
+    def setUpClass(cls):
+        warnings.filterwarnings('ignore')
+        super().setUpClass()
+        cls.samples = Path(tempfile.mkdtemp(prefix='conversions_'))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.samples, ignore_errors=True)
+        super().tearDownClass()
+
+    def upload(self, path, name=None):
+        with open(path, 'rb') as handle:
+            response = self.client.post('/api/upload', data={'file': (handle, name or os.path.basename(path))})
+        body = response.get_json()
+        self.assertTrue(body['success'], body)
+        return body['data']
+
+    def wait(self, job_id, seconds=90):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            data = self.client.get(f'/api/status/{job_id}').get_json()['data']
+            if data['status'] in ('completed', 'failed', 'cancelled'):
+                return data
+            time.sleep(0.05)
+        self.fail('The job did not finish')
+
+    def convert(self, file_id, output_format, options=None):
+        body = self.client.post('/api/convert', json={'file_id': file_id, 'output_format': output_format, 'options': options or {}}).get_json()
+        self.assertTrue(body['success'], body)
+        return body['data']['job_id']
+
+    def result(self, job_id):
+        response = self.client.get(f'/api/download/{job_id}')
+        self.assertEqual(response.status_code, 200)
+        data = response.data
+        response.close()
+        return data
+
+
+class OfferedConversionsTest(ConversionCase):
+    def run_pairs(self, pairs):
+        jobs = [(source, target, self.convert(file_id, target)) for source, file_id, target in pairs]
+        for source, target, job_id in jobs:
+            with self.subTest(source=source, target=target):
+                status = self.wait(job_id)
+                self.assertEqual(status['status'], 'completed', status)
+                self.assertGreater(status['output_size'], 0)
+
+    def prepare(self, group, extensions):
+        paths = [(extension, self.samples / f'{group}_{extension}.{extension}') for extension in extensions]
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda item: MAKERS[group](item[1], item[0]), paths))
+        return paths
+
+    def test_every_input_converts_to_its_default_format(self):
+        for group, inputs in formats.INPUTS.items():
+            pairs = []
+            for extension, path in self.prepare(group, [e for e in inputs if e not in NO_ENCODER]):
+                uploaded = self.upload(path)
+                self.assertEqual(uploaded['group'], group)
+                pairs.append((extension, uploaded['file_id'], uploaded['default_format']))
+            self.run_pairs(pairs)
+
+    def test_every_offered_output_works(self):
+        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md')):
+            uploaded = self.upload(self.prepare(group, [source])[0][1])
+            targets = [target for target in uploaded['output_formats'] if not target.startswith('ocr-')]
+            self.assertEqual(set(targets) | set(formats.OUTPUTS[group]), set(formats.OUTPUTS[group]))
+            self.run_pairs([(source, uploaded['file_id'], target) for target in targets])
+
+    def test_old_format_names_still_work(self):
+        path = self.samples / 'alias.png'
+        make_image(path, 'png')
+        self.run_pairs([('png', self.upload(path)['file_id'], 'jpeg')])
+
+
+class ConversionDetailsTest(ConversionCase):
+    def test_phone_photo_keeps_its_rotation(self):
+        path = self.samples / 'phone.jpg'
+        exif = Image.Exif()
+        exif[274] = 6
+        Image.new('RGB', (400, 200), (10, 120, 10)).save(path, exif=exif)
+        job = self.convert(self.upload(path)['file_id'], 'png')
+        self.wait(job)
+        self.assertEqual(Image.open(io.BytesIO(self.result(job))).size, (200, 400))
+
+    def test_icon_has_all_sizes(self):
+        path = self.samples / 'icon.png'
+        Image.new('RGBA', (600, 300), (10, 120, 10, 128)).save(path)
+        job = self.convert(self.upload(path)['file_id'], 'ico')
+        self.wait(job)
+        icon = Image.open(io.BytesIO(self.result(job)))
+        self.assertEqual(icon.info['sizes'], {(n, n) for n in (16, 24, 32, 48, 64, 128, 256)})
+
+    def test_matching_streams_are_copied(self):
+        path = self.samples / 'copy.mp4'
+        make_video(path, 'mp4')
+        file_id = self.upload(path)['file_id']
+        before = probe(str(path))
+        job = self.convert(file_id, 'mkv')
+        self.wait(job)
+        target = self.samples / 'copy_out.mkv'
+        target.write_bytes(self.result(job))
+        self.assertEqual(probe(str(target))['video']['codec'], before['video']['codec'])
+        trimmed = self.convert(file_id, 'mp4', {'start': 0.2, 'end': 0.7, 'width': 88})
+        self.wait(trimmed)
+        target = self.samples / 'trim.mp4'
+        target.write_bytes(self.result(trimmed))
+        info = probe(str(target))
+        self.assertEqual(info['video']['width'], 88)
+        self.assertLess(info['duration'], 0.8)
+
+    def test_unsafe_options_are_refused(self):
+        path = self.samples / 'limits.mp4'
+        make_video(path, 'mp4')
+        file_id = self.upload(path)['file_id']
+        for options in ({'width': 10 ** 9}, {'fps': 100000}, {'fps': 'x;'}, {'preset': 'evil'}):
+            self.assertEqual(self.wait(self.convert(file_id, 'mp4', options))['status'], 'failed', options)
+
+    def test_silent_video_gives_a_clear_error(self):
+        path = self.samples / 'silent.mp4'
+        ffmpeg('-f', 'lavfi', '-i', 'testsrc=duration=1:size=64x64:rate=10', '-pix_fmt', 'yuv420p', str(path))
+        status = self.wait(self.convert(self.upload(path)['file_id'], 'mp3'))
+        self.assertEqual((status['status'], status['error_code']), ('failed', 'err_no_audio'))
+
+    def test_cancel_stops_a_long_conversion(self):
+        path = self.samples / 'long.mp4'
+        ffmpeg('-f', 'lavfi', '-i', 'testsrc2=duration=60:size=1280x720:rate=30', '-c:v', 'libx264', '-preset', 'ultrafast', str(path))
+        job = self.convert(self.upload(path)['file_id'], 'webm', {'preset': 'slow'})
+        time.sleep(1)
+        started = time.time()
+        self.client.post(f'/api/cancel/{job}')
+        self.assertEqual(self.wait(job, 20)['status'], 'cancelled')
+        self.assertLess(time.time() - started, 10)
+
+    def test_spreadsheets_have_no_formulas_and_no_empty_results(self):
+        import openpyxl
+        path = self.samples / 'table.pdf'
+        make_pdf(path)
+        file_id = self.upload(path)['file_id']
+        job = self.convert(file_id, 'xlsx')
+        self.wait(job)
+        cells = [cell for row in openpyxl.load_workbook(io.BytesIO(self.result(job))).active.iter_rows() for cell in row]
+        self.assertEqual([(cell.value, cell.data_type) for cell in cells if cell.value == '=1+1'], [('=1+1', 's')])
+        job = self.convert(file_id, 'csv')
+        self.wait(job)
+        data = self.result(job)
+        self.assertTrue(data.startswith(b'\xef\xbb\xbf'))
+        self.assertIn(b"'=1+1", data)
+        import fitz
+        plain = self.samples / 'plain.pdf'
+        with fitz.open() as doc:
+            doc.new_page().insert_text((72, 72), 'no tables')
+            doc.save(plain)
+        status = self.wait(self.convert(self.upload(plain)['file_id'], 'csv'))
+        self.assertEqual(status['error_code'], 'err_pdf_no_tables')
+
+    def test_results_can_be_downloaded_as_one_zip(self):
+        path = self.samples / 'same.png'
+        make_image(path, 'png')
+        jobs = [self.convert(self.upload(path)['file_id'], 'jpg') for _ in range(3)]
+        for job in jobs:
+            self.wait(job)
+        response = self.client.get('/api/jobs/zip?ids=' + ','.join(jobs))
+        names = zipfile.ZipFile(io.BytesIO(response.data)).namelist()
+        response.close()
+        self.assertEqual(sorted(names), ['same.jpg', 'same_2.jpg', 'same_3.jpg'])
+
+
+class CompressionTest(ConversionCase):
+    def compress(self, path, megabytes, **options):
+        file_id = self.upload(path)['file_id']
+        body = self.client.post('/api/compress', json={'file_id': file_id, 'target_size_mb': megabytes, **options}).get_json()
+        self.assertTrue(body['success'], body)
+        return body['data']['job_id']
+
+    def test_small_files_are_returned_unchanged(self):
+        for name, make in (('a.mp3', make_audio), ('v.mp4', make_video), ('i.png', make_image)):
+            path = self.samples / name
+            make(path, name.rsplit('.')[1])
+            status = self.wait(self.compress(path, 10))
+            self.assertEqual(status['output_size'], path.stat().st_size, name)
+            self.assertTrue(status['compression_info']['kept_original'])
+            self.assertTrue(status['filename'].endswith(path.suffix))
+
+    def test_targets_are_reached(self):
+        video = self.samples / 'big.mp4'
+        ffmpeg('-f', 'lavfi', '-i', 'testsrc2=duration=8:size=1280x720:rate=30', '-f', 'lavfi', '-i', 'sine=duration=8',
+               '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', str(video))
+        audio = self.samples / 'big.wav'
+        ffmpeg('-f', 'lavfi', '-i', 'anoisesrc=duration=20', '-ac', '2', str(audio))
+        image = self.samples / 'big.png'
+        Image.effect_noise((1200, 900), 90).convert('RGB').save(image)
+        for path, target in ((video, 0.8), (audio, 0.3), (image, 0.2)):
+            status = self.wait(self.compress(path, target))
+            self.assertEqual(status['status'], 'completed', status)
+            self.assertLessEqual(status['output_size'], target * 1024 * 1024 * 1.01, path.name)
+            self.assertGreater(status['output_size'], target * 1024 * 1024 * 0.4, path.name)
+
+    def test_transparency_is_kept(self):
+        path = self.samples / 'alpha.png'
+        image = Image.effect_noise((500, 500), 90).convert('RGBA')
+        image.putalpha(Image.linear_gradient('L').resize((500, 500)))
+        image.save(path)
+        job = self.compress(path, 0.05)
+        self.assertTrue(self.wait(job)['filename'].endswith('.webp'))
+        self.assertEqual(Image.open(io.BytesIO(self.result(job))).mode, 'RGBA')
+
+    def test_parallel_jobs_with_one_name_do_not_collide(self):
+        path = self.samples / 'twin.png'
+        Image.effect_noise((800, 800), 90).convert('RGB').save(path)
+        jobs = [self.compress(path, 0.1) for _ in range(4)]
+        results = [self.wait(job) for job in jobs]
+        self.assertEqual({r['status'] for r in results}, {'completed'})
+        self.assertEqual(len({r['filename'] for r in results}), 4)
+
+
+if __name__ == '__main__':
+    unittest.main()

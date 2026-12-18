@@ -28,12 +28,22 @@ async function noOverflow(page) {
     });
 }
 
+function keepSocket() {
+    let connect;
+    Object.defineProperty(window, 'io', {
+        configurable: true,
+        get: () => connect,
+        set: io => { connect = Object.assign((...args) => (window.__socket = io(...args)), io); }
+    });
+}
+
 async function desktop(browser, app) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
+    await page.addInitScript(keepSocket);
     const errors = await openEditor(page, app.url);
     check(await page.evaluate(() => typeof io !== 'undefined'), 'socket.io client is loaded');
-    await page.waitForFunction(() => appState.socket?.connected);
+    await page.waitForFunction(() => window.__socket?.connected);
     check(await page.isVisible('#peActivityBtn'), 'activity button is shown');
     check(await page.isHidden('#peActivityBtn .pe-badge'), 'badge is hidden without tasks');
 
@@ -132,6 +142,7 @@ async function desktop(browser, app) {
 async function linkedTasks(browser, app) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
+    await page.addInitScript(keepSocket);
     const errors = await openEditor(page, app.url);
     const server = (await drive(page, { kind: 'translate', file_id: await fileId(page), page: 2, progress: 0.5 })).task;
     await page.waitForFunction(id => PdfProgress.get(id), server.id);
@@ -166,11 +177,12 @@ async function linkedTasks(browser, app) {
 async function isolation(browser, app, first) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
+    await page.addInitScript(keepSocket);
     await openEditor(page, app.url);
-    await page.waitForFunction(() => appState.socket?.connected);
+    await page.waitForFunction(() => window.__socket?.connected);
     await page.evaluate(() => {
         window.__events = 0;
-        appState.socket.on('editor_task', () => window.__events++);
+        window.__socket.on('editor_task', () => window.__events++);
     });
     const id = await fileId(first.page);
     const { task } = await drive(first.page, { kind: 'save', file_id: id, progress: 0.2 });
@@ -193,6 +205,7 @@ async function phone(browser, app, theme, landscape = false) {
     const context = await browser.newContext({ ...options, reducedMotion: landscape ? 'reduce' : 'no-preference' });
     await context.addInitScript(value => localStorage.setItem('theme-preference', value), theme);
     const page = await context.newPage();
+    await page.addInitScript(keepSocket);
     const errors = await openEditor(page, app.url, 'pe_test.pdf', { touch: true });
     const label = `${landscape ? 'landscape' : 'portrait'} ${theme}`;
     check(await page.evaluate(() => document.documentElement.dataset.theme) === theme, `${label}: theme applied`);

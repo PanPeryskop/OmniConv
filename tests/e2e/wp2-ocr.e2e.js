@@ -17,7 +17,7 @@ function multiScan(pages) {
         'for _ in range(int(sys.argv[3])): out.insert_pdf(src)',
         'out.save(sys.argv[2])'
     ].join('\n'), path.join(FIXTURES, 'pe_scan.pdf'), file, String(pages)]);
-    return path.relative(FIXTURES, file);
+    return file;
 }
 
 async function until(fn, timeout = 30000, step = 150) {

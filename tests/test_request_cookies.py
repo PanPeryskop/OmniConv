@@ -6,6 +6,8 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from unittest import mock
+
 from tests.test_anki import AppCase
 
 SECRET = 'FedAuth=secret-session'
@@ -44,6 +46,8 @@ class RequestCookiesTest(AppCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.private = mock.patch.dict(os.environ, {'OMNICONV_ALLOW_PRIVATE_URLS': '1'})
+        cls.private.start()
         cls.site = ThreadingHTTPServer(('127.0.0.1', 0), SignedInSite)
         threading.Thread(target=cls.site.serve_forever, daemon=True).start()
         cls.url = f'http://127.0.0.1:{cls.site.server_port}/sites/team/raport.pdf'
@@ -51,6 +55,8 @@ class RequestCookiesTest(AppCase):
     @classmethod
     def tearDownClass(cls):
         cls.site.shutdown()
+        cls.site.server_close()
+        cls.private.stop()
         super().tearDownClass()
 
     def test_info_without_cookies_asks_for_a_sign_in(self):
@@ -84,6 +90,13 @@ class RequestCookiesTest(AppCase):
     def test_text_that_is_not_cookies_is_ignored(self):
         response = self.client.post('/api/sharepoint/info', json={'url': self.url, 'cookies': 'nie cookies'})
         self.assertEqual(response.get_json()['category'], 'auth')
+
+    def test_private_addresses_are_blocked_by_default(self):
+        with mock.patch.dict(os.environ, {'OMNICONV_ALLOW_PRIVATE_URLS': '0'}):
+            for route in ('/api/sharepoint/info', '/api/sharepoint/download', '/api/youtube/info', '/api/youtube/download'):
+                response = self.client.post(route, json={'url': self.url, 'mode': 'file'})
+                self.assertEqual((response.status_code, response.get_json()['category']), (400, 'invalid_url'), route)
+            self.assertEqual(self.client.post('/api/upload-url', json={'url': self.url}).status_code, 400)
 
 
 if __name__ == '__main__':

@@ -7,8 +7,8 @@ const RULES = [
         match: '^Przetłumacz',
         steps: [
             { text: 'Sprawdzam strony. ', tool_calls: [call('list_pages')] },
-            { tool_calls: [call('read_page', { page: 3 })] },
-            { tool_calls: [call('translate', { pages: [3], language: 'English' })] },
+            { tool_calls: [call('read_page', { page: 4 })] },
+            { tool_calls: [call('translate', { pages: [4], language: 'English' })] },
             { tool_calls: [call('finish', { summary: 'Gotowe: przetłumaczyłem stronę 4.' })] }
         ]
     },
@@ -34,7 +34,7 @@ const RULES = [
         await page.waitForFunction(() => !document.querySelector('.pa-model .pa-skeleton'));
         check(!(await page.$eval('.pa-send', el => el.disabled)), 'send is enabled with the live provider');
         const model = await page.textContent('.pa-model');
-        check(/ministral/i.test(model), `status shows the fake model (${model.trim()})`);
+        check(/gemma/i.test(model), `status shows the fake model (${model.trim()})`);
 
         await page.evaluate(() => {
             const scope = document.querySelector('#paScope');

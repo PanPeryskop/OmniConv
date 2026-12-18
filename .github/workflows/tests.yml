@@ -1,0 +1,30 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      OMNICONV_NO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install FFmpeg
+        run: choco install ffmpeg -y --no-progress
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Run tests
+        run: uv run python -m unittest discover -s tests -t .
+      - name: Check scripts
+        shell: bash
+        run: for file in app/static/js/*.js app/static/js/i18n/*.js extensions/firefox/*.js; do node --check "$file" || exit 1; done

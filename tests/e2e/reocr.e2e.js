@@ -19,7 +19,7 @@ function layeredScan() {
         'out.insert_pdf(fitz.open(sys.argv[2]), from_page=0, to_page=0)',
         'out.save(sys.argv[3])'
     ].join('\n'), path.join(FIXTURES, 'pe_scan.pdf'), path.join(FIXTURES, 'pe_test.pdf'), file]);
-    return path.relative(FIXTURES, file);
+    return file;
 }
 
 const pageText = (page, id) => page.evaluate(async pageId => {

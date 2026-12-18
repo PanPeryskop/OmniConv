@@ -17,8 +17,8 @@ const TARGETS = [
 const RULES = [{
     match: '^Przetłumacz',
     steps: [
-        { text: 'Czytam stronę. ', tool_calls: [{ name: 'read_page', args: { page: 3 } }] },
-        { tool_calls: [{ name: 'translate', args: { pages: [3], language: 'English' } }] },
+        { text: 'Czytam stronę. ', tool_calls: [{ name: 'read_page', args: { page: 4 } }] },
+        { tool_calls: [{ name: 'translate', args: { pages: [4], language: 'English' } }] },
         { tool_calls: [{ name: 'finish', args: { summary: 'Gotowe.' } }] }
     ]
 }];
