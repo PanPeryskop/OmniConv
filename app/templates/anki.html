@@ -10,7 +10,7 @@
     <p class="hero-description" data-i18n="anki_hero_desc">Add your material, check the cards and export a deck to Anki.</p>
 </section>
 
-<section class="converter-area anki-area" id="ankiApp" data-formats="{{ formats|join(',') }}" data-image-formats="{{ image_formats|join(',') }}" data-languages="{{ languages|join(',') }}" data-max-count="{{ max_count }}">
+<section class="converter-area anki-area" id="ankiApp" data-mathjax="{{ url_for('static', filename='vendor/mathjax/tex-svg.js') }}" data-formats="{{ formats|join(',') }}" data-image-formats="{{ image_formats|join(',') }}" data-languages="{{ languages|join(',') }}" data-max-count="{{ max_count }}">
     <div class="anki-alert hidden" id="ankiAlert" role="alert">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9.5 16.5H2.5z"/><path d="M12 10v4M12 17h.01"/></svg>
         <span id="ankiAlertText"></span>
@@ -62,23 +62,42 @@
                     <button type="button" class="choice" data-value="cloze" aria-pressed="false"><span class="choice-title" data-i18n="anki_type_cloze">Cloze</span><span class="choice-desc" data-i18n="anki_type_cloze_desc">A sentence with hidden key words</span></button>
                 </div>
             </div>
-            <div class="anki-options">
-                <label class="field">
-                    <span class="field-label" data-i18n="anki_language">Card language</span>
-                    <select class="select-input" id="ankiLanguage"></select>
-                </label>
-                <label class="field">
-                    <span class="field-label" data-i18n="anki_count">Number of cards</span>
-                    <input type="number" class="text-input" id="ankiCount" min="1" max="{{ max_count }}" value="20" inputmode="numeric">
-                </label>
+            <label class="field">
+                <span class="field-label" data-i18n="anki_language">Card language</span>
+                <select class="select-input" id="ankiLanguage"></select>
+            </label>
+            <div class="field">
+                <span class="field-label" data-i18n="anki_count">Number of cards</span>
+                <div class="choice-grid two" id="ankiAmount" role="group" aria-label="Number of cards" data-i18n-aria="anki_count">
+                    <button type="button" class="choice active" data-value="auto" aria-pressed="true"><span class="choice-title" data-i18n="anki_amount_auto">Auto</span><span class="choice-desc" data-i18n="anki_amount_auto_desc">As many as the material needs</span></button>
+                    <button type="button" class="choice" data-value="manual" aria-pressed="false"><span class="choice-title" data-i18n="anki_amount_manual">My own number</span><span class="choice-desc" data-i18n="anki_amount_manual_desc">The most important facts first</span></button>
+                </div>
+                <div class="hidden" id="ankiCountField"><input type="number" class="text-input" id="ankiCount" min="1" max="{{ max_count }}" value="20" inputmode="numeric" aria-label="Number of cards" data-i18n-aria="anki_count"></div>
             </div>
-            <p class="option-hint anki-suggestion hidden" id="ankiSuggestion"><span id="ankiSuggestionText"></span> <button type="button" class="anki-link" id="ankiSuggestionUse" data-i18n="anki_suggestion_use">Use it</button></p>
+            <div class="field" id="ankiPaceField">
+                <span class="field-label" data-i18n="anki_pace">Accuracy</span>
+                <div class="choice-grid two" id="ankiPace" role="group" aria-label="Accuracy" data-i18n-aria="anki_pace">
+                    <button type="button" class="choice active" data-value="thorough" aria-pressed="true"><span class="choice-title" data-i18n="anki_pace_thorough">Thorough</span><span class="choice-desc" data-i18n="anki_pace_thorough_desc">Also looks for skipped facts</span></button>
+                    <button type="button" class="choice" data-value="fast" aria-pressed="false"><span class="choice-title" data-i18n="anki_pace_fast">Fast</span><span class="choice-desc" data-i18n="anki_pace_fast_desc">Reads the material once</span></button>
+                </div>
+            </div>
+            <div class="anki-extras">
+                <label class="anki-check" id="ankiReverseRow"><input type="checkbox" id="ankiReverse"><span><span data-i18n="anki_reverse">Add reversed cards</span><span class="option-hint" data-i18n="anki_reverse_desc">For definitions: the description on the front, the term on the back.</span></span></label>
+                <label class="anki-check hidden" id="ankiVisualsRow"><input type="checkbox" id="ankiVisuals"><span><span data-i18n="anki_visuals">Add cards from charts and diagrams</span><span class="option-hint" data-i18n="anki_visuals_desc">The model reads the pictures. These cards are marked, because they cannot be checked against the text.</span></span></label>
+            </div>
             <label class="field">
                 <span class="field-label" data-i18n="anki_instructions">Instructions (optional)</span>
                 <textarea class="text-input" id="ankiInstructions" rows="2" maxlength="1000" data-instructions data-i18n="anki_instructions_placeholder" placeholder="For example: only chapter 2, focus on dates"></textarea>
             </label>
             <button type="button" class="btn btn-primary anki-run" id="ankiGenerate" data-i18n="anki_generate">Create flashcards</button>
+            <p class="option-hint anki-estimate hidden" id="ankiEstimate"></p>
             <button type="button" class="btn btn-ghost anki-run hidden" id="ankiToReview"></button>
+        </div>
+
+        <div class="panel anki-box hidden" id="ankiDecks">
+            <h3 class="anki-box-title" data-i18n="anki_decks">Your decks</h3>
+            <p class="option-hint" data-i18n="anki_decks_hint">Decks are saved automatically and stay here until you delete them.</p>
+            <ul class="anki-deck-list" id="ankiDeckList"></ul>
         </div>
     </div>
 
@@ -93,6 +112,7 @@
             <button type="button" class="btn btn-secondary btn-small hidden" id="ankiFinish" data-i18n="anki_finish">Finish and show cards</button>
             <button type="button" class="btn btn-ghost btn-small" id="ankiCancel" data-i18n="pdf_cancel">Cancel</button>
         </div>
+        <ul class="anki-live hidden" id="ankiLive" aria-live="off"></ul>
     </div>
 
     <div class="hidden" id="ankiReview">
@@ -112,6 +132,13 @@
             <span data-i18n="anki_deleted">Card deleted.</span>
             <button type="button" class="btn btn-ghost btn-small" id="ankiUndoBtn" data-i18n="pdf_undo">Undo</button>
         </div>
+
+        <details class="panel anki-coverage hidden" id="ankiCoverage">
+            <summary id="ankiCoverageTitle"></summary>
+            <p class="option-hint" data-i18n="anki_coverage_hint">This is an estimate, not a guarantee. The places below may hold facts without a card.</p>
+            <div id="ankiCoverageList"></div>
+            <button type="button" class="btn btn-secondary btn-small" id="ankiFillGaps" data-more-cards data-i18n="anki_fill_gaps">Make the missing cards</button>
+        </details>
 
         <div class="anki-toolbar hidden" id="ankiToolbar">
             <input type="search" class="text-input" id="ankiSearch" placeholder="Search cards" data-i18n="anki_search" aria-label="Search cards" data-i18n-aria="anki_search">
@@ -169,5 +196,7 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/anki-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-math.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-pages.js') }}"></script>
 <script src="{{ url_for('static', filename='js/anki.js') }}"></script>
 {% endblock %}

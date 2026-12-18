@@ -1,9 +1,15 @@
 document.addEventListener('DOMContentLoaded', () => {
     const SESSION_KEY = 'omniconv_anki_session';
     const CHAPTERS_KEY = 'omniconv_anki_chapters';
-    const CHARS_PER_CARD = 600;
-    const LONG_MATERIAL = 18000;
-    const LONG_CHARS_PER_CARD = 2000;
+    const RATES_KEY = 'omniconv_anki_rates';
+    const RATES = { fast: 2.2, thorough: 3, manual: 1.1 };
+    const LONG_SIZE = 25;
+    const LONG_SHARE = 0.3;
+    const START_SECONDS = 5;
+    const GRAPHIC_SECONDS = 3;
+    const LIVE_CARDS = 4;
+    const ACTIONS = ['improve', 'simplify', 'split', 'similar'];
+    const LATE_PHASES = ['gaps', 'choosing', 'checking', 'graphics'];
     const KEEPALIVE_MS = 8 * 60 * 1000;
     const POLL_MS = 700;
     const CLOZE = /\{\{c(\d+)::([\s\S]+?)(?:::([^{}]*?))?\}\}/g;
@@ -26,23 +32,32 @@ document.addEventListener('DOMContentLoaded', () => {
         preview: $('ankiPreview'), flip: $('ankiFlip'), flipSide: $('ankiFlipSide'), flipFront: $('ankiFlipFront'), flipBack: $('ankiFlipBack'), flipSource: $('ankiFlipSource'),
         position: $('ankiPosition'), moreCount: $('ankiMoreCount'), deck: $('ankiDeck'),
         toolbar: $('ankiToolbar'), search: $('ankiSearch'), filter: $('ankiFilter'), pagers: document.querySelectorAll('[data-pager]'),
-        suggestion: $('ankiSuggestion'), byChapter: $('ankiByChapter')
+        byChapter: $('ankiByChapter'), amount: $('ankiAmount'), countField: $('ankiCountField'), pace: $('ankiPace'), paceField: $('ankiPaceField'),
+        estimate: $('ankiEstimate'), reverse: $('ankiReverse'), visuals: $('ankiVisuals'), live: $('ankiLive'), coverage: $('ankiCoverage'), decks: $('ankiDecks'), deckList: $('ankiDeckList')
     };
 
     const instructionFields = document.querySelectorAll('[data-instructions]');
 
-    const state = {
+    const blank = () => ({
         sources: [], text: '', instructions: '', type: 'basic', language: 'auto', count: 20,
-        cards: [], cardType: 'basic', notes: [], deck: '', byChapter: true, view: 'setup', mode: 'edit', job: null
-    };
+        amount: 'auto', pace: 'thorough', reverse: false, visuals: false, coverage: [], resume: null, live: null,
+        cards: [], cardType: 'basic', notes: [], deck: '', deckId: null, byChapter: true, view: 'setup', mode: 'edit', job: null
+    });
+    const state = blank();
+    const DECK_SAVE_MS = 1500;
+    const KEEPALIVE_BYTES = 60000;
     const PAGE_SIZE = 20;
     const view = { query: '', filter: 'all', page: 0, openId: null };
     const invalid = new Set();
-    let removed = [];
+    const busy = new Map();
+    let changes = [];
     let previewIndex = 0;
     let flipped = false;
     let poll = null;
     let saveTimer = null;
+    let deckTimer = null;
+    let savedDeck = null;
+    let deckFailed = false;
     let rapidOptions = null;
     let alertShown = null;
 
@@ -65,7 +80,8 @@ document.addEventListener('DOMContentLoaded', () => {
     async function api(url, options = {}) {
         let body;
         try {
-            const init = options.json === undefined ? options : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options.json) };
+            const { json, ...rest } = options;
+            const init = json === undefined ? options : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json), ...rest };
             const response = await fetch(url, { cache: 'no-store', ...init });
             body = await response.json();
         } catch (e) {
@@ -88,12 +104,72 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function notify(kind, key, vars) {
-        Toast[kind](escapeHtml(t(key, vars)));
+        Toast[kind](t(key, vars));
     }
 
     function save() {
         clearTimeout(saveTimer);
         try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(state)); } catch (e) {}
+        clearTimeout(deckTimer);
+        if (state.cards.length) deckTimer = setTimeout(saveDeck, DECK_SAVE_MS);
+    }
+
+    const newDeckId = () => `deck-${[...crypto.getRandomValues(new Uint32Array(3))].map(number => number.toString(36)).join('')}`;
+    const deckUrl = id => `/api/anki/decks/${encodeURIComponent(id)}`;
+
+    function putDeck(id, content, options = {}) {
+        const title = content.deck.trim() || content.sources[0]?.filename || '';
+        return api(deckUrl(id), { method: 'PUT', json: { title, state: { ...content, deckId: id, live: null } }, ...options });
+    }
+
+    async function saveDeck(options) {
+        clearTimeout(deckTimer);
+        if (!state.cards.length) return;
+        state.deckId ||= newDeckId();
+        const content = { ...state, job: state.job?.append ? state.job : null };
+        const text = JSON.stringify(content);
+        if (text === savedDeck) return;
+        try {
+            await putDeck(state.deckId, content, options);
+            savedDeck = text;
+            deckFailed = false;
+        } catch (e) {
+            if (!deckFailed) Toast.error(errorText('err_anki_deck_save'));
+            deckFailed = true;
+        }
+    }
+
+    async function renderDecks() {
+        let decks;
+        try { ({ decks } = await api('/api/anki/decks')); } catch (e) { return; }
+        decks = decks.filter(deck => deck.id !== state.deckId);
+        els.decks.classList.toggle('hidden', !decks.length);
+        const format = new Intl.DateTimeFormat(i18n.currentLang, { dateStyle: 'medium', timeStyle: 'short' });
+        els.deckList.innerHTML = decks.map(deck => `
+            <li class="anki-deck-row">
+                <button type="button" class="anki-deck-open" data-deck="${escapeHtml(deck.id)}">
+                    <span class="anki-source-name">${escapeHtml(deck.title || t('anki_deck_untitled'))}</span>
+                    <span class="anki-source-meta">${escapeHtml([deck.cards ? t('anki_deck_cards', { count: deck.cards }) : t('anki_deck_unfinished'), format.format(deck.updated_at * 1000)].join(' · '))}</span>
+                </button>
+                <button type="button" class="icon-btn danger" data-deck-remove="${escapeHtml(deck.id)}" aria-label="${escapeHtml(t('anki_deck_remove'))}" title="${escapeHtml(t('anki_deck_remove'))}">${DELETE_ICON}</button>
+            </li>`).join('');
+    }
+
+    async function openDeck(id) {
+        hideAlert();
+        await saveDeck();
+        let deck;
+        try { deck = await api(deckUrl(id)); } catch (e) { return showAlert(e.code, e.details); }
+        Object.assign(state, blank(), deck.state);
+        changes = [];
+        previewIndex = 0;
+        savedDeck = null;
+        invalid.clear();
+        resetView();
+        renderLanguages();
+        await refreshSources();
+        if (state.job) return resumeJob(state.job);
+        show(state.cards.length ? 'review' : 'setup');
     }
 
     function saveSoon() {
@@ -154,23 +230,61 @@ document.addEventListener('DOMContentLoaded', () => {
         all.indeterminate = selected > 0 && selected < total;
     }
 
-    function suggestedCount() {
-        let chars = state.text.trim().length;
-        let least = 0;
-        state.sources.forEach(source => {
+    function materialChars() {
+        return state.sources.reduce((sum, source) => {
             const chosen = source.chapters.filter((chapter, index) => isSelected(source, index) && chapter.chars);
-            chars += source.chapters.length ? chosen.reduce((sum, chapter) => sum + chapter.chars, 0) : source.chars;
-            least += chosen.length;
-        });
-        if (!chars) return 0;
-        const count = Math.max(3, least, Math.round(Math.min(chars, LONG_MATERIAL) / CHARS_PER_CARD + Math.max(0, chars - LONG_MATERIAL) / LONG_CHARS_PER_CARD));
-        return Math.min(maxCount, count > 10 ? Math.round(count / 5) * 5 : count);
+            return sum + (source.chapters.length ? chosen.reduce((total, chapter) => total + chapter.chars, 0) : source.chars);
+        }, state.text.trim().length);
     }
 
-    function renderSuggestion() {
-        const count = suggestedCount();
-        els.suggestion.classList.toggle('hidden', !count || count === Number(els.count.value));
-        i18n.set($('ankiSuggestionText'), 'anki_suggestion', { count });
+    const graphicPages = () => state.sources.reduce((sum, source) => sum + (source.kind === 'image' ? 1 : (source.visual_pages || []).length), 0);
+
+    function learnedRates() {
+        try { return { ...RATES, ...JSON.parse(localStorage.getItem(RATES_KEY)) }; } catch (e) { return RATES; }
+    }
+
+    function workSize(size) {
+        return Math.min(size, LONG_SIZE) + Math.max(0, size - LONG_SIZE) * LONG_SHARE;
+    }
+
+    function estimatedSeconds() {
+        const size = materialChars() / 1000;
+        if (!size) return 0;
+        const rate = learnedRates()[state.amount === 'auto' ? state.pace : 'manual'];
+        const base = state.amount === 'auto' ? workSize(size) * rate : Math.max(size * 0.3, Number(state.count) * rate);
+        return START_SECONDS + base + (state.visuals ? graphicPages() * GRAPHIC_SECONDS : 0);
+    }
+
+    function learnRate(job, result) {
+        if (!job.startedAt || job.append || job.visuals || result.guided || result.finished_early || result.warning || job.amount !== 'auto' || job.size < 2) return;
+        const rate = ((Date.now() - job.startedAt) / 1000) / workSize(job.size);
+        const rates = learnedRates();
+        rates[job.pace] = Math.round((rates[job.pace] + rate) / 2 * 100) / 100;
+        try { localStorage.setItem(RATES_KEY, JSON.stringify(rates)); } catch (e) {}
+    }
+
+    function renderEstimate() {
+        const seconds = estimatedSeconds();
+        els.estimate.classList.toggle('hidden', !seconds);
+        if (seconds < 55) i18n.set(els.estimate, 'anki_estimate_seconds', { seconds: Math.max(10, Math.round(seconds / 10) * 10) });
+        else i18n.set(els.estimate, 'anki_estimate_minutes', { minutes: Math.round(seconds / 60) });
+        $('ankiVisualsRow').classList.toggle('hidden', !graphicPages());
+    }
+
+    function pageList(pages) {
+        const ranges = [];
+        pages.forEach(page => {
+            const last = ranges[ranges.length - 1];
+            if (last && last[1] === page - 1) last[1] = page;
+            else ranges.push([page, page]);
+        });
+        const text = ranges.slice(0, 8).map(([from, to]) => (from === to ? from : `${from}-${to}`)).join(', ');
+        return ranges.length > 8 ? `${text}...` : text;
+    }
+
+    function visualNote(source) {
+        if (!source.visual_pages?.length) return '';
+        return `<p class="anki-source-note">${escapeHtml(t('anki_visual_pages', { pages: pageList(source.visual_pages) }))}</p>`;
     }
 
     function renderSources() {
@@ -183,10 +297,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
                 <button type="button" class="icon-btn danger" data-remove="${escapeHtml(source.file_id)}" aria-label="${escapeHtml(t('anki_remove_source', { name: source.filename }))}">${REMOVE_ICON}</button>
             </div>
+            ${visualNote(source)}
             ${source.chapters.length ? chaptersHtml(source) : ''}
         `).join('');
         els.sources.querySelectorAll('.anki-chapters').forEach(paintChapters);
-        renderSuggestion();
+        renderEstimate();
         const waiting = ocrSources();
         const wasHidden = els.ocr.classList.contains('hidden');
         els.ocr.classList.toggle('hidden', !waiting.length);
@@ -213,11 +328,19 @@ document.addEventListener('DOMContentLoaded', () => {
         els.text.value = state.text;
         els.count.value = state.count;
         renderSources();
-        els.type.querySelectorAll('.choice').forEach(choice => {
-            const active = choice.dataset.value === state.type;
-            choice.classList.toggle('active', active);
-            choice.setAttribute('aria-pressed', active);
-        });
+        for (const [group, value] of [[els.type, state.type], [els.amount, state.amount], [els.pace, state.pace]]) {
+            group.querySelectorAll('.choice').forEach(choice => {
+                const active = choice.dataset.value === value;
+                choice.classList.toggle('active', active);
+                choice.setAttribute('aria-pressed', active);
+            });
+        }
+        els.countField.classList.toggle('hidden', state.amount === 'auto');
+        els.paceField.classList.toggle('hidden', state.amount !== 'auto');
+        $('ankiReverseRow').classList.toggle('hidden', state.type !== 'basic');
+        els.reverse.checked = state.reverse;
+        els.visuals.checked = state.visuals;
+        renderDecks();
         els.toReview.classList.toggle('hidden', !state.cards.length);
         if (state.cards.length) i18n.set(els.toReview, 'anki_to_review', { count: state.cards.length });
     }
@@ -271,10 +394,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function progressDetail(job, data) {
         if (job.kind === 'ocr') return job.name;
-        if (!data.cards_ready) return t(`anki_progress_${data.phase || 'waiting'}`);
-        const parts = [t('anki_progress_cards', { ready: data.cards_ready, wanted: data.cards_wanted })];
-        if (data.parts_total > 1) parts.push(t('anki_progress_parts', { seen: data.parts_seen, total: data.parts_total }));
+        if (!data.cards_ready && !LATE_PHASES.includes(data.phase)) return t(`anki_progress_${data.phase || 'waiting'}`);
+        const parts = [data.cards_wanted ? t('anki_progress_cards', { ready: data.cards_ready, wanted: data.cards_wanted }) : t('anki_progress_ready', { ready: data.cards_ready })];
+        if (LATE_PHASES.includes(data.phase)) parts.push(t(`anki_progress_${data.phase}`));
+        else if (data.parts_total > 1) parts.push(t('anki_progress_parts', { seen: data.parts_seen, total: data.parts_total }));
         return parts.join(' · ');
+    }
+
+    function collect(data) {
+        if (!state.live) return;
+        state.live.parts = data.parts_done || state.live.parts;
+        state.live.total = data.parts_total || state.live.total;
+        if (!data.cards?.length) return;
+        state.live.cards.push(...data.cards);
+        renderLive();
+        saveSoon();
+    }
+
+    function renderLive() {
+        const cards = state.live?.cards || [];
+        els.live.classList.toggle('hidden', !cards.length);
+        els.live.innerHTML = cards.slice(-LIVE_CARDS).reverse().map(card => {
+            const [question, answer] = summaryHtml(card);
+            return `<li><span class="anki-card-question">${question}</span><span class="anki-card-answer">${answer}</span></li>`;
+        }).join('');
+        AnkiMath.paint(els.live);
     }
 
     function renderProgress(job, data) {
@@ -296,6 +440,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function trackJob(job) {
         state.job = job;
+        state.live = job.kind === 'generate' ? { cards: [], parts: [], total: 0 } : null;
+        renderLive();
         hideAlert();
         i18n.set(els.progressTitle, job.kind === 'ocr' ? 'anki_progress_ocr' : 'anki_progress_generate');
         renderProgress(job, {});
@@ -305,8 +451,10 @@ document.addEventListener('DOMContentLoaded', () => {
         return new Promise((resolve, reject) => {
             const tick = async () => {
                 try {
-                    const data = await api(`/api/anki/jobs/${encodeURIComponent(job.id)}`);
+                    const data = await api(`/api/anki/jobs/${encodeURIComponent(job.id)}?since=${state.live?.cards.length || 0}`);
                     if (data.status === 'processing') {
+                        if (data.phase === 'writing') job.startedAt ||= Date.now();
+                        collect(data);
                         renderProgress(job, data);
                         poll = setTimeout(tick, POLL_MS);
                         return;
@@ -354,50 +502,95 @@ document.addEventListener('DOMContentLoaded', () => {
         return null;
     }
 
+    const newId = () => crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
+
+    function partialResult(error) {
+        const live = state.live;
+        return {
+            cards: live.cards, requested: null, scope: [], warning: error.code, guided: false, finished_early: error.code === 'err_cancelled',
+            parts_done: live.parts, parts_total: live.total, parts_used: live.parts.length, coverage: null
+        };
+    }
+
     async function finishGeneration(job) {
-        const result = await trackJob(job);
-        const fresh = result.cards.map(card => ({ ...card, id: crypto.getRandomValues(new Uint32Array(1))[0].toString(36), fresh: job.append }));
+        let result;
+        try {
+            result = await trackJob(job);
+            learnRate(job, result);
+        } catch (e) {
+            const unwanted = e.code === 'err_cancelled' && (job.append || state.cards.length);
+            if (!state.live?.cards.length || unwanted) {
+                if (!job.append && job.deckId && job.deckId !== state.deckId && e.code !== 'err_connection') api(deckUrl(job.deckId), { method: 'DELETE' }).catch(() => {});
+                throw e;
+            }
+            result = partialResult(e);
+        }
+        state.live = null;
+        state.deckId = job.deckId || state.deckId;
+        const fresh = result.cards.map(card => ({ ...card, id: newId(), fresh: job.append }));
         state.cards = job.append ? state.cards.map(card => ({ ...card, fresh: false })).concat(fresh) : fresh;
         state.cardType = job.cardType;
         state.notes = [];
         if (result.scope.length) state.notes.push({ key: 'anki_note_scope', scope: result.scope });
-        if (result.warning) state.notes.push({ key: 'anki_note_partial', reason: result.warning });
-        else if (result.finished_early) state.notes.push({ key: 'anki_note_finished', vars: { got: fresh.length, requested: result.requested } });
-        else if (fresh.length < result.requested) state.notes.push({ key: result.guided ? 'anki_note_fewer_guided' : 'anki_note_fewer', vars: { got: fresh.length, requested: result.requested } });
-        if (!job.append && !result.guided && !result.finished_early && result.parts_used < result.parts_total) state.notes.push({ key: 'anki_note_sample', vars: { used: result.parts_used, total: result.parts_total } });
+        state.resume = job.amount === 'auto' && !job.gaps && result.parts_total && result.parts_done.length < result.parts_total
+            ? { done: result.parts_done, left: result.parts_total - result.parts_done.length, total: result.parts_total, instructions: state.instructions } : null;
+        if (result.coverage && !result.guided) state.coverage = result.coverage;
+        else if (!job.append) state.coverage = [];
+        if (result.finished_early) state.notes.push(result.requested ? { key: 'anki_note_finished', vars: { got: fresh.length, requested: result.requested } } : { key: 'anki_note_finished_auto' });
+        else if (result.warning) state.notes.push({ key: 'anki_note_partial', reason: result.warning });
+        else if (job.gaps && !fresh.length) state.notes.push({ key: 'anki_note_no_gaps' });
+        else if (result.requested && fresh.length < result.requested) state.notes.push({ key: result.guided ? 'anki_note_fewer_guided' : 'anki_note_fewer', vars: { got: fresh.length, requested: result.requested } });
+        if (result.limit && !result.finished_early) state.notes.push({ key: 'anki_note_limit', vars: { limit: result.limit } });
+        if (result.graphics_skipped) state.notes.push({ key: 'anki_note_graphics', vars: { count: result.graphics_skipped } });
+        if (state.resume) state.notes.push({ key: 'anki_note_resume', vars: { left: state.resume.left, total: state.resume.total }, resume: true });
+        if (result.requested && !job.append && !result.guided && !result.finished_early && result.parts_used < result.parts_total) state.notes.push({ key: 'anki_note_sample', vars: { used: result.parts_used, total: result.parts_total } });
         if (!job.append) {
-            removed = [];
+            changes = [];
             previewIndex = 0;
             state.mode = 'edit';
             invalid.clear();
         }
         resetView();
         show('review');
-        if (job.append) {
+        if (job.append && fresh.length) {
             notify('success', 'anki_more_done', { count: fresh.length });
-            if (fresh.length) revealCard(fresh[0].id);
+            revealCard(fresh[0].id);
         }
     }
 
-    async function generate(count, append) {
+    async function generate(count, append, extra = {}) {
         const cardType = append ? state.cardType : state.type;
         if (state.sources.some(source => source.selected && !source.selected.length)) return showAlert('err_anki_no_chapters');
         const payload = {
             file_ids: state.sources.map(source => source.file_id), text: state.text, text_name: t('anki_text_name'),
             chapters: Object.fromEntries(state.sources.filter(source => source.selected).map(source => [source.file_id, source.selected])),
-            card_type: cardType, language: state.language, count, instructions: state.instructions,
-            existing: append ? state.cards.concat(removed.map(item => item.card)).map(({ front, back, text, quote }) => ({ front, back, text, quote })) : []
+            card_type: cardType, language: state.language, count, instructions: state.instructions, mode: state.pace,
+            reverse: state.reverse, visuals: state.visuals && !append,
+            existing: append ? state.cards.concat(changes.flatMap(change => (change.kind === 'delete' ? change.cards : []))).map(({ front, back, text, quote, source }) => ({ front, back, text, quote, source })) : [],
+            ...extra
         };
         hideAlert();
-        const buttons = [els.generate, $('ankiMore')];
+        const deckId = append && state.deckId ? state.deckId : newDeckId();
+        const draft = { ...state, job: null, ...(append ? {} : { cards: [], coverage: [], notes: [], resume: null, view: 'setup' }) };
+        const buttons = [els.generate, $('ankiMore'), ...document.querySelectorAll('[data-more-cards]')];
         buttons.forEach(button => { button.disabled = true; });
         try {
-            const data = await api('/api/anki/generate', { json: payload });
-            await finishGeneration({ id: data.job_id, kind: 'generate', append, cardType });
+            await saveDeck();
+            await putDeck(deckId, draft);
+            const data = await api('/api/anki/generate', { json: { ...payload, deck_id: deckId } });
+            const job = {
+                id: data.job_id, kind: 'generate', append, cardType, gaps: payload.only_gaps === true, amount: count === 'auto' ? 'auto' : 'manual',
+                pace: state.pace, visuals: payload.visuals, size: materialChars() / 1000, deckId
+            };
+            if (append) state.deckId = deckId;
+            else putDeck(deckId, { ...draft, job }).catch(() => {});
+            OmniJobs.refresh();
+            await finishGeneration(job);
         } catch (e) {
             jobFailed(e, append ? 'review' : 'setup');
         } finally {
             buttons.forEach(button => { button.disabled = false; });
+            OmniJobs.refresh();
         }
     }
 
@@ -417,6 +610,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function filterCards(filter) {
         if (filter === 'new') return state.cards.filter(card => card.fresh);
+        if (filter === 'key') return state.cards.filter(card => card.weight === 3);
+        if (filter === 'check') return state.cards.filter(card => card.visual || card.weak);
         if (filter === 'own') return state.cards.filter(isOwn);
         if (filter.startsWith('chapter:')) return state.cards.filter(card => card.source?.chapter === filter.slice(8));
         return state.cards;
@@ -436,7 +631,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderToolbar() {
         const options = [['all', t('anki_filter_all', { count: state.cards.length })]];
-        for (const kind of ['new', 'own']) {
+        for (const kind of ['new', 'key', 'check', 'own']) {
             const count = filterCards(kind).length;
             if (count) options.push([kind, t(`anki_filter_${kind}`, { count })]);
         }
@@ -462,8 +657,43 @@ document.addEventListener('DOMContentLoaded', () => {
         return [escapeHtml(card.text).replace(CLOZE, '<mark>$2</mark>'), ''];
     }
 
-    function editorHtml(card) {
+    const sourceOf = id => state.sources.find(source => source.file_id === id);
+    const pictured = source => source && ['pdf', 'image'].includes(source.kind);
+
+    function pictureSource(card) {
+        const own = sourceOf(card.source?.file_id);
+        return pictured(own) ? own : isOwn(card) ? state.sources.find(pictured) : null;
+    }
+
+    function quoteHtml(card) {
         const source = escapeHtml(sourceText(card));
+        const open = sourceOf(card.source?.file_id) ? `<button type="button" class="anki-link" data-place>${escapeHtml(t('anki_show_place'))}</button>` : '';
+        return `<div class="anki-card-source"><p>${source} ${open}</p>${card.quote ? `<blockquote ${open ? 'data-place' : ''}>${escapeHtml(card.quote)}</blockquote>` : ''}${card.visual ? `<p class="anki-warning">${escapeHtml(t('anki_visual_warning'))}</p>` : ''}</div>`;
+    }
+
+    function imageHtml(card) {
+        if (!card.image) return '';
+        const sides = ['front', 'back'].map(side => `<button type="button" data-side="${side}" aria-pressed="${card.image.side === side}">${escapeHtml(t(`anki_image_${side}`))}</button>`).join('');
+        return `
+            <figure class="anki-figure">
+                <img src="${escapeHtml(AnkiPages.cropUrl(card.image))}" alt="${escapeHtml(t('anki_image_alt'))}">
+                <figcaption>
+                    ${card.type === 'basic' ? `<span class="segmented" role="group" aria-label="${escapeHtml(t('anki_image_side'))}">${sides}</span>` : ''}
+                    <button type="button" class="btn btn-ghost btn-small" data-image-remove>${escapeHtml(t('anki_image_remove'))}</button>
+                </figcaption>
+            </figure>
+        `;
+    }
+
+    function actionsHtml(card) {
+        const working = busy.get(card.id);
+        const actions = card.quote ? ACTIONS : ACTIONS.filter(action => action !== 'similar');
+        const buttons = actions.map(action => `<button type="button" class="btn btn-ghost btn-small" data-action="${action}" ${working ? 'disabled' : ''}>${escapeHtml(t(`anki_action_${action}`))}</button>`).join('');
+        const picture = pictureSource(card) ? `<button type="button" class="btn btn-ghost btn-small" data-image-add ${working ? 'disabled' : ''}>${escapeHtml(t(card.image ? 'anki_image_change' : 'anki_image_add'))}</button>` : '';
+        return `<div class="anki-actions">${buttons}${picture}</div>${working ? `<p class="option-hint" role="status">${escapeHtml(t('anki_action_working'))}</p>` : ''}`;
+    }
+
+    function editorHtml(card) {
         return `
             <div class="anki-card-fields" id="ankiFields-${card.id}">
                 ${fieldsOf(card).map(([name, key]) => `
@@ -473,12 +703,19 @@ document.addEventListener('DOMContentLoaded', () => {
                     </label>
                 `).join('')}
                 <p class="anki-card-error" role="alert">${escapeHtml(t(`anki_invalid_${card.type}`))}</p>
+                ${imageHtml(card)}
+                ${actionsHtml(card)}
                 <div class="anki-card-footer">
-                    ${card.quote ? `<details class="anki-card-source"><summary>${source}</summary><blockquote>${escapeHtml(card.quote)}</blockquote></details>` : `<p class="anki-card-source">${source}</p>`}
+                    ${quoteHtml(card)}
                     <button type="button" class="btn btn-ghost btn-small" data-next-card title="${escapeHtml(t('anki_next_card_hint'))}">${escapeHtml(t('anki_next_card'))}</button>
                 </div>
             </div>
         `;
+    }
+
+    function badgesHtml(card) {
+        const badges = [card.visual && 'anki_badge_visual', card.reversed && 'anki_badge_reversed'].filter(Boolean);
+        return badges.map(key => `<span class="anki-badge">${escapeHtml(t(key))}</span>`).join('');
     }
 
     function renderCard(card) {
@@ -495,6 +732,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="anki-card-question">${question || escapeHtml(t('anki_empty_card'))}</span>
                             ${answer ? `<span class="anki-card-answer">${answer}</span>` : ''}
                         </span>
+                        ${badgesHtml(card)}
                         ${card.source?.page ? `<span class="anki-card-page">${escapeHtml(t('anki_page_short', { page: card.source.page }))}</span>` : ''}
                         <svg class="anki-card-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
                     </button>
@@ -513,6 +751,7 @@ document.addEventListener('DOMContentLoaded', () => {
         els.cards.innerHTML = shown.length ? shown.map(renderCard).join('') : `<div class="anki-note"><span>${escapeHtml(empty)}</span></div>`;
         els.cards.querySelectorAll('textarea').forEach(fit);
         renderPagers(cards.length);
+        AnkiMath.paint(els.cards);
     }
 
     function rowOf(id) {
@@ -575,13 +814,37 @@ document.addEventListener('DOMContentLoaded', () => {
         return t(note.key, note.reason ? { reason: errorText(note.reason, { model: '' }) } : note.vars);
     }
 
+    function coverageGroup(group, index) {
+        const share = Math.round(group.covered / group.total * 100);
+        const gaps = group.gaps.map((gap, number) => {
+            const place = gap.page ? `<small>${escapeHtml(t('anki_page_short', { page: gap.page }))}</small>` : '';
+            const text = `${place}<span>${escapeHtml(gap.text)}</span>`;
+            return `<li>${sourceOf(gap.file_id) ? `<button type="button" data-gap="${index}:${number}">${text}</button>` : text}</li>`;
+        }).join('');
+        const title = group.chapter || (state.coverage.length > 1 ? group.file : t('anki_coverage_all'));
+        const head = `<span class="anki-coverage-name">${escapeHtml(title)}</span><span>${group.covered} / ${group.total}</span><span class="progress-track"><span class="progress-bar" style="width:${share}%"></span></span>`;
+        return gaps ? `<details class="anki-coverage-group"><summary>${head}</summary><ul>${gaps}</ul></details>` : `<div class="anki-coverage-group"><div class="anki-coverage-full">${head}</div></div>`;
+    }
+
+    function renderCoverage() {
+        const total = state.coverage.reduce((sum, group) => sum + group.total, 0);
+        els.coverage.classList.toggle('hidden', !total);
+        if (!total) return;
+        const covered = state.coverage.reduce((sum, group) => sum + group.covered, 0);
+        i18n.set($('ankiCoverageTitle'), 'anki_coverage', { covered, total });
+        $('ankiCoverageList').innerHTML = state.coverage.map(coverageGroup).join('');
+        $('ankiFillGaps').classList.toggle('hidden', covered === total || Boolean(state.resume));
+    }
+
     function renderReview() {
         i18n.set(els.cardCount, 'anki_cards', { count: state.cards.length });
         els.deck.value = state.deck;
         els.byChapter.checked = state.byChapter;
         $('ankiByChapterRow').classList.toggle('hidden', chaptersOf().length < 2);
-        els.undo.classList.toggle('hidden', !removed.length);
-        els.notes.innerHTML = state.notes.map(note => `<div class="anki-note"><span>${escapeHtml(noteText(note))}</span></div>`).join('');
+        els.undo.classList.toggle('hidden', !changes.length);
+        if (changes.length) i18n.set(els.undo.querySelector('span'), changes[changes.length - 1].kind === 'delete' ? 'anki_deleted' : 'anki_changed');
+        els.notes.innerHTML = state.notes.map(note => `<div class="anki-note"><span>${escapeHtml(noteText(note))}</span>${note.resume && state.resume ? `<button type="button" class="btn btn-secondary btn-small" data-resume data-more-cards>${escapeHtml(t('anki_resume'))}</button>` : ''}</div>`).join('');
+        renderCoverage();
         els.mode.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', button.dataset.mode === state.mode));
         renderToolbar();
         const previewing = state.mode === 'preview' && visibleCards().length > 0;
@@ -619,12 +882,17 @@ document.addEventListener('DOMContentLoaded', () => {
         els.flipSide.textContent = t(flipped ? 'anki_answer' : 'anki_flip');
         els.flipFront.innerHTML = cloze ? clozeHtml(card.text, number, flipped) : escapeHtml(card.front);
         els.flipBack.textContent = cloze ? '' : card.back;
-        els.flipBack.classList.toggle('hidden', cloze || !flipped);
+        if (card.image) {
+            const side = !cloze && card.image.side === 'front' ? els.flipFront : els.flipBack;
+            side.insertAdjacentHTML('beforeend', `<img src="${escapeHtml(AnkiPages.cropUrl(card.image, 900))}" alt="${escapeHtml(t('anki_image_alt'))}">`);
+        }
+        els.flipBack.classList.toggle('hidden', !flipped || (cloze && !card.image));
         els.flipSource.textContent = sourceText(card);
         els.flipSource.classList.toggle('hidden', !flipped);
         els.position.textContent = `${previewIndex + 1} / ${items.length}`;
         $('ankiPrev').disabled = previewIndex === 0;
         $('ankiNext').disabled = previewIndex === items.length - 1;
+        AnkiMath.paint(els.flip);
     }
 
     function movePreview(step) {
@@ -659,8 +927,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (index < 0) return;
         const row = rowOf(id);
         const neighbour = (row?.nextElementSibling || row?.previousElementSibling)?.dataset.id;
-        removed.push({ index, card: state.cards[index] });
-        state.cards.splice(index, 1);
+        changes.push({ kind: 'delete', index, added: [], cards: state.cards.splice(index, 1) });
         if (view.openId === id) view.openId = null;
         flipped = false;
         renderReview();
@@ -668,15 +935,78 @@ document.addEventListener('DOMContentLoaded', () => {
         save();
     }
 
+    async function waitForCards(id) {
+        for (;;) {
+            const data = await api(`/api/anki/jobs/${encodeURIComponent(id)}`);
+            if (data.status === 'completed') return data.result.cards;
+            if (data.status !== 'processing') throw new ApiError(data.error?.code, data.error?.details);
+            await new Promise(resolve => setTimeout(resolve, POLL_MS));
+        }
+    }
+
+    function revised(card, made) {
+        const kept = { id: card.id, uid: card.uid, image: card.image, visual: card.visual, weight: card.weight ?? made.weight };
+        return { ...made, ...kept, ...(card.quote ? {} : { source: card.source, quote: card.quote }) };
+    }
+
+    async function revise(id, action) {
+        const card = state.cards.find(item => item.id === id);
+        if (!card || busy.has(id)) return;
+        busy.set(id, action);
+        hideAlert();
+        renderList();
+        try {
+            const { type, front, back, text, source, quote } = card;
+            const started = await api('/api/anki/card', { json: { action, language: state.language, card: { type, front, back, text, source, quote } } });
+            const made = (await waitForCards(started.job_id)).map(item => ({ ...item, id: newId() }));
+            const index = state.cards.indexOf(card);
+            if (index < 0) return;
+            const similar = action === 'similar';
+            if (!similar) made[0] = revised(card, made[0]);
+            changes.push({ kind: 'change', index: similar ? index + 1 : index, added: made.map(item => item.id), cards: similar ? [] : [card] });
+            state.cards.splice(similar ? index + 1 : index, similar ? 0 : 1, ...made);
+            if (similar && view.openId === id) view.openId = made[0].id;
+            invalid.delete(id);
+            notify('success', 'anki_action_done');
+        } catch (e) {
+            Toast.error(errorText(e.code, e.details));
+        } finally {
+            busy.delete(id);
+            if (state.view === 'review' && !state.job) renderReview();
+            save();
+        }
+    }
+
+    function undoChange() {
+        const change = changes.pop();
+        if (!change) return;
+        state.cards = state.cards.filter(card => !change.added.includes(card.id));
+        state.cards.splice(change.index, 0, ...change.cards);
+        renderReview();
+        if (change.cards.length) revealCard(change.cards[0].id);
+        save();
+    }
+
+    async function addImage(id) {
+        const card = state.cards.find(item => item.id === id);
+        const source = pictureSource(card);
+        const picked = await AnkiPages.pickImage(source.file_id, card.image?.page || card.source?.page);
+        if (!picked) return;
+        card.image = { ...picked, side: card.image?.side || 'back' };
+        renderList();
+        save();
+    }
+
     async function exportCards(format) {
         hideAlert();
+        await saveDeck();
         const buttons = [$('ankiExport'), $('ankiExportCsv')];
         buttons.forEach(button => { button.disabled = true; });
         try {
             const data = await api('/api/anki/export', {
                 json: {
-                    format, deck_name: state.deck, ui_language: i18n.currentLang, by_chapter: state.byChapter,
-                    cards: state.cards.map(({ type, front, back, text, source }) => ({ type, front, back, text, source }))
+                    format, deck_id: state.deckId, deck_name: state.deck, ui_language: i18n.currentLang, by_chapter: state.byChapter,
+                    cards: state.cards.map(({ type, front, back, text, source, uid, weight, visual, image }) => ({ type, front, back, text, source, uid, weight, visual, image: format === 'apkg' ? image : null }))
                 }
             });
             const link = document.createElement('a');
@@ -693,7 +1023,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 e.details.indexes.forEach(index => invalid.add(state.cards[index].id));
                 setMode('edit');
                 focusCard(state.cards[e.details.indexes[0]].id);
-                Toast.error(escapeHtml(errorText(e.code, e.details)));
+                Toast.error(errorText(e.code, e.details));
             } else showAlert(e.code, e.details);
         } finally {
             buttons.forEach(button => { button.disabled = false; });
@@ -719,7 +1049,7 @@ document.addEventListener('DOMContentLoaded', () => {
             source.selected = chosen.length === source.chapters.length ? null : chosen;
         }
         paintChapters(box);
-        renderSuggestion();
+        renderEstimate();
         save();
     });
     els.sources.addEventListener('toggle', e => {
@@ -727,12 +1057,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (source) source.chaptersOpen = e.target.open;
     }, true);
     els.byChapter.addEventListener('change', () => { state.byChapter = els.byChapter.checked; save(); });
-    $('ankiSuggestionUse').addEventListener('click', () => {
-        state.count = suggestedCount();
-        els.count.value = state.count;
-        renderSuggestion();
-        save();
-    });
     $('ankiAlertClose').addEventListener('click', hideAlert);
     els.ocrEngine.addEventListener('change', () => rapidOptions?.setVisible(els.ocrEngine.value === 'rapid'));
     $('ankiOcrRun').addEventListener('click', runOcr);
@@ -742,21 +1066,34 @@ document.addEventListener('DOMContentLoaded', () => {
         save();
     });
     instructionFields.forEach(field => field.addEventListener('input', () => { state.instructions = field.value; saveSoon(); }));
-    els.text.addEventListener('input', () => { state.text = els.text.value; renderSuggestion(); saveSoon(); });
-    els.type.addEventListener('click', e => {
-        const choice = e.target.closest('.choice');
-        if (!choice) return;
-        state.type = choice.dataset.value;
-        renderSetup();
-        save();
-    });
+    els.text.addEventListener('input', () => { state.text = els.text.value; renderEstimate(); saveSoon(); });
+    for (const [group, name] of [[els.type, 'type'], [els.amount, 'amount'], [els.pace, 'pace']]) {
+        group.addEventListener('click', e => {
+            const choice = e.target.closest('.choice');
+            if (!choice) return;
+            state[name] = choice.dataset.value;
+            renderSetup();
+            if (choice.dataset.value === 'manual') els.count.focus();
+            save();
+        });
+    }
+    els.reverse.addEventListener('change', () => { state.reverse = els.reverse.checked; save(); });
+    els.visuals.addEventListener('change', () => { state.visuals = els.visuals.checked; renderEstimate(); save(); });
     els.language.addEventListener('change', () => { state.language = els.language.value; save(); });
-    els.count.addEventListener('input', () => { state.count = els.count.value; renderSuggestion(); saveSoon(); });
+    els.count.addEventListener('input', () => { state.count = els.count.value; renderEstimate(); saveSoon(); });
     els.generate.addEventListener('click', () => {
-        const count = readCount(els.count);
+        const count = state.amount === 'auto' ? 'auto' : readCount(els.count);
         if (!count) return;
-        if (state.cards.length && !confirm(t('anki_replace_confirm', { count: state.cards.length }))) return;
         generate(count, false);
+    });
+    els.deckList.addEventListener('click', async e => {
+        const open = e.target.closest('[data-deck]');
+        const remove = e.target.closest('[data-deck-remove]');
+        if (open) return openDeck(open.dataset.deck);
+        if (!remove || !confirm(t('anki_deck_remove_confirm'))) return;
+        await api(deckUrl(remove.dataset.deckRemove), { method: 'DELETE' }).catch(error => showAlert(error.code, error.details));
+        renderDecks();
+        OmniJobs.refresh();
     });
     els.toReview.addEventListener('click', () => { hideAlert(); show('review'); });
     els.cancel.addEventListener('click', () => {
@@ -788,8 +1125,36 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!id) return;
         if (e.target.closest('[data-delete]')) deleteCard(id);
         else if (e.target.closest('[data-next-card]')) openNext(id);
+        else if (e.target.closest('[data-action]')) revise(id, e.target.closest('[data-action]').dataset.action);
+        else if (e.target.closest('[data-image-add]')) addImage(id);
+        else if (e.target.closest('[data-image-remove]')) changeImage(id, null);
+        else if (e.target.closest('[data-side]')) changeImage(id, e.target.closest('[data-side]').dataset.side);
+        else if (e.target.closest('[data-place]')) showPlace(id);
         else if (e.target.closest('[data-toggle]')) toggleCard(id);
     });
+    function changeImage(id, side) {
+        const card = state.cards.find(item => item.id === id);
+        card.image = side ? { ...card.image, side } : null;
+        renderList();
+        save();
+    }
+
+    function showPlace(id) {
+        const card = state.cards.find(item => item.id === id);
+        AnkiPages.showSource(card.source, card.quote);
+    }
+
+    els.notes.addEventListener('click', e => {
+        if (e.target.closest('[data-resume]')) generate('auto', true, { done: state.resume.done, instructions: state.resume.instructions });
+    });
+    els.coverage.addEventListener('click', e => {
+        const place = e.target.closest('[data-gap]');
+        if (!place) return;
+        const [group, number] = place.dataset.gap.split(':').map(Number);
+        const gap = state.coverage[group].gaps[number];
+        AnkiPages.showSource(gap, gap.text);
+    });
+    $('ankiFillGaps').addEventListener('click', () => generate('auto', true, { only_gaps: true, instructions: '' }));
     els.cards.addEventListener('keydown', e => {
         const id = e.target.closest('[data-id]')?.dataset.id;
         if (!id || !e.target.dataset.field) return;
@@ -811,14 +1176,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     els.search.addEventListener('input', () => { view.query = els.search.value; applyFilter(); });
     els.filter.addEventListener('change', () => { view.filter = els.filter.value; applyFilter(); });
-    $('ankiUndoBtn').addEventListener('click', () => {
-        const item = removed.pop();
-        if (!item) return;
-        state.cards.splice(item.index, 0, item.card);
-        renderReview();
-        revealCard(item.card.id);
-        save();
-    });
+    $('ankiUndoBtn').addEventListener('click', undoChange);
     els.flip.addEventListener('click', () => { flipped = !flipped; renderPreview(); });
     $('ankiPrev').addEventListener('click', () => movePreview(-1));
     $('ankiNext').addEventListener('click', () => movePreview(1));
@@ -839,9 +1197,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (count) generate(count, true);
     });
     $('ankiAdd').addEventListener('click', () => {
-        const id = crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
+        const id = newId();
         const fields = state.cardType === 'cloze' ? { text: '' } : { front: '', back: '' };
-        state.cards.push({ id, type: state.cardType, ...fields, source: { file: '', page: null } });
+        state.cards.push({ id, uid: `own-${id}`, type: state.cardType, ...fields, source: { file: '', page: null } });
         setMode('edit');
         focusCard(id);
     });
@@ -872,6 +1230,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('languagechange', () => {
         renderLanguages();
         renderSources();
+        renderDecks();
         if (rapidOptions) loadEngines();
         if (alertShown) els.alertText.textContent = errorText(alertShown.code, alertShown.details);
         if (state.view === 'review' && !state.job) renderReview();
@@ -881,7 +1240,11 @@ document.addEventListener('DOMContentLoaded', () => {
         state.sources.forEach(source => fetch(`/api/files/${encodeURIComponent(source.file_id)}/touch`, { method: 'POST' }).catch(() => {}));
     }
     setInterval(keepAlive, KEEPALIVE_MS);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAlive(); });
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') return keepAlive();
+        save();
+        saveDeck({ keepalive: JSON.stringify(state).length < KEEPALIVE_BYTES });
+    });
 
     async function refreshSources() {
         const checked = await Promise.all(state.sources.map(source => api(`/api/anki/sources/${encodeURIComponent(source.file_id)}`).then(fresh => ({ ...source, ...fresh })).catch(e => (e.code === 'err_file_missing' ? null : source))));
@@ -906,6 +1269,10 @@ document.addEventListener('DOMContentLoaded', () => {
         renderLanguages();
         const job = state.job;
         const query = new URLSearchParams(location.search);
+        if (query.get('deck')) {
+            history.replaceState(null, '', location.pathname);
+            return openDeck(query.get('deck'));
+        }
         const handoff = query.get('job') ? { job_id: query.get('job') } : query.get('file') ? { file_id: query.get('file') } : null;
         if (handoff) {
             if (handoff.file_id) {
@@ -914,8 +1281,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             history.replaceState(null, '', location.pathname);
             if (job) api(`/api/cancel/${encodeURIComponent(job.id)}`, { method: 'POST' }).catch(() => {});
-            Object.assign(state, { job: null, sources: [], text: '', instructions: '' });
-            if (!state.cards.length) state.deck = '';
+            await saveDeck();
+            Object.assign(state, blank());
             show('setup');
             els.drop.classList.add('uploading');
             try {

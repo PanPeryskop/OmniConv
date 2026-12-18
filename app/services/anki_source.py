@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
 
-from . import pdf_chapters
+from . import anki_bold, pdf_chapters
 from .ocr import IMAGE_EXTENSIONS, OCRService
 
 IMAGE_FORMATS = tuple(sorted(ext.lstrip('.') for ext in IMAGE_EXTENSIONS))
@@ -9,6 +9,9 @@ SUPPORTED_FORMATS = ('pdf', 'docx', 'txt') + IMAGE_FORMATS
 OCR_KINDS = ('pdf', 'image')
 SPARSE_PAGE_CHARS = 20
 SCAN_COVER = 0.5
+GRAPHIC_COVER = 0.06
+MIN_SHAPE = 4
+MIN_SHAPES = 8
 PART_CHARS = 1500
 MAX_HEADING = 90
 HEADING_RE = re.compile(
@@ -46,6 +49,20 @@ def letters(text):
 
 def as_segments(pages):
     return [{'page': page, 'text': text} for page, text in pages if letters(text)]
+
+
+def pdf_lines(page, flags):
+    import fitz
+    for block in page.get_text('dict', flags=flags & ~fitz.TEXT_PRESERVE_IMAGES)['blocks']:
+        for line in block.get('lines', ()):
+            yield [(span['text'], bool(span['flags'] & fitz.TEXT_FONT_BOLD)) for span in line['spans']]
+
+
+def add_bold(material):
+    bold = material.pop('bold', {})
+    for segment in material['segments']:
+        segment['bold'] = bold.get(segment['page'], [])
+    return material
 
 
 def is_heading(line, titles):
@@ -129,6 +146,20 @@ def page_needs_ocr(page, text):
     return bool(area) and cover >= area * SCAN_COVER
 
 
+def has_graphics(page):
+    import fitz
+    area = page.rect.get_area()
+    if not area:
+        return False
+    kinds = {}
+    for kind, box in page.get_bboxlog():
+        kinds.setdefault('image' if 'image' in kind else 'path' if 'path' in kind else 'other', []).append(fitz.Rect(box) & page.rect)
+    if sum(box.get_area() for box in kinds.get('image', [])) >= area * GRAPHIC_COVER:
+        return True
+    shapes = [box for box in kinds.get('path', []) if not box.is_empty and box.width > MIN_SHAPE and box.height > MIN_SHAPE and box.get_area() < area * SCAN_COVER]
+    return len(shapes) >= MIN_SHAPES
+
+
 def read_pdf(path):
     import fitz
     try:
@@ -138,21 +169,25 @@ def read_pdf(path):
     with doc:
         if doc.needs_pass:
             raise AnkiError('err_pdf_password', 'PDF is password protected')
-        pages, missing = [], []
+        pages, missing, visual, bold = [], [], [], {}
+        flags = (fitz.TEXTFLAGS_TEXT | fitz.TEXT_DEHYPHENATE) & ~fitz.TEXT_PRESERVE_LIGATURES
         headings = [{'page': page, 'title': clean_text(title), 'top': depth == 1} for depth, title, page in doc.get_toc(simple=True)]
         for page in doc:
-            text = clean_text(page.get_text(flags=fitz.TEXTFLAGS_TEXT | fitz.TEXT_DEHYPHENATE))
+            text = clean_text(page.get_text(flags=flags))
             pages.append((page.number + 1, text))
+            bold[page.number + 1] = anki_bold.phrases(pdf_lines(page, flags))
             if page_needs_ocr(page, text):
                 missing.append(page.number + 1)
-        return {'segments': as_segments(pages), 'missing': missing, 'pages': doc.page_count, 'headings': headings}
+            elif has_graphics(page):
+                visual.append(page.number + 1)
+        return {'segments': as_segments(pages), 'missing': missing, 'visual': visual, 'bold': bold, 'pages': doc.page_count, 'headings': headings}
 
 
 def read_docx(path):
     from docx import Document
     from docx.table import Table
     try:
-        blocks, headings = [], []
+        blocks, headings, bold = [], [], []
         for block in Document(path).iter_inner_content():
             if isinstance(block, Table):
                 for row in block.rows:
@@ -160,12 +195,13 @@ def read_docx(path):
                     blocks.append(' | '.join(cell for cell in cells if cell))
             else:
                 blocks.append(block.text)
+                bold += anki_bold.phrases([[(run.text, bool(run.bold)) for run in block.runs]])
                 style = getattr(block.style, 'name', None) or ''
                 if block.text.strip() and style.startswith('Heading'):
                     headings.append({'page': None, 'title': block.text.strip(), 'top': style == 'Heading 1'})
     except Exception as e:
         raise AnkiError('err_anki_damaged', 'The DOCX could not be opened') from e
-    return {'segments': as_segments([(None, clean_text('\n'.join(blocks)))]), 'headings': headings}
+    return {'segments': as_segments([(None, clean_text('\n'.join(blocks)))]), 'headings': headings, 'bold': {None: bold}}
 
 
 def read_txt(path):
@@ -196,7 +232,7 @@ READERS = {'pdf': read_pdf, 'docx': read_docx, 'txt': read_txt, 'image': read_im
 
 
 def build_material(kind, found, path=None):
-    material = add_units({'kind': kind, 'segments': [], 'missing': [], 'pages': None, 'headings': [], **found})
+    material = add_bold(add_units({'kind': kind, 'segments': [], 'missing': [], 'visual': [], 'pages': None, 'headings': [], **found}))
     return {**material, 'chapters': detect_chapters(material, path)}
 
 
@@ -248,5 +284,6 @@ def describe(material):
         'pages': material['pages'],
         'chars': sum(len(segment['text']) for segment in material['segments']),
         'missing_pages': len(material['missing']),
+        'visual_pages': material['visual'],
         'status': status_of(material),
     }

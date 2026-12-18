@@ -1,0 +1,158 @@
+const AnkiPages = (() => {
+    const WIDTH = 1100;
+    const MIN_SIZE = 0.02;
+    const CLOSE_ICON = '<svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+    const ARROWS = { '-1': 'M15 18l-6-6 6-6', 1: 'M9 18l6-6-6-6' };
+    let dialog = null;
+    let finish = null;
+    let shown = null;
+    let start = null;
+
+    const base = file => `/api/anki/sources/${encodeURIComponent(file)}`;
+
+    function pageUrl(file, page, extra = {}) {
+        return `${base(file)}/page/${page || 1}?${new URLSearchParams({ w: WIDTH, ...extra })}`;
+    }
+
+    function cropUrl(image, width = 600) {
+        const [x0, y0, x1, y1] = image.crop;
+        return pageUrl(image.file_id, image.page, { w: width, x0, y0, x1, y1 });
+    }
+
+    async function get(url) {
+        const response = await fetch(url, { cache: 'no-store' });
+        const body = await response.json();
+        if (!body.success) throw new Error(body.error?.code);
+        return body.data;
+    }
+
+    function build() {
+        dialog = document.createElement('dialog');
+        dialog.className = 'anki-dialog';
+        dialog.innerHTML = `
+            <div class="anki-dialog-head">
+                <h2 class="anki-dialog-title" id="ankiDialogTitle"></h2>
+                <div class="anki-pager" data-pages></div>
+                <button type="button" class="icon-btn" data-close>${CLOSE_ICON}</button>
+            </div>
+            <p class="option-hint" data-hint></p>
+            <div class="anki-dialog-body" data-body></div>
+        `;
+        dialog.setAttribute('aria-labelledby', 'ankiDialogTitle');
+        document.getElementById('ankiApp').appendChild(dialog);
+        dialog.addEventListener('click', e => {
+            const step = e.target.closest('[data-step]');
+            const crop = e.target.closest('[data-crop]');
+            if (e.target === dialog || e.target.closest('[data-close]')) dialog.close();
+            else if (step) open({ ...shown, page: shown.page + Number(step.dataset.step), quote: '' });
+            else if (crop) choose(shown.crops[Number(crop.dataset.crop)]);
+        });
+        dialog.addEventListener('close', () => { finish?.(null); finish = null; });
+        dialog.addEventListener('pointerdown', startDrawing);
+        dialog.addEventListener('pointermove', draw);
+        dialog.addEventListener('pointerup', stopDrawing);
+        dialog.addEventListener('pointercancel', () => { start = null; });
+    }
+
+    const part = name => dialog.querySelector(`[data-${name}]`);
+
+    function choose(crop) {
+        const done = finish;
+        finish = null;
+        done?.({ file_id: shown.file, page: shown.page, crop });
+        dialog.close();
+    }
+
+    function point(e) {
+        const box = part('page').getBoundingClientRect();
+        const clamp = value => Math.max(0, Math.min(1, value));
+        return [clamp((e.clientX - box.left) / box.width), clamp((e.clientY - box.top) / box.height)];
+    }
+
+    const area = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+    const place = ([x0, y0, x1, y1]) => `left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%`;
+
+    function startDrawing(e) {
+        if (!shown?.picking || e.button || !e.target.closest('[data-page]') || e.target.closest('[data-crop]')) return;
+        e.preventDefault();
+        start = point(e);
+        part('page').setPointerCapture(e.pointerId);
+    }
+
+    function draw(e) {
+        if (!start) return;
+        const frame = part('frame');
+        frame.hidden = false;
+        frame.style.cssText = place(area(start, point(e)));
+    }
+
+    function stopDrawing(e) {
+        if (!start) return;
+        const crop = area(start, point(e));
+        start = null;
+        part('frame').hidden = true;
+        if (crop[2] - crop[0] >= MIN_SIZE && crop[3] - crop[1] >= MIN_SIZE) choose(crop.map(value => Math.round(value * 10000) / 10000));
+    }
+
+    function pagesHtml() {
+        if (shown.pages < 2) return '';
+        const button = (step, key) => `<button type="button" class="icon-btn" data-step="${step}" aria-label="${escapeHtml(t(key))}" title="${escapeHtml(t(key))}" ${shown.page + step < 1 || shown.page + step > shown.pages ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="${ARROWS[step]}"/></svg></button>`;
+        return `${button(-1, 'anki_page_prev')}<span>${escapeHtml(t('anki_page_of', { page: shown.page, pages: shown.pages }))}</span>${button(1, 'anki_page_next')}`;
+    }
+
+    function paintPage() {
+        const boxes = shown.crops.map((crop, index) => `<button type="button" class="anki-crop" data-crop="${index}" style="${place(crop)}" aria-label="${escapeHtml(t('anki_crop_add', { number: index + 1 }))}"></button>`).join('');
+        const url = pageUrl(shown.file, shown.page, shown.quote ? { quote: shown.quote } : {});
+        part('body').innerHTML = `<div class="anki-page ${shown.picking ? 'is-picking' : ''}" data-page><img src="${escapeHtml(url)}" alt="${escapeHtml(t('anki_page_alt', { page: shown.page }))}" draggable="false">${boxes}<div class="anki-frame" data-frame hidden></div></div>`;
+        part('pages').innerHTML = pagesHtml();
+        part('hint').textContent = shown.picking ? t(shown.crops.length ? 'anki_pick_hint' : 'anki_pick_hint_none') : '';
+    }
+
+    function paintText(found) {
+        part('pages').innerHTML = '';
+        part('hint').textContent = '';
+        part('body').innerHTML = `<p class="anki-excerpt">${escapeHtml(found.before)}<mark>${escapeHtml(found.quote)}</mark>${escapeHtml(found.after)}</p>`;
+        part('body').querySelector('mark').scrollIntoView({ block: 'center' });
+    }
+
+    async function open(next) {
+        if (!dialog) build();
+        shown = { crops: [], pages: 1, ...next };
+        const current = shown;
+        dialog.querySelector('h2').textContent = t(shown.picking ? 'anki_pick_title' : 'anki_place_title');
+        part('close').setAttribute('aria-label', t('close'));
+        if (!dialog.open) {
+            part('body').innerHTML = '';
+            part('pages').innerHTML = '';
+            part('hint').textContent = '';
+            dialog.showModal();
+        }
+        try {
+            if (shown.picking) {
+                const found = await get(`${base(shown.file)}/graphics/${shown.page}`);
+                Object.assign(current, found);
+            } else if (!shown.known) {
+                const found = await get(`${base(shown.file)}/place?${new URLSearchParams({ unit: shown.unit, quote: shown.quote || '' })}`);
+                if (shown !== current) return;
+                if (!found.visual) return paintText(found);
+                Object.assign(current, { page: found.page || 1, pages: found.pages || 1, known: true });
+            }
+            if (shown === current) paintPage();
+        } catch (e) {
+            if (shown === current) part('hint').textContent = t('err_anki_source_gone');
+        }
+    }
+
+    function showSource({ file_id: file, unit, page }, quote) {
+        return open({ file, unit: unit || page || 1, quote });
+    }
+
+    function pickImage(file, page) {
+        return new Promise(resolve => {
+            finish = resolve;
+            open({ file, page: page || 1, picking: true });
+        });
+    }
+
+    return { showSource, pickImage, cropUrl };
+})();

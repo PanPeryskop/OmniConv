@@ -2,18 +2,26 @@ import csv
 import hashlib
 import html
 import re
+import tempfile
+from pathlib import Path
 
 from .anki_cards import CARD_TYPES, CLOZE_RE, letters, plain_cloze
 from .anki_source import AnkiError
 
 FORMATS = ('apkg', 'csv')
-MAX_CARDS = 1000
+MAX_CARDS = 3000
 MAX_FIELD = 10000
 MAX_NAME = 100
 DEFAULT_DECK = 'OmniConv'
 BASIC_MODEL_ID = 1607392811
 CLOZE_MODEL_ID = 1607392812
 PAGE_LABELS = {'en': 'p.', 'pl': 's.', 'de': 'S.'}
+TAG_LABELS = {
+    'en': {'chapter': 'chapter', 'page': 'page', 'weight': 'weight', 'visual': 'from_image'},
+    'pl': {'chapter': 'rozdział', 'page': 'strona', 'weight': 'waga', 'visual': 'z_obrazka'},
+    'de': {'chapter': 'Kapitel', 'page': 'Seite', 'weight': 'Gewicht', 'visual': 'aus_Bild'},
+}
+UID_RE = re.compile(r'[0-9A-Za-z_-]{1,64}')
 SOURCE_HTML = '{{#Source}}<div class="source">{{Source}}</div>{{/Source}}'
 CARD_CSS = (
     '.card { font-family: arial; font-size: 20px; line-height: 1.5; text-align: center; color: black; background-color: white; }\n'
@@ -44,9 +52,13 @@ def checked_card(card):
     if card['type'] == 'cloze' and not (valid_cloze(fields['text']) and letters(plain_cloze(fields['text']))):
         return None
     source = card.get('source') if isinstance(card.get('source'), dict) else {}
-    page = source.get('page')
+    page, weight, uid = source.get('page'), card.get('weight'), card.get('uid')
     return {
         'type': card['type'], **fields,
+        'uid': uid if isinstance(uid, str) and UID_RE.fullmatch(uid) else None,
+        'weight': weight if weight in (1, 2, 3) and not isinstance(weight, bool) else None,
+        'visual': card.get('visual') is True,
+        'image': card['image'] if isinstance(card.get('image'), dict) and isinstance(card['image'].get('data'), bytes) else None,
         'source': {
             'file': str(source.get('file') or '')[:300],
             'chapter': str(source.get('chapter') or '').strip()[:MAX_NAME],
@@ -71,6 +83,12 @@ def source_label(source, language='en'):
     if source['file'] and source['page']:
         return f'{source["file"]}, {PAGE_LABELS.get(language, PAGE_LABELS["en"])} {source["page"]}'
     return source['file']
+
+
+def card_tags(card, language='en'):
+    labels, source = TAG_LABELS.get(language, TAG_LABELS['en']), card['source']
+    values = {'chapter': re.sub(r'[\s:"]+', '_', source['chapter']).strip('_'), 'page': source['page'], 'weight': card['weight']}
+    return [f'{labels[name]}::{value}' for name, value in values.items() if value] + ([labels['visual']] if card['visual'] else [])
 
 
 def as_html(text):
@@ -105,30 +123,63 @@ def chapter_deck(title, card, by_chapter):
     return f'{title}::{chapter}' if chapter else title
 
 
+def note_ids(title, cards):
+    import genanki
+    seen, ids = {}, []
+    for card in cards:
+        base = ('omniconv', card['uid']) if card['uid'] else (title, card['type'], *card_values(card))
+        seen[base] = seen.get(base, 0) + 1
+        ids.append(genanki.guid_for(*base, *([seen[base]] if seen[base] > 1 else [])))
+    return ids
+
+
+def write_media(folder, card):
+    if not card['image']:
+        return None
+    name = f'omniconv_{hashlib.sha256(card["image"]["data"]).hexdigest()[:20]}.png'
+    Path(folder, name).write_bytes(card['image']['data'])
+    return name
+
+
 def write_apkg(path, title, cards, language='en', by_chapter=False):
+    with tempfile.TemporaryDirectory() as folder:
+        write_package(path, title, cards, language, by_chapter, folder)
+
+
+def write_package(path, title, cards, language, by_chapter, folder):
     import genanki
     models = build_models()
-    decks = {}
-    for card in cards:
-        values, name = card_values(card), chapter_deck(title, card, by_chapter)
+    decks, media = {}, []
+    for card, guid in zip(cards, note_ids(title, cards), strict=True):
+        values, name = [as_html(value) for value in card_values(card)], chapter_deck(title, card, by_chapter)
+        source, picture = as_html(source_label(card['source'], language)), write_media(folder, card)
+        if picture:
+            media.append(str(Path(folder, picture)))
+            tag = f'<img src="{picture}">'
+            if card['type'] == 'basic':
+                side = 0 if card['image']['side'] == 'front' else 1
+                values[side] += f'<br>{tag}'
+            else:
+                source = f'{tag}<br>{source}'
         deck = decks.setdefault(name, genanki.Deck(deck_id(name), name))
         deck.add_note(genanki.Note(
             model=models[card['type']],
-            fields=[as_html(value) for value in values + [source_label(card['source'], language)]],
-            guid=genanki.guid_for(title, card['type'], *values),
+            fields=[*values, source], guid=guid, tags=card_tags(card, language),
         ))
-    genanki.Package(list(decks.values())).write_to_file(path)
+    package = genanki.Package(list(decks.values()))
+    package.media_files = sorted(set(media))
+    package.write_to_file(path)
 
 
 def write_csv(path, title, cards, language='en', by_chapter=False):
     if len({card['type'] for card in cards}) > 1:
         raise AnkiError('err_anki_mixed_csv', 'CSV needs cards of one type')
-    columns = ['Text', 'Source'] if cards[0]['type'] == 'cloze' else ['Front', 'Back', 'Source']
+    columns = ['Text', 'Source', 'Tags'] if cards[0]['type'] == 'cloze' else ['Front', 'Back', 'Source', 'Tags']
     with open(path, 'w', encoding='utf-8', newline='') as handle:
-        handle.write(f'#separator:Comma\n#html:false\n#columns:{",".join(columns)}\n')
+        handle.write(f'#separator:Comma\n#html:false\n#columns:{",".join(columns)}\n#tags column:{len(columns)}\n')
         writer = csv.writer(handle)
         for card in cards:
-            writer.writerow(card_values(card) + [source_label(card['source'], language)])
+            writer.writerow(card_values(card) + [source_label(card['source'], language), ' '.join(card_tags(card, language))])
 
 
 WRITERS = {'apkg': write_apkg, 'csv': write_csv}

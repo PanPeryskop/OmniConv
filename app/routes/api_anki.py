@@ -1,12 +1,15 @@
+import io
+import json
 import logging
 import os
 import threading
 
-from flask import Blueprint, current_app, request
+from flask import Blueprint, current_app, request, send_file
 from werkzeug.utils import secure_filename
 
-from ..services import anki_export, anki_source
-from ..services.anki_cards import CARD_TYPES, LANGUAGES, MAX_COUNT, CardGenerator
+from ..services import anki_export, anki_source, anki_view, anki_visual
+from ..services.anki_cards import ACTIONS, CARD_TYPES, LANGUAGES, MAX_COUNT, MODES, CardGenerator, locate
+from ..services.anki_decks import decks
 from ..services.anki_source import AnkiError
 from ..services.job_registry import registry
 from ..services.llm import LLMService
@@ -21,9 +24,10 @@ anki_bp = Blueprint('anki', __name__)
 
 MAX_TEXT = 1_000_000
 MAX_SOURCES = 20
-MAX_EXISTING = 1000
+MAX_EXISTING = 3000
 MAX_INSTRUCTIONS = 1000
-PROGRESS_FIELDS = ('phase', 'cards_ready', 'cards_wanted', 'parts_seen', 'parts_total')
+PROGRESS_FIELDS = ('phase', 'cards_ready', 'cards_wanted', 'parts_seen', 'parts_total', 'parts_done')
+MAX_PARTS = 5000
 OCR_OPTIONS = ('ocr_engine', 'ocr_quality', 'ocr_script')
 STATUS_ERRORS = {'llm_offline': 'err_anki_llm_offline', 'llm_model_missing': 'err_anki_model_missing'}
 ERROR_STATUS = {'err_anki_llm_offline': 503, 'err_anki_model_missing': 503, 'err_file_missing': 404}
@@ -49,8 +53,22 @@ def public_source(file_id):
     return {'file_id': file_id, 'filename': job['original_filename'], **anki_source.describe(job['anki'])}
 
 
+def source_job(path, filename, material):
+    return {
+        'status': 'uploaded', 'input_path': path, 'original_filename': filename, 'progress': 0,
+        'file_type': 'image' if material['kind'] == 'image' else 'document', 'output_formats': [], 'anki': material,
+    }
+
+
+def restore_source(file_id):
+    saved = decks.source(file_id, client_id()) if isinstance(file_id, str) and file_id not in conversion_jobs else None
+    if saved:
+        conversion_jobs[file_id] = source_job(saved['path'], saved['name'], saved['material'])
+    return conversion_jobs.owned(file_id)
+
+
 def owned_source(file_id):
-    job = conversion_jobs.owned(file_id)
+    job = conversion_jobs.owned(file_id) or restore_source(file_id)
     if not job or 'anki' not in job or not os.path.exists(job.get('input_path', '')):
         raise AnkiError('err_file_missing', 'File not found')
     return job
@@ -59,10 +77,7 @@ def owned_source(file_id):
 def add_source(path, filename, kind, chapters=None):
     material = anki_source.set_chapters(anki_source.extract(path, kind), chapters)
     file_id = generate_file_id()
-    conversion_jobs[file_id] = {
-        'status': 'uploaded', 'input_path': path, 'original_filename': filename, 'progress': 0,
-        'file_type': 'image' if kind == 'image' else 'document', 'output_formats': [], 'anki': material,
-    }
+    conversion_jobs[file_id] = source_job(path, filename, material)
     touch_file(file_id)
     return public_source(file_id)
 
@@ -122,12 +137,16 @@ def get_source(file_id):
     return api_response(data=public_source(file_id))
 
 
-def start_job(stage, worker, target, *args, input_path=None):
+def start_job(stage, worker, target, *args, input_path=None, deck=None):
     job_id = generate_file_id()
     job = {'status': 'processing', 'job_id': job_id, 'stage': stage, 'progress': 0, 'anki_result': {}, '_worker': worker}
     if input_path:
         job['input_path'] = input_path
     conversion_jobs[job_id] = job
+    owner = client_id()
+    if deck:
+        registry.forget_deck_runs(owner, deck['id'])
+        registry.start(job_id, owner, 'anki', deck['title'], src=deck['id'], dst='cards')
 
     def run():
         try:
@@ -135,6 +154,9 @@ def start_job(stage, worker, target, *args, input_path=None):
             if job.get('cancel_requested') or result is None:
                 raise AnkiError('err_cancelled', 'Cancelled')
             job['anki_result'] = result
+            if deck:
+                decks.attach(deck['id'], owner, job_id, result)
+                registry.complete(job_id, None)
             job['progress'] = 100
             job['status'] = 'completed'
         except Exception as e:
@@ -145,6 +167,8 @@ def start_job(stage, worker, target, *args, input_path=None):
             job['error_code'] = code
             job['error_details'] = getattr(e, 'details', {})
             job['status'] = 'cancelled' if code == 'err_cancelled' else 'failed'
+            if deck:
+                registry.fail(job_id, error_code=code, cancelled=code == 'err_cancelled')
         finally:
             job.pop('_worker', None)
 
@@ -201,7 +225,7 @@ def generation_sources(data):
         status = anki_source.status_of(job['anki'])
         if status in ('needs_ocr', 'empty'):
             raise AnkiError(f'err_anki_{status}', 'The file has no text', name=job['original_filename'])
-        sources.append({**selected_material(job['anki'], picked.get(file_id)), 'name': job['original_filename']})
+        sources.append({**selected_material(job['anki'], picked.get(file_id)), 'name': job['original_filename'], 'id': file_id, 'path': job['input_path']})
     text = data.get('text') if isinstance(data.get('text'), str) else ''
     if len(text) > MAX_TEXT:
         raise AnkiError('err_anki_text_too_long', 'The text is too long', max=MAX_TEXT)
@@ -217,23 +241,35 @@ def generation_sources(data):
 def existing_cards(data):
     cards = data.get('existing') if isinstance(data.get('existing'), list) else []
     names = ('front', 'back', 'text', 'quote')
-    return [{name: card[name][:2000] for name in names if isinstance(card.get(name), str)} for card in cards[:MAX_EXISTING] if isinstance(card, dict)]
+    return [{
+        **{name: card[name][:2000] for name in names if isinstance(card.get(name), str)},
+        'source': {key: card['source'].get(key) for key in ('file', 'unit')} if isinstance(card.get('source'), dict) else {},
+    } for card in cards[:MAX_EXISTING] if isinstance(card, dict)]
+
+
+def require_model():
+    model = LLMService.anki_model()
+    status = LLMService().model_status(model, max_age=2)
+    if status != 'ok':
+        raise AnkiError(STATUS_ERRORS[status], 'The flashcard model is not available', model=model)
 
 
 @anki_bp.route('/anki/generate', methods=['POST'])
 def generate_cards():
     data = json_body()
     card_type, language, count = data.get('card_type', 'basic'), data.get('language', 'auto'), data.get('count', 20)
-    if card_type not in CARD_TYPES or language not in LANGUAGES:
+    mode, only_gaps = data.get('mode', 'thorough'), data.get('only_gaps') is True
+    reverse, visuals = data.get('reverse') is True, data.get('visuals') is True
+    if card_type not in CARD_TYPES or language not in LANGUAGES or mode not in MODES:
         raise AnkiError('err_anki_options', 'Unknown card type or language')
-    if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= MAX_COUNT:
+    if count == 'auto' or only_gaps:
+        count = None
+    elif not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= MAX_COUNT:
         raise AnkiError('err_anki_count', 'Invalid number of cards', max=MAX_COUNT)
     sources = generation_sources(data)
-    model = LLMService.anki_model()
-    status = LLMService().model_status(model, max_age=2)
-    if status != 'ok':
-        raise AnkiError(STATUS_ERRORS[status], 'The flashcard model is not available', model=model)
+    require_model()
     generator = CardGenerator()
+    done = [part for part in data['done'][:MAX_PARTS] if isinstance(part, str)] if isinstance(data.get('done'), list) else []
     existing = existing_cards(data)
     instructions = data['instructions'][:MAX_INSTRUCTIONS] if isinstance(data.get('instructions'), str) else ''
 
@@ -241,23 +277,113 @@ def generate_cards():
         def report(**values):
             job.update(values)
             if job.get('cards_wanted'):
-                job['progress'] = job['cards_ready'] * 100 // job['cards_wanted']
+                job['progress'] = min(99, job['cards_ready'] * 100 // job['cards_wanted'])
+            elif job.get('parts_total'):
+                job['progress'] = min(95, job.get('parts_seen', 0) * 95 // job['parts_total'])
+            registry.progress(job['job_id'], job['progress'])
 
         generator.on_progress = report
-        return generator.generate(sources, card_type, language, count, existing, instructions)
+        return generator.generate(sources, card_type, language, count, existing, instructions, mode, done, only_gaps, reverse, visuals)
 
-    return start_job('generate', generator, generate)
+    deck = decks.owned(data['deck_id'], client_id()) if isinstance(data.get('deck_id'), str) else None
+    return start_job('generate', generator, generate, deck=deck)
+
+
+def card_passages(card):
+    source = card.get('source') if isinstance(card.get('source'), dict) else {}
+    quote = card['quote'] if isinstance(card.get('quote'), str) else ''
+    if isinstance(source.get('file_id'), str) and (conversion_jobs.owned(source['file_id']) or restore_source(source['file_id'])):
+        job = owned_source(source['file_id'])
+        passages = [{
+            'file': job['original_filename'], 'file_id': source['file_id'], 'page': segment['page'], 'unit': segment['unit'],
+            'chapter': str(source.get('chapter') or ''), 'text': segment['text'],
+        } for segment in job['anki']['segments'] if segment['unit'] == source.get('unit')]
+        if passages and locate(quote, passages):
+            return passages
+    text = '\n'.join(value for value in (quote, *(card.get(name) for name in ('front', 'back', 'text'))) if isinstance(value, str) and value.strip())
+    return [{**{key: source.get(key) for key in ('file', 'file_id', 'page', 'unit')}, 'chapter': str(source.get('chapter') or ''), 'text': text[:5000]}]
+
+
+@anki_bp.route('/anki/card', methods=['POST'])
+def revise_card():
+    data = json_body()
+    card, action, language = data.get('card'), data.get('action'), data.get('language', 'auto')
+    if action not in ACTIONS or language not in LANGUAGES or anki_export.checked_card(card) is None:
+        raise AnkiError('err_anki_options', 'Unknown action or incomplete card')
+    require_model()
+    passages, generator = card_passages(card), CardGenerator()
+    return start_job('card', generator, lambda job: {'cards': generator.revise(card, action, language, passages)})
+
+
+@anki_bp.route('/anki/sources/<file_id>/place', methods=['GET'])
+def source_place(file_id):
+    job = owned_source(file_id)
+    touch_file(file_id)
+    unit, kind = request.args.get('unit', 1, type=int), job['anki']['kind']
+    return api_response(data={
+        'visual': kind in anki_source.OCR_KINDS, 'page': unit if kind == 'pdf' else None, 'pages': job['anki']['pages'],
+        **anki_view.excerpt(job['anki']['segments'], unit, request.args.get('quote', '')),
+    })
+
+
+@anki_bp.route('/anki/sources/<file_id>/graphics/<int:page>', methods=['GET'])
+def source_graphics(file_id, page):
+    job = owned_source(file_id)
+    kind = job['anki']['kind']
+    if kind not in anki_source.OCR_KINDS:
+        raise AnkiError('err_file_missing', 'This file has no pages')
+    crops = [[0, 0, 1, 1]] if kind == 'image' else anki_visual.graphics(job['input_path'], anki_view.page_number(kind, page))
+    return api_response(data={'crops': crops, 'pages': job['anki']['pages'] or 1})
+
+
+@anki_bp.route('/anki/sources/<file_id>/page/<int:page>', methods=['GET'])
+def source_page(file_id, page):
+    job = owned_source(file_id)
+    if job['anki']['kind'] not in anki_source.OCR_KINDS:
+        raise AnkiError('err_file_missing', 'This file has no pages')
+    crop = [request.args.get(name, type=float) for name in ('x0', 'y0', 'x1', 'y1')]
+    crop = anki_view.checked_crop(crop) if any(value is not None for value in crop) else None
+    width = min(1600, max(60, request.args.get('w', 1100, type=int)))
+    index = anki_view.page_number(job['anki']['kind'], page)
+    image = anki_view.render_page(job['input_path'], index, width, request.args.get('quote', '')[:500], crop)
+    response = send_file(io.BytesIO(image), mimetype='image/png' if crop else 'image/jpeg')
+    response.headers['Cache-Control'] = 'private, max-age=600'
+    return response
+
+
+def with_images(cards):
+    if not isinstance(cards, list):
+        return cards
+    return [{**card, 'image': card_image(card['image'])} if isinstance(card, dict) and card.get('image') else card for card in cards]
+
+
+def card_image(image):
+    crop = anki_view.checked_crop(image.get('crop')) if isinstance(image, dict) else None
+    if not crop or not isinstance(image.get('file_id'), str) or not isinstance(image.get('page'), int):
+        return None
+    job = owned_source(image['file_id'])
+    if job['anki']['kind'] not in anki_source.OCR_KINDS:
+        return None
+    data = anki_view.render_page(job['input_path'], anki_view.page_number(job['anki']['kind'], image['page']), anki_view.CROP_WIDTH, crop=crop)
+    return {'data': data, 'side': 'front' if image.get('side') == 'front' else 'back'}
 
 
 @anki_bp.route('/anki/jobs/<job_id>', methods=['GET'])
 def job_state(job_id):
     job = conversion_jobs.owned(job_id)
     if not job or 'anki_result' not in job:
-        raise AnkiError('err_file_missing', 'Job not found')
+        result = decks.result(job_id, client_id())
+        if result is None:
+            raise AnkiError('err_file_missing', 'Job not found')
+        return api_response(data={'job_id': job_id, 'stage': 'generate', 'status': 'completed', 'progress': 100, 'result': result})
     status = job['status']
     if status == 'processing' and job.get('cancel_requested'):
         status = 'cancelled'
     data = {'job_id': job_id, 'stage': job['stage'], 'status': status, 'progress': job['progress'], **{key: job[key] for key in PROGRESS_FIELDS if key in job}}
+    session = getattr(job.get('_worker'), 'session', None)
+    if status == 'processing' and session and not session.draft:
+        since = max(0, request.args.get('since', 0, type=int))
+        data['cards'] = session.cards[since:]
     if status == 'completed':
         data['result'] = job['anki_result']
     elif status == 'failed':
@@ -277,18 +403,60 @@ def finish_job(job_id):
     return api_response(data={'finishing': False})
 
 
+def export_package(data, file_format):
+    cards = anki_export.checked_cards(with_images(data.get('cards')))
+    title = anki_export.deck_title(data.get('deck_name'))
+    base = secure_filename(title) or 'fiszki'
+    path = unique_output_base(str(current_app.config['OUTPUT_FOLDER']), base, 'anki', ('.apkg', '.csv')) + f'.{file_format}'
+    anki_export.WRITERS[file_format](path, title, cards, str(data.get('ui_language') or 'en'), data.get('by_chapter') is True)
+    job_id = generate_file_id()
+    deck_id = data.get('deck_id')
+    deck = decks.owned(deck_id, client_id()) if isinstance(deck_id, str) else None
+    registry.start(job_id, client_id(), 'anki', title, src=deck_id if deck else '', dst=file_format)
+    registry.complete(job_id, path)
+    return path, {'job_id': job_id, 'filename': os.path.basename(path), 'count': len(cards), 'download_url': f'/api/jobs/{job_id}/download'}
+
+
+@anki_bp.route('/anki/decks', methods=['GET'])
+def list_decks():
+    return api_response(data={'decks': decks.list(client_id())})
+
+
+def missing_deck():
+    return api_response(error={'type': 'NotFoundError', 'code': 'err_anki_deck_missing', 'message': 'Deck not found'}, success=False), 404
+
+
+@anki_bp.route('/anki/decks/<deck_id>', methods=['GET'])
+def open_deck(deck_id):
+    deck = decks.owned(deck_id, client_id())
+    return api_response(data={'id': deck_id, 'state': json.loads(deck['state'])}) if deck else missing_deck()
+
+
+@anki_bp.route('/anki/decks/<deck_id>', methods=['PUT'])
+def save_deck(deck_id):
+    data = json_body()
+    state = data.get('state')
+    if not isinstance(state, dict) or not isinstance(state.get('cards'), list) or not isinstance(state.get('sources'), list):
+        raise AnkiError('err_anki_options', 'Incomplete deck')
+
+    def source(file_id):
+        job = conversion_jobs.owned(file_id)
+        return job if job and 'anki' in job and os.path.isfile(job.get('input_path', '')) else None
+
+    if not decks.save(deck_id, client_id(), data.get('title'), state, source):
+        raise AnkiError('err_anki_deck_save', 'The deck could not be saved')
+    return api_response(data={'id': deck_id})
+
+
+@anki_bp.route('/anki/decks/<deck_id>', methods=['DELETE'])
+def delete_deck(deck_id):
+    return api_response(data={'id': deck_id, 'deleted': True}) if decks.delete(deck_id, client_id()) else missing_deck()
+
+
 @anki_bp.route('/anki/export', methods=['POST'])
 def export_cards():
     data = json_body()
     file_format = data.get('format', 'apkg')
     if file_format not in anki_export.FORMATS:
         raise AnkiError('err_anki_options', 'Unknown export format')
-    cards = anki_export.checked_cards(data.get('cards'))
-    title = anki_export.deck_title(data.get('deck_name'))
-    base = secure_filename(title) or 'fiszki'
-    path = unique_output_base(str(current_app.config['OUTPUT_FOLDER']), base, 'anki', ('.apkg', '.csv')) + f'.{file_format}'
-    anki_export.WRITERS[file_format](path, title, cards, str(data.get('ui_language') or 'en'), data.get('by_chapter') is True)
-    job_id = generate_file_id()
-    registry.start(job_id, client_id(), 'anki', title, dst=file_format)
-    registry.complete(job_id, path)
-    return api_response(data={'job_id': job_id, 'filename': os.path.basename(path), 'count': len(cards), 'download_url': f'/api/jobs/{job_id}/download'})
+    return api_response(data=export_package(data, file_format)[1])

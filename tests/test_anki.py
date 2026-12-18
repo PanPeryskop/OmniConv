@@ -24,10 +24,11 @@ from app.services.anki_cards import CardGenerator, build_chunks, build_cloze, ca
 from app.services.anki_scope import apply_scope, outline
 from app.services.anki_source import AnkiError, from_text
 from app.services.job_registry import registry
-from app.services.llm import DEFAULT_ANKI_MODEL, LLMService
+from app.services.llm import DEFAULT_MODEL, LLMService
 from app.services.ocr import OcrPage, OCRService
-from scripts import set_anki_model
+from scripts import set_model
 
+ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).parent / 'fixtures'
 RAPID = {
     'rapid': {'available': True, 'reason': None},
@@ -83,7 +84,7 @@ def png_bytes(text='', size=(900, 220)):
 
 
 class FakeModel:
-    def __init__(self, replies, models=(DEFAULT_ANKI_MODEL,), status=200):
+    def __init__(self, replies, models=(DEFAULT_MODEL,), status=200):
         self.replies, self.models, self.status, self.requests = list(replies), models, status, []
         fake = self
 
@@ -119,7 +120,8 @@ class FakeModel:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.env = mock.patch.dict(os.environ, {'LMSTUDIO_API_URL': self.url})
         self.env.start()
-        os.environ.pop('LLM_ANKI_MODEL', None)
+        for name in ('LLM_MODEL', 'LLM_ANKI_MODEL'):
+            os.environ.pop(name, None)
         LLMService._models_cache['checked'] = False
         return self
 
@@ -248,7 +250,7 @@ class OcrTest(AppCase):
         self.assertEqual(seen, [1])
         with FakeModel([[basic('What is beta?', 'The second', FACTS[1], 2)]]) as model:
             job = self.run_job('/api/anki/generate', {'file_ids': [source['file_id']], 'count': 1})
-        self.assertEqual(job['result']['cards'][0]['source'], {'file': 'mixed.pdf', 'page': 2, 'chapter': ''})
+        self.assertEqual(job['result']['cards'][0]['source'], {'file': 'mixed.pdf', 'file_id': source['file_id'], 'page': 2, 'unit': 2, 'chapter': ''})
         self.assertIn(FACTS[0], model.requests[0]['messages'][1]['content'])
 
     def test_no_text_after_ocr_keeps_the_file(self):
@@ -280,23 +282,17 @@ class GenerationTest(AppCase):
     def test_localhost_does_not_wait_for_ipv6(self):
         self.assertEqual(LLMService('http://localhost:9/api/v1/chat').base_url, 'http://127.0.0.1:9')
 
-    def test_default_model_comes_from_the_environment(self):
-        with mock.patch.dict(os.environ):
-            os.environ.pop('LLM_ANKI_MODEL', None)
-            self.assertEqual(LLMService.anki_model(), 'google/gemma-4-26b-a4b-qat')
-            os.environ['LLM_ANKI_MODEL'] = 'other/model'
-            self.assertEqual(LLMService.anki_model(), 'other/model')
-
     def test_cards_keep_their_source_and_hide_reasoning(self):
         job, model = self.generate([[basic()]])
         self.assertEqual(job['status'], 'completed')
-        self.assertEqual(job['result']['cards'], [{
-            'type': 'basic', 'front': 'What is alpha?', 'back': 'The first element',
-            'source': {'file': 'Notatki', 'page': None, 'chapter': ''}, 'quote': FACTS[0],
-        }])
+        card = job['result']['cards'][0]
+        self.assertEqual({**card, 'uid': len(card['uid'])}, {
+            'type': 'basic', 'front': 'What is alpha?', 'back': 'The first element', 'weight': 2, 'uid': 16, 'weak': None,
+            'source': {'file': 'Notatki', 'file_id': None, 'page': None, 'unit': 1, 'chapter': ''}, 'quote': FACTS[0],
+        })
         self.assertNotIn('REASONING', json.dumps(job))
         request = model.requests[0]
-        self.assertEqual((request['model'], request['reasoning_effort']), (DEFAULT_ANKI_MODEL, 'none'))
+        self.assertEqual((request['model'], request['reasoning_effort']), (DEFAULT_MODEL, 'none'))
         self.assertEqual(request['response_format']['type'], 'json_schema')
 
     def test_unfounded_incomplete_and_repeated_cards_are_dropped(self):
@@ -332,7 +328,7 @@ class GenerationTest(AppCase):
             self.assertError(self.client.post('/api/anki/generate', json=payload), 'err_anki_llm_offline', 503)
         with FakeModel([], models=('another/model',)):
             error = self.assertError(self.client.post('/api/anki/generate', json=payload), 'err_anki_model_missing', 503)
-        self.assertEqual(error['details']['model'], DEFAULT_ANKI_MODEL)
+        self.assertEqual(error['details']['model'], DEFAULT_MODEL)
         with FakeModel([], status=500):
             job = self.run_job('/api/anki/generate', payload)
         self.assertEqual(job['error']['code'], 'err_anki_model_failed')
@@ -370,8 +366,8 @@ class InstructionsTest(AppCase):
         replies = [scope_reply(True, [{'file': 1, 'from': 3, 'to': 3}]), [basic('What is gamma?', 'The third', FACTS[2])]]
         job, model = self.generate(replies, file_ids=[source['file_id']], instructions='only page 3')
         self.assertEqual(job['result']['scope'], [{'file': 'book.pdf', 'from': 3, 'to': 3, 'last': 6, 'paged': True}])
-        self.assertEqual(job['result']['cards'][0]['source'], {'file': 'book.pdf', 'page': 3, 'chapter': 'Middle'})
-        scope_request, card_request = (request['messages'][1]['content'] for request in model.requests)
+        self.assertEqual(job['result']['cards'][0]['source'], {'file': 'book.pdf', 'file_id': source['file_id'], 'page': 3, 'unit': 3, 'chapter': 'Middle'})
+        scope_request, card_request = (request['messages'][1]['content'] for request in model.requests[:2])
         self.assertIn('page 3 | Middle', scope_request)
         self.assertIn('only page 3', card_request)
         self.assertNotIn(FACTS[0], card_request)
@@ -392,7 +388,7 @@ class InstructionsTest(AppCase):
 
         def request(_output, _system, user, *_args):
             seen.append(user)
-            return replies.pop(0)
+            return replies.pop(0) if replies else '{"cards": []}'
 
         with mock.patch.object(generator, 'request', request):
             generator.generate([paged_source(pages)], 'basic', 'auto', 1, (), 'only glycolysis')
@@ -428,7 +424,7 @@ class ProgressTest(unittest.TestCase):
         with FakeModel([[basic()]]):
             CardGenerator(lambda **values: seen.append(values.get('phase'))).generate([paged_source(FACTS)], 'basic', 'auto', 1)
         phases = [phase for phase in dict.fromkeys(seen) if phase]
-        self.assertEqual(phases, ['reading', 'loading', 'writing'])
+        self.assertEqual(phases, ['reading', 'loading', 'writing', 'checking'])
 
 
 class ChapterTest(AppCase):
@@ -467,12 +463,12 @@ class ChapterTest(AppCase):
             self.assertEqual({chunks[index][0]['chapter'] for index, _ in steps}, {'Long', 'Short', 'Last'}, count)
             self.assertLessEqual(sum(want for _, want in steps), count)
 
-    def test_a_generous_answer_does_not_take_cards_from_other_chapters(self):
+    def test_the_most_important_cards_are_chosen_from_the_whole_material(self):
         chapters = [{'title': 'One', 'start': 1, 'end': 1}, {'title': 'Two', 'start': 2, 'end': 2}]
         generator = CardGenerator()
         replies = [json.dumps({'cards': [basic(f'Question {name} about it?', name, FACTS[0]) for name in ('red', 'green', 'blue')]}),
-                   json.dumps({'cards': [basic('What is beta?', 'b', FACTS[1])]})]
-        with mock.patch.object(generator, 'request', lambda *_args: replies.pop(0)):
+                   json.dumps({'cards': [basic('What is beta?', 'b', FACTS[1])]}), '{"best": [3, 1]}']
+        with mock.patch.object(generator, 'request', lambda *_args: replies.pop(0) if replies else '{}'):
             result = generator.generate([paged_source(FACTS[:2], chapters)], 'basic', 'auto', 2)
         self.assertEqual([card['source']['chapter'] for card in result['cards']], ['One', 'Two'])
 
@@ -607,9 +603,9 @@ class ExportTest(AppCase):
     def test_csv(self):
         cards = [{'type': 'basic', 'front': 'A, "b"', 'back': 'C\nd', 'source': self.SOURCE}]
         lines = self.download(self.export(cards, format='csv')).decode('utf-8')
-        header = '#separator:Comma\n#html:false\n#columns:Front,Back,Source\n'
+        header = '#separator:Comma\n#html:false\n#columns:Front,Back,Source,Tags\n#tags column:4\n'
         self.assertTrue(lines.startswith(header), lines)
-        self.assertEqual(list(csv.reader(io.StringIO(lines[len(header):], newline=''))), [['A, "b"', 'C\nd', 'a <b>.pdf, s. 3']])
+        self.assertEqual(list(csv.reader(io.StringIO(lines[len(header):], newline=''))), [['A, "b"', 'C\nd', 'a <b>.pdf, s. 3', 'strona::3']])
 
     def test_incomplete_cards_are_pointed_out(self):
         cards = [
@@ -656,9 +652,10 @@ class PdfToolsHandoffTest(AppCase):
     def test_shortcut_is_on_the_pdf_page(self):
         page = self.client.get('/pdf').get_data(as_text=True)
         self.assertIn('id="pdfResultCards"', page)
-        self.assertIn('/anki?job=${encodeURIComponent(', page)
         self.assertIn('id="chaptersCards"', page)
-        self.assertIn("'flashcards'", page)
+        script = (ROOT / 'app/static/js/pdf-tools.js').read_text(encoding='utf-8')
+        self.assertIn('/anki?job=${encodeURIComponent(', script)
+        self.assertIn("'flashcards'", script)
 
 
 class ExtensionHandoffTest(AppCase):
@@ -677,7 +674,7 @@ class ExtensionHandoffTest(AppCase):
         self.assertEqual(upload['size'], len(data))
         info = self.client.post('/api/pdf/info', json={'file_id': upload['file_id']}).get_json()
         self.assertTrue(info['success'], info)
-        self.assertIn("get('file')", self.client.get('/pdf').get_data(as_text=True))
+        self.assertIn("get('file')", (ROOT / 'app/static/js/pdf-tools.js').read_text(encoding='utf-8'))
 
     def test_image_from_the_extension_is_compressed_to_the_chosen_level(self):
         image = Image.effect_noise((900, 700), 90).convert('RGB')
@@ -703,28 +700,34 @@ class EnvScriptTest(unittest.TestCase):
             path = Path(folder) / '.env'
             if content is not None:
                 path.write_bytes(content)
-            result = set_anki_model.set_variable(path, 'LLM_ANKI_MODEL', 'new/model')
+            result = set_model.set_variable(path, 'LLM_MODEL', 'new/model', set_model.ROLES)
             self.assertEqual(os.listdir(folder), ['.env'])
-            return result, path.read_bytes()
+            return (*result, path.read_bytes())
 
     def test_other_entries_stay_untouched(self):
-        self.assertEqual(self.run_script(None), ('added', b'LLM_ANKI_MODEL=new/model\n'))
+        self.assertEqual(self.run_script(None), ('added', [], b'LLM_MODEL=new/model\n'))
         self.assertEqual(
             self.run_script(b'# note\r\nTOKEN="a=b\\1"'),
-            ('added', b'# note\r\nTOKEN="a=b\\1"\r\nLLM_ANKI_MODEL=new/model\r\n'),
+            ('added', [], b'# note\r\nTOKEN="a=b\\1"\r\nLLM_MODEL=new/model\r\n'),
         )
         self.assertEqual(
-            self.run_script(b'A=1\nLLM_ANKI_MODEL = old\nMY_LLM_ANKI_MODEL=x\n'),
-            ('updated', b'A=1\nLLM_ANKI_MODEL=new/model\nMY_LLM_ANKI_MODEL=x\n'),
+            self.run_script(b'A=1\nLLM_MODEL = old\nMY_LLM_MODEL=x\n'),
+            ('updated', [], b'A=1\nLLM_MODEL=new/model\nMY_LLM_MODEL=x\n'),
+        )
+
+    def test_old_settings_for_single_tasks_are_removed(self):
+        self.assertEqual(
+            self.run_script(b'LLM_TEXT_MODEL=old\r\nLLM_OCR_MODEL=eyes\r\nTOKEN=1\r\nLLM_ANKI_MODEL=old'),
+            ('added', ['LLM_TEXT_MODEL', 'LLM_ANKI_MODEL'], b'LLM_OCR_MODEL=eyes\r\nTOKEN=1\r\nLLM_MODEL=new/model\r\n'),
         )
 
     def test_output_never_contains_the_file(self):
         output = io.StringIO()
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(output):
-            (Path(folder) / '.env').write_text('TOKEN=secret-value\n')
-            with mock.patch.object(set_anki_model, '__file__', str(Path(folder) / 'scripts' / 'set_anki_model.py')):
-                self.assertEqual(set_anki_model.main([]), 0)
-        self.assertEqual(output.getvalue(), 'LLM_ANKI_MODEL: added\n')
+            (Path(folder) / '.env').write_text('TOKEN=secret-value\nLLM_TEXT_MODEL=old\n')
+            with mock.patch.object(set_model, '__file__', str(Path(folder) / 'scripts' / 'set_model.py')):
+                self.assertEqual(set_model.main([]), 0)
+        self.assertEqual(output.getvalue(), 'LLM_MODEL: added\nLLM_TEXT_MODEL: removed\n')
 
 
 if __name__ == '__main__':
