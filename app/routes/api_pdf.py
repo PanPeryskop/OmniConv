@@ -15,6 +15,7 @@ from ..services.pdf_sign import CERTIFICATES, MAX_CERT_BYTES, SignError
 from .websocket import emit_progress, emit_complete, emit_error
 from ..services.job_registry import registry
 from ..utils.client import client_id
+from ..utils.exceptions import public_message
 
 pdf_bp = Blueprint('pdf', __name__)
 
@@ -199,7 +200,7 @@ def pdf_edit_ai_status():
 
 
 def task_failed(task, code, message):
-    TASKS.finish(task.id, 'cancelled' if code == 'err_cancelled' else 'failed', {'code': code, 'message': message})
+    TASKS.finish(task.id, 'cancelled' if code == 'err_cancelled' else 'failed', {'code': code, 'message': public_message(message)})
 
 
 def cancel_point(task):
@@ -451,9 +452,9 @@ def run_pdf_tool(job, tools, tool, input_paths, out_base, options):
     except Exception as e:
         code = getattr(e, 'code', 'err_pdf_failed')
         job['status'] = 'cancelled' if code == 'err_cancelled' else 'failed'
-        job['error'] = str(e)
+        job['error'] = public_message(e)
         job['error_code'] = code
         registry.fail(job['job_id'], job['error'], code, cancelled=code == 'err_cancelled')
-        emit_error(job['job_id'], str(e))
+        emit_error(job['job_id'], job['error'])
     finally:
         job.pop('_worker', None)

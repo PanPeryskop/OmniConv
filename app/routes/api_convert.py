@@ -256,7 +256,7 @@ def run_conversion(job, output_format, options, progress_callback):
 
     except UnsupportedFormatError as e:
         job['status'] = 'failed'
-        job['error'] = str(e)
+        job['error'] = public_message(e)
         job['error_code'] = 'err_conversion_failed'
         registry.fail(job['job_id'], job['error'], job['error_code'])
         emit_error(job['job_id'], job['error'])

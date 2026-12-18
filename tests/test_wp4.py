@@ -11,6 +11,7 @@ import unittest
 import warnings
 from unittest import mock
 
+from app.routes import api_pdf
 from app.services import agent_providers as ap
 from app.services import pdf_agent
 from app.services import pdf_agent_tools as tools
@@ -645,6 +646,21 @@ class RouteTest(DummyTools, unittest.TestCase):
             response = self.client_b.post(f'/api/pdf/edit/agent/sessions/{sid}/{path}', json={'text': 'x', 'proposal_id': 'p', 'decision': 'accepted'})
             self.assertEqual(response.status_code, 404, path)
         self.assertEqual(self.client_a.post(f'/api/pdf/edit/agent/sessions/{sid}/stop').get_json()['data'], {'stopped': False})
+
+    def test_errors_never_show_disk_paths(self):
+        error = PermissionError(r"in use: 'C:\Users\jan\secret folder\a.pdf'")
+        sid = self.session_id()
+        with mock.patch('app.routes.api_pdf_agent.run_turn', side_effect=error):
+            agent = self.client_a.post(f'/api/pdf/edit/agent/sessions/{sid}/messages', json={'text': 'x'}).get_data(as_text=True)
+        job, tools = {'job_id': 'paths', 'owner': 'me'}, mock.Mock()
+        tools.run.side_effect = error
+        with mock.patch('app.routes.api_pdf.emit_error') as emitted:
+            api_pdf.run_pdf_tool(job, tools, 'merge', [], '', {})
+        with mock.patch.object(api_pdf.TASKS, 'finish') as finished:
+            api_pdf.task_failed(mock.Mock(id='t'), 'err_pdf_edit', str(error))
+        for shown in (agent, job['error'], str(emitted.call_args), str(finished.call_args)):
+            self.assertIn('a.pdf', shown)
+            self.assertNotIn('jan', shown)
 
     def test_request_validation(self):
         sid = self.session_id()

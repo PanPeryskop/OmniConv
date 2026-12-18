@@ -9,6 +9,7 @@ from ..services.agent_providers import provider_from_env
 from ..services.pdf_agent import SESSIONS, as_int, run_turn
 from ..services.pdf_agent_tools import ToolContext, block_id
 from ..utils.client import client_id
+from ..utils.exceptions import public_message
 from .api_common import api_response, touch_file
 from .api_pdf import get_pdf_job, resolve_edit_ops
 
@@ -117,7 +118,7 @@ def send_message(session_id):
         try:
             run_turn(session, text, ctx, provider, lambda event, payload: events.put((event, payload)), selection=selection)
         except Exception as e:
-            events.put(('error', {'code': 'err_agent_failed', 'message': str(e) or type(e).__name__}))
+            events.put(('error', {'code': 'err_agent_failed', 'message': public_message(e) or type(e).__name__}))
         finally:
             SESSIONS.end(session)
             events.put(None)
