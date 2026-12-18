@@ -220,6 +220,13 @@ async function loadInfo(force) {
         else renderInfo(info, url);
     } catch (e) {
         if (token !== state.loadToken) return;
+        const nothingHere = !e.offline && !state.sp && !state.yt && !e.platform && (OC.NO_MEDIA_ERRORS.includes(e.category) || !(await pageHasMedia()));
+        if (token !== state.loadToken) return;
+        if (nothingHere) {
+            $("mediaMain").hidden = true;
+            $("mediaEmpty").hidden = false;
+            return;
+        }
         if (!state.sp && !state.withCookies && OC.LOGIN_ERRORS.includes(e.category) && state.settings.browserCookies) {
             state.withCookies = true;
             return loadInfo(true);
@@ -229,9 +236,24 @@ async function loadInfo(force) {
         if (e.offline) return showOffline();
         $("mediaTitle").textContent = knownTitle || state.tab.title || url;
         $("mediaSub").textContent = hostOf(url);
-        $("infoErrorText").textContent = state.sp && e.category === "auth" ? OC.t("errSharePointAuth") : e.message || OC.t("errUnknown");
+        $("infoErrorText").textContent = state.sp && e.category === "auth" ? OC.t("errSharePointAuth") : OC.mediaErrorText(e.category, e.message);
         $("infoOpenApp").hidden = !state.sp;
         $("infoError").hidden = false;
+    }
+}
+
+function findMedia() {
+    const player = /youtu|vimeo|dailymotion|player|embed|video|stream|audio|soundcloud|spotify/i;
+    return !!document.querySelector("video, audio, meta[property^='og:video'], meta[property^='og:audio'], meta[name='twitter:player']")
+        || [...document.querySelectorAll("iframe")].some(frame => player.test(frame.src));
+}
+
+async function pageHasMedia() {
+    try {
+        const [result] = await browser.scripting.executeScript({ target: { tabId: state.tab.id }, func: findMedia });
+        return !result || result.result !== false;
+    } catch {
+        return true;
     }
 }
 

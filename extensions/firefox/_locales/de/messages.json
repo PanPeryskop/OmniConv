@@ -511,5 +511,32 @@
   },
   "optCookiesBlocked": {
     "message": "Anmelde-Cookies werden nicht an diesen Server gesendet, weil die Verbindung nicht verschlüsselt ist. Downloads mit Anmeldung funktionieren nicht."
+  },
+  "errMediaAuth": {
+    "message": "Diese Seite hat OmniConv nicht hineingelassen. Wenn sie ein Video enthält, melde dich an und versuche es erneut."
+  },
+  "errMediaAge": {
+    "message": "Dieses Video hat eine Altersbeschränkung. Melde dich auf dieser Seite an und versuche es erneut."
+  },
+  "errMediaPrivate": {
+    "message": "Dieses Video ist privat und kann nicht heruntergeladen werden."
+  },
+  "errMediaRegion": {
+    "message": "Dieses Video ist in deinem Land nicht verfügbar."
+  },
+  "errMediaBusy": {
+    "message": "Zu viele Anfragen. Warte kurz und versuche es erneut."
+  },
+  "errMediaNetwork": {
+    "message": "Netzwerkproblem. Prüfe die Internetverbindung und versuche es erneut."
+  },
+  "errMediaMissing": {
+    "message": "Dieses Video gibt es nicht. Es wurde entfernt oder der Link ist falsch."
+  },
+  "errMediaFormat": {
+    "message": "Diese Qualität ist nicht verfügbar. Wähle eine andere."
+  },
+  "errMediaDisk": {
+    "message": "Auf dem Datenträger von OmniConv ist zu wenig Platz."
   }
 }

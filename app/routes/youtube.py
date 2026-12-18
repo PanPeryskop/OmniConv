@@ -159,6 +159,7 @@ def get_info():
             'success': False,
             'error': str(e),
             'category': e.category,
+            'platform': service.detect_platform(url),
             'retry_possible': e.retry_possible
         }), 400
 

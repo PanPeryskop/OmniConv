@@ -130,6 +130,16 @@ class DownloadTest(AppCase):
                 state = self.wait(self.start(name))
                 self.assertEqual((state['status'], state.get('category')), ('error', category))
 
+    def test_page_address_does_not_change_the_error(self):
+        for text, category in (
+            ('ERROR: Unsupported URL: https://login.example.com/session?next=403', 'unsupported'),
+            ('ERROR: [generic] private: Unable to download webpage: HTTP Error 404: Not Found', 'not_found'),
+            ('ERROR: [twitter] 404: Sign in to continue', 'auth'),
+            ('ERROR: [youtube] abc: Sign in to confirm your age', 'age_restricted'),
+        ):
+            with self.subTest(text):
+                self.assertEqual(VideoDownloaderService._classify_error(Exception(text))[0], category)
+
     def test_jobs_belong_to_one_browser(self):
         job_id = self.start('mine.mp4')
         self.wait(job_id)

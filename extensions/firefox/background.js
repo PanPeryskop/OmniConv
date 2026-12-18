@@ -447,7 +447,7 @@ async function pollJob(job) {
                 if (OC.LOGIN_ERRORS.includes(s.category) && !job.payload.withCookies && (await OC.getSettings()).browserCookies) {
                     return retryWithLogin(job);
                 }
-                return failJob(job.id, new OC.ApiError(s.error || OC.t("errUnknown"), { retryable: s.retry_possible !== false }));
+                return failJob(job.id, new OC.ApiError(OC.mediaErrorText(s.category, s.error), { retryable: s.retry_possible !== false }));
             }
             if (s.status === "cancelled") return transitionJob(job.id, ["processing"], { status: "cancelled", statusText: "" });
             if (s.status === "completed") return completeJob(job.id, s.filename);

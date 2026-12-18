@@ -47,6 +47,8 @@ ERROR_RULES = [
     ('unsupported', False, 'This URL is not supported or does not contain downloadable media.',
      r'unsupported url|no video|unable to extract|not a valid url'),
 ]
+URL_IN_ERROR = re.compile(r'https?://\S+', re.IGNORECASE)
+SOURCE_IN_ERROR = re.compile(r'^\s*(?:ERROR:\s*)?\[[^\]]+\]\s+\S+:\s')
 PLATFORMS = {
     'youtube': ('youtube.com', 'youtu.be', 'youtube-nocookie.com'),
     'instagram': ('instagram.com', 'instagr.am'),
@@ -226,12 +228,13 @@ class VideoDownloaderService:
     @staticmethod
     def _classify_error(error: Exception) -> Tuple[str, str, bool]:
         text = str(error)
+        reason = SOURCE_IN_ERROR.sub('', URL_IN_ERROR.sub('', text))
         for category, retry_possible, message, pattern in ERROR_RULES:
-            if re.search(pattern, text, re.IGNORECASE):
+            if re.search(pattern, reason, re.IGNORECASE):
                 return category, message, retry_possible
         return 'unknown', f'Download error: {text[:200]}', True
 
-    def _detect_platform(self, url: str) -> Optional[str]:
+    def detect_platform(self, url: str) -> Optional[str]:
         host = (urlparse(url).hostname or '').lower().rstrip('.')
         for platform, domains in PLATFORMS.items():
             if any(host == domain or host.endswith(f'.{domain}') for domain in domains):
@@ -272,7 +275,7 @@ class VideoDownloaderService:
             time.sleep(0.25)
 
     def get_video_info(self, url: str) -> Dict[str, Any]:
-        platform = self._detect_platform(url)
+        platform = self.detect_platform(url)
 
         ydl_opts = self._get_base_opts()
         ydl_opts['extract_flat'] = 'in_playlist'
@@ -427,7 +430,7 @@ class VideoDownloaderService:
 
     def download_video(self, url: str, format_id: str = None, progress_hook=None) -> str:
         with self._work_folder() as folder:
-            if self._detect_platform(url) == 'spotify':
+            if self.detect_platform(url) == 'spotify':
                 return self._store(self._download_spotify(url, folder)[0])
 
             opts = self._download_opts(folder, '%(title).180B.%(ext)s', format_id, progress_hook)
@@ -444,7 +447,7 @@ class VideoDownloaderService:
     def download_playlist(self, url: str, format_id: str = None, progress_hook=None) -> str:
         with self._work_folder() as folder:
             title = None
-            if self._detect_platform(url) == 'spotify':
+            if self.detect_platform(url) == 'spotify':
                 files = self._download_spotify(url, folder)
             else:
                 opts = self._download_opts(folder, '%(playlist_index)03d - %(title).150B.%(ext)s', format_id, progress_hook)

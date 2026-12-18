@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from app.services.formats import outputs_for
+from app.services.video_downloader import ERROR_RULES
 
 FOLDER = Path(__file__).resolve().parents[1] / 'extensions' / 'firefox'
 LANGUAGES = ('en', 'pl', 'de')
@@ -25,7 +26,7 @@ globalThis.fetch = async (url, init) => {
 };
 const OC = new Function(fs.readFileSync(process.argv[1], 'utf8') + '; return OC;')();
 (async () => {
-    const out = { targets: OC.TARGETS, cookies: {} };
+    const out = { targets: OC.TARGETS, cookies: {}, media: OC.mediaErrorText('auth', 'English'), other: OC.mediaErrorText('unknown', 'Details') };
     for (const serverUrl of ['http://127.0.0.1:5000', 'http://localhost:5000', 'https://conv.example', 'http://192.168.1.5:5000', 'http://127.0.0.1.evil.com']) {
         stored = { serverUrl, browserCookies: true };
         out.cookies[serverUrl] = !!(await OC.loginCookies('https://x.com/', null));
@@ -56,6 +57,14 @@ class ExtensionCodeTest(unittest.TestCase):
     def test_access_code_is_sent_and_explained(self):
         self.assertEqual(self.result['headers']['X-OmniConv-Code'], 'ABCD2345')
         self.assertEqual(self.result['error'], {'message': 'errAccessCode', 'code': 'err_access_code'})
+
+    def test_media_errors_are_translated(self):
+        self.assertEqual((self.result['media'], self.result['other']), ('errMediaAuth', 'Details'))
+        known = json.loads((FOLDER / '_locales/en/messages.json').read_text(encoding='utf-8'))
+        code = (FOLDER / 'shared.js').read_text(encoding='utf-8')
+        texts = dict(re.findall(r'(\w+): "(err\w+)"', code[code.index('MEDIA_ERRORS = {'):].split('}')[0]))
+        self.assertEqual(set(texts), {rule[0] for rule in ERROR_RULES})
+        self.assertLessEqual(set(texts.values()), set(known))
 
     def test_offered_formats_exist_on_the_server(self):
         samples = {'image': 'a.png', 'audio': 'a.flac', 'video': 'a.mov'}

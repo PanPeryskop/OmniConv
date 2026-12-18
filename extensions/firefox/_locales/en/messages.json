@@ -511,5 +511,32 @@
   },
   "optCookiesBlocked": {
     "message": "Login cookies are not sent to this server, because the connection is not encrypted. Downloads that need a login will not work."
+  },
+  "errMediaAuth": {
+    "message": "This page did not let OmniConv in. If it has a video, sign in and try again."
+  },
+  "errMediaAge": {
+    "message": "This video is age-restricted. Sign in on this page and try again."
+  },
+  "errMediaPrivate": {
+    "message": "This video is private, so it cannot be downloaded."
+  },
+  "errMediaRegion": {
+    "message": "This video is not available in your country."
+  },
+  "errMediaBusy": {
+    "message": "Too many requests. Wait a moment and try again."
+  },
+  "errMediaNetwork": {
+    "message": "Network problem. Check your internet connection and try again."
+  },
+  "errMediaMissing": {
+    "message": "There is no such video. It may have been removed, or the link is wrong."
+  },
+  "errMediaFormat": {
+    "message": "This quality is not available. Choose another one."
+  },
+  "errMediaDisk": {
+    "message": "The disk OmniConv uses does not have enough free space."
   }
 }

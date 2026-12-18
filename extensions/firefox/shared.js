@@ -68,6 +68,20 @@ const OC = (() => {
     const ACTIVE_STATES = new Set(["starting", "processing", "saving"]);
 
     const LOGIN_ERRORS = ["auth", "age_restricted"];
+    const NO_MEDIA_ERRORS = ["unsupported", "invalid_url"];
+    const MEDIA_ERRORS = {
+        auth: "errMediaAuth",
+        age_restricted: "errMediaAge",
+        private: "errMediaPrivate",
+        geo_blocked: "errMediaRegion",
+        rate_limited: "errMediaBusy",
+        network: "errMediaNetwork",
+        not_found: "errMediaMissing",
+        format_error: "errMediaFormat",
+        disk_full: "errMediaDisk",
+        unsupported: "errNoUrl",
+        invalid_url: "errNoUrl"
+    };
 
     class ApiError extends Error {
         constructor(message, extra = {}) {
@@ -178,7 +192,8 @@ const OC = (() => {
                 status: res.status,
                 code,
                 retryable: !(data && data.retry_possible === false),
-                category: data && data.category
+                category: data && data.category,
+                platform: data && data.platform
             });
         }
         return data;
@@ -422,9 +437,13 @@ const OC = (() => {
         await cacheStore().set({ [`cache:${key}`]: { at: Date.now(), value } });
     }
 
+    function mediaErrorText(category, message) {
+        return MEDIA_ERRORS[category] ? t(MEDIA_ERRORS[category]) : message || t("errUnknown");
+    }
+
     return {
         DEFAULTS, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, CARD_EXT, COMPRESS_LEVELS, APP_PAGES,
-        ACTIVE_STATES, LOGIN_ERRORS, loginCookies, accessHeaders, isPrivateChannel, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
+        ACTIVE_STATES, LOGIN_ERRORS, NO_MEDIA_ERRORS, mediaErrorText, loginCookies, accessHeaders, isPrivateChannel, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
         presetFormat, serverFormatLabel, labelHeight, youtubeParts, singleVideoUrl, isSharePoint, isWebUrl,
         filenameFromUrl, extOf, fileTypeForUrl, sanitizeFilename, sanitizeFolder, stripJobSuffix, filenameFor,
         targetLabel, formatBytes, formatDuration, uid, isActive, cacheGet, cacheSet

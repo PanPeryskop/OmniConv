@@ -1,0 +1,93 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+const { check } = require('./helpers');
+
+const FOLDER = path.resolve(__dirname, '../../extensions/firefox');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+
+function shim({ url, media }) {
+    const nothing = { addListener() {} };
+    window.browser = {
+        runtime: { getURL: name => `/${name}`, sendMessage: async () => null, onMessage: nothing },
+        i18n: { getMessage: key => key, getUILanguage: () => 'pl' },
+        storage: {
+            local: { get: async () => ({ settings: { language: 'pl', serverUrl: 'http://127.0.0.1:5000', browserCookies: true } }), set: async () => {} },
+            session: { get: async () => ({}), set: async () => {} },
+            managed: { get: async () => ({}) },
+            onChanged: nothing
+        },
+        cookies: { getAll: async () => [{ name: 'a', value: 'b', domain: '.example.com', path: '/', secure: true }] },
+        tabs: { query: async () => [{ id: 1, url, title: 'Strona' }] },
+        scripting: {
+            executeScript: async ({ func }) => {
+                const holder = document.createElement('div');
+                holder.innerHTML = media;
+                document.body.append(holder);
+                const real = document.querySelector.bind(document);
+                const all = document.querySelectorAll.bind(document);
+                document.querySelector = query => holder.querySelector(query);
+                document.querySelectorAll = query => holder.querySelectorAll(query);
+                try {
+                    return [{ result: func() }];
+                } finally {
+                    document.querySelector = real;
+                    document.querySelectorAll = all;
+                    holder.remove();
+                }
+            }
+        }
+    };
+}
+
+const CASES = [
+    { name: 'unsupported page', error: { category: 'unsupported' }, media: '<video></video>', empty: true, sent: [false] },
+    { name: 'blocked page without a video', error: { category: 'auth' }, media: '<p>Text</p><iframe src="about:blank"></iframe>', empty: true, sent: [false] },
+    { name: 'blocked page with a video', error: { category: 'auth' }, media: '<video></video>', text: 'zaloguj się', sent: [false, true] },
+    { name: 'known site that needs a login', error: { category: 'auth', platform: 'instagram' }, media: '', text: 'zaloguj się', sent: [false, true] },
+    { name: 'missing video on a known site', error: { category: 'not_found', platform: 'tiktok' }, media: '', text: 'Nie ma takiego filmu', sent: [false] }
+];
+
+(async () => {
+    const server = http.createServer((req, res) => {
+        const file = path.join(FOLDER, path.normalize(req.url.split('?')[0]));
+        if (!file.startsWith(FOLDER) || !fs.existsSync(file)) return res.writeHead(404).end();
+        res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+        fs.createReadStream(file).pipe(res);
+    });
+    await new Promise(done => server.listen(0, '127.0.0.1', done));
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const browser = await chromium.launch();
+    try {
+        await Promise.all(CASES.map(async item => {
+            const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
+            const errors = [];
+            const sent = [];
+            page.on('pageerror', error => errors.push(error.message));
+            await page.addInitScript(shim, { url: 'https://www.example.com/page', media: item.media });
+            await page.route('http://127.0.0.1:5000/**', route => {
+                const request = route.request();
+                const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': 'content-type' };
+                if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+                if (!request.url().endsWith('/api/youtube/info')) return route.fulfill({ status: 200, headers, json: { success: true, data: {} } });
+                sent.push('cookies' in request.postDataJSON());
+                return route.fulfill({ status: 400, headers, json: { success: false, error: 'English text', ...item.error } });
+            });
+            await page.goto(`${origin}/popup.html`);
+            await page.waitForSelector(item.empty ? '#mediaEmpty:not([hidden])' : '#infoError:not([hidden])', { timeout: 10000 });
+            check(await page.isVisible('#mediaEmpty') === !!item.empty, `${item.name}: empty state`);
+            check(await page.isVisible('#infoError') === !item.empty, `${item.name}: error`);
+            if (item.text) check((await page.textContent('#infoErrorText')).includes(item.text), `${item.name}: text`);
+            check(JSON.stringify(sent) === JSON.stringify(item.sent), `${item.name}: cookies ${JSON.stringify(sent)}`);
+            check(!errors.length, `${item.name}: ${errors.join('; ') || 'no errors'}`);
+            if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `popup-${CASES.indexOf(item)}.png`) });
+        }));
+    } finally {
+        await browser.close();
+        server.close();
+    }
+})().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});

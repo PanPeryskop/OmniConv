@@ -511,5 +511,32 @@
   },
   "optCookiesBlocked": {
     "message": "Ciasteczka logowania nie są wysyłane do tego serwera, bo połączenie nie jest szyfrowane. Pobieranie wymagające logowania nie zadziała."
+  },
+  "errMediaAuth": {
+    "message": "Ta strona nie wpuściła OmniConv. Jeśli jest na niej film, zaloguj się i spróbuj ponownie."
+  },
+  "errMediaAge": {
+    "message": "Film ma ograniczenie wiekowe. Zaloguj się na tej stronie i spróbuj ponownie."
+  },
+  "errMediaPrivate": {
+    "message": "Ten film jest prywatny, więc nie da się go pobrać."
+  },
+  "errMediaRegion": {
+    "message": "Ten film nie jest dostępny w Twoim kraju."
+  },
+  "errMediaBusy": {
+    "message": "Za dużo zapytań. Odczekaj chwilę i spróbuj jeszcze raz."
+  },
+  "errMediaNetwork": {
+    "message": "Problem z siecią. Sprawdź internet i spróbuj jeszcze raz."
+  },
+  "errMediaMissing": {
+    "message": "Nie ma takiego filmu. Mógł zostać usunięty albo link jest zły."
+  },
+  "errMediaFormat": {
+    "message": "Ta jakość jest niedostępna. Wybierz inną."
+  },
+  "errMediaDisk": {
+    "message": "Na dysku z OmniConv jest za mało miejsca."
   }
 }
