@@ -39,7 +39,12 @@ class ToolSpec:
 def block_id(page, index, block):
     text = ''.join(span['t'] for line in block['lines'] for span in line['spans'])
     digest = hashlib.sha1((text + repr(block['bbox'])).encode('utf-8')).hexdigest()[:6]
-    return f'p{page}b{index}-{digest}'
+    return f'p{page + 1}b{index}-{digest}'
+
+
+def block_page(value):
+    match = BLOCK_RE.match(str(value or '').strip())
+    return int(match.group(1)) - 1 if match else None
 
 
 def page_base(ops, page):
@@ -69,7 +74,7 @@ def tool_specs():
     return list(TOOLS.values())
 
 
-BLOCK_RE = re.compile(r'^p(\d+)b(\d+)(?:-([0-9a-f]{6}))?$')
+BLOCK_RE = re.compile(r'^p([1-9]\d*)b(\d+)(?:-([0-9a-f]{6}))?$')
 COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
 ALIGNS = ('left', 'center', 'right', 'justify')
 HIGHLIGHT = '#ffd400'
@@ -83,16 +88,16 @@ MIN_SIMILARITY = 0.6
 MESSAGES = {
     'stale_block': 'Unknown or outdated block id. Call read_page again and use the new ids.',
     'out_of_scope': 'This page is outside the scope chosen by the user. Work only on the allowed pages.',
-    'no_page': 'This page does not exist. Call list_pages to see the page ids.',
+    'no_page': 'This page does not exist. Call list_pages to see the page numbers.',
     'ocr_pending': 'Text recognition is still running on this page. Try again later.',
     'no_change': 'The result is the same as the current state, nothing to propose.',
 }
-PAGE = {'type': 'integer', 'description': 'Page id from list_pages. The first page is 0.'}
+PAGE = {'type': 'integer', 'description': 'Page number from list_pages. The first page is 1.'}
 PAGES = {
     'type': 'array', 'items': {'type': 'integer'},
-    'description': 'Page ids from list_pages, e.g. [0, 1]. Leave out to use every page in scope.',
+    'description': 'Page numbers from list_pages, e.g. [1, 2]. Leave out to use every page in scope.',
 }
-BLOCK = {'type': 'string', 'description': 'Block id from read_page, e.g. "p0b3-a1b2c3".'}
+BLOCK = {'type': 'string', 'description': 'Block id from read_page, e.g. "p1b3-a1b2c3".'}
 QUERY = {'type': 'string', 'description': 'Exact text to find, e.g. "Jan Kowalski". Case is ignored.'}
 PATTERN_LIST = {
     'type': 'array', 'items': {'type': 'string', 'enum': list(PATTERNS)},
@@ -142,6 +147,10 @@ def as_int(args, key, default=None):
         return int(float(value))
     except (TypeError, ValueError):
         raise ToolError('bad_args', f'"{key}" must be a whole number.') from None
+
+
+def as_page(args):
+    return as_int(args, 'page') - 1
 
 
 def as_number(args, key):
@@ -201,7 +210,7 @@ def scope_pages(ctx, order):
         return list(order)
     pages = {int(p) for p in scope.get('pages') or [] if isinstance(p, int) or str(p).isdigit()}
     if kind == 'selection' and not pages:
-        pages = {int(m.group(1)) for m in (BLOCK_RE.match(str(b)) for b in scope.get('block_ids') or []) if m}
+        pages = {block_page(b) for b in scope.get('block_ids') or []}
     return [p for p in order if p in pages]
 
 
@@ -241,7 +250,7 @@ def as_pages(ctx, value):
             raise ToolError('out_of_scope')
         return pages
     items = value if isinstance(value, list) else re.findall(r'\d+', value) if isinstance(value, str) else [value]
-    pages = list(dict.fromkeys(as_int({'pages': item}, 'pages') for item in items))
+    pages = list(dict.fromkeys(as_int({'pages': item}, 'pages') - 1 for item in items))
     for page in pages:
         check_page(ctx, page)
     return pages
@@ -251,19 +260,24 @@ def find_block(ctx, value):
     match = BLOCK_RE.match(str(value or '').strip())
     if not match:
         raise ToolError('stale_block')
-    page, index = int(match.group(1)), int(match.group(2))
+    page, index = int(match.group(1)) - 1, int(match.group(2))
     count, order, _blanks = structure(ctx)
     if page not in order:
         raise ToolError('stale_block')
     if page not in scope_pages(ctx, order):
         raise ToolError('out_of_scope')
     layout = render(ctx, page, count)
-    if not layout or layout.get('ocr_pending') or index >= len(layout['blocks']):
+    if not layout or layout.get('ocr_pending'):
         raise ToolError('stale_block')
-    block = layout['blocks'][index]
-    if match.group(3) and block_id(page, index, block) != match.group(0):
+    blocks = layout['blocks']
+    if match.group(3) and (index >= len(blocks) or block_id(page, index, blocks[index]) != match.group(0)):
+        same = [i for i, block in enumerate(blocks) if block_id(page, i, block).endswith('-' + match.group(3))]
+        if len(same) != 1:
+            raise ToolError('stale_block')
+        index = same[0]
+    if index >= len(blocks):
         raise ToolError('stale_block')
-    return page, index, block, layout
+    return page, index, blocks[index], layout
 
 
 def selected_blocks(ctx, page, layout):
@@ -350,16 +364,16 @@ def proposed(proposals, **extra):
 
 @tool(
     'list_pages',
-    'List the pages of the document in reading order. Use the "page" id in other tools. '
-    '"position" is the place in the document (0 = first page). Example: {}',
+    'List the pages of the document in reading order. Use "page" in other tools. "position" is the place in the document '
+    'after moves and deletions; users count pages by position. Example: {}',
 )
 def list_pages(ctx, args):
     count, order, _blanks = structure(ctx)
     allowed = set(scope_pages(ctx, order))
     pages = []
-    for position, page in enumerate(order[:MAX_LIST_PAGES]):
+    for position, page in enumerate(order[:MAX_LIST_PAGES], 1):
         layout = render(ctx, page, count)
-        item = {'page': page, 'position': position, 'in_scope': page in allowed, 'edited': any(op.get('page') == page for op in ctx.working_ops)}
+        item = {'page': page + 1, 'position': position, 'in_scope': page in allowed, 'edited': any(op.get('page') == page for op in ctx.working_ops)}
         if layout and not layout.get('ocr_pending'):
             item.update(width=layout['width'], height=layout['height'], blocks=len(layout['blocks']), scanned=layout['scanned'])
         else:
@@ -372,7 +386,7 @@ def list_pages(ctx, args):
     'read_page',
     'Read the text blocks of one page with their ids, position (bbox ' + POINT + ') and style. '
     'Always call it before changing a page. Ids change when the page changes, so read again after edits. '
-    'Example: {"page": 0}',
+    'Example: {"page": 1}',
     {
         'page': PAGE,
         'max_chars': {'type': 'integer', 'description': 'Size limit of the answer. Default 6000.'},
@@ -381,7 +395,7 @@ def list_pages(ctx, args):
     ['page'],
 )
 def read_page(ctx, args):
-    page = as_int(args, 'page')
+    page = as_page(args)
     layout = load_page(ctx, page)
     budget = max(500, min(20000, as_int(args, 'max_chars', 6000)))
     start = max(0, as_int(args, 'start', 0))
@@ -399,20 +413,20 @@ def read_page(ctx, args):
         used += size
         blocks.append(info)
     content = {
-        'page': page, 'width': layout['width'], 'height': layout['height'], 'scanned': layout['scanned'], 'blocks': blocks,
+        'page': page + 1, 'width': layout['width'], 'height': layout['height'], 'scanned': layout['scanned'], 'blocks': blocks,
         'images': [rounded(i['bbox']) for i in layout['images'][:20]],
         'annots': [{'kind': a['kind'], 'rect': rounded(a['rect']), 'text': a['text'][:200]} for a in layout['annots'][:30]],
         'truncated': following is not None,
     }
     if following is not None:
-        content['message'] = f'Only part of the page fits. Call read_page with page={page} and start={following} to read the rest.'
+        content['message'] = f'Only part of the page fits. Call read_page with page={page + 1} and start={following} to read the rest.'
     return ToolResult(content)
 
 
 @tool(
     'search',
     'Find text or personal data in the document. Returns each match with its page, text, rectangles and block_id. '
-    'Example: {"query": "invoice"} or {"patterns": ["pesel", "email"], "pages": [0]}',
+    'Example: {"query": "invoice"} or {"patterns": ["pesel", "email"], "pages": [1]}',
     {'query': QUERY, 'patterns': PATTERN_LIST, 'pages': PAGES},
 )
 def search(ctx, args):
@@ -424,14 +438,14 @@ def search(ctx, args):
         if page not in layouts:
             layouts[page] = load_page(ctx, page)
         rects = [rounded(r) for r in match['rects']]
-        matches.append({'page': page, 'text': match['text'], 'kind': match['kind'], 'rects': rects, 'block_id': block_at(layouts[page], page, rects[0])})
+        matches.append({'page': page + 1, 'text': match['text'], 'kind': match['kind'], 'rects': rects, 'block_id': block_at(layouts[page], page, rects[0])})
     return ToolResult({'matches': matches, 'total': len(found), 'truncated': len(found) > MAX_MATCHES})
 
 
 @tool(
     'replace_text',
     'Propose new text for one block. Give the full new text of the block, not only the changed words. '
-    'Example: {"block_id": "p0b3-a1b2c3", "text": "New sentence.", "reason": "Shorter wording"}',
+    'Example: {"block_id": "p1b3-a1b2c3", "text": "New sentence.", "reason": "Shorter wording"}',
     {
         'block_id': BLOCK,
         'text': {'type': 'string', 'description': 'The complete new text of the block.'},
@@ -451,7 +465,7 @@ def replace_text(ctx, args):
 @tool(
     'proofread',
     'Fix spelling, grammar and punctuation on whole pages. Checks every text block and proposes only blocks with mistakes. '
-    'Prefer this over replace_text for typos. Example: {"pages": [0]} or {"pages": [0, 1], "language": "Polish"}',
+    'Prefer this over replace_text for typos. Example: {"pages": [1]} or {"pages": [1, 2], "language": "Polish"}',
     {
         'pages': PAGES,
         'language': {'type': 'string', 'description': 'Language of the text, e.g. "Polish". Optional.'},
@@ -489,7 +503,7 @@ def proofread(ctx, args):
         content.update(error=error.code, message=str(error))
     elif content['truncated']:
         n, page, index, _block = work[MAX_PROOFREAD_BLOCKS]
-        rest = pages[n:]
+        rest = [page + 1 for page in pages[n:]]
         content['message'] = f'Stopped after {MAX_PROOFREAD_BLOCKS} blocks. Call proofread with pages={rest} and start={index} to continue.'
     progress(ctx, 'proofread', checked, checked)
     return proposed(proposals, **content)
@@ -530,7 +544,7 @@ def as_flag(args, key):
 @tool(
     'set_style',
     'Change the look of one block without changing its text. Give only what should change. '
-    'Example: {"block_id": "p0b0-a1b2c3", "size": 18, "bold": true, "color": "#1d4ed8", "align": "center"}',
+    'Example: {"block_id": "p1b0-a1b2c3", "size": 18, "bold": true, "color": "#1d4ed8", "align": "center"}',
     {
         'block_id': BLOCK,
         'size': {'type': 'number', 'description': 'Font size in points, e.g. 12.'},
@@ -572,7 +586,7 @@ def set_style(ctx, args):
     'insert_text',
     'Add new text at a point (x, y ' + POINT + '; y is the text baseline). '
     'Use like_block_id to copy font, size and color from an existing block. '
-    'Example: {"page": 0, "x": 72, "y": 760, "text": "Approved", "like_block_id": "p0b2-a1b2c3"}',
+    'Example: {"page": 1, "x": 72, "y": 760, "text": "Approved", "like_block_id": "p1b2-a1b2c3"}',
     {
         'page': PAGE,
         'x': {'type': 'number', 'description': 'Left edge ' + POINT + '.'},
@@ -583,7 +597,7 @@ def set_style(ctx, args):
     ['page', 'x', 'y', 'text'],
 )
 def insert_text(ctx, args):
-    page = as_int(args, 'page')
+    page = as_page(args)
     layout = load_page(ctx, page)
     x, y = as_number(args, 'x'), as_number(args, 'y')
     if not (0 <= x < layout['width'] and 0 < y <= layout['height']):
@@ -603,7 +617,7 @@ def insert_text(ctx, args):
 
 @tool(
     'delete_text',
-    'Remove one text block from the page. Example: {"block_id": "p0b4-a1b2c3"}',
+    'Remove one text block from the page. Example: {"block_id": "p1b4-a1b2c3"}',
     {'block_id': BLOCK},
     ['block_id'],
 )
@@ -618,7 +632,7 @@ def delete_text(ctx, args):
 @tool(
     'highlight',
     'Highlight text with a marker: every match of "query" on the page, or a whole block. '
-    'Example: {"page": 0, "query": "deadline"} or {"block_id": "p0b2-a1b2c3", "color": "#86efac"}',
+    'Example: {"page": 1, "query": "deadline"} or {"block_id": "p1b2-a1b2c3", "color": "#86efac"}',
     {
         'page': PAGE, 'query': QUERY, 'block_id': BLOCK,
         'color': {'type': 'string', 'description': 'Marker color as hex. Default "#ffd400" (yellow).'},
@@ -630,13 +644,13 @@ def highlight(ctx, args):
         page, _index, block, _layout = find_block(ctx, args['block_id'])
         rects, text = [line['bbox'] for line in block['lines']], pdf_ai.block_text(block)
     else:
-        page = as_int(args, 'page')
+        page = as_page(args)
         query = as_text(args, 'query', 200)
-        found = search_matches(ctx, {'query': query, 'pages': [page]})
+        found = search_matches(ctx, {'query': query, 'pages': [page + 1]})
         rects = [r for m in found for r in m['rects']]
         text = query
         if not rects:
-            return ToolResult({'matches': 0, 'proposals': [], 'message': f'"{query}" was not found on page {page}.'})
+            return ToolResult({'matches': 0, 'proposals': [], 'message': f'"{query}" was not found on page {page + 1}.'})
     op = {'type': 'annot', 'page': page, 'kind': 'highlight', 'rects': rects, 'color': color}
     proposal = make_proposal('annot', page, 'Highlight', [op], page_base(ctx.ops, page), reason=text[:120], rects=rects)
     return proposed([proposal], matches=len(rects))
@@ -644,7 +658,7 @@ def highlight(ctx, args):
 
 @tool(
     'add_note',
-    'Add a sticky note (comment) at a point (x, y ' + POINT + '). Example: {"page": 0, "x": 500, "y": 60, "text": "Check this date"}',
+    'Add a sticky note (comment) at a point (x, y ' + POINT + '). Example: {"page": 1, "x": 500, "y": 60, "text": "Check this date"}',
     {
         'page': PAGE,
         'x': {'type': 'number', 'description': 'X ' + POINT + '.'},
@@ -654,7 +668,7 @@ def highlight(ctx, args):
     ['page', 'x', 'y', 'text'],
 )
 def add_note(ctx, args):
-    page = as_int(args, 'page')
+    page = as_page(args)
     layout = load_page(ctx, page)
     x, y = as_number(args, 'x'), as_number(args, 'y')
     if not (0 <= x <= layout['width'] and 0 <= y <= layout['height']):
@@ -669,7 +683,9 @@ def add_note(ctx, args):
 @tool(
     'redact',
     'Black out text permanently: matches of "query" and/or built-in personal data patterns. One proposal per page. '
-    'Example: {"patterns": ["pesel", "iban"]} or {"query": "Jan Kowalski", "pages": [1]}',
+    'This is the only way to black out (redact, anonymise) anything, also a single word or a part of a name: '
+    'give just that part, e.g. {"query": "Kowalski"}. '
+    'Example: {"patterns": ["pesel", "iban"]} or {"query": "Jan Kowalski", "pages": [2]}',
     {'query': QUERY, 'patterns': PATTERN_LIST, 'pages': PAGES},
 )
 def redact(ctx, args):
@@ -687,7 +703,7 @@ def redact(ctx, args):
         reason = ', '.join(f'{n} × {kind}' for kind, n in kinds.items())
         op = {'type': 'redact', 'page': page, 'rects': rects}
         proposals.append(make_proposal('redact', page, 'Redact', [op], page_base(ctx.ops, page), before=texts[:500], reason=reason, rects=rects))
-    content = {'matches': len(found), 'pages': list(by_page)}
+    content = {'matches': len(found), 'pages': [page + 1 for page in by_page]}
     if not found:
         content['message'] = 'Nothing to redact was found.'
     return proposed(proposals, **content)
@@ -696,7 +712,7 @@ def redact(ctx, args):
 @tool(
     'translate',
     'Translate whole pages into another language. One proposal per page. '
-    'Example: {"pages": [0, 1], "language": "English"}',
+    'Example: {"pages": [1, 2], "language": "English"}',
     {'pages': PAGES, 'language': {'type': 'string', 'description': 'Target language, e.g. "English".'}},
     ['language'],
 )
@@ -722,20 +738,20 @@ def translate(ctx, args):
             'text', page, f'Translate to {language}', ops, page_base(ctx.ops, page),
             before=before, after=after, reason=f'{len(ops)} blocks → {language}', rects=[b['bbox'] for b in blocks], terms=terms,
         ))
-    content = {'translated': done, 'truncated': len(pages) > MAX_TRANSLATE_PAGES,
+    content = {'translated': [page + 1 for page in done], 'truncated': len(pages) > MAX_TRANSLATE_PAGES,
                'note': 'Each translated page is one proposal covering all its text blocks. Do not translate these blocks again.'}
     if terms:
         content['glossary'] = [f'{term} => {target}' for term, target in terms]
     if content['truncated']:
-        content['message'] = f'Translated {MAX_TRANSLATE_PAGES} pages. Call translate with pages={pages[MAX_TRANSLATE_PAGES:]} to continue.'
+        content['message'] = f'Translated {MAX_TRANSLATE_PAGES} pages. Call translate with pages={[page + 1 for page in pages[MAX_TRANSLATE_PAGES:]]} to continue.'
     progress(ctx, 'translate', len(done), len(done))
     return proposed(proposals, **content)
 
 
 @tool(
     'page_action',
-    'Rotate, delete or move a page, or insert a blank page after it. "to" is the target position (0 = first). '
-    'Example: {"action": "rotate", "page": 0, "angle": 90} or {"action": "move", "page": 3, "to": 0}',
+    'Rotate, delete or move a page, or insert a blank page after it. "to" is the target position (1 = first). '
+    'Example: {"action": "rotate", "page": 1, "angle": 90} or {"action": "move", "page": 4, "to": 1}',
     {
         'action': {'type': 'string', 'enum': ['rotate', 'delete', 'move', 'insert_blank']},
         'page': PAGE,
@@ -746,7 +762,7 @@ def translate(ctx, args):
 )
 def page_action(ctx, args):
     action = str(args.get('action') or '').strip().lower()
-    page = as_int(args, 'page')
+    page = as_page(args)
     count, order = check_page(ctx, page)
     position = order.index(page)
     target = page
@@ -760,14 +776,14 @@ def page_action(ctx, args):
             raise ToolError('bad_args', 'The only page cannot be deleted.')
         op, title, reason = {'type': 'page', 'action': 'delete', 'page': page}, 'Delete page', f'Page {position + 1}'
     elif action == 'move':
-        to = max(0, min(len(order) - 1, as_int(args, 'to')))
+        to = max(0, min(len(order) - 1, as_int(args, 'to') - 1))
         if to == position:
             raise ToolError('no_change')
         op, title, reason = {'type': 'page', 'action': 'move', 'page': page, 'to': to}, 'Move page', f'Page {position + 1} → {to + 1}'
     elif action == 'insert_blank':
         _count, _order, blanks = structure(ctx)
         target = count + len(blanks)
-        to = max(0, min(len(order), as_int(args, 'to', position + 1)))
+        to = max(0, min(len(order), as_int(args, 'to', position + 2) - 1))
         layout = render(ctx, page, count)
         size = [layout['width'], layout['height']] if layout and not layout.get('ocr_pending') else [595.0, 842.0]
         op = {'type': 'page', 'action': 'insert', 'page': target, 'to': to, 'size': size}
@@ -775,13 +791,13 @@ def page_action(ctx, args):
     else:
         raise ToolError('bad_args', '"action" must be rotate, delete, move or insert_blank.')
     proposal = make_proposal('page', target, title, [op], page_base(ctx.ops, target), reason=reason)
-    extra = {'new_page': target} if action == 'insert_blank' else {}
+    extra = {'new_page': target + 1} if action == 'insert_blank' else {}
     return proposed([proposal], **extra)
 
 
 @tool(
     'finish',
-    'End your turn with a short summary for the user, in the user\'s language. Call it once, at the end. '
+    'End your turn with a short summary for the user, in the user\'s language. Put the answer here if the user asked a question. Call it once, at the end. '
     'Example: {"summary": "I proposed 3 typo fixes on page 1."}',
     {'summary': {'type': 'string'}},
     ['summary'],

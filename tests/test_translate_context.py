@@ -172,7 +172,7 @@ class AgentToolTest(unittest.TestCase):
         log = []
         ctx = tools.ToolContext(self.path, 'file', [], [], {'kind': 'document'})
         with mock.patch.object(pdf_ai, 'ask', side_effect=fake_ask(log)):
-            result = tools.run_tool(ctx, 'translate', {'pages': [3], 'language': 'English'})
+            result = tools.run_tool(ctx, 'translate', {'pages': [4], 'language': 'English'})
         self.assertEqual(result.content['glossary'], ['Edytor PDF => PDF editor', 'Zażółć => Zażółć'])
         self.assertEqual(len(result.proposals), 1)
         self.assertEqual(result.proposals[0]['terms'], [['Edytor PDF', 'PDF editor'], ['Zażółć', 'Zażółć']])

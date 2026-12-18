@@ -1,7 +1,6 @@
 import dataclasses
 import json
 import os
-import re
 import secrets
 import threading
 import time
@@ -9,7 +8,7 @@ from dataclasses import dataclass, field
 
 from .agent_providers import ProviderError, StepStopped, validate_args
 from .editor_tasks import TASKS
-from .pdf_agent_tools import ToolResult, ToolSpec, tool_specs
+from .pdf_agent_tools import ToolResult, ToolSpec, block_page, tool_specs
 
 SESSION_TTL = 2 * 3600
 MAX_SESSIONS = 3
@@ -22,7 +21,6 @@ CONTEXT_LIMIT = int(CONTEXT_BUDGET * 1.5)
 CHARS_PER_TOKEN = 3.5
 SUMMARY_CHARS = 200
 SELECTION_CHARS = 1500
-BLOCK_PAGE_RE = re.compile(r'^p(\d+)b\d+(?:-|$)')
 STOPPED_TEXT = 'The user stopped this answer.'
 
 SYSTEM_PROMPT = (
@@ -36,11 +34,11 @@ SYSTEM_PROMPT = (
     '3. Stay inside the scope given in the [Editor context] part of the user message.\n'
     '4. Prefer the macro tools: proofread for typos, translate for translations, redact with patterns for personal '
     'data, search to find text. translate already covers every text block of the page, so never call replace_text '
-    'to translate blocks one by one.\n'
+    'to translate blocks one by one. To black out words always use redact with "query", never write placeholders like [REDACTED].\n'
     '5. When a tool returns an error, fix the call. After "stale_block" call read_page again.\n'
     '6. Answer briefly, in the language the user writes in, and do not repeat the document text.\n'
-    '7. When the work is done, call finish with a one-sentence summary.\n'
-    'Example: "fix the typos on this page" (scope page 0): read_page {"page": 0}, proofread {"pages": [0]}, '
+    '7. When the work is done, call finish with a one-sentence summary. If the user asked a question, the summary is the full answer.\n'
+    'Example: "fix the typos on this page" (scope page 1): read_page {"page": 1}, proofread {"pages": [1]}, '
     'finish {"summary": "Proposed 3 typo fixes on page 1."}.'
 )
 
@@ -141,20 +139,19 @@ def referenced_pages(args):
         return set()
     pages = set()
     if as_int(args.get('page')) is not None:
-        pages.add(as_int(args['page']))
+        pages.add(as_int(args['page']) - 1)
     if isinstance(args.get('pages'), list):
-        pages.update(p for p in (as_int(v) for v in args['pages']) if p is not None)
+        pages.update(p - 1 for p in (as_int(v) for v in args['pages']) if p is not None)
     for key in ('block_id', 'like_block_id'):
-        match = BLOCK_PAGE_RE.match(str(args.get(key) or ''))
-        if match:
-            pages.add(int(match.group(1)))
+        if block_page(args.get(key)) is not None:
+            pages.add(block_page(args[key]))
     return pages
 
 
 def describe_scope(scope):
     scope = scope if isinstance(scope, dict) else {}
     kind = scope.get('kind') or 'document'
-    pages = [p for p in (as_int(v) for v in scope.get('pages') or []) if p is not None]
+    pages = [p + 1 for p in (as_int(v) for v in scope.get('pages') or []) if p is not None]
     listed = ', '.join(map(str, pages))
     if kind == 'page' and pages:
         line = f'Scope: page {pages[0]} (the page the user is looking at). Work only on this page.'
@@ -173,10 +170,10 @@ def user_message(text, scope, selection):
     lines = [text.strip(), '', '[Editor context]', describe_scope(scope)]
     if selection and (selection.get('block_ids') or selection.get('text')):
         ids = ', '.join(selection.get('block_ids') or []) or 'none'
-        lines.append(f'Selection on page {selection.get("page")}: blocks {ids}.')
+        lines.append(f'Selection on page {(as_int(selection.get("page")) or 0) + 1}: blocks {ids}.')
         if selection.get('text'):
             lines.append(f'Selected text: "{trim(selection["text"], SELECTION_CHARS)}"')
-    lines.append('Page numbers are editor page ids; pass them to the tools unchanged.')
+    lines.append('The first page is page 1, in this message and in every tool.')
     return '\n'.join(lines)
 
 
@@ -285,7 +282,7 @@ class AgentTurn:
             if self.limited:
                 return self.fail('err_agent_steps', f'The agent used more than {MAX_TOOL_CALLS} tool calls')
             if summary is not None:
-                final = summary or step.text
+                final = max(step.text, summary, key=len)
                 break
         stopped = self.stopped() and not final
         if stopped:
@@ -353,9 +350,10 @@ class AgentTurn:
         if errors:
             return {'error': 'invalid_args', 'message': '; '.join(errors)}, []
         allowed = scope_pages(self.ctx.scope)
-        outside = sorted(referenced_pages(args) - allowed) if allowed else []
+        outside = sorted(page + 1 for page in referenced_pages(args) - allowed) if allowed else []
         if outside:
-            return {'error': 'out_of_scope', 'message': f'Work only on the pages in scope: {", ".join(map(str, sorted(allowed)))}.', 'pages': outside, 'allowed_pages': sorted(allowed)}, []
+            inside = sorted(page + 1 for page in allowed)
+            return {'error': 'out_of_scope', 'message': f'Work only on the pages in scope: {", ".join(map(str, inside))}.', 'pages': outside, 'allowed_pages': inside}, []
         tool_ctx = dataclasses.replace(self.ctx, working_ops=list(self.working_ops), emit=self.tool_emitter(call))
         tool_ctx.should_stop = self.stopped
         try:

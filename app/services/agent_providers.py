@@ -11,6 +11,7 @@ from .llm import LLMService
 
 STREAM_CHUNK = 64
 LMSTUDIO_TIMEOUT = (5, 600)
+NAMED_CALL_RE = re.compile(r'(?:^|\n)[ \t]*(\w+)[ \t]*\(?[ \t]*$')
 FENCE_RE = re.compile(r'```(?:json)?\s*(.*?)```', re.S)
 JSON_MODE_PROMPT = (
     'Tools are available, but this model has to call them through plain JSON. To call a tool, reply with only one JSON '
@@ -138,6 +139,9 @@ def json_tool_call(text, tools):
         return None, text
     name = data.get('tool') or data.get('name')
     args = data.get('args', data.get('arguments', {}))
+    named = NAMED_CALL_RE.search(body[:start])
+    if name not in specs and named and named.group(1) in specs:
+        name, args, start = named.group(1), data, named.start()
     if isinstance(args, str):
         try:
             args = json.loads(args or '{}')
@@ -215,7 +219,7 @@ class LmStudioProvider(AgentProvider):
     json_models = set()
 
     def model(self):
-        return os.environ.get('LLM_AGENT_MODEL') or LLMService.text_model()
+        return LLMService.agent_model()
 
     def status(self):
         return LLMService().model_status(self.model())
@@ -261,6 +265,8 @@ class LmStudioProvider(AgentProvider):
         for _attempt in range(2):
             json_mode = model in self.json_models
             payload = {'model': model, 'messages': self.wire(system, history, tools, json_mode), 'stream': True, 'temperature': 0.2}
+            if service.can_think(model):
+                payload['reasoning_effort'] = 'none'
             if tools and not json_mode:
                 payload['tools'] = [{'type': 'function', 'function': {'name': t.name, 'description': t.description, 'parameters': t.parameters}} for t in tools]
                 payload['tool_choice'] = 'auto'

@@ -19,7 +19,15 @@ from app.services.llm import LLMService
 from tests.fixtures.build_fixtures import build
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FAKE_LM_PORT = int(os.environ.get('FAKE_LM_PORT', 1304))
+
+
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        return probe.getsockname()[1]
+
+
+FAKE_LM_PORT = int(os.environ.get('FAKE_LM_PORT') or free_port())
 OWNER_A, OWNER_B = 'a' * 32, 'b' * 32
 READ_SCHEMA = {'type': 'object', 'properties': {'page': {'type': 'integer'}, 'max_chars': {'type': 'integer'}}, 'required': ['page']}
 PAGE_SCHEMA = {'type': 'object', 'properties': {'page': {'type': 'integer'}}, 'required': ['page']}
@@ -73,8 +81,8 @@ class DummyTools:
         return tools.ToolResult({'blocks': [{'id': f'p{args["page"]}b0-abcdef', 'text': 'Tekst'}], 'summary': 'read'})
 
     def fix(self, ctx, args):
-        page = args['page']
-        self.seen.append(('fix', page, len(ctx.working_ops)))
+        page = args['page'] - 1
+        self.seen.append(('fix', args['page'], len(ctx.working_ops)))
         op = {'type': 'text', 'page': page, 'n': len(ctx.working_ops)}
         return tools.ToolResult({'ok': True}, [tools.make_proposal('text', page, 'Fix', [op], tools.page_base(ctx.ops, page))])
 
@@ -138,9 +146,9 @@ class RunTurnTest(DummyTools, unittest.TestCase):
 
     def test_multi_step_turn_emits_events_in_order(self):
         steps = [
-            {'text': 'Czytam. ', 'tool_calls': [call('read_page', page=0)]},
-            {'tool_calls': [call('fix', page=0)]},
-            {'tool_calls': [call('fix', page=0), call('fix', page=1)]},
+            {'text': 'Czytam. ', 'tool_calls': [call('read_page', page=1)]},
+            {'tool_calls': [call('fix', page=1)]},
+            {'tool_calls': [call('fix', page=1), call('fix', page=2)]},
             {'tool_calls': [call('finish', summary='Gotowe: 3 poprawki.')]},
         ]
         turn, provider = self.turn(steps, ops=[{'type': 'text', 'page': 0, 'g': 4}])
@@ -174,13 +182,24 @@ class RunTurnTest(DummyTools, unittest.TestCase):
         self.assertIn('[Editor context]', self.session.messages[0]['content'])
         self.assertEqual(set(self.session.proposals), {p['id'] for p in proposals})
 
+    def test_full_answer_is_not_replaced_by_a_short_summary(self):
+        answer = 'Kwota umowy wynosi 12 500 zł brutto, podano ją na stronie 2.'
+        self.turn([{'text': answer, 'tool_calls': [call('finish', summary='Odpowiedziałem na pytanie.')]}])
+        self.assertEqual(self.events[-2][1]['text'], answer)
+
+    def test_call_written_as_text_is_recognised(self):
+        found, rest = ap.json_tool_call('Kwota to 12 zł.\n\nfinish {"summary": "Gotowe."}', [pdf_agent.FINISH])
+        self.assertEqual((found.name, found.args, rest), ('finish', {'summary': 'Gotowe.'}, 'Kwota to 12 zł.'))
+        for text in ('Zapis {"summary": "x"} w tekście', 'unknown {"summary": "x"}'):
+            self.assertEqual(ap.json_tool_call(text, [pdf_agent.FINISH]), (None, text))
+
     def test_text_answer_ends_turn(self):
         self.turn([{'text': 'Dokument ma 5 stron.'}])
         self.assertEqual(self.kinds(), ['task', 'delta', 'message', 'done'])
         self.assertEqual(self.session.messages[-1]['content'], 'Dokument ma 5 stron.')
 
     def test_step_limit(self):
-        self.turn([{'tool_calls': [call('read_page', page=0)]}])
+        self.turn([{'tool_calls': [call('read_page', page=1)]}])
         self.assertEqual(self.kinds()[-1], 'error')
         self.assertEqual(self.events[-1][1]['code'], 'err_agent_steps')
         self.assertNotIn('done', self.kinds())
@@ -188,7 +207,7 @@ class RunTurnTest(DummyTools, unittest.TestCase):
         self.assertEqual(self.session.messages[-1]['role'], 'assistant')
 
     def test_tool_call_limit(self):
-        self.turn([{'tool_calls': [call('read_page', page=0)] * (pdf_agent.MAX_TOOL_CALLS + 1)}])
+        self.turn([{'tool_calls': [call('read_page', page=1)] * (pdf_agent.MAX_TOOL_CALLS + 1)}])
         self.assertEqual(self.events[-1][1]['code'], 'err_agent_steps')
         self.assertEqual(len(self.seen), pdf_agent.MAX_TOOL_CALLS)
         self.assertIn('tool_call_limit', self.session.messages[-2]['content'])
@@ -215,16 +234,16 @@ class RunTurnTest(DummyTools, unittest.TestCase):
         self.assertEqual(self.kinds()[-1], 'done')
 
     def test_scope_limits_pages(self):
-        self.turn([{'tool_calls': [call('read_page', page=0), call('read_page', page=2)]}, {'text': 'OK'}], scope={'kind': 'pages', 'pages': [2]})
+        self.turn([{'tool_calls': [call('read_page', page=2), call('read_page', page=3)]}, {'text': 'OK'}], scope={'kind': 'pages', 'pages': [2]})
         results = [json.loads(m['content']) for m in self.session.messages if m['role'] == 'tool']
-        self.assertEqual(results[0], {'error': 'out_of_scope', 'message': 'Work only on the pages in scope: 2.', 'pages': [0], 'allowed_pages': [2]})
+        self.assertEqual(results[0], {'error': 'out_of_scope', 'message': 'Work only on the pages in scope: 3.', 'pages': [2], 'allowed_pages': [3]})
         self.assertNotIn('error', results[1])
-        self.assertIn('Scope: pages 2.', self.session.messages[0]['content'])
+        self.assertIn('Scope: pages 3.', self.session.messages[0]['content'])
 
     def test_selection_is_described(self):
-        self.turn([{'text': 'OK'}], scope={'kind': 'selection', 'pages': [1], 'block_ids': ['p1b2-abcdef']}, selection={'page': 1, 'block_ids': ['p1b2-abcdef'], 'text': 'Zaznaczony tekst'})
+        self.turn([{'text': 'OK'}], scope={'kind': 'selection', 'pages': [1], 'block_ids': ['p2b2-abcdef']}, selection={'page': 1, 'block_ids': ['p2b2-abcdef'], 'text': 'Zaznaczony tekst'})
         content = self.session.messages[0]['content']
-        self.assertIn('Blocks in scope: p1b2-abcdef', content)
+        self.assertIn('Blocks in scope: p2b2-abcdef', content)
         self.assertIn('Selected text: "Zaznaczony tekst"', content)
 
     def test_tool_results_are_trimmed(self):
@@ -274,7 +293,7 @@ class RunTurnTest(DummyTools, unittest.TestCase):
         self.assertEqual(TASKS.get(turn.task.id).status, 'cancelled')
 
     def test_task_cancel_stops_turn(self):
-        provider = RecordingProvider([{'tool_calls': [call('read_page', page=0)]}])
+        provider = RecordingProvider([{'tool_calls': [call('read_page', page=1)]}])
         original = provider.step
 
         def step(*args):
@@ -293,7 +312,7 @@ class RunTurnTest(DummyTools, unittest.TestCase):
         self.assertEqual(self.session.messages, [])
 
     def test_provider_error_is_mapped(self):
-        self.turn([{'tool_calls': [call('read_page', page=0)]}, {'error': 'err_ai_llm_model_missing'}])
+        self.turn([{'tool_calls': [call('read_page', page=1)]}, {'error': 'err_ai_llm_model_missing'}])
         self.assertEqual(self.events[-1][1]['code'], 'err_ai_llm_model_missing')
         self.assertEqual(self.session.messages[-1]['role'], 'assistant')
 
@@ -316,7 +335,7 @@ class RunTurnTest(DummyTools, unittest.TestCase):
 
     def test_progress_and_partial_results(self):
         ops = [{'type': 'text', 'page': 0}]
-        turn, _ = self.turn([{'tool_calls': [call('slowfix', page=0), call('partial')]}, {'text': 'OK'}], ops=ops)
+        turn, _ = self.turn([{'tool_calls': [call('slowfix', page=1), call('partial')]}, {'text': 'OK'}], ops=ops)
         progress = [d for e, d in self.events if e == 'tool' and d['status'] == 'progress']
         self.assertEqual([(d['done'], d['total'], d['summary']) for d in progress], [(0, 2, '0/2'), (1, 2, '1/2'), (2, 2, '2/2')])
         proposals = [d for e, d in self.events if e == 'proposal']
@@ -525,8 +544,8 @@ class FakeLmTest(unittest.TestCase):
 
     def test_agent_route_with_lmstudio(self):
         self.write_rules([{'match': 'popraw', 'steps': [
-            {'text': 'Czytam.', 'tool_calls': [call('read_page', page=0)]},
-            {'tool_calls': [call('fix', page=0)]},
+            {'text': 'Czytam.', 'tool_calls': [call('read_page', page=1)]},
+            {'tool_calls': [call('fix', page=1)]},
             {'text': 'Zrobione.', 'tool_calls': [call('finish', summary='Jedna poprawka.')]},
         ]}])
         routes = RouteTest('test_status')
@@ -608,7 +627,7 @@ class RouteTest(DummyTools, unittest.TestCase):
 
     def test_sse_event_order(self):
         sid = self.session_id()
-        steps = [{'text': 'Czytam.', 'tool_calls': [call('read_page', page=0)]}, {'tool_calls': [call('fix', page=0)]}, {'tool_calls': [call('finish', summary='Gotowe.')]}]
+        steps = [{'text': 'Czytam.', 'tool_calls': [call('read_page', page=1)]}, {'tool_calls': [call('fix', page=1)]}, {'tool_calls': [call('finish', summary='Gotowe.')]}]
         with self.fake(steps):
             events = self.send(sid, {'text': 'Popraw', 'ops': [{'type': 'text', 'page': 0, 'g': 2}], 'scope': {'kind': 'page', 'pages': [0]}})
         kinds = [e for e, _ in events]
@@ -617,7 +636,7 @@ class RouteTest(DummyTools, unittest.TestCase):
         self.assertEqual(events[-1][1], {'usage': {'steps': 3, 'tool_calls': 3}, 'stopped': False})
         task = TASKS.get(events[0][1]['task_id'])
         self.assertEqual((task.owner, task.kind, task.file_id), (OWNER_A, 'agent', self.file_id))
-        self.assertEqual(self.seen[1], ('fix', 0, 1))
+        self.assertEqual(self.seen[1], ('fix', 1, 1))
 
     def test_owner_isolation(self):
         sid = self.session_id()
@@ -642,11 +661,11 @@ class RouteTest(DummyTools, unittest.TestCase):
             self.send(sid, {'text': 'Skróć', 'scope': {'kind': 'selection'}, 'selection': {'page': 0, 'block_indexes': [1, 999], 'text': 'abc'}})
         content = pdf_agent.SESSIONS.sessions[sid].messages[0]['content']
         self.assertIn(f'Blocks in scope: {expected}.', content)
-        self.assertIn(f'Selection on page 0: blocks {expected}.', content)
+        self.assertIn(f'Selection on page 1: blocks {expected}.', content)
 
     def test_feedback_goes_to_history(self):
         sid = self.session_id()
-        with self.fake([{'tool_calls': [call('fix', page=0)]}, {'text': 'OK'}]):
+        with self.fake([{'tool_calls': [call('fix', page=1)]}, {'text': 'OK'}]):
             events = self.send(sid, {'text': 'Popraw'})
         proposal = next(d for e, d in events if e == 'proposal')
         url = f'/api/pdf/edit/agent/sessions/{sid}/feedback'
@@ -656,7 +675,7 @@ class RouteTest(DummyTools, unittest.TestCase):
         with self.fake([{'text': 'OK'}]):
             self.send(sid, {'text': 'Dalej'})
         notes = [m for m in pdf_agent.SESSIONS.sessions[sid].messages if m['role'] == 'system']
-        self.assertEqual(notes[0]['content'], f'Note from the editor: the user rejected proposal {proposal["id"]} "Fix" on page 0.')
+        self.assertEqual(notes[0]['content'], f'Note from the editor: the user rejected proposal {proposal["id"]} "Fix" on page 1.')
 
     def test_stop_busy_and_heartbeat(self):
         sid = self.session_id()

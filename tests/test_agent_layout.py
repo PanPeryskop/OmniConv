@@ -128,12 +128,12 @@ class BlockIdTest(unittest.TestCase):
         return tools.ToolContext(self.path, 'file', [], [], {'kind': 'document'})
 
     def test_id_without_hash_resolves_to_the_current_block(self):
-        page, index, found, _layout = tools.find_block(self.ctx(), 'p0b4')
+        page, index, found, _layout = tools.find_block(self.ctx(), 'p1b4')
         self.assertEqual((page, index, pdf_ai.block_text(found)), (0, 4, 'Pierwszy punkt listy'))
 
     def test_wrong_hash_is_still_stale(self):
         with self.assertRaises(tools.ToolError):
-            tools.find_block(self.ctx(), 'p0b4-000000')
+            tools.find_block(self.ctx(), 'p1b4-000000')
 
 
 if __name__ == '__main__':

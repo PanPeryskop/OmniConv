@@ -166,6 +166,6 @@ def session_feedback(session_id):
     if decision not in DECISIONS or not proposal:
         return invalid('Unknown proposal or decision')
     title = f' "{proposal["title"]}"' if proposal.get('title') else ''
-    page = f' on page {proposal["page"]}' if proposal.get('page') is not None else ''
+    page = f' on page {proposal["page"] + 1}' if proposal.get('page') is not None else ''
     session.notes.append(f'Note from the editor: the user {decision} proposal {data["proposal_id"]}{title}{page}.')
     return api_response(data={})

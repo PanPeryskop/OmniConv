@@ -58,7 +58,7 @@ class Wp5Test(unittest.TestCase):
         return [pdf_ai.block_text(b) for b in self.layout(page, ops)['blocks']]
 
     def block(self, ctx, page, needle):
-        blocks = self.call(ctx, 'read_page', page=page).content['blocks']
+        blocks = self.call(ctx, 'read_page', page=page + 1).content['blocks']
         return next(b for b in blocks if needle in b['text'])
 
     def applied(self, ctx, proposal):
@@ -76,40 +76,40 @@ class Wp5Test(unittest.TestCase):
     def test_list_pages_follows_page_structure(self):
         ctx = self.ctx()
         pages = self.call(ctx, 'list_pages').content['pages']
-        self.assertEqual([p['page'] for p in pages], [0, 1, 2, 3, 4])
+        self.assertEqual([p['page'] for p in pages], [1, 2, 3, 4, 5])
         self.assertEqual(pages[0]['blocks'], 12)
         self.assertFalse(pages[0]['edited'])
         ops = [{'type': 'page', 'action': 'delete', 'page': 1}, {'type': 'page', 'action': 'insert', 'page': 5, 'to': 0, 'size': [300, 400]}]
         pages = self.call(self.ctx(ops), 'list_pages').content['pages']
-        self.assertEqual([p['page'] for p in pages], [5, 0, 2, 3, 4])
+        self.assertEqual([p['page'] for p in pages], [6, 1, 3, 4, 5])
         self.assertEqual((pages[0]['width'], pages[0]['height'], pages[0]['blocks'], pages[0]['edited']), (300, 400, 0, True))
 
     def test_read_page_is_compact_and_truncates(self):
         ctx = self.ctx()
-        content = self.call(ctx, 'read_page', page=TEXT_PAGE).content
+        content = self.call(ctx, 'read_page', page=TEXT_PAGE + 1).content
         layout = self.layout(TEXT_PAGE)
         self.assertFalse(content['truncated'])
         self.assertEqual([b['id'] for b in content['blocks']], [tools.block_id(TEXT_PAGE, i, b) for i, b in enumerate(layout['blocks'])])
         title = content['blocks'][0]
         self.assertEqual(set(title), {'id', 'text', 'bbox', 'size', 'bold', 'italic', 'color', 'align'})
         self.assertEqual((title['text'], title['size'], title['bold'], title['align']), ('Synthetic editor test', 24.0, True, 'center'))
-        short = self.call(ctx, 'read_page', page=TEXT_PAGE, max_chars=500).content
+        short = self.call(ctx, 'read_page', page=TEXT_PAGE + 1, max_chars=500).content
         self.assertTrue(short['truncated'])
         start = int(re.search(r'start=(\d+)', short['message']).group(1))
         self.assertEqual(start, len(short['blocks']))
-        rest = self.call(ctx, 'read_page', page=TEXT_PAGE, start=start).content
+        rest = self.call(ctx, 'read_page', page=TEXT_PAGE + 1, start=start).content
         self.assertEqual(rest['blocks'][0]['id'], content['blocks'][start]['id'])
-        annots = self.call(ctx, 'read_page', page=ANNOT_PAGE).content['annots']
+        annots = self.call(ctx, 'read_page', page=ANNOT_PAGE + 1).content['annots']
         self.assertIn({'kind': 'Text', 'rect': [500.0, 60.0, 516.0, 76.0], 'text': 'Existing note'}, annots)
         deleted = self.ctx([{'type': 'page', 'action': 'delete', 'page': 1}])
-        self.assertEqual(self.call(deleted, 'read_page', page=1).content['error'], 'no_page')
+        self.assertEqual(self.call(deleted, 'read_page', page=2).content['error'], 'no_page')
 
     def test_search_returns_matches_with_block_ids(self):
         ctx = self.ctx()
         content = self.call(ctx, 'search', query='PESEL').content
-        self.assertEqual([m['page'] for m in content['matches']], [ANNOT_PAGE])
+        self.assertEqual([m['page'] for m in content['matches']], [ANNOT_PAGE + 1])
         self.assertEqual(content['matches'][0]['block_id'], self.block(ctx, ANNOT_PAGE, 'Sensitive')['id'])
-        found = self.call(ctx, 'search', patterns=['pesel', 'iban'], pages=[ANNOT_PAGE]).content['matches']
+        found = self.call(ctx, 'search', patterns=['pesel', 'iban'], pages=[ANNOT_PAGE + 1]).content['matches']
         self.assertEqual({m['kind']: m['text'] for m in found}, {'pesel': '44051401359', 'iban': 'PL61109010140000071219812874'})
         self.assertEqual(self.call(ctx, 'search', patterns=['nope']).content['error'], 'bad_args')
 
@@ -146,25 +146,25 @@ class Wp5Test(unittest.TestCase):
         full = self.ctx()
         other = self.block(full, ANNOT_PAGE, 'Sensitive')
         ctx = self.ctx(scope={'kind': 'page', 'pages': [TEXT_PAGE]})
-        self.assertEqual(self.call(ctx, 'read_page', page=ANNOT_PAGE).content['error'], 'out_of_scope')
+        self.assertEqual(self.call(ctx, 'read_page', page=ANNOT_PAGE + 1).content['error'], 'out_of_scope')
         self.assertEqual(self.call(ctx, 'replace_text', block_id=other['id'], text='x').content['error'], 'out_of_scope')
-        self.assertEqual(self.call(ctx, 'search', query='PESEL', pages=[ANNOT_PAGE]).content['error'], 'out_of_scope')
+        self.assertEqual(self.call(ctx, 'search', query='PESEL', pages=[ANNOT_PAGE + 1]).content['error'], 'out_of_scope')
         self.assertEqual(self.call(ctx, 'search', query='PESEL').content['matches'], [])
-        self.assertEqual(self.call(ctx, 'page_action', action='delete', page=ANNOT_PAGE).content['error'], 'out_of_scope')
-        self.assertEqual(self.call(ctx, 'add_note', page=ANNOT_PAGE, x=10, y=10, text='x').content['error'], 'out_of_scope')
+        self.assertEqual(self.call(ctx, 'page_action', action='delete', page=ANNOT_PAGE + 1).content['error'], 'out_of_scope')
+        self.assertEqual(self.call(ctx, 'add_note', page=ANNOT_PAGE + 1, x=10, y=10, text='x').content['error'], 'out_of_scope')
         self.assertEqual(self.call(ctx, 'redact', patterns=['pesel']).content['matches'], 0)
         pages = self.call(ctx, 'list_pages').content['pages']
-        self.assertEqual([p['page'] for p in pages if p['in_scope']], [TEXT_PAGE])
+        self.assertEqual([p['page'] for p in pages if p['in_scope']], [TEXT_PAGE + 1])
         selection = self.ctx(scope={'kind': 'selection', 'block_ids': [other['id']]})
-        self.assertNotIn('error', self.call(selection, 'read_page', page=ANNOT_PAGE).content)
-        self.assertEqual(self.call(selection, 'read_page', page=TEXT_PAGE).content['error'], 'out_of_scope')
+        self.assertNotIn('error', self.call(selection, 'read_page', page=ANNOT_PAGE + 1).content)
+        self.assertEqual(self.call(selection, 'read_page', page=TEXT_PAGE + 1).content['error'], 'out_of_scope')
 
     def test_proofread_skips_unchanged_blocks_and_bullets(self):
         original = self.layout(TEXT_PAGE)['blocks'][4]
         ops = [text_op(TEXT_PAGE, original, 'Pierwszy punkt wykladu')]
         ctx = self.ctx(ops)
         with mock.patch.object(pdf_ai, 'ask', side_effect=fake_fix) as ask:
-            result = self.call(ctx, 'proofread', pages=[TEXT_PAGE], language='Polish')
+            result = self.call(ctx, 'proofread', pages=[TEXT_PAGE + 1], language='Polish')
         sent = [call.args[1] for call in ask.call_args_list]
         self.assertEqual(len(sent), 9)
         self.assertNotIn('•', sent)
@@ -182,9 +182,9 @@ class Wp5Test(unittest.TestCase):
     def test_proofread_truncates_and_continues(self):
         ctx = self.ctx()
         with mock.patch.object(tools, 'MAX_PROOFREAD_BLOCKS', 3), mock.patch.object(pdf_ai, 'ask', side_effect=fake_fix) as ask:
-            first = self.call(ctx, 'proofread', pages=[TEXT_PAGE]).content
+            first = self.call(ctx, 'proofread', pages=[TEXT_PAGE + 1]).content
             start = int(re.search(r'start=(\d+)', first['message']).group(1))
-            second = self.call(ctx, 'proofread', pages=[TEXT_PAGE], start=start).content
+            second = self.call(ctx, 'proofread', pages=[TEXT_PAGE + 1], start=start).content
         self.assertTrue(first['truncated'])
         self.assertEqual(first['checked'], 3)
         self.assertEqual(start, 4)
@@ -223,7 +223,7 @@ class Wp5Test(unittest.TestCase):
     def test_insert_text(self):
         ctx = self.ctx()
         like = self.block(ctx, TEXT_PAGE, 'ROZSTRZELONY')
-        proposal = self.call(ctx, 'insert_text', page=TEXT_PAGE, x=60, y=700, text='STARY ZEGAR', like_block_id=like['id']).proposals[0]
+        proposal = self.call(ctx, 'insert_text', page=TEXT_PAGE + 1, x=60, y=700, text='STARY ZEGAR', like_block_id=like['id']).proposals[0]
         op = proposal['ops'][0]
         self.assertEqual((proposal['kind'], proposal['after'], op['remove'], op['baseline'], op['family']), ('insert', 'STARY ZEGAR', [], 700.0, 'original'))
         layout = self.layout(TEXT_PAGE, self.applied(ctx, proposal))
@@ -231,10 +231,10 @@ class Wp5Test(unittest.TestCase):
         source = self.layout(TEXT_PAGE)['blocks'][10]['lines'][0]['spans'][0]
         self.assertEqual((added['lines'][0]['spans'][0]['b'], added['lines'][0]['spans'][0]['s']), (True, source['s']))
         self.assertLess(abs(added['baseline'] - 700), 1)
-        plain = self.call(ctx, 'insert_text', page=TEXT_PAGE, x=60, y=720, text='Zwykly').proposals[0]
+        plain = self.call(ctx, 'insert_text', page=TEXT_PAGE + 1, x=60, y=720, text='Zwykly').proposals[0]
         self.assertEqual((plain['ops'][0]['family'], plain['ops'][0]['runs'][0]['s']), ('sans', 12))
         self.assertIn('Zwykly', self.texts(TEXT_PAGE, self.applied(ctx, plain)))
-        self.assertEqual(self.call(ctx, 'insert_text', page=TEXT_PAGE, x=900, y=10, text='x').content['error'], 'bad_args')
+        self.assertEqual(self.call(ctx, 'insert_text', page=TEXT_PAGE + 1, x=900, y=10, text='x').content['error'], 'bad_args')
 
     def test_delete_text(self):
         ctx = self.ctx()
@@ -246,7 +246,7 @@ class Wp5Test(unittest.TestCase):
 
     def test_highlight(self):
         ctx = self.ctx()
-        proposal = self.call(ctx, 'highlight', page=TEXT_PAGE, query='punkt listy').proposals[0]
+        proposal = self.call(ctx, 'highlight', page=TEXT_PAGE + 1, query='punkt listy').proposals[0]
         op = proposal['ops'][0]
         self.assertEqual((proposal['kind'], op['type'], op['kind'], op['color'], len(op['rects'])), ('annot', 'annot', 'highlight', '#ffd400', 3))
         self.assertEqual(proposal['rects'], op['rects'])
@@ -255,11 +255,11 @@ class Wp5Test(unittest.TestCase):
         block = self.block(ctx, TEXT_PAGE, 'Synthetic')
         by_block = self.call(ctx, 'highlight', block_id=block['id'], color='#86efac').proposals[0]
         self.assertEqual((by_block['page'], by_block['ops'][0]['color'], len(by_block['ops'][0]['rects'])), (TEXT_PAGE, '#86efac', 1))
-        self.assertEqual(self.call(ctx, 'highlight', page=TEXT_PAGE, query='missing words').content['matches'], 0)
+        self.assertEqual(self.call(ctx, 'highlight', page=TEXT_PAGE + 1, query='missing words').content['matches'], 0)
 
     def test_add_note(self):
         ctx = self.ctx()
-        proposal = self.call(ctx, 'add_note', page=TEXT_PAGE, x=400, y=100, text='Sprawdź datę').proposals[0]
+        proposal = self.call(ctx, 'add_note', page=TEXT_PAGE + 1, x=400, y=100, text='Sprawdź datę').proposals[0]
         self.assertEqual(proposal['ops'], [{'type': 'annot', 'page': TEXT_PAGE, 'kind': 'note', 'rect': [400.0, 100.0, 420.0, 120.0], 'text': 'Sprawdź datę', 'color': '#f59e0b'}])
         annots = self.layout(TEXT_PAGE, self.applied(ctx, proposal))['annots']
         self.assertEqual([(a['kind'], a['text']) for a in annots], [('Text', 'Sprawdź datę')])
@@ -282,39 +282,39 @@ class Wp5Test(unittest.TestCase):
     def test_translate(self):
         ctx = self.ctx()
         with mock.patch.object(pdf_ai, 'ask', side_effect=fake_translate):
-            result = self.call(ctx, 'translate', pages=[ANNOT_PAGE], language='English')
+            result = self.call(ctx, 'translate', pages=[ANNOT_PAGE + 1], language='English')
         proposal = result.proposals[0]
         self.assertEqual((proposal['kind'], proposal['page'], len(proposal['ops']), len(proposal['rects'])), ('text', ANNOT_PAGE, 3, 3))
         self.assertTrue(proposal['after'].startswith('Lighted sentence'))
         self.assertTrue(all(op['fit'] for op in proposal['ops']))
         self.assertIn('Lighted sentence for markup tests.', self.texts(ANNOT_PAGE, self.applied(ctx, proposal)))
-        self.assertEqual(result.content['translated'], [ANNOT_PAGE])
+        self.assertEqual(result.content['translated'], [ANNOT_PAGE + 1])
         with mock.patch.object(tools, 'MAX_TRANSLATE_PAGES', 1), mock.patch.object(pdf_ai, 'ask', side_effect=fake_translate):
-            many = self.call(ctx, 'translate', pages=[ANNOT_PAGE, TEXT_PAGE], language='English').content
+            many = self.call(ctx, 'translate', pages=[ANNOT_PAGE + 1, TEXT_PAGE + 1], language='English').content
         self.assertTrue(many['truncated'])
-        self.assertIn('pages=[0]', many['message'])
-        self.assertEqual(self.call(ctx, 'translate', pages=[0]).content['error'], 'bad_args')
+        self.assertIn('pages=[1]', many['message'])
+        self.assertEqual(self.call(ctx, 'translate', pages=[1]).content['error'], 'bad_args')
 
     def test_page_action(self):
         ops = [{'type': 'page', 'action': 'rotate', 'page': 3, 'angle': 90, 'g': 2}]
         ctx = self.ctx(ops)
-        rotate = self.call(ctx, 'page_action', action='rotate', page=3, angle=-90).proposals[0]
+        rotate = self.call(ctx, 'page_action', action='rotate', page=4, angle=-90).proposals[0]
         self.assertEqual(rotate['ops'], [{'type': 'page', 'action': 'rotate', 'page': 3, 'angle': 270}])
         self.assertEqual((rotate['kind'], rotate['base']), ('page', {'count': 1, 'last_g': 2}))
-        delete = self.call(ctx, 'page_action', action='delete', page=1).proposals[0]
-        move = self.call(ctx, 'page_action', action='move', page=4, to=0).proposals[0]
-        insert = self.call(ctx, 'page_action', action='insert_blank', page=0)
+        delete = self.call(ctx, 'page_action', action='delete', page=2).proposals[0]
+        move = self.call(ctx, 'page_action', action='move', page=5, to=1).proposals[0]
+        insert = self.call(ctx, 'page_action', action='insert_blank', page=1)
         blank = insert.proposals[0]
-        self.assertEqual(insert.content['new_page'], 5)
+        self.assertEqual(insert.content['new_page'], 6)
         self.assertEqual(blank['ops'], [{'type': 'page', 'action': 'insert', 'page': 5, 'to': 1, 'size': [595.0, 842.0]}])
         self.assertEqual((blank['page'], blank['base']), (5, {'count': 0, 'last_g': None}))
         everything = ops + delete['ops'] + move['ops'] + blank['ops']
         order, rotation, _blanks = pe.page_structure(everything, 5)
         self.assertEqual(order, [4, 5, 0, 2, 3])
         self.assertEqual(rotation, {3: 90})
-        self.assertEqual(self.call(ctx, 'page_action', action='move', page=0, to=0).content['error'], 'no_change')
-        self.assertEqual(self.call(ctx, 'page_action', action='flip', page=0).content['error'], 'bad_args')
-        self.assertEqual([p['page'] for p in self.call(self.ctx(everything), 'list_pages').content['pages']], [4, 5, 0, 2, 3])
+        self.assertEqual(self.call(ctx, 'page_action', action='move', page=1, to=1).content['error'], 'no_change')
+        self.assertEqual(self.call(ctx, 'page_action', action='flip', page=1).content['error'], 'bad_args')
+        self.assertEqual([p['page'] for p in self.call(self.ctx(everything), 'list_pages').content['pages']], [5, 6, 1, 3, 4])
 
     def test_finish_and_unknown_tool(self):
         ctx = self.ctx()
@@ -326,9 +326,9 @@ class Wp5Test(unittest.TestCase):
                   {'type': 'annot', 'page': TEXT_PAGE, 'kind': 'note', 'rect': [10, 10, 30, 30], 'text': 'b', 'g': 9}]
         earlier = {'type': 'annot', 'page': ANNOT_PAGE, 'kind': 'note', 'rect': [40, 40, 60, 60], 'text': 'c'}
         ctx = self.ctx(client, client + [earlier])
-        proposal = self.call(ctx, 'add_note', page=ANNOT_PAGE, x=100, y=100, text='d').proposals[0]
+        proposal = self.call(ctx, 'add_note', page=ANNOT_PAGE + 1, x=100, y=100, text='d').proposals[0]
         self.assertEqual(proposal['base'], {'count': 1, 'last_g': 4})
-        self.assertEqual(len(self.call(ctx, 'read_page', page=ANNOT_PAGE).content['annots']), 7)
+        self.assertEqual(len(self.call(ctx, 'read_page', page=ANNOT_PAGE + 1).content['annots']), 7)
 
 
 if __name__ == '__main__':
