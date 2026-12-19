@@ -95,7 +95,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (parts.at(-1)?.kind !== kind) parts.push({ kind, items: [] });
             return parts.at(-1).items;
         };
-        text.split('\n').forEach(line => {
+        AnkiMath.withMathjax(text).split('\n').forEach(line => {
             const nested = /^(\s{2,}|\t)/.test(line);
             const bullet = /^\s*[-*•]\s+(.+)$/.exec(line);
             const numbered = /^\s*(\d+)[.)]\s+(.+)$/.exec(line);

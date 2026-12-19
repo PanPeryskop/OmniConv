@@ -13,7 +13,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const KEEPALIVE_MS = 8 * 60 * 1000;
     const POLL_MS = 700;
     const MAX_FAILED_POLLS = 20;
-    const CLOZE = /\{\{c(\d+)::([\s\S]+?)(?:::([^{}]*?))?\}\}/g;
     const FILE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/></svg>';
     const IMAGE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>';
     const REMOVE_ICON = '<svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>';
@@ -54,6 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let changes = [];
     let previewIndex = 0;
     let flipped = false;
+    let summaryTimer = null;
     let poll = null;
     let saveTimer = null;
     let deckTimer = null;
@@ -721,7 +721,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const query = fold(view.query.trim());
         const cards = filterCards(view.filter);
         if (!query) return cards;
-        return cards.filter(card => fold([card.front, card.back, (card.text || '').replace(CLOZE, '$2')].join('\n')).includes(query));
+        return cards.filter(card => fold([card.front, card.back, AnkiMath.withoutGaps(card.text || '')].join('\n')).includes(query));
     }
 
     function resetView() {
@@ -753,9 +753,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function summaryHtml(card) {
-        if (card.type === 'occlusion') return [escapeHtml(card.front || t('anki_cover_title')), escapeHtml(card.boxes.map(item => item.text).filter(Boolean).join(', '))];
-        if (card.type !== 'cloze') return [escapeHtml(card.front), escapeHtml(card.back)];
-        return [escapeHtml(card.text).replace(CLOZE, '<mark>$2</mark>'), ''];
+        const rich = text => AnkiMath.html(text, { flat: true });
+        if (card.type === 'occlusion') return [rich(card.front || t('anki_cover_title')), escapeHtml(card.boxes.map(item => item.text).filter(Boolean).join(', '))];
+        if (card.type !== 'cloze') return [rich(card.front), rich(card.back)];
+        return [rich(card.text), ''];
     }
 
     const sourceOf = id => state.sources.find(source => source.file_id === id);
@@ -810,6 +811,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </label>
                 `).join('')}
                 <p class="anki-card-error" role="alert">${escapeHtml(t(`anki_invalid_${card.type}`))}</p>
+                <p class="option-hint no-math">${escapeHtml(t('anki_format_hint'))}</p>
                 ${imageHtml(card)}
                 ${actionsHtml(card)}
                 <div class="anki-card-footer">
@@ -818,6 +820,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             </div>
         `;
+    }
+
+    function summaryText(card) {
+        const [question, answer] = summaryHtml(card);
+        return `
+            <span class="anki-card-question">${question || escapeHtml(t('anki_empty_card'))}</span>
+            ${answer ? `<span class="anki-card-answer">${answer}</span>` : ''}`;
+    }
+
+    function showSummary(card) {
+        const box = rowOf(card.id)?.querySelector('.anki-card-text');
+        if (!box) return;
+        box.innerHTML = summaryText(card);
+        AnkiMath.paint(box);
     }
 
     function badgesHtml(card) {
@@ -829,17 +845,13 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderCard(card) {
         const open = card.id === view.openId;
         const number = state.cards.indexOf(card) + 1;
-        const [question, answer] = summaryHtml(card);
         const classes = ['anki-card', card.fresh && 'is-new', open && 'is-open', invalid.has(card.id) && 'is-invalid'].filter(Boolean).join(' ');
         return `
             <article class="${classes}" data-id="${card.id}">
                 <div class="anki-card-head">
                     <button type="button" class="anki-card-toggle" data-toggle aria-expanded="${open}" ${open ? `aria-controls="ankiFields-${card.id}"` : ''}>
                         <span class="anki-card-number">${number}</span>
-                        <span class="anki-card-text">
-                            <span class="anki-card-question">${question || escapeHtml(t('anki_empty_card'))}</span>
-                            ${answer ? `<span class="anki-card-answer">${answer}</span>` : ''}
-                        </span>
+                        <span class="anki-card-text">${summaryText(card)}</span>
                         ${badgesHtml(card)}
                         ${card.source && placeText(card.source) ? `<span class="anki-card-page">${escapeHtml(placeText(card.source))}</span>` : ''}
                         <svg class="anki-card-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
@@ -974,21 +986,9 @@ document.addEventListener('DOMContentLoaded', () => {
         return visibleCards().flatMap(card => {
             if (card.type === 'occlusion') return card.boxes.map((_, number) => ({ card, number }));
             if (card.type !== 'cloze') return [{ card }];
-            const numbers = [...new Set([...card.text.matchAll(CLOZE)].map(match => Number(match[1])))].sort((a, b) => a - b);
+            const numbers = [...new Set(AnkiMath.gaps(card.text).map(gap => gap.number))].sort((a, b) => a - b);
             return (numbers.length ? numbers : [null]).map(number => ({ card, number }));
         });
-    }
-
-    function clozeHtml(text, number, answer) {
-        let html = '';
-        let position = 0;
-        for (const match of text.matchAll(CLOZE)) {
-            html += escapeHtml(text.slice(position, match.index));
-            const hidden = answer ? match[2] : `[${match[3] || '...'}]`;
-            html += Number(match[1]) === number ? `<mark>${escapeHtml(hidden)}</mark>` : escapeHtml(match[2]);
-            position = match.index + match[0].length;
-        }
-        return html + escapeHtml(text.slice(position));
     }
 
     function renderPreview() {
@@ -997,12 +997,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const { card, number } = items[previewIndex];
         const cloze = card.type === 'cloze';
         els.flipSide.textContent = t(flipped ? 'anki_answer' : 'anki_flip');
-        els.flipFront.innerHTML = cloze ? clozeHtml(card.text, number, flipped) : escapeHtml(card.front);
-        els.flipBack.textContent = cloze ? '' : card.back;
+        els.flipFront.innerHTML = AnkiMath.html(cloze ? card.text : card.front, { asked: cloze ? { number, answer: flipped } : null });
+        els.flipBack.innerHTML = cloze ? '' : AnkiMath.html(card.back);
         if (card.type === 'occlusion') {
             const name = index => (index === number ? (flipped ? 'is-answer' : 'is-asked') : card.hide_all ? 'is-covered' : 'is-free');
             els.flipFront.insertAdjacentHTML('beforeend', coveredHtml(card, name));
-            els.flipBack.textContent = [card.boxes[number].text, card.back].filter(Boolean).join('\n');
+            els.flipBack.innerHTML = AnkiMath.html([card.boxes[number].text, card.back].filter(Boolean).join('\n'));
         } else if (card.image) {
             const side = !cloze && card.image.side === 'front' ? els.flipFront : els.flipBack;
             side.insertAdjacentHTML('beforeend', `<img src="${escapeHtml(AnkiPages.cropUrl(card.image, 900))}" alt="${escapeHtml(t('anki_image_alt'))}">`);
@@ -1273,6 +1273,8 @@ document.addEventListener('DOMContentLoaded', () => {
         row.classList.remove('is-invalid');
         invalid.delete(card.id);
         fit(e.target);
+        clearTimeout(summaryTimer);
+        summaryTimer = setTimeout(() => showSummary(card), 300);
         saveSoon();
     });
     els.cards.addEventListener('click', e => {

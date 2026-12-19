@@ -658,6 +658,19 @@ class ExportTest(AppCase):
         self.assertTrue(lines.startswith(header), lines)
         self.assertEqual(list(csv.reader(io.StringIO(lines[len(header):], newline=''))), [['A, "b"', 'C\nd', 'a <b>.pdf, s. 3', 'strona::3']])
 
+    def test_csv_with_formulas_and_formatting(self):
+        rows = lambda cards: list(csv.reader(io.StringIO(self.download(self.export(cards, format='csv')).decode('utf-8'), newline='')))
+        card = {'type': 'basic', 'front': 'Wzór na $E$?', 'back': '$$E = mc^2$$', 'source': self.SOURCE}
+        found = rows([card])
+        self.assertEqual((found[1], found[4][:3]), (['#html:false'], ['Wzór na \\(E\\)?', '\\[E = mc^2\\]', 'a <b>.pdf, s. 3']))
+        found = rows([card, {**card, 'front': '**Ważne** & krótkie?'}])
+        self.assertEqual((found[1], found[5][0], found[5][2]), (['#html:true'], '<b>Ważne</b> &amp; krótkie?', 'a &lt;b&gt;.pdf, s. 3'))
+
+    def test_formulas_and_gaps_reach_the_package(self):
+        cards = [{'type': 'cloze', 'text': 'To {{c1::$\\frac{a}{b^{2}}$}} i **tyle**.', 'source': self.SOURCE}]
+        notes, *_rest = self.read_collection(self.download(self.export(cards)))
+        self.assertIn('To {{c1::\\(\\frac{a}{b^{2} }\\)}} i <b>tyle</b>.', str(notes[0]).replace('\\\\', '\\'))
+
     def test_incomplete_cards_are_pointed_out(self):
         cards = [
             {'type': 'basic', 'front': 'A', 'back': 'B'}, {'type': 'basic', 'front': 'A', 'back': ' '},

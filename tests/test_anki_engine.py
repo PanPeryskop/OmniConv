@@ -4,6 +4,7 @@ import json
 import sqlite3
 import unittest
 import zipfile
+from pathlib import Path
 from unittest import mock
 
 import fitz
@@ -11,6 +12,7 @@ import fitz
 from app.services import anki_bold, anki_cards, anki_gaps, anki_visual, anki_words
 from app.services.anki_cards import CardGenerator, auto_limit, build_chunks, fair_shares, locate, make_card, restore_math, wrap_math
 from app.services.anki_source import AnkiError, extract
+from app.services.card_text import card_html, safe_gaps
 from tests.test_anki import FACTS, AppCase, basic, paged_source
 
 TEXT = 'Water is a chemical compound. It boils at 100 degrees. Nothing else happens in here today.'
@@ -70,7 +72,23 @@ class MathTest(unittest.TestCase):
         self.assertEqual(wrap_math('1,6·10^{-19} C'), '\\(1,6·10^{-19}\\) C')
         self.assertEqual(wrap_math('plain text'), 'plain text')
 
+    def test_dollar_formulas_become_anki_formulas(self):
+        self.assertEqual(restore_math('Energia $E = mc^2$ i $$a_{b_{c}}$$'), r'Energia \(E = mc^2\) i \[a_{b_{c} }\]')
+        card = make_card('cloze', {'text': r'Wynik to $\frac{a}{b_{c}}$ zawsze.', 'hidden': [r'$\frac{a}{b_{c}}$'], 'quote': 'Wynik to a przez b zawsze.', 'passage': 1}, [{'file': 'a', 'file_id': None, 'page': 1, 'unit': 1, 'chapter': '', 'text': 'Wynik to a przez b zawsze.'}])
+        self.assertEqual(card['text'], r'Wynik to {{c1::\(\frac{a}{b_{c} }\)}} zawsze.')
+
+    def test_card_text_is_ready_for_anki(self):
+        folder = Path(__file__).parent / 'fixtures'
+        for text, expected in json.loads((folder / 'card_text.json').read_text(encoding='utf-8')):
+            with self.subTest(text):
+                self.assertEqual(card_html(text), expected)
+        for text, expected, _count in json.loads((folder / 'card_gaps.json').read_text(encoding='utf-8')):
+            with self.subTest(text):
+                self.assertEqual(safe_gaps(text), expected)
+                self.assertEqual(safe_gaps(expected), expected)
+
     def test_a_latex_quote_is_found_in_plain_text(self):
+        self.assertIsNotNone(locate('$ I = U/R $', [{'text': 'Prawo Ohma: $I = U/R$ dla opornika.'}]))
         passages = [passage('Resistance follows R = U/I in metals.')]
         self.assertIsNotNone(locate('\\( R = \\frac{U}{I} \\)', passages))
         self.assertIsNone(locate('\\( E = m c^2 \\)', passages))

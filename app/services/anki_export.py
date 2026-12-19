@@ -1,6 +1,5 @@
 import csv
 import hashlib
-import html
 import re
 import tempfile
 from pathlib import Path
@@ -8,6 +7,7 @@ from pathlib import Path
 from .anki_cards import CARD_TYPES, CLOZE_RE, letters, plain_cloze
 from .anki_occlusion import checked_boxes, occlusion_text
 from .anki_source import AnkiError
+from .card_text import card_html, plain_html, safe_gaps, with_mathjax
 from .speech import short_clock
 
 FORMATS = ('apkg', 'csv')
@@ -59,6 +59,8 @@ def valid_cloze(text):
 def checked_fields(card):
     names = ('text',) if card['type'] == 'cloze' else ('front', 'back')
     fields = {name: card[name].strip() for name in names if isinstance(card.get(name), str)}
+    if 'text' in fields:
+        fields['text'] = safe_gaps(fields['text'])
     if any(len(value) > MAX_FIELD for value in fields.values()):
         return None
     if card['type'] == 'occlusion':
@@ -116,10 +118,6 @@ def card_tags(card, language='en'):
     labels, source = TAG_LABELS.get(language, TAG_LABELS['en']), card['source']
     values = {'chapter': re.sub(r'[\s:"]+', '_', source['chapter']).strip('_'), 'page': source['page'], 'weight': card['weight']}
     return [f'{labels[name]}::{value}' for name, value in values.items() if value] + ([labels['visual']] if card['visual'] else [])
-
-
-def as_html(text):
-    return html.escape(text, quote=False).replace('\r\n', '\n').replace('\n', '<br>')
 
 
 def build_models():
@@ -193,8 +191,8 @@ def write_package(path, title, cards, language, by_chapter, folder):
     models = build_models()
     decks, media = {}, []
     for card, guid in zip(cards, note_ids(title, cards), strict=True):
-        values, name = [as_html(value) for value in card_values(card)], chapter_deck(title, card, by_chapter)
-        source, picture = as_html(source_label(card['source'], language)), write_media(folder, card)
+        values, name = [card_html(value) for value in card_values(card)], chapter_deck(title, card, by_chapter)
+        source, picture = plain_html(source_label(card['source'], language)), write_media(folder, card)
         if picture:
             media.append(str(Path(folder, picture)))
             tag = f'<img src="{picture}">'
@@ -221,11 +219,13 @@ def write_csv(path, title, cards, language='en', by_chapter=False):
     if len({card['type'] for card in cards}) > 1:
         raise AnkiError('err_anki_mixed_csv', 'CSV needs cards of one type')
     columns = ['Text', 'Source', 'Tags'] if cards[0]['type'] == 'cloze' else ['Front', 'Back', 'Source', 'Tags']
+    rows = [([with_mathjax(value) for value in card_values(card)], source_label(card['source'], language), ' '.join(card_tags(card, language))) for card in cards]
+    styled = any(card_html(value) != plain_html(value) for values, _, _ in rows for value in values)
     with open(path, 'w', encoding='utf-8', newline='') as handle:
-        handle.write(f'#separator:Comma\n#html:false\n#columns:{",".join(columns)}\n#tags column:{len(columns)}\n')
+        handle.write(f'#separator:Comma\n#html:{str(styled).lower()}\n#columns:{",".join(columns)}\n#tags column:{len(columns)}\n')
         writer = csv.writer(handle)
-        for card in cards:
-            writer.writerow(card_values(card) + [source_label(card['source'], language), ' '.join(card_tags(card, language))])
+        for values, source, tags in rows:
+            writer.writerow([*map(card_html, values), plain_html(source), tags] if styled else [*values, source, tags])
 
 
 WRITERS = {'apkg': write_apkg, 'csv': write_csv}

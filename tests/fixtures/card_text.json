@@ -1,0 +1,54 @@
+[
+  [
+    "Wzór $E = mc^2$ i tyle",
+    "Wzór \\(E = mc^2\\) i tyle"
+  ],
+  [
+    "$$\\int_0^1 x\\,dx$$",
+    "\\[\\int_0^1 x\\,dx\\]"
+  ],
+  [
+    "\\[ a\n+ b \\]",
+    "\\[ a + b \\]"
+  ],
+  [
+    "\\( a < b \\) & reszta",
+    "\\( a &lt; b \\) &amp; reszta"
+  ],
+  [
+    "$x$ oraz $y$",
+    "\\(x\\) oraz \\(y\\)"
+  ],
+  [
+    "Kosztuje $5 albo $10",
+    "Kosztuje $5 albo $10"
+  ],
+  [
+    "Od 5$ do 10$",
+    "Od 5$ do 10$"
+  ],
+  [
+    "**Uwaga:** to *ważne* i `a < b`",
+    "<b>Uwaga:</b> to <i>ważne</i> i <code>a &lt; b</code>"
+  ],
+  [
+    "**Prawo $F=ma$** Newtona",
+    "<b>Prawo \\(F=ma\\)</b> Newtona"
+  ],
+  [
+    "2*3*4 i a * b * c",
+    "2*3*4 i a * b * c"
+  ],
+  [
+    "$a*b*c$ i $x**2**$",
+    "\\(a*b*c\\) i \\(x**2**\\)"
+  ],
+  [
+    "<script>alert(1)</script>",
+    "&lt;script&gt;alert(1)&lt;/script&gt;"
+  ],
+  [
+    "raz\ndwa",
+    "raz<br>dwa"
+  ]
+]

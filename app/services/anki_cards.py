@@ -12,6 +12,7 @@ import requests
 from .agent_providers import FENCE_RE, LMSTUDIO_TIMEOUT, StepStopped, check_schema, stream_lines
 from . import anki_bold, anki_gaps, anki_occlusion, anki_scope, anki_visual, anki_words
 from .anki_source import AnkiError, letters, ocr_service
+from .card_text import spaced, with_mathjax
 from .llm import LLMService
 from .llm_queue import MODEL_QUEUE, TurnCancelled
 
@@ -192,7 +193,7 @@ def plain_math(text):
 
 
 def compact(text):
-    return re.sub(r'[\s{}()\\⋅·*_^]+', '', text).casefold()
+    return re.sub(r'[\s{}()\[\]$\\⋅·*_^]+', '', text).casefold()
 
 
 def is_formula(text):
@@ -387,6 +388,7 @@ def restore_math(text):
     for char, (escape, commands) in MATH_CONTROL.items():
         text = re.sub(f'{re.escape(char)}(?=(?:{commands}))', lambda _, escape=escape: escape, text)
     text = MATH_RE.sub(lambda match: re.sub(r'\n(?=(?:u|eq|abla|e|i|ot)\b)', r'\\n', match.group()), text)
+    text = MATH_RE.sub(lambda match: spaced(match.group()), with_mathjax(text))
     if LATEX_RE.search(MATH_RE.sub('', text)):
         text = wrap_math(text)
     return PLAIN_MATH_RE.sub(lambda match: match.group(1).strip(), text)
