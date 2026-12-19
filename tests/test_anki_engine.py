@@ -10,7 +10,7 @@ from unittest import mock
 import fitz
 
 from app.services import anki_bold, anki_cards, anki_gaps, anki_visual, anki_words
-from app.services.anki_cards import CardGenerator, auto_limit, build_chunks, fair_shares, locate, make_card, restore_math, wrap_math
+from app.services.anki_cards import CardGenerator, fair_shares, locate, make_card, restore_math, wrap_math
 from app.services.anki_source import AnkiError, extract
 from app.services.card_text import card_html, safe_gaps
 from tests.test_anki import FACTS, AppCase, basic, paged_source
@@ -161,6 +161,36 @@ class AutoTest(unittest.TestCase):
         self.assertEqual([card['uid'] for card in first], [card['uid'] for card in second])
         self.assertEqual(len({card['uid'] for card in first}), 3)
 
+    def test_values_from_a_worked_example_are_dropped_in_auto_mode(self):
+        marked = [2, 9]
+
+        def reply(name, _user):
+            return {'cards': [basic(), basic(front='How many rows are in the second part?', back='4')]} if name == 'flashcards' else {'example': marked} if name == 'review' else None
+
+        count = lambda **options: len(run(reply, [paged_source([FACTS[0]])], mode='fast', **options)[0]['cards'])
+        self.assertEqual((count(), count(count=2)), (1, 2))
+        marked = [1, 2]
+        self.assertEqual(count(), 2)
+
+    def test_the_gap_search_adds_only_a_share_unless_asked(self):
+        limits = []
+
+        def reply(name, _user):
+            return {'cards': [basic(quote='The value of item 7 is 7.')]} if name == 'flashcards' else None
+
+        def note(card_type, language, count, *rest, **options):
+            limits.append((count, rest[-1]))
+            return ''
+
+        source = [paged_source([' '.join(f'The value of item {n} is {n}.' for n in range(40))])]
+        with mock.patch.object(anki_cards, 'system_prompt', note):
+            run(reply, source)
+            run(reply, source, only_gaps=True)
+        (first, missing), (gaps, only_missing), (asked, all_missing) = limits
+        self.assertEqual((missing, only_missing, all_missing), (False, True, False))
+        self.assertLess(gaps, first)
+        self.assertEqual(asked, 41)
+
     def test_fast_mode_skips_the_gap_search(self):
         source = [paged_source([FACTS[0] + ' ' + TEXT])]
         counts = [[name for name, *_ in run(self.reply, source, mode=mode)[1]].count('flashcards') for mode in ('fast', 'thorough')]
@@ -192,10 +222,17 @@ class AutoTest(unittest.TestCase):
     def test_the_limit_is_shared_by_all_parts(self):
         self.assertEqual(fair_shares([100, 100, 200], 8), [2, 2, 4])
         self.assertEqual(sum(fair_shares([1000] * 37, 100)), 100)
-        self.assertEqual((auto_limit(10_000), auto_limit(300_000), auto_limit(9_000_000)), (600, 750, 1000))
-        with mock.patch.multiple(anki_cards, MAX_AUTO=3, LONG_CHARS_PER_CARD=10**6, LONG_CHUNK_CHARS=10, AUTO_CHARS_PER_CARD=1):
+        with mock.patch.multiple(anki_cards, MAX_AUTO=3, LONG_CHUNK_CHARS=10, AUTO_CHARS_PER_CARD=1):
             result, _seen = run(self.reply, [paged_source(self.PAGES)])
         self.assertEqual(([card['source']['page'] for card in result['cards']], result['limit']), ([1, 2, 3], 3))
+
+
+class EchoTest(unittest.TestCase):
+    def test_a_card_that_answers_itself_is_dropped(self):
+        make = lambda front, back: make_card('basic', basic(front=front, back=back), [passage(FACTS[0])])
+        self.assertIsNone(make('Jak nazywają się sieci neuronowe?', 'Sieci neuronowe'))
+        self.assertIsNotNone(make('Is the gap before alpha longer or shorter than after it?', 'Shorter'))
+        self.assertIsNotNone(make('What is alpha?', 'The first element'))
 
 
 class ReverseTest(unittest.TestCase):
