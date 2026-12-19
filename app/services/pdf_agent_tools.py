@@ -9,6 +9,7 @@ from typing import Callable
 import fitz
 
 from . import pdf_ai, pdf_editor, pdf_translate
+from .doc_search import SearchIndex, build_passages
 from .pdf_search import PATTERNS
 
 
@@ -82,6 +83,9 @@ NOTE_COLOR = '#f59e0b'
 DEFAULT_RUN = {'s': 12, 'c': '#000000', 'b': False, 'i': False, 'f': 0, 'k': 'sans', 'cs': 0, 'rise': 0, 'lib': ''}
 MAX_LIST_PAGES = 60
 MAX_MATCHES = 40
+MAX_TERMS = 24
+PASSAGE_ROOM = 4500
+PASSAGE_SIZE = 900
 MAX_PROOFREAD_BLOCKS = 15
 MAX_TRANSLATE_PAGES = 3
 MIN_SIMILARITY = 0.6
@@ -440,6 +444,49 @@ def search(ctx, args):
         rects = [rounded(r) for r in match['rects']]
         matches.append({'page': page + 1, 'text': match['text'], 'kind': match['kind'], 'rects': rects, 'block_id': block_at(layouts[page], page, rects[0])})
     return ToolResult({'matches': matches, 'total': len(found), 'truncated': len(found) > MAX_MATCHES})
+
+
+def page_texts(ctx, pages):
+    count, _order, _blanks = structure(ctx)
+    edited = {op.get('page') for op in ctx.working_ops}
+    with fitz.open(ctx.path) as doc:
+        texts = {page: doc[page].get_text() for page in pages if page < count and page not in edited}
+    rendered = [page for page in pages if not texts.get(page, '').strip()]
+    for page in rendered[:MAX_LIST_PAGES]:
+        layout = render(ctx, page, count)
+        texts[page] = None if not layout or layout.get('ocr_pending') else '\n'.join(pdf_ai.block_text(block) for block in layout['blocks'])
+    return texts, [page + 1 for page in pages if texts.get(page) is None or page in rendered[MAX_LIST_PAGES:]]
+
+
+@tool(
+    'find_passages',
+    'Find the places that talk about something, also when the document uses other words. Use it to answer a question about the '
+    'content or to find the right page before a change. Returns the best passages with their pages, without block ids: call '
+    'read_page before changing one. Example: {"terms": ["termination", "notice", "cancel", "end", "period", "days"]}',
+    {
+        'terms': {
+            'type': 'array', 'items': {'type': 'string'},
+            'description': '6 to 15 single words in the language of the document: key words, their synonyms and the formal words a document would use.',
+        },
+        'pages': PAGES,
+    },
+    ['terms'],
+)
+def find_passages(ctx, args):
+    given = args.get('terms')
+    terms = [str(term)[:60] for term in (given if isinstance(given, list) else [given or ''])[:MAX_TERMS]]
+    pages = as_pages(ctx, args.get('pages'))
+    texts, unread = page_texts(ctx, pages)
+    segments = [{'page': page + 1, 'unit': page + 1, 'text': texts[page]} for page in pages if texts.get(page)]
+    index = SearchIndex(build_passages([{'name': '', 'chapters': [], 'segments': segments}], PASSAGE_SIZE))
+    best = index.best(terms, PASSAGE_ROOM) if index.rank(terms) else []
+    passages = [{'page': index.passages[number]['page'], 'text': squash(index.passages[number]['text'])} for number in best]
+    content = {'passages': passages, 'searched_pages': len(segments)}
+    if not passages:
+        content['message'] = 'None of these words is in the document. Try other words.'
+    if unread:
+        content['unread_pages'] = unread[:MAX_LIST_PAGES]
+    return ToolResult(content)
 
 
 @tool(

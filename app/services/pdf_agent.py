@@ -15,6 +15,7 @@ MAX_SESSIONS = 3
 MAX_STEPS = 12
 MAX_TOOL_CALLS = 40
 MAX_PROPOSALS = 60
+MAX_EMPTY_STEPS = 3
 TOOL_RESULT_CHARS = 6000
 CONTEXT_BUDGET = int(os.environ.get('AGENT_CONTEXT_TOKENS', 24000))
 CONTEXT_LIMIT = int(CONTEXT_BUDGET * 1.5)
@@ -33,7 +34,7 @@ SYSTEM_PROMPT = (
     'ask for confirmation before proposing.\n'
     '3. Stay inside the scope given in the [Editor context] part of the user message.\n'
     '4. Prefer the macro tools: proofread for typos, translate for translations, redact with patterns for personal '
-    'data, search to find text. translate already covers every text block of the page, so never call replace_text '
+    'data, search to find exact text, find_passages to answer questions about the content or to find where something is described. translate already covers every text block of the page, so never call replace_text '
     'to translate blocks one by one. To black out words always use redact with "query", never write placeholders like [REDACTED].\n'
     '5. When a tool returns an error, fix the call. After "stale_block" call read_page again.\n'
     '6. Answer briefly, in the language the user writes in, and do not repeat the document text.\n'
@@ -190,6 +191,7 @@ class AgentTurn:
         self.ctx = ctx
         self.provider = provider
         self.emit = emit
+        provider.on_wait = lambda waiting: emit('queue', {'waiting': waiting})
         self.task = TASKS.create(session.owner, 'agent', session.file_id)
         if ctx.working_ops is None:
             ctx.working_ops = list(ctx.ops or [])
@@ -197,6 +199,7 @@ class AgentTurn:
         self.proposals = []
         self.steps = 0
         self.calls = 0
+        self.empty = 0
         self.limited = False
         self.start = 0
         self.tools = tool_specs()
@@ -271,6 +274,11 @@ class AgentTurn:
             except ProviderError as e:
                 return self.fail(e.code, str(e))
             partial = []
+            if not step.text and not step.tool_calls:
+                self.empty += 1
+                if self.empty >= MAX_EMPTY_STEPS:
+                    return self.fail('err_agent_failed', 'The model gave an empty answer')
+                continue
             messages.append({
                 'role': 'assistant', 'content': step.text,
                 'tool_calls': [{'id': c.id, 'name': c.name, 'args': c.args} for c in step.tool_calls],

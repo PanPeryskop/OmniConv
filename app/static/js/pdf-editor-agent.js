@@ -484,6 +484,7 @@ const PdfAgent = (() => {
     }
 
     function typingHtml() {
+        if (stream?.queued) return `<p class="pa-note" data-key="typing" role="status">${esc(tr('pa_queued'))}</p>`;
         return `<div class="pa-typing" data-key="typing" role="status"><span class="pa-sr">${esc(tr('pa_thinking'))}</span><span class="pa-skeleton"></span><span class="pa-skeleton short"></span></div>`;
     }
 
@@ -819,6 +820,10 @@ const PdfAgent = (() => {
         if (type === 'task') {
             run.taskId = data.task_id;
             if (typeof PdfProgress !== 'undefined' && data.task_id) PdfProgress.track(data.task_id);
+        } else if (type === 'queue') {
+            run.queued = Boolean(data.waiting);
+            const typing = el.log.querySelector('[data-key="typing"]');
+            if (typing) typing.outerHTML = typingHtml();
         } else if (type === 'delta') {
             if (!data.text) return;
             let item = run.textKey && chat.items.find(i => i.key === run.textKey);
@@ -1223,7 +1228,7 @@ const PdfAgent = (() => {
             pa_offline: 'Model unavailable',
             pa_status_unavailable: 'The assistant is not available right now.',
             pa_retry: 'Try again',
-            pa_thinking: 'Thinking…',
+            pa_thinking: 'Thinking…', pa_queued: 'The model is finishing another task. Your turn is next.',
             pa_jump: 'Jump to the latest message',
             pa_show: 'Show',
             pa_apply: 'Apply',
@@ -1257,7 +1262,7 @@ const PdfAgent = (() => {
             err_agent_context: 'This request is too large. Narrow the scope and try again.',
             pa_kind_text: 'Text', pa_kind_style: 'Style', pa_kind_insert: 'Insert', pa_kind_delete: 'Delete',
             pa_kind_annot: 'Annotation', pa_kind_redact: 'Redaction', pa_kind_page: 'Page',
-            pa_tool_list_pages: 'Listing pages', pa_tool_read_page: 'Reading page', pa_tool_search: 'Searching',
+            pa_tool_list_pages: 'Listing pages', pa_tool_read_page: 'Reading page', pa_tool_search: 'Searching', pa_tool_find_passages: 'Looking through the content',
             pa_tool_replace_text: 'Rewriting text', pa_tool_proofread: 'Proofreading', pa_tool_set_style: 'Styling text',
             pa_tool_insert_text: 'Inserting text', pa_tool_delete_text: 'Deleting text', pa_tool_highlight: 'Highlighting',
             pa_tool_add_note: 'Adding a note', pa_tool_redact: 'Redacting', pa_tool_translate: 'Translating',
@@ -1298,7 +1303,7 @@ const PdfAgent = (() => {
             pa_offline: 'Model niedostępny',
             pa_status_unavailable: 'Asystent jest teraz niedostępny.',
             pa_retry: 'Spróbuj ponownie',
-            pa_thinking: 'Myślę…',
+            pa_thinking: 'Myślę…', pa_queued: 'Model kończy inne zadanie. Za chwilę Twoja kolej.',
             pa_jump: 'Przejdź do najnowszej wiadomości',
             pa_show: 'Pokaż',
             pa_apply: 'Zastosuj',
@@ -1340,7 +1345,7 @@ const PdfAgent = (() => {
             err_agent_context: 'To polecenie jest za duże. Zawęź zakres i spróbuj ponownie.',
             pa_kind_text: 'Tekst', pa_kind_style: 'Styl', pa_kind_insert: 'Wstawienie', pa_kind_delete: 'Usunięcie',
             pa_kind_annot: 'Adnotacja', pa_kind_redact: 'Zaczernienie', pa_kind_page: 'Strona',
-            pa_tool_list_pages: 'Przeglądam strony', pa_tool_read_page: 'Czytam stronę', pa_tool_search: 'Szukam',
+            pa_tool_list_pages: 'Przeglądam strony', pa_tool_read_page: 'Czytam stronę', pa_tool_search: 'Szukam', pa_tool_find_passages: 'Przeszukuję treść',
             pa_tool_replace_text: 'Przepisuję tekst', pa_tool_proofread: 'Sprawdzam pisownię', pa_tool_set_style: 'Zmieniam styl',
             pa_tool_insert_text: 'Wstawiam tekst', pa_tool_delete_text: 'Usuwam tekst', pa_tool_highlight: 'Zaznaczam',
             pa_tool_add_note: 'Dodaję notatkę', pa_tool_redact: 'Zaczerniam', pa_tool_translate: 'Tłumaczę',
@@ -1379,7 +1384,7 @@ const PdfAgent = (() => {
             pa_offline: 'Modell nicht verfügbar',
             pa_status_unavailable: 'Der Assistent ist gerade nicht verfügbar.',
             pa_retry: 'Erneut versuchen',
-            pa_thinking: 'Denke nach…',
+            pa_thinking: 'Denke nach…', pa_queued: 'Das Modell beendet gerade eine andere Aufgabe. Du bist gleich dran.',
             pa_jump: 'Zur neuesten Nachricht',
             pa_show: 'Zeigen',
             pa_apply: 'Übernehmen',
@@ -1413,7 +1418,7 @@ const PdfAgent = (() => {
             err_agent_context: 'Diese Anfrage ist zu groß. Grenze den Bereich ein und versuche es erneut.',
             pa_kind_text: 'Text', pa_kind_style: 'Stil', pa_kind_insert: 'Einfügen', pa_kind_delete: 'Löschen',
             pa_kind_annot: 'Anmerkung', pa_kind_redact: 'Schwärzung', pa_kind_page: 'Seite',
-            pa_tool_list_pages: 'Seiten auflisten', pa_tool_read_page: 'Seite lesen', pa_tool_search: 'Suchen',
+            pa_tool_list_pages: 'Seiten auflisten', pa_tool_read_page: 'Seite lesen', pa_tool_search: 'Suchen', pa_tool_find_passages: 'Inhalt durchsuchen',
             pa_tool_replace_text: 'Text umschreiben', pa_tool_proofread: 'Korrektur lesen', pa_tool_set_style: 'Stil ändern',
             pa_tool_insert_text: 'Text einfügen', pa_tool_delete_text: 'Text löschen', pa_tool_highlight: 'Markieren',
             pa_tool_add_note: 'Notiz hinzufügen', pa_tool_redact: 'Schwärzen', pa_tool_translate: 'Übersetzen',

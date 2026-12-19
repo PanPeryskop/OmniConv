@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block title %}Ask a Document - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="chat_page_title"{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/anki.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css') }}">
+<section class="hero-section chat-hero" id="chatHero">
+    <h1 class="hero-heading" data-i18n="chat_hero_title">Ask a <span class="hero-heading-accent">Document</span></h1>
+    <p class="hero-description" data-i18n="chat_hero_desc">Answers come only from your files, with the place they were found in.</p>
+</section>
+
+<section class="converter-area anki-area chat-area" id="chatApp" data-mathjax="{{ url_for('static', filename='vendor/mathjax/tex-svg.js') }}" data-formats="{{ formats|join(',') }}">
+    <div class="anki-alert hidden" id="chatAlert" role="alert">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9.5 16.5H2.5z"/><path d="M12 10v4M12 17h.01"/></svg>
+        <span id="chatAlertText"></span>
+        <button type="button" class="icon-btn" id="chatAlertClose" aria-label="Close" data-i18n-aria="close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+
+    <div class="panel drop-area anki-drop" id="chatDrop">
+        <div class="drop-content">
+            <h2 class="drop-heading" data-i18n="anki_drop_heading">Drop files here</h2>
+            <p class="drop-subtext" data-i18n="anki_drop_subtext">or click to choose</p>
+            <p class="drop-formats" data-i18n="anki_drop_formats">PDF • DOCX • TXT • MD • images and scans (OCR)</p>
+            <input type="file" id="chatInput" class="file-picker" multiple accept="{% for format in formats %}.{{ format }}{{ ',' if not loop.last }}{% endfor %}" aria-label="Drop files here" data-i18n-aria="anki_drop_heading">
+        </div>
+        <div class="upload-status">
+            <div class="progress-track large"><div class="progress-bar" id="chatUploadFill"></div></div>
+            <p class="progress-label" data-i18n="chat_reading">Reading the file...</p>
+        </div>
+    </div>
+
+    <div class="anki-sources" id="chatSources" role="list"></div>
+
+    <div class="chat-bar hidden" id="chatBar">
+        <button type="button" class="btn btn-ghost btn-small" id="chatAdd" data-i18n="chat_add_file">Add a file</button>
+        <a class="btn btn-ghost btn-small hidden" id="chatCards" href="/anki" data-i18n="pdf_make_cards">Make flashcards</a>
+        <button type="button" class="btn btn-ghost btn-small hidden" id="chatClear" data-i18n="chat_clear">New conversation</button>
+    </div>
+
+    <div class="chat-thread" id="chatThread" role="log"></div>
+
+    <div class="chat-suggestions hidden" id="chatSuggestions" role="group" aria-label="Example questions" data-i18n-aria="chat_examples"></div>
+
+    <form class="chat-composer hidden" id="chatForm">
+        <textarea class="text-input" id="chatQuestion" rows="1" maxlength="{{ max_question }}" data-i18n="chat_placeholder" placeholder="Ask about your document" aria-label="Your question" data-i18n-aria="chat_question"></textarea>
+        <button type="submit" class="btn btn-primary" id="chatSend" aria-label="Ask" data-i18n-aria="chat_send">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        </button>
+        <button type="button" class="btn btn-secondary hidden" id="chatStop" aria-label="Stop" data-i18n-aria="chat_stop">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
+        </button>
+    </form>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/anki-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/chat-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-math.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-pages.js') }}"></script>
+<script src="{{ url_for('static', filename='js/chat.js') }}"></script>
+{% endblock %}

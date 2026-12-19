@@ -2,7 +2,7 @@ const OmniJobs = (() => {
     const ACTIVE_POLL_MS = 1500;
     const BADGE_POLL_MS = 8000;
     const IDLE_POLL_MS = 30000;
-    const OPEN_PAGES = { pdf: '/pdf', convert: '/', compress: '/compress', anki: '/anki' };
+    const OPEN_PAGES = { pdf: '/pdf', convert: '/', compress: '/compress', anki: '/anki', chat: '/chat' };
     const state = { jobs: [], retentionHours: 24, serverOffset: 0, loaded: false };
     const listeners = [];
     let timer = null;

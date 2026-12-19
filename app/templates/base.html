@@ -70,7 +70,7 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>
                         <span data-i18n="nav_download">Download</span>
                     </a>
-                    <a href="/pdf" class="nav-link {% if request.path in ('/pdf',) %}active{% endif %}">
+                    <a href="/pdf" class="nav-link {% if request.path in ('/pdf', '/chat',) %}active{% endif %}">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6M12 12v6"/></svg>
                         <span data-i18n="pdf_btn">PDF</span>
                     </a>
@@ -149,6 +149,12 @@
             <a href="/batch" {% if request.path == '/batch' %}class="active" aria-current="page"{% endif %} data-i18n="batch_btn">Batch</a>
             <a href="/compress" {% if request.path == '/compress' %}class="active" aria-current="page"{% endif %} data-i18n="compress_btn">Compress</a>
             <a href="/about" {% if request.path == '/about' %}class="active" aria-current="page"{% endif %} data-i18n="formats_btn">Formats</a>
+        </nav>
+        {% endif %}
+        {% if request.path in ('/pdf', '/chat',) %}
+        <nav class="sub-nav" aria-label="PDF" data-i18n-aria="pdf_btn">
+            <a href="/pdf" {% if request.path == '/pdf' %}class="active" aria-current="page"{% endif %} data-i18n="nav_pdf_tools">PDF tools</a>
+            <a href="/chat" {% if request.path == '/chat' %}class="active" aria-current="page"{% endif %} data-i18n="chat_btn">Ask a document</a>
         </nav>
         {% endif %}
         {% if request.path in ('/youtube', '/sharepoint',) %}

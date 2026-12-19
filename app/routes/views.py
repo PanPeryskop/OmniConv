@@ -73,6 +73,13 @@ def pdf_tools():
     return render_template('pdf.html')
 
 
+@views_bp.route('/chat')
+def chat():
+    from ..services.anki_source import IMAGE_FORMATS, SUPPORTED_FORMATS
+    from ..services.doc_chat import MAX_QUESTION
+    return render_template('chat.html', formats=SUPPORTED_FORMATS, image_formats=IMAGE_FORMATS, max_question=MAX_QUESTION)
+
+
 @views_bp.route('/anki')
 def anki():
     from ..services.anki_cards import LANGUAGES, MAX_COUNT

@@ -10,7 +10,7 @@ TEMPLATES = ROOT / 'app' / 'templates'
 LANGUAGES = ('en', 'pl', 'de')
 SERVER_ONLY_CODES = {'err_access_code', 'err_access_host', 'err_access_origin', 'err_access_lan_off'}
 PLURAL = re.compile(r'_(one|few|many|other)$')
-PAGES = ('/', '/batch', '/compress', '/youtube', '/sharepoint', '/pdf', '/anki', '/jobs', '/dashboard', '/settings', '/about', '/api/docs')
+PAGES = ('/', '/batch', '/compress', '/youtube', '/sharepoint', '/pdf', '/chat', '/anki', '/jobs', '/dashboard', '/settings', '/about', '/api/docs')
 
 
 def read(path):

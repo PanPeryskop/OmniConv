@@ -10,7 +10,7 @@ from ..services.pdf_agent import SESSIONS, as_int, run_turn
 from ..services.pdf_agent_tools import ToolContext, block_id
 from ..utils.client import client_id
 from ..utils.exceptions import public_message
-from .api_common import api_response, touch_file
+from .api_common import api_response, touch_file, json_body
 from .api_pdf import get_pdf_job, resolve_edit_ops
 
 pdf_agent_bp = Blueprint('pdf_agent', __name__)
@@ -77,7 +77,7 @@ def agent_status():
 
 @pdf_agent_bp.route('/pdf/edit/agent/sessions', methods=['POST'])
 def create_session():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     _job, error = get_pdf_job(data.get('file_id'))
     if error:
         return error
@@ -91,7 +91,7 @@ def send_message(session_id):
     session, error = owned_session(session_id)
     if error:
         return error
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     text = str(data.get('text') or '').strip()[:MAX_TEXT]
     if not text:
         return invalid('text is required')
@@ -161,7 +161,7 @@ def session_feedback(session_id):
     session, error = owned_session(session_id)
     if error:
         return error
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     decision = data.get('decision')
     proposal = session.proposals.get(str(data.get('proposal_id') or ''))
     if decision not in DECISIONS or not proposal:

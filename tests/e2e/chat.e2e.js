@@ -1,0 +1,97 @@
+const path = require('path');
+const { chromium, devices } = require('playwright');
+const { startApp, startFakeLm, check, FIXTURES } = require('./helpers');
+
+const FACT = 'The lighthouse was built in 1867 by two brothers from Gdansk.';
+const NOTES = `Chapter 1\n${'The coast is long and quiet in winter. '.repeat(40)}\n${FACT}\nChapter 2\n${'Fishing boats leave the harbour before dawn. '.repeat(40)}`;
+const QUOTE = { passage: 2, quote: FACT };
+const reply = (answer, quotes = [QUOTE], found = true) => ({ text: JSON.stringify({ found, overview: false, answer, quotes }) });
+const RULES = [
+    { match: '<question>\\s*Kto ', steps: [reply('Zbudowali ją **dwaj bracia** z Gdańska:\n- w 1867 roku\n- na wybrzeżu <img src=x onerror=alert(1)>')] },
+    { match: '<question>\\s*Ile ', steps: [reply('Dokument tego nie podaje.', [], false)] },
+    { match: '<question>\\s*Zepsuj', steps: [{ text: 'nothing' }] },
+    { match: '<question>\\s*Streść', steps: [reply('Latarnia i **wybrzeże**.')] }
+];
+
+async function run(browser, url, name, options) {
+    const context = await browser.newContext({ ...options, locale: 'pl-PL' });
+    const page = await context.newPage();
+    const errors = [];
+    const shot = step => process.env.SHOTS && page.screenshot({ path: path.join(process.env.SHOTS, `chat-${name}-${step}.png`) });
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('dialog', dialog => dialog.accept());
+    await page.addInitScript(() => localStorage.setItem('lang', 'pl'));
+    await page.goto(`${url}/chat`);
+    await shot(1);
+    check(await page.isHidden('#chatForm'), `${name}: no question field without a file`);
+    await page.setInputFiles('#chatInput', { name: 'latarnia.txt', mimeType: 'text/plain', buffer: Buffer.from(NOTES) });
+    await page.waitForSelector('.chat-chip');
+    check(await page.isDisabled('#chatSend'), `${name}: an empty question cannot be sent`);
+    await shot(2);
+
+    const ask = async question => {
+        const count = await page.locator('.chat-turn').count();
+        await page.fill('#chatQuestion', question);
+        await page.click('#chatSend');
+        await page.waitForSelector(`.chat-turn[data-turn="${count}"][aria-busy="false"]`);
+        return page.locator(`.chat-turn[data-turn="${count}"]`);
+    };
+    const first = await ask('Kto zbudował latarnię?');
+    check((await first.locator('li strong, strong').first().textContent()) === 'dwaj bracia' && (await first.locator('.chat-answer li').count()) === 2, `${name}: bold text and a list`);
+    check((await first.locator('img').count()) === 0, `${name}: HTML in the answer stays text`);
+    check((await first.locator('.chat-quote q').textContent()) === FACT, `${name}: the quote is shown`);
+    check((await first.locator('.chat-quote span').textContent()).includes('Chapter 1'), `${name}: the quote has its chapter`);
+    await shot(3);
+    await first.locator('.chat-quote').click();
+    await page.waitForSelector('.anki-dialog[open] mark');
+    check((await page.textContent('.anki-dialog mark')) === FACT, `${name}: the place in the document opens`);
+    await shot(4);
+    await page.click('.anki-dialog [data-close]');
+
+    const missing = await ask('Ile kosztował bilet?');
+    check((await missing.locator('.chat-quote').count()) === 0 && (await missing.locator('.is-warning').count()) === 0, `${name}: a missing answer has no warning`);
+    const failed = await ask('Zepsuj odpowiedź');
+    check(await failed.locator('.is-error').isVisible() && await failed.locator('[data-retry]').isVisible(), `${name}: an error can be retried`);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: fits the screen`);
+    await shot(5);
+    await page.fill('#chatQuestion', 'Niewysłane');
+    await page.waitForTimeout(400);
+    await page.reload();
+    await page.waitForSelector('.chat-turn[data-turn="2"]');
+    check((await page.inputValue('#chatQuestion')) === 'Niewysłane', `${name}: the conversation and the draft survive a reload`);
+    await page.click('#chatClear');
+    await page.click('.chat-chip');
+    await page.waitForSelector('.chat-turn[aria-busy="false"] .chat-answer strong');
+    check((await page.locator('.chat-turn').count()) === 1, `${name}: a new conversation starts from an example`);
+
+    await page.goto(`${url}/pdf`);
+    await page.setInputFiles('#pdfInput', path.join(FIXTURES, 'pe_test.pdf'));
+    await page.waitForSelector('#pdfAskCurrent[href*="file="]');
+    await shot(6);
+    await page.click('#pdfAskCurrent');
+    await page.waitForSelector('.chat-chip');
+    check((await page.textContent('.anki-source-name')) === 'pe_test.pdf' && page.url() === `${url}/chat`, `${name}: the PDF comes from the tools`);
+    await page.click('#chatCards');
+    await page.waitForSelector('#ankiSources .anki-source');
+    check((await page.textContent('#ankiSources .anki-source-name')) === 'pe_test.pdf', `${name}: the file goes on to flashcards`);
+    check(!errors.length, `${name}: ${errors.join('; ') || 'no errors'}`);
+    await context.close();
+}
+
+(async () => {
+    const lm = await startFakeLm({ port: Number(process.env.FAKE_LM_PORT || 5313), rules: RULES });
+    const app = await startApp({ port: Number(process.env.E2E_PORT || 5113), env: lm.env });
+    const browser = await chromium.launch();
+    try {
+        const { defaultBrowserType, ...phone } = devices['iPhone 13'];
+        await run(browser, app.url, 'desktop', { viewport: { width: 1280, height: 900 } });
+        await run(browser, app.url, 'phone', phone);
+    } finally {
+        await browser.close();
+        app.stop();
+        lm.stop();
+    }
+})().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});

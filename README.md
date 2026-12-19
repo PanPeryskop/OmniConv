@@ -26,12 +26,15 @@
 | **Document Conversion** | PDF to DOCX with layout preservation |
 | **OCR** | RapidOCR (fast, local, default) or Qwen 3-VL via LM Studio; searchable PDF output with auto page orientation |
 | **PDF Tools** | Compress, organize pages (reorder/rotate/delete), split, merge, convert, password protect/unlock, watermark, page numbers, metadata, extract images |
-| **Anki Flashcards** | Question and answer or cloze cards from PDF, DOCX, TXT, scans (OCR) or pasted text; pick chapters or describe the scope, preview, edit, generate more, add pictures from the PDF, export to `.apkg` (a subdeck per chapter) or CSV. Decks are saved until you delete them |
-| **Keep Working** | Open a finished file in PDF tools, conversion, compression or flashcards without downloading it first |
+| **Anki Flashcards** | Question and answer or cloze cards from PDF, DOCX, TXT, MD, scans (OCR) or pasted text; pick chapters and topics or describe the scope, preview, edit, find repeated cards, generate more, add pictures from the PDF, export to `.apkg` (a subdeck per chapter) or CSV. Decks are saved until you delete them |
+| **Ask a Document** | Ask questions about PDF, DOCX, TXT and MD files, several at once. Answers come only from the files and quote the place they are taken from |
+| **Keep Working** | Open a finished file in PDF tools, conversion, compression, flashcards or questions without downloading it first |
+| **Shared AI Queue** | Two people can use the language model at the same time. A long task leaves room for short questions |
 | **Smart Compression** | Video, audio, images and PDF. PDF: lossless / balanced / strong / max / target size, hybrid Ghostscript + MuPDF engine |
 | **Batch Processing** | Convert multiple files or a whole archive at once and download the results as one ZIP |
 | **Phone Access** | Open OmniConv on a phone in the same Wi-Fi network with a QR code and an access code (off by default) |
-| **System Integration** | Tray icon, start with Windows, Firefox extension |
+| **System Integration** | Tray icon, start with Windows |
+| **Firefox Extension** | Download media, convert files, and ask about the open page, PDF, video (from its captions) or selected text in the side panel. Quotes jump to the place on the page or in the video. Save articles as PDF, DOCX, EPUB or MD, collect files from a page, read text from a part of the screen, make flashcards |
 | **Local** | Conversion, OCR and AI run on your computer. Only downloads, Spotify search and yt-dlp updates use the internet |
 
 
@@ -81,7 +84,7 @@ uv run run.py
 
 **GPU OCR (NVIDIA, optional):** install with `uv sync --extra gpu` (PaddlePaddle with CUDA 12.9, a few GB). RapidOCR then runs on the GPU automatically, about 10× faster. Set `OCR_DEVICE` in `.env` to `auto` (default: GPU when available), `gpu` or `cpu`.
 
-**Language model (LM Studio):** flashcards, the PDF agent, translation, OCR correction and formatting share one model, set with `LLM_MODEL` (default `google/gemma-4-26b-a4b-qat`). OCR itself uses `LLM_OCR_MODEL` (default `qwen/qwen3-vl-8b`). `LLM_TEXT_MODEL`, `LLM_FORMATTING_MODEL`, `LLM_ANKI_MODEL` and `LLM_AGENT_MODEL` still work and override the shared model for a single task. `python scripts/set_model.py [model]` writes `LLM_MODEL` to your `.env` and removes these four overrides.
+**Language model (LM Studio):** flashcards, questions about documents, the PDF agent, translation, OCR correction and formatting share one model, set with `LLM_MODEL` (default `google/gemma-4-26b-a4b-qat`). OCR itself uses `LLM_OCR_MODEL` (default `qwen/qwen3-vl-8b`). `LLM_TEXT_MODEL`, `LLM_FORMATTING_MODEL`, `LLM_ANKI_MODEL` and `LLM_AGENT_MODEL` still work and override the shared model for a single task. `python scripts/set_model.py [model]` writes `LLM_MODEL` to your `.env` and removes these four overrides.
 
 On Windows you can also double-click `start.bat` (runs in the tray, no console window) and `autostart.bat` to launch OmniConv at login. New yt-dlp releases are downloaded in the background once they are at least 2 days old and installed at the next start; pass `--no-update` or set `OMNICONV_NO_UPDATE=1` to turn this off.
 
@@ -136,7 +139,7 @@ The Firefox extension takes the same code in its options. It sends login cookies
 | Input | Output |
 |-------|--------|
 | PDF | DOCX, TXT, XLSX, CSV, MD, HTML, EPUB, CBZ, page images, or OCR to TXT, DOCX, PDF, MD, HTML |
-| MD | PDF, DOCX, HTML, TXT |
+| MD | PDF, DOCX, EPUB, HTML, TXT |
 
 > **OCR Engine Options:**
 > - **Qwen 3-VL:** State-of-the-art multimodal AI (high accuracy, slower).
