@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 import requests
 
 from .llm import LLMService
+from .llm_queue import MODEL_QUEUE, TurnCancelled
 
 STREAM_CHUNK = 64
 LMSTUDIO_TIMEOUT = (5, 600)
@@ -203,6 +204,7 @@ def tool_listing(tools):
 
 class AgentProvider:
     name = 'base'
+    on_wait = None
 
     def status(self):
         raise NotImplementedError
@@ -271,7 +273,8 @@ class LmStudioProvider(AgentProvider):
                 payload['tools'] = [{'type': 'function', 'function': {'name': t.name, 'description': t.description, 'parameters': t.parameters}} for t in tools]
                 payload['tool_choice'] = 'auto'
             try:
-                with LLMService.using(model):
+                size = sum(len(message.get('content') or '') for message in payload['messages'])
+                with MODEL_QUEUE.turn(model, self, size, service.parallel_requests(model), should_stop, self.on_wait):
                     service.ensure_model_ready(model)
                     with requests.post(f'{service.base_url}/v1/chat/completions', json=payload, stream=True, timeout=LMSTUDIO_TIMEOUT) as response:
                         if response.status_code == 400 and 'tools' in payload and 'tool' in response.text.lower():
@@ -282,6 +285,8 @@ class LmStudioProvider(AgentProvider):
                         if response.status_code >= 400:
                             raise ProviderError('err_agent_failed', f'HTTP {response.status_code}: {response.text[:300]}')
                         return self.read(response, tools, on_delta, should_stop)
+            except TurnCancelled as e:
+                raise StepStopped() from e
             except (requests.ConnectionError, requests.Timeout) as e:
                 raise ProviderError('err_ai_llm_offline', str(e)) from e
             except requests.RequestException as e:

@@ -276,6 +276,14 @@ class RunTurnTest(DummyTools, unittest.TestCase):
         self.assertEqual(self.kinds()[-1], 'done')
         self.assertEqual(self.session.messages[0]['content'][:16], 'Popraw literówki')
 
+    def test_empty_steps_are_repeated(self):
+        self.turn([{'tool_calls': [call('read_page', page=1)]}, {'text': ''}, {'text': 'Gotowe'}])
+        self.assertIn(('message', {'role': 'assistant', 'text': 'Gotowe'}), self.events)
+        self.assertTrue(all(message.get('content') or message.get('tool_calls') for message in self.session.messages))
+        self.events.clear()
+        self.turn([{'text': ''}])
+        self.assertEqual((self.events[-1][0], self.events[-1][1]['code']), ('error', 'err_agent_failed'))
+
     def test_stop_between_steps(self):
         self.turn([{'tool_calls': [call('halt')]}, {'text': 'never'}])
         self.assertEqual(self.events[-1][1], {'usage': {'steps': 1, 'tool_calls': 1}, 'stopped': True})

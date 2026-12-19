@@ -382,8 +382,9 @@ class OCRService(BaseConverter):
     @staticmethod
     def _padded_image(image_path: str):
         from PIL import Image
+        from .image import eight_bit
         with Image.open(image_path) as source:
-            image = source.convert('RGB')
+            image = eight_bit(source).convert('RGB')
         width, height = image.size
         if min(width, height) >= DET_MIN_SIDE:
             return image
@@ -528,21 +529,17 @@ class OCRService(BaseConverter):
                     continue
                 yield i, total, self._ocr_pdf_page(page, engine, output_format, options, os.path.join(temp_dir, f'page_{i}.png'))
 
-    def _engine_model(self, engine: str):
-        return LLMService.ocr_model() if engine == 'qwen' else None
-
     def _correct_pages(self, texts: List[str], output_format: str, start: int, end: int) -> List[str]:
         corrected = []
         self.correction_failures = 0
-        with LLMService.using(LLMService.formatting_model()):
-            for i, text in enumerate(texts):
-                if self.is_cancelled:
-                    return []
-                fixed = self.llm.correct_text(text, output_format) if text.strip() else text
-                if fixed is None:
-                    self.correction_failures += 1
-                corrected.append(text if fixed is None else fixed)
-                self.report_progress(start + int((i + 1) / len(texts) * (end - start)))
+        for i, text in enumerate(texts):
+            if self.is_cancelled:
+                return []
+            fixed = self.llm.correct_text(text, output_format) if text.strip() else text
+            if fixed is None:
+                self.correction_failures += 1
+            corrected.append(text if fixed is None else fixed)
+            self.report_progress(start + int((i + 1) / len(texts) * (end - start)))
         return corrected
 
     def _report_correction(self, requested: bool, pages: int):
@@ -558,12 +555,11 @@ class OCRService(BaseConverter):
         temp_dir = tempfile.mkdtemp(prefix='ocr_')
         texts = []
         try:
-            with LLMService.using(self._engine_model(engine)):
-                for i, total, page in self._iter_ocr_pages(input_path, engine, output_format, options, temp_dir):
-                    if self.is_cancelled:
-                        return []
-                    texts.append(page.text)
-                    self.report_progress(5 + int((i + 1) / total * (ocr_end - 5)))
+            for i, total, page in self._iter_ocr_pages(input_path, engine, output_format, options, temp_dir):
+                if self.is_cancelled:
+                    return []
+                texts.append(page.text)
+                self.report_progress(5 + int((i + 1) / total * (ocr_end - 5)))
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)
         if correct_pages and texts:
@@ -607,10 +603,9 @@ class OCRService(BaseConverter):
         temp_dir = tempfile.mkdtemp(prefix='ocr_')
         found = []
         try:
-            with LLMService.using(self._engine_model(engine)):
-                for done, (i, total, page) in enumerate(self._iter_ocr_pages(input_path, engine, 'txt', options, temp_dir, wanted), 1):
-                    found.append((i, page.text))
-                    self.report_progress(int(done / max(1, total if wanted is None else len(wanted)) * 100))
+            for done, (i, total, page) in enumerate(self._iter_ocr_pages(input_path, engine, 'txt', options, temp_dir, wanted), 1):
+                found.append((i, page.text))
+                self.report_progress(int(done / max(1, total if wanted is None else len(wanted)) * 100))
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)
         return found
@@ -676,21 +671,20 @@ class OCRService(BaseConverter):
         try:
             total = doc.page_count
             ocr_end = 60 if correct else 95
-            with LLMService.using(self._engine_model(engine)):
-                for i, page in enumerate(doc):
-                    if self.is_cancelled:
-                        return None
-                    if not force and page.get_text().strip():
-                        skipped += 1
-                        self.report_progress(5 + int((i + 1) / total * (ocr_end - 5)))
-                        continue
-                    result = self._ocr_pdf_page(page, engine, 'txt', options, os.path.join(temp_dir, f'page_{i}.png'), with_layout=True)
-                    if result.lines and not correct:
-                        self._place_lines(page, result.lines, font)
-                    elif result.text.strip():
-                        blocks.append((i, result.text, result.layout))
-                    recognized += 1
+            for i, page in enumerate(doc):
+                if self.is_cancelled:
+                    return None
+                if not force and page.get_text().strip():
+                    skipped += 1
                     self.report_progress(5 + int((i + 1) / total * (ocr_end - 5)))
+                    continue
+                result = self._ocr_pdf_page(page, engine, 'txt', options, os.path.join(temp_dir, f'page_{i}.png'), with_layout=True)
+                if result.lines and not correct:
+                    self._place_lines(page, result.lines, font)
+                elif result.text.strip():
+                    blocks.append((i, result.text, result.layout))
+                recognized += 1
+                self.report_progress(5 + int((i + 1) / total * (ocr_end - 5)))
             texts = [text for _, text, _ in blocks]
             if correct and texts:
                 texts = self._correct_pages(texts, 'txt', ocr_end, 95)

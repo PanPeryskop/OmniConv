@@ -5,13 +5,15 @@ import logging
 import os
 import base64
 import threading
-from contextlib import contextmanager
 from typing import Optional
+
+from .llm_queue import MODEL_QUEUE
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_OCR_MODEL = 'qwen/qwen3-vl-8b'
 DEFAULT_MODEL = 'google/gemma-4-26b-a4b-qat'
+IMAGE_REQUEST_CHARS = 8000
 
 
 def chosen_model(setting=None) -> str:
@@ -23,8 +25,6 @@ class LLMService:
 
     _models_cache = {'at': 0.0, 'keys': None, 'checked': False, 'thinkers': frozenset()}
     _models_lock = threading.Lock()
-    _usage = {}
-    _usage_lock = threading.Lock()
     _swap_lock = threading.Lock()
 
     def __init__(self, api_url=None):
@@ -65,28 +65,6 @@ class LLMService:
     def base_url(self) -> str:
         return self.api_url.rsplit('/api/', 1)[0]
 
-    @classmethod
-    @contextmanager
-    def using(cls, model_key):
-        if not model_key:
-            yield
-            return
-        key = cls().resolve_model(model_key)
-        with cls._usage_lock:
-            cls._usage[key] = cls._usage.get(key, 0) + 1
-        try:
-            yield
-        finally:
-            with cls._usage_lock:
-                cls._usage[key] -= 1
-                if cls._usage[key] <= 0:
-                    del cls._usage[key]
-
-    @classmethod
-    def busy_models(cls) -> set:
-        with cls._usage_lock:
-            return set(cls._usage)
-
     def models_info(self):
         try:
             response = requests.get(f"{self.base_url}/api/v1/models", timeout=2)
@@ -110,6 +88,9 @@ class LLMService:
         found = self.instances()
         return None if found is None else [(key, instance['id']) for key, instance in found]
 
+    def context_sizes(self):
+        return [(key, (instance.get('config') or {}).get('context_length')) for key, instance in self.instances() or []]
+
     def sees_images(self, model):
         info = next((item for item in self.models_info() or () if item.get('key') == self.resolve_model(model)), None)
         return (info.get('capabilities') or {}).get('vision') if info else None
@@ -127,7 +108,7 @@ class LLMService:
             if not loaded or any(key == target for key, _ in loaded):
                 return
             managed = {self.resolve_model(model) for model in self.roles().values()}
-            busy = self.busy_models()
+            busy = MODEL_QUEUE.running_models()
             for key, instance_id in loaded:
                 if key == target or key not in managed or key in busy:
                     continue
@@ -190,7 +171,9 @@ class LLMService:
             if self.can_think(payload['model']):
                 payload['reasoning'] = 'off'
         try:
-            with LLMService.using(payload.get('model')):
+            given = payload.get('input')
+            size = len(given) if isinstance(given, str) else IMAGE_REQUEST_CHARS
+            with MODEL_QUEUE.turn(payload.get('model'), size=size, slots=self.parallel_requests(payload.get('model'))):
                 self.ensure_model_ready(payload.get('model'))
                 response = requests.post(
                     self.api_url,

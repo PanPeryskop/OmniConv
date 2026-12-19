@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import os
 import sqlite3
@@ -46,7 +47,7 @@ class JobRegistry:
         os.makedirs(folder, exist_ok=True)
         self.path = os.path.join(folder, 'omniconv.db')
         self.retention_seconds = float(app.config['RESULT_RETENTION_HOURS']) * 3600
-        with self._lock, self._connect() as db:
+        with self._lock, contextlib.closing(self._connect()) as db, db:
             db.executescript(SCHEMA)
             db.execute(
                 "UPDATE jobs SET status = 'failed', error_code = 'err_job_interrupted', finished_at = ?, expires_at = ? "

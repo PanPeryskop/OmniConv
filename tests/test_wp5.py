@@ -13,7 +13,7 @@ from tests.fixtures.build_fixtures import build
 
 TEXT_PAGE, IMAGE_PAGE, ANNOT_PAGE = 0, 1, 2
 NAMES = {
-    'list_pages', 'read_page', 'search', 'replace_text', 'proofread', 'set_style', 'insert_text',
+    'list_pages', 'read_page', 'search', 'find_passages', 'replace_text', 'proofread', 'set_style', 'insert_text',
     'delete_text', 'highlight', 'add_note', 'redact', 'translate', 'page_action', 'finish',
 }
 
@@ -112,6 +112,19 @@ class Wp5Test(unittest.TestCase):
         found = self.call(ctx, 'search', patterns=['pesel', 'iban'], pages=[ANNOT_PAGE + 1]).content['matches']
         self.assertEqual({m['kind']: m['text'] for m in found}, {'pesel': '44051401359', 'iban': 'PL61109010140000071219812874'})
         self.assertEqual(self.call(ctx, 'search', patterns=['nope']).content['error'], 'bad_args')
+
+    def test_find_passages_reads_current_text(self):
+        found = self.call(self.ctx(), 'find_passages', terms=['punkty', 'lista']).content
+        self.assertEqual(found['passages'][0]['page'], TEXT_PAGE + 1)
+        self.assertIn('Drugi punkt listy', found['passages'][0]['text'])
+        block = self.layout(TEXT_PAGE)['blocks'][6]
+        edited = self.ctx([text_op(TEXT_PAGE, block, 'Hipopotam pływa')])
+        self.assertIn('Hipopotam', self.call(edited, 'find_passages', terms=['hipopotamy']).content['passages'][0]['text'])
+        nothing = self.call(self.ctx(), 'find_passages', terms=['hipopotamy']).content
+        self.assertEqual((nothing['passages'], 'message' in nothing), ([], True))
+        limited = self.ctx(scope={'kind': 'page', 'pages': [ANNOT_PAGE]})
+        self.assertEqual({p['page'] for p in self.call(limited, 'find_passages', terms=['sensitive', 'punkt']).content['passages']}, {ANNOT_PAGE + 1})
+        self.assertEqual(self.call(limited, 'find_passages', terms=['punkt'], pages=[1]).content['error'], 'out_of_scope')
 
     def test_replace_text(self):
         ops = [{'type': 'annot', 'page': TEXT_PAGE, 'kind': 'note', 'rect': [10, 10, 30, 30], 'text': 'x', 'g': 7}]
