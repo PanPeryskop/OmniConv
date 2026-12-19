@@ -147,11 +147,12 @@ class FilesTest(unittest.TestCase):
         with mock.patch.object(ffmpeg, 'ffmpeg_path', side_effect=ffmpeg.FFmpegError('missing')):
             self.assertNotIn('ffmpeg_location', VideoDownloaderService(str(self.folder))._get_base_opts())
 
-    def test_speech_model_needs_free_space(self):
-        from app.services.speech import SpeechError, SpeechModels
+    def test_model_download_needs_free_space(self):
+        from app.services.model_files import fetch
+        from app.services.speech import DownloadError
         with mock.patch('shutil.disk_usage', return_value=mock.Mock(free=10)), mock.patch('requests.get') as get:
-            with self.assertRaises(SpeechError) as caught:
-                SpeechModels.fetch('https://example.com', self.folder / 'model.bin', {'size': 100, 'sha256': ''}, None, None)
+            with self.assertRaises(DownloadError) as caught:
+                fetch('https://example.com', self.folder / 'model.bin', {'size': 100, 'sha256': ''}, None, None, DownloadError)
         self.assertEqual(caught.exception.code, 'err_disk_full')
         get.assert_not_called()
 

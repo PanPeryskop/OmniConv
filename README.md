@@ -90,6 +90,8 @@ uv run run.py
 
 **Speech to text (Whisper):** the model is downloaded once, after you agree: `large-v3` (3.1 GB) on graphics cards with enough memory, otherwise `large-v3-turbo` (1.6 GB). Set `WHISPER_MODEL` in `.env` to choose one yourself.
 
+**Precise document search:** long documents are searched by words out of the box. In Settings you can download two models (3.5 GB, 1.8 GB on disk after setup) that also find the right place when the document uses other words: [mmlw-retrieval-roberta-large-v2](https://huggingface.co/sdadas/mmlw-retrieval-roberta-large-v2) and [polish-reranker-roberta-v3](https://huggingface.co/sdadas/polish-reranker-roberta-v3), both under the Gemma licence and made for Polish. They run next to the language model, need about 2 GB of graphics memory and leave it after 10 minutes without questions. The index is kept in `data/search.db` and disappears together with the file. Without a graphics card it works too, but the first reading of a long document takes a few minutes.
+
 On Windows you can also double-click `start.bat` (runs in the tray, no console window) and `autostart.bat` to launch OmniConv at login. New yt-dlp releases are downloaded in the background once they are at least 2 days old and installed at the next start; pass `--no-update` or set `OMNICONV_NO_UPDATE=1` to turn this off.
 
 ### Open in Browser
@@ -222,3 +224,4 @@ Environment variables, all optional. They can also be placed in a `.env` file ne
 | `OCR_DEVICE` | `auto` | `auto`, `gpu` or `cpu` |
 | `WHISPER_MODEL` | empty | `large-v3` or `large-v3-turbo`. Empty: picked for your graphics card |
 | `WHISPER_DEVICE` | `auto` | `auto`, `cuda` or `cpu` |
+| `SEARCH_DEVICE` | `auto` | `auto` or `cpu` for the document search models |

@@ -3,13 +3,16 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 
-from .anki_cards import TAG_RE, chapter_at, split_text
+from .anki_cards import TAG_RE, chapter_at, letters, split_text
 
 PASSAGE_CHARS = 1200
+SEARCH_CHARS = 1000
+OVERLAP_CHARS = 150
 NEIGHBOURS_OF = 3
 K1 = 1.2
 B = 0.6
 WORD_RE = re.compile(r'\w+')
+SENTENCE_END_RE = re.compile(r'(?<=[.!?…;:])["”»)\]]*\s+|\n+')
 
 
 def words(text):
@@ -36,6 +39,69 @@ def build_passages(sources, limit=PASSAGE_CHARS):
     return passages
 
 
+def sentences(text, limit):
+    ends = [match.end() for match in SENTENCE_END_RE.finditer(text)] + [len(text)]
+    start = 0
+    for end in ends:
+        while end - start > limit:
+            space = text.rfind(' ', start + limit // 2, start + limit)
+            cut = space + 1 if space > 0 else start + limit
+            yield text[start:cut]
+            start = cut
+        if end > start:
+            yield text[start:end]
+            start = end
+
+
+def tail_of(pieces):
+    kept, size = [], 0
+    for place, text in reversed(pieces):
+        room = OVERLAP_CHARS - size
+        if len(text) > room:
+            start = text.find(' ', len(text) - room) + 1
+            return kept if kept or not start else [(place, text[start:])]
+        kept.insert(0, (place, text))
+        size += len(text)
+    return kept
+
+
+def joined(pieces):
+    parts = []
+    for place, text in pieces:
+        if parts and parts[-1]['unit'] == place['unit']:
+            parts[-1]['text'] += text
+        else:
+            parts.append({**place, 'text': text})
+    return {**parts[0], 'text': '\n'.join(part['text'].strip() for part in parts), 'parts': parts}
+
+
+def search_passages(sources):
+    passages = []
+    for source in sources:
+        pieces, size, fresh, chapter = [], 0, False, None
+        for segment in source['segments']:
+            here = chapter_at(source, segment['unit'])
+            place = {
+                'file': source['name'], 'file_id': source.get('id'), 'page': segment['page'], 'unit': segment['unit'],
+                'chapter': here['title'] if here else '', 'time': segment.get('time'),
+            }
+            if here != chapter:
+                if fresh:
+                    passages.append(joined(pieces))
+                pieces, size, fresh, chapter = [], 0, False, here
+            for text in sentences(TAG_RE.sub('', segment['text']), SEARCH_CHARS):
+                if fresh and size + len(text) > SEARCH_CHARS:
+                    passages.append(joined(pieces))
+                    pieces = tail_of(pieces)
+                    size = sum(len(piece) for _place, piece in pieces)
+                pieces.append((place, text))
+                size += len(text)
+                fresh = True
+        if fresh:
+            passages.append(joined(pieces))
+    return [passage for passage in passages if letters(passage['text'])]
+
+
 class SearchIndex:
     def __init__(self, passages):
         self.passages = passages
@@ -56,24 +122,31 @@ class SearchIndex:
                 found[number] += count
         return found
 
-    def rank(self, terms):
+    def scores(self, terms):
         scores = Counter()
         for wanted in {stem(word) for term in terms for word in words(term)}:
             found = self.matches(wanted)
             rarity = math.log(1 + (len(self.passages) - len(found) + 0.5) / (len(found) + 0.5))
             for number, count in found.items():
                 scores[number] += rarity * count * (K1 + 1) / (count + K1 * (1 - B + B * self.lengths[number] / self.average))
-        return [number for number, _score in scores.most_common()]
+        return scores
+
+    def rank(self, terms):
+        return [number for number, _score in self.scores(terms).most_common()]
 
     def best(self, terms, room, skip=()):
-        ranked = [number for number in self.rank(terms) if number not in skip]
-        order = [near for number in ranked[:NEIGHBOURS_OF] for near in (number, number + 1, number - 1)] + (ranked or list(range(len(self.passages))))
-        chosen = set()
-        for number in order:
-            if number in chosen or number in skip or not 0 <= number < len(self.passages):
-                continue
-            room -= len(self.passages[number]['text'])
-            if room < 0:
-                break
-            chosen.add(number)
-        return sorted(chosen)
+        return within(self.passages, self.rank(terms), room, skip, NEIGHBOURS_OF)
+
+
+def within(passages, ranked, room, skip=(), with_neighbours=0, best_first=False):
+    ranked = [number for number in ranked if number not in skip]
+    order = [near for number in ranked[:with_neighbours] for near in (number, number + 1, number - 1)] + (ranked or list(range(len(passages))))
+    chosen = []
+    for number in order:
+        if number in chosen or number in skip or not 0 <= number < len(passages):
+            continue
+        room -= len(passages[number]['text'])
+        if room < 0:
+            break
+        chosen.append(number)
+    return chosen if best_first else sorted(chosen)

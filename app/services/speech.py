@@ -1,10 +1,8 @@
-import hashlib
 import json
 import logging
 import os
 import queue
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,11 +10,10 @@ import threading
 from collections import Counter
 from pathlib import Path
 
-import requests
-
 from ..utils.exceptions import ConversionError
-from ..utils.remote import MIN_FREE_BYTES
-from . import captions, ffmpeg
+from ..utils.graphics import NO_WINDOW, graphics_memory
+from . import captions, ffmpeg, model_files
+from .search_models import search_models
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +30,6 @@ MODELS = {
 MODEL_FILES = ('config.json', 'preprocessor_config.json', 'tokenizer.json', 'vocabulary.json', 'model.bin')
 LANGUAGES = ('auto', 'pl', 'en', 'de', 'es', 'fr', 'it', 'uk', 'cs')
 WORKER = Path(__file__).parents[1] / 'workers' / 'speech.py'
-NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 LARGE_MODEL_MEMORY = 7000
 SAMPLE_RATE = 16000
 MAX_HINT_CHARS = 450
@@ -41,7 +37,6 @@ CUE_CHARS = 84
 CUE_SECONDS = 6.0
 CUE_PAUSE = 0.8
 SILENT = 0.5
-CHUNK = 1024 * 1024
 SENTENCE_END = ('.', '?', '!', '…')
 INVENTED_RE = re.compile(r'amara\.org|napisy (?:stworzone|wykonane|by)|zdjęcia i montaż|subtitles by|thanks for watching|dziękuję za (?:uwagę|oglądanie)|untertitel', re.I)
 TERM_RE = re.compile(r"[^\W\d_][\w'-]{4,}")
@@ -51,20 +46,12 @@ class SpeechError(ConversionError):
     code = 'err_speech_failed'
 
 
+class DownloadError(SpeechError):
+    code = 'err_speech_download'
+
+
 class SpeechCancelled(Exception):
     pass
-
-
-def graphics_memory():
-    try:
-        found = subprocess.run(
-            ['nvidia-smi', '--query-gpu=memory.total,memory.free', '--format=csv,noheader,nounits'],
-            capture_output=True, text=True, timeout=10, creationflags=NO_WINDOW,
-        )
-        rows = [[int(value) for value in line.split(',')] for line in found.stdout.splitlines() if line.strip()]
-        return max(rows, key=lambda row: row[1], default=[0, 0])
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return [0, 0]
 
 
 class SpeechModels:
@@ -111,44 +98,8 @@ class SpeechModels:
                 if (folder / file).is_file() and file != 'model.bin':
                     continue
                 address = f'https://huggingface.co/{details["repo"]}/resolve/{details["revision"]}/{file}'
-                if not self.fetch(address, folder / file, details if file == 'model.bin' else None, on_progress, stopped):
+                if not model_files.fetch(address, folder / file, details if file == 'model.bin' else None, lambda have: on_progress(have * 100 / details['size']), stopped, DownloadError):
                     return False
-        return True
-
-    @staticmethod
-    def fetch(address, target, details, on_progress, stopped):
-        part = target.with_name(f'{target.name}.part')
-        have = part.stat().st_size if part.is_file() else 0
-        digest = hashlib.sha256()
-        if details and have:
-            with open(part, 'rb') as handle:
-                while block := handle.read(CHUNK):
-                    digest.update(block)
-        if not details:
-            have = 0
-        if not details or have < details['size']:
-            if details and shutil.disk_usage(target.parent).free < details['size'] - have + MIN_FREE_BYTES:
-                raise SpeechError('Not enough free disk space for the speech model', code='err_disk_full')
-            try:
-                with requests.get(address, stream=True, timeout=30, headers={'Range': f'bytes={have}-'} if have else {}) as response:
-                    response.raise_for_status()
-                    if have and response.status_code != 206:
-                        have, digest = 0, hashlib.sha256()
-                    with open(part, 'ab' if have else 'wb') as handle:
-                        for block in response.iter_content(CHUNK):
-                            if stopped():
-                                return False
-                            handle.write(block)
-                            digest.update(block)
-                            have += len(block)
-                            if details:
-                                on_progress(have * 100 / details['size'])
-            except requests.RequestException as error:
-                raise SpeechError('The speech model could not be downloaded', code='err_speech_download') from error
-        if details and digest.hexdigest() != details['sha256']:
-            part.unlink(missing_ok=True)
-            raise SpeechError('The downloaded speech model is damaged', code='err_speech_download')
-        os.replace(part, target)
         return True
 
 
@@ -232,6 +183,7 @@ class SpeechService:
             while not self.turn.acquire(timeout=0.3):
                 self.check()
                 self.on_progress(phase='waiting', progress=5)
+            search_models.release()
             try:
                 return self.run_worker({
                     'audio': sound, 'model': str(speech_models.path(name)), 'language': None if language == 'auto' else language,

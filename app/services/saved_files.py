@@ -61,6 +61,9 @@ class SavedStore:
     def stored(self, parent_id):
         return {row['file_id']: row['path'] for row in self.read(f'SELECT file_id, path FROM {self.files_table} WHERE {self.key} = ?', parent_id)}
 
+    def saved_ids(self):
+        return {row['file_id'] for row in self.read(f'SELECT DISTINCT file_id FROM {self.files_table}')}
+
     def sync_files(self, parent_id, used, sources):
         with self.lock:
             stored = self.stored(parent_id)

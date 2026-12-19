@@ -13,9 +13,11 @@ from ..services.anki_cards import ACTIONS, CARD_TYPES, LANGUAGES, MAX_COUNT, MOD
 from ..services.anki_decks import decks
 from ..services.anki_similar import RepeatFinder
 from ..services.anki_source import AnkiError
+from ..services.doc_index import document_index
 from ..services.job_registry import registry
 from ..services.library import library
 from ..services.llm import LLMService
+from ..services.search_models import search_models
 from ..utils.client import client_id
 from ..utils.file_handler import generate_file_id, get_file_extension
 from .api_common import api_response, conversion_jobs, json_body, touch_file, unique_output_base
@@ -31,7 +33,7 @@ MAX_LIBRARY_FILES = 50
 MAX_EXISTING = 3000
 MAX_INSTRUCTIONS = 1000
 PROGRESS_FIELDS = ('phase', 'cards_ready', 'cards_wanted', 'parts_seen', 'parts_total', 'parts_done', 'answer', 'queued', 'heard')
-FAILURES = {'ocr': 'err_ocr_failed', 'chat': 'err_chat_failed', 'speech': 'err_speech_failed', 'speech_model': 'err_speech_download', 'note': 'err_note_failed'}
+FAILURES = {'ocr': 'err_ocr_failed', 'chat': 'err_chat_failed', 'speech': 'err_speech_failed', 'speech_model': 'err_speech_download', 'search_model': 'err_search_model_download', 'note': 'err_note_failed'}
 MAX_PARTS = 5000
 OCR_OPTIONS = ('ocr_engine', 'ocr_quality', 'ocr_script')
 STATUS_ERRORS = {'llm_offline': 'err_anki_llm_offline', 'llm_model_missing': 'err_anki_model_missing'}
@@ -78,6 +80,7 @@ def owned_source(file_id):
 
 def keep_change(file_id, source):
     library.refresh(file_id, source)
+    document_index.forget(file_id)
     touch_file(file_id)
 
 
@@ -283,6 +286,22 @@ def download_speech_model():
         return {'ready': True} if ready else None
 
     return start_job('speech_model', worker, fetch)
+
+
+@anki_bp.route('/search/status', methods=['GET'])
+def search_status():
+    return api_response(data=search_models.status())
+
+
+@anki_bp.route('/search/model', methods=['POST'])
+def download_search_models():
+    worker = speech.SpeechService()
+
+    def fetch(job):
+        ready = search_models.download(lambda value: job.update(progress=min(99, value)), worker.stopped)
+        return {'ready': True} if ready else None
+
+    return start_job('search_model', worker, fetch)
 
 
 @anki_bp.route('/anki/sources/<file_id>/topics', methods=['POST'])

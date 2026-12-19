@@ -11,6 +11,7 @@ from .api_common import IDLE_STATUSES, api_response, conversion_jobs, register_u
 from ..services.anki_decks import decks
 from ..services.library import library
 from ..services.saved_files import keep_copy
+from ..services.scheduler import drop_old_indexes
 from ..services.formats import open_targets
 from ..services.job_registry import registry
 from ..utils.client import client_id
@@ -180,4 +181,6 @@ def clear_job_list():
 
 @jobs_bp.route('/data', methods=['DELETE'])
 def clear_data():
-    return api_response(data={'jobs': clear_jobs(True), 'decks': decks.delete_all(client_id()), 'library': library.delete_all(client_id()), 'uploads': clear_uploads(), 'cookies': delete_cookies()})
+    cleared = {'jobs': clear_jobs(True), 'decks': decks.delete_all(client_id()), 'library': library.delete_all(client_id()), 'uploads': clear_uploads(), 'cookies': delete_cookies()}
+    drop_old_indexes()
+    return api_response(data=cleared)

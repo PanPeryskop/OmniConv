@@ -7,6 +7,7 @@ from ..services.anki_source import AnkiError
 from ..services.document import DocumentConverter
 from ..services.job_registry import registry
 from ..services.library import library, new_id
+from ..services.scheduler import drop_old_indexes
 from ..utils.client import client_id
 from ..utils.file_handler import generate_file_id
 from .api_anki import MAX_LIBRARY_FILES, generation_sources, handle_anki_error, keep_text, owned_source, public_source, require_model, safe_name, start_job
@@ -91,7 +92,9 @@ def change_library(library_id):
 @library_bp.route('/library/<library_id>', methods=['DELETE'])
 def delete_library(library_id):
     owned_library(library_id)
-    return api_response(data={'deleted': library.delete(library_id, client_id())})
+    deleted = library.delete(library_id, client_id())
+    drop_old_indexes()
+    return api_response(data={'deleted': deleted})
 
 
 @library_bp.route('/library/talks/<talk_id>', methods=['GET'])

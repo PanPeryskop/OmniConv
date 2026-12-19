@@ -1629,6 +1629,7 @@ version = "1.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "brotli" },
+    { name = "ctranslate2" },
     { name = "curl-cffi" },
     { name = "ebooklib" },
     { name = "faster-whisper" },
@@ -1641,6 +1642,7 @@ dependencies = [
     { name = "mammoth" },
     { name = "markdown-it-py" },
     { name = "markdownify" },
+    { name = "numpy" },
     { name = "onnxruntime" },
     { name = "openpyxl" },
     { name = "pdf2docx" },
@@ -1657,6 +1659,7 @@ dependencies = [
     { name = "requests" },
     { name = "simple-websocket" },
     { name = "spotdl" },
+    { name = "tokenizers" },
     { name = "uharfbuzz" },
     { name = "yt-dlp", extra = ["default"] },
 ]
@@ -1676,6 +1679,7 @@ gpu = [
 [package.metadata]
 requires-dist = [
     { name = "brotli", specifier = "==1.2.1" },
+    { name = "ctranslate2", specifier = "==4.9.4" },
     { name = "curl-cffi", specifier = "==0.15.0" },
     { name = "ebooklib", specifier = "==0.20" },
     { name = "faster-whisper", specifier = "==1.2.1" },
@@ -1688,6 +1692,7 @@ requires-dist = [
     { name = "mammoth", specifier = "==1.13.1" },
     { name = "markdown-it-py", specifier = "==4.2.0" },
     { name = "markdownify", specifier = "==1.2.4" },
+    { name = "numpy", specifier = "==2.5.4" },
     { name = "nvidia-cublas-cu12", marker = "sys_platform == 'win32' and extra == 'gpu'", specifier = "==12.9.0.13" },
     { name = "nvidia-cuda-runtime-cu12", marker = "sys_platform == 'win32' and extra == 'gpu'", specifier = "==12.9.37" },
     { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'win32' and extra == 'gpu'", specifier = "==9.9.0.52" },
@@ -1712,6 +1717,7 @@ requires-dist = [
     { name = "requests", specifier = "==2.34.2" },
     { name = "simple-websocket", specifier = "==1.1.0" },
     { name = "spotdl", specifier = "==4.5.0" },
+    { name = "tokenizers", specifier = "==0.23.3" },
     { name = "uharfbuzz", specifier = "==0.51.1" },
     { name = "yt-dlp", extras = ["default"], specifier = ">=2026.10.26" },
 ]
