@@ -420,7 +420,7 @@
     "message": "Hier steht zu wenig Text."
   },
   "errCardsFormat": {
-    "message": "Hier gehen nur PDF, DOCX, TXT, MD und Bilder."
+    "message": "Hier gehen nur Dokumente, Bilder und Aufnahmen."
   },
   "menuCardsSelection": {
     "message": "Karteikarten aus Auswahl erstellen"
@@ -502,6 +502,9 @@
   },
   "errAccessOff": {
     "message": "Der Zugriff von anderen Geräten ist in OmniConv aus. Schalte ihn dort unter „Handy“ ein."
+  },
+  "errAccessExtension": {
+    "message": "OmniConv kennt diese Erweiterung noch nicht. Öffne OmniConv, geh in die Einstellungen und erlaube sie dort."
   },
   "optAccessCode": {
     "message": "Zugangscode"

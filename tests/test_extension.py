@@ -5,6 +5,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from app.services.anki_source import SUPPORTED_FORMATS
 from app.services.formats import outputs_for
 from app.services.video_downloader import ERROR_RULES
 
@@ -26,7 +27,8 @@ globalThis.fetch = async (url, init) => {
 };
 const OC = new Function(fs.readFileSync(process.argv[1], 'utf8') + '; return OC;')();
 (async () => {
-    const out = { targets: OC.TARGETS, cookies: {}, media: OC.mediaErrorText('auth', 'English'), other: OC.mediaErrorText('unknown', 'Details') };
+    const all = Object.keys(OC.TYPE_BY_EXT).concat([...OC.CARD_EXT]);
+    const out = { targets: OC.TARGETS, byExtension: Object.fromEntries(all.map(ext => [ext, OC.targetsFor(ext)])), readable: all.filter(OC.isReadable), cookies: {}, media: OC.mediaErrorText('auth', 'English'), other: OC.mediaErrorText('unknown', 'Details') };
     for (const serverUrl of ['http://127.0.0.1:5000', 'http://localhost:5000', 'https://conv.example', 'http://192.168.1.5:5000', 'http://127.0.0.1.evil.com']) {
         stored = { serverUrl, browserCookies: true };
         out.cookies[serverUrl] = !!(await OC.loginCookies('https://x.com/', null));
@@ -71,6 +73,13 @@ class ExtensionCodeTest(unittest.TestCase):
         for kind, name in samples.items():
             available = {item.lower() for item in outputs_for(name)} | {name.rsplit('.', 1)[1]}
             self.assertLessEqual(set(self.result['targets'][kind]), available, kind)
+        for extension, targets in self.result['byExtension'].items():
+            if extension != 'txt':
+                self.assertTrue(targets, extension)
+                self.assertLessEqual(set(targets), {item.lower() for item in outputs_for(f'a.{extension}')}, extension)
+
+    def test_every_readable_file_of_the_app_is_offered(self):
+        self.assertEqual(set(self.result['readable']), set(SUPPORTED_FORMATS))
 
 
 class ExtensionTextsTest(unittest.TestCase):

@@ -54,7 +54,7 @@ const SOURCES = (() => {
         if (item.kind === "page") return readPage(item);
         if (item.text) return textFile(item.title, item.text);
         const file = await fetchFile(item.url);
-        if (file.html || !OC.CARD_EXT.has(OC.extOf(file.name))) throw new OC.ApiError(OC.t("errCardsFormat"), { retryable: false });
+        if (file.html || !OC.isReadable(OC.extOf(file.name))) throw new OC.ApiError(OC.t("errCardsFormat"), { retryable: false });
         return file;
     }
 

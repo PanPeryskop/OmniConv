@@ -420,7 +420,7 @@
     "message": "There is too little text here."
   },
   "errCardsFormat": {
-    "message": "Only PDF, DOCX, TXT, MD and images work here."
+    "message": "Only documents, images and recordings work here."
   },
   "menuCardsSelection": {
     "message": "Make flashcards from selection"
@@ -502,6 +502,9 @@
   },
   "errAccessOff": {
     "message": "Access from other devices is turned off in OmniConv. Turn it on there under \"Phone\"."
+  },
+  "errAccessExtension": {
+    "message": "OmniConv does not know this extension yet. Open OmniConv, go to Settings and allow it there."
   },
   "optAccessCode": {
     "message": "Access code"

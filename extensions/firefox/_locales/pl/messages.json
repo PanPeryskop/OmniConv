@@ -420,7 +420,7 @@
     "message": "Za mało tekstu na tej stronie."
   },
   "errCardsFormat": {
-    "message": "Tutaj działają tylko PDF, DOCX, TXT, MD i obrazy."
+    "message": "Tutaj działają tylko dokumenty, obrazy i nagrania."
   },
   "menuCardsSelection": {
     "message": "Utwórz fiszki z zaznaczenia"
@@ -502,6 +502,9 @@
   },
   "errAccessOff": {
     "message": "Dostęp z innych urządzeń jest wyłączony. Włącz go w OmniConv pod przyciskiem „Telefon”."
+  },
+  "errAccessExtension": {
+    "message": "OmniConv nie zna jeszcze tego dodatku. Otwórz OmniConv, wejdź w Ustawienia i zezwól mu tam."
   },
   "optAccessCode": {
     "message": "Kod dostępu"

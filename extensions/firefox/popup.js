@@ -355,8 +355,7 @@ function setupFile() {
     $("fileIcon").replaceChildren(icon(iconName, 22));
     $("fileName").textContent = state.fileName;
     $("fileType").textContent = `${OC.t(`type_${type}`)} · ${state.fileExt.toUpperCase()}`;
-    const same = new Set([state.fileExt, state.fileExt === "jpeg" ? "jpg" : "", state.fileExt === "markdown" ? "md" : ""]);
-    state.targets = OC.TYPE_BY_EXT[ext] ? OC.TARGETS[type].filter(f => !same.has(f)) : [];
+    state.targets = OC.targetsFor(ext);
     state.target = state.targets[0];
     $("convertBox").hidden = !state.targets.length;
     $("ocrBtn").hidden = type !== "image";
@@ -374,9 +373,9 @@ function actionRow(iconName, label, onclick, extra) {
 function renderFileActions() {
     const ext = state.fileExt;
     const rows = [];
-    if (OC.CARD_EXT.has(ext)) rows.push(actionRow("chat", OC.t("actAskFile"), openSidebar));
+    if (OC.isReadable(ext)) rows.push(actionRow("chat", OC.t("actAskFile"), OC.isRecording(ext) ? () => handoff("chat") : openSidebar));
     if (ext === "pdf") rows.push(actionRow("pdf", OC.t("actPdfTools"), () => handoff("pdf")));
-    if (OC.CARD_EXT.has(ext)) rows.push(actionRow("cards", OC.t("actCards"), () => handoff("anki")));
+    if (OC.isReadable(ext)) rows.push(actionRow("cards", OC.t("actCards"), () => handoff("anki")));
     if (["image", "audio", "video"].includes(state.fileType) || ext === "pdf") {
         const levels = h("span", { class: "levels" }, Object.keys(OC.COMPRESS_LEVELS).map(level => h("button", {
             type: "button",
@@ -449,7 +448,7 @@ function chosenFiles() {
 
 function renderFilesActions() {
     const files = chosenFiles();
-    const readable = files.filter(file => !file.ext || OC.CARD_EXT.has(file.ext));
+    const readable = files.filter(file => !file.ext || OC.isReadable(file.ext));
     const items = () => readable.map(file => SOURCES.fromLink(file.url, file.name));
     const enough = files.length > 0 && files.length <= MAX_FILES;
     const button = (name, key, enabled, onclick) => h("button", { type: "button", class: "pill", disabled: !enabled, onclick }, icon(name, 13), OC.t(key));

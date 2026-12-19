@@ -18,7 +18,7 @@ const ARTICLE = `<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><tit
 <p>${FILLER}</p></div></div>
 <aside><p>Zobacz też inne polecane artykuły z naszego portalu.</p></aside><footer><p>Wszelkie prawa zastrzeżone przez portal.</p></footer></body></html>`;
 const FILES = `<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Materiały do zajęć</title></head><body><main><h1>Materiały</h1>
-<p><a href="/a.pdf">Wykład pierwszy</a> <a href="/b.pdf?x=1">Wykład drugi</a> <a href="/notatki.txt">Notatki</a> <a href="/slajdy.pptx">Slajdy</a> <a href="/mod/resource/view.php?id=5">Skrypt<span class="accesshide"> Plik</span></a> <a href="/inna">Inna strona</a></p></main></body></html>`;
+<p><a href="/a.pdf">Wykład pierwszy</a> <a href="/b.pdf?x=1">Wykład drugi</a> <a href="/notatki.txt">Notatki</a> <a href="/slajdy.pptx">Slajdy</a> <a href="/oceny.xlsx">Oceny</a> <a href="/mod/resource/view.php?id=5">Skrypt<span class="accesshide"> Plik</span></a> <a href="/inna">Inna strona</a></p></main></body></html>`;
 const BIG = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Slajd</title></head><body style="margin:0"><p style="font:700 34px Arial;margin:120px 80px">MITOCHONDRIA PRODUCE ENERGY</p></body></html>';
 const answer = (text, passage, quote) => ({ text: JSON.stringify({ found: true, overview: false, answer: text, quotes: quote ? [{ passage, quote }] : [] }) });
 const RULES = [
@@ -137,12 +137,13 @@ async function popup(fx, page) {
         await menu.until(() => !document.querySelector('#filesBox').hidden);
         await menu.click('#filesHead');
         const rows = await menu.run(() => [...document.querySelectorAll('.file-row:not(.all)')].map(row => row.textContent));
-        check(JSON.stringify(rows) === JSON.stringify(['Wykład pierwszyPDF', 'Wykład drugiPDF', 'NotatkiTXT', 'SlajdyPPTX', 'Skrypt']), `files are listed (${rows.join(', ')})`);
+        check(JSON.stringify(rows) === JSON.stringify(['Wykład pierwszyPDF', 'Wykład drugiPDF', 'NotatkiTXT', 'SlajdyPPTX', 'OcenyXLSX', 'Skrypt']), `files are listed (${rows.join(', ')})`);
         const pick = names => menu.run(wantedNames => {
             for (const name of wantedNames) [...document.querySelectorAll('.file-row')].find(row => row.textContent.startsWith(name)).querySelector('input').click();
             return [...document.querySelectorAll('#filesActions button')].filter(button => !button.disabled).map(button => button.textContent);
         }, names);
-        check((await pick(['Slajdy'])).join() === 'Pobierz', 'slides can only be downloaded');
+        check((await pick(['Oceny'])).join() === 'Pobierz', 'a spreadsheet can only be downloaded');
+        check((await pick(['Oceny', 'Slajdy'])).join() === 'Zapytaj,Fiszki,Pobierz', 'slides can be asked about and made into flashcards');
         check((await pick(['Slajdy', 'Wykład pierwszy', 'Skrypt'])).join() === 'Zapytaj,Fiszki,Połącz PDF-y,Pobierz', 'PDF files can be merged');
         await shot(menu, 'popup-files');
         await menu.run(() => [...document.querySelectorAll('#filesActions button')].find(button => button.textContent === 'Połącz PDF-y').click());

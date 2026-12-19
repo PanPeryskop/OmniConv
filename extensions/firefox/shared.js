@@ -23,7 +23,8 @@ const OC = (() => {
         "3gp": "video", mpeg: "video", mpg: "video", m4v: "video", ts: "video", mts: "video", vob: "video",
         jpg: "image", jpeg: "image", png: "image", gif: "image", bmp: "image", tiff: "image", tif: "image",
         webp: "image", ico: "image", heic: "image", heif: "image",
-        pdf: "document", md: "document", markdown: "document"
+        pdf: "document", md: "document", markdown: "document",
+        docx: "document", doc: "document", pptx: "document", ppt: "document", epub: "document"
     };
 
     const MEDIA_SITES = /(^|\.)(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch|twitter\.com|x\.com|vimeo\.com|twitch\.tv|soundcloud\.com|spotify\.com|reddit\.com|dailymotion\.com)$/;
@@ -35,11 +36,15 @@ const OC = (() => {
         video: ["mp4", "webm", "mkv", "gif", "mp3", "wav"]
     };
 
+    const TEXT_TARGETS = ["pdf", "docx", "txt", "md", "html", "epub"];
+    const SLIDE_TARGETS = ["pdf", "docx", "txt", "md", "html"];
+    const EXT_TARGETS = { md: TEXT_TARGETS, markdown: TEXT_TARGETS, docx: TEXT_TARGETS, doc: TEXT_TARGETS, pptx: SLIDE_TARGETS, ppt: SLIDE_TARGETS, epub: SLIDE_TARGETS };
+
     const LINK_TARGETS = ["mp3", "mp4", "png", "jpg", "webp", "docx", "txt", "md"];
 
     const PAGE_TARGETS = ["pdf", "docx", "epub", "md"];
 
-    const CARD_EXT = new Set(["pdf", "docx", "txt", "md", "markdown", "jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"]);
+    const CARD_EXT = new Set(["pdf", "docx", "doc", "pptx", "ppt", "epub", "txt", "md", "markdown", "jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"]);
 
     const COMPRESS_LEVELS = {
         light: { factor: 0.7, pdf: "balanced" },
@@ -64,6 +69,9 @@ const OC = (() => {
         "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/webp": "webp", "image/gif": "gif",
         "image/bmp": "bmp", "image/tiff": "tiff", "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico",
         "image/heic": "heic", "image/heif": "heif", "application/pdf": "pdf", "text/markdown": "md",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx", "application/msword": "doc",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+        "application/vnd.ms-powerpoint": "ppt", "application/epub+zip": "epub",
         "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav",
         "audio/ogg": "ogg", "audio/flac": "flac", "audio/x-flac": "flac", "audio/mp4": "m4a", "audio/x-m4a": "m4a",
         "audio/aac": "aac", "audio/opus": "opus", "video/mp4": "mp4", "video/webm": "webm",
@@ -92,6 +100,7 @@ const OC = (() => {
     const CODE_ERRORS = {
         err_access_code: "errAccessCode",
         err_access_lan_off: "errAccessOff",
+        err_access_extension: "errAccessExtension",
         err_anki_llm_offline: "errModelOffline",
         err_anki_model_missing: "errModelMissing",
         err_anki_no_material: "errNoText",
@@ -420,6 +429,14 @@ const OC = (() => {
         return name;
     }
 
+    const isRecording = ext => ["audio", "video"].includes(TYPE_BY_EXT[ext]);
+    const isReadable = ext => CARD_EXT.has(ext) || isRecording(ext);
+
+    function targetsFor(ext) {
+        const same = { jpeg: "jpg", markdown: "md", doc: "docx" }[ext] || ext;
+        return (EXT_TARGETS[ext] || TARGETS[TYPE_BY_EXT[ext]] || []).filter(format => format !== same);
+    }
+
     function targetLabel(fmt) {
         const f = String(fmt || "").toLowerCase();
         if (f.startsWith("ocr-")) return `${f.slice(4).toUpperCase()} (OCR)`;
@@ -476,7 +493,7 @@ const OC = (() => {
     }
 
     return {
-        DEFAULTS, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, CARD_EXT, COMPRESS_LEVELS, PAGE_TARGETS, APP_PAGES, codeError, isMediaSite,
+        DEFAULTS, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, CARD_EXT, isRecording, isReadable, targetsFor, COMPRESS_LEVELS, PAGE_TARGETS, APP_PAGES, codeError, isMediaSite,
         ACTIVE_STATES, LOGIN_ERRORS, NO_MEDIA_ERRORS, mediaErrorText, loginCookies, accessHeaders, isPrivateChannel, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
         presetFormat, serverFormatLabel, labelHeight, youtubeParts, singleVideoUrl, isSharePoint, isWebUrl,
         filenameFromUrl, extOf, fileTypeForUrl, sanitizeFilename, sanitizeFolder, stripJobSuffix, filenameFor,
