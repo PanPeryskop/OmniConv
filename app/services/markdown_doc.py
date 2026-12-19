@@ -1,10 +1,11 @@
 import html
 import re
+import uuid
 from html.parser import HTMLParser
 
-import markdown
+from markdown_it import MarkdownIt
 
-EXTENSIONS = ['tables', 'fenced_code', 'sane_lists']
+FORMULA = re.compile(r'\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$|\$(?=[^\s$])[^$\n]*?[^\s$\\]\$(?!\d)|\$[^\s$]\$(?!\d)', re.S)
 CSS = (
     'body { font-family: sans-serif; font-size: 11pt; line-height: 1.45; }'
     'h1 { font-size: 20pt; } h2 { font-size: 16pt; } h3 { font-size: 13pt; }'
@@ -27,8 +28,22 @@ def read_markdown(path: str) -> str:
     return data.decode('utf-8', 'replace')
 
 
+def _formula(state, silent):
+    found = FORMULA.match(state.src, state.pos, state.posMax) if state.src[state.pos] in '\\$' else None
+    if not found:
+        return False
+    if not silent:
+        state.pending += found[0]
+    state.pos = found.end()
+    return True
+
+
+PARSER = MarkdownIt('commonmark').enable(['table', 'strikethrough'])
+PARSER.inline.ruler.before('escape', 'formula', _formula)
+
+
 def render(text: str) -> str:
-    return markdown.markdown(text, extensions=EXTENSIONS)
+    return PARSER.render(text)
 
 
 def html_page(text: str, title: str) -> str:
@@ -47,6 +62,8 @@ class _TextWriter(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag == 'li':
             self.parts.append('\n- ')
+        elif tag == 'p' and next((part for part in reversed(self.parts) if part), '') == '\n- ':
+            return
         elif tag == 'br':
             self.parts.append('\n')
         elif tag in ('td', 'th'):
@@ -64,9 +81,68 @@ class _TextWriter(HTMLParser):
         self.parts.append(data if self.preformatted else re.sub(r'\s+', ' ', data) if data.strip() else '')
 
 
+class _OutlineReader(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.headings = []
+        self.lines = []
+        self.bold = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in BLOCKS:
+            self.lines.append([])
+        if re.fullmatch(r'h[1-6]', tag):
+            self.headings.append([int(tag[1]), ''])
+        self.bold += tag in ('strong', 'b')
+
+    def handle_endtag(self, tag):
+        if re.fullmatch(r'h[1-6]', tag) and self.headings:
+            self.headings[-1].append('done')
+        self.bold -= tag in ('strong', 'b')
+
+    def handle_data(self, data):
+        if self.headings and len(self.headings[-1]) == 2:
+            self.headings[-1][1] += data
+        if self.lines and data.strip():
+            self.lines[-1].append((data, self.bold > 0))
+
+
+def outline(text: str) -> dict:
+    body = render(text)
+    reader = _OutlineReader()
+    reader.feed(body)
+    headings = [(level, ' '.join(title.split())) for level, title, *_ in reader.headings if title.strip()]
+    return {'text': as_text(body), 'headings': headings, 'lines': [line for line in reader.lines if line]}
+
+
+def write_epub(text: str, output_path: str, title: str) -> None:
+    from ebooklib import epub
+    parts = [part for part in re.split(r'(?=<h[12][ >])', render(text)) if part.strip()] or ['<p></p>']
+    book = epub.EpubBook()
+    book.set_identifier(f'omniconv-{uuid.uuid4()}')
+    book.set_title(title)
+    chapters = []
+    for number, part in enumerate(parts, 1):
+        heading = re.match(r'<h[12][^>]*>(.*?)</h[12]>', part, re.S)
+        name = html.unescape(re.sub(r'<[^>]+>', '', heading[1])).strip() if heading else ''
+        chapter = epub.EpubHtml(title=name or title, file_name=f'part_{number}.xhtml')
+        chapter.content = part
+        book.add_item(chapter)
+        chapters.append(chapter)
+    book.toc = tuple(chapters)
+    book.add_item(epub.EpubNcx())
+    book.add_item(epub.EpubNav())
+    book.spine = (['nav'] if len(chapters) > 1 else []) + chapters
+    epub.write_epub(output_path, book, {})
+
+
 def plain_text(text: str) -> str:
+    return as_text(render(text))
+
+
+def as_text(body: str) -> str:
     writer = _TextWriter()
-    writer.feed(render(text))
+    writer.feed(body)
     lines = [line.rstrip().removeprefix('\t') for line in ''.join(writer.parts).splitlines()]
     return re.sub(r'\n{3,}', '\n\n', '\n'.join(lines)).strip() + '\n'
 
@@ -82,18 +158,46 @@ class _DocxWriter(HTMLParser):
         self.quoted = 0
         self.rows = None
         self.link = None
+        self.item_started = False
 
     def _start(self, style=None):
         self.paragraph = self.document.add_paragraph(style=style)
+
+    def _start_list(self, tag, start):
+        depth = min(3, len(self.lists) + 1)
+        style = ('List Number' if tag == 'ol' else 'List Bullet') + (f' {depth}' if depth > 1 else '')
+        self.lists.append((style, self._numbering(style, int(start) if str(start).isdigit() else 1) if tag == 'ol' else None))
+
+    def _numbering(self, style, start):
+        from docx.oxml.ns import qn
+        numbering = self.document.part.numbering_part.element
+        properties = self.document.styles[style].element.pPr
+        base = numbering.num_having_numId(properties.numPr.numId.val).abstractNumId.val
+        number = numbering.add_num(base)
+        number.add_lvlOverride(ilvl=0).add_startOverride(start)
+        return number.get(qn('w:numId'))
+
+    def _start_item(self):
+        style, number = self.lists[-1] if self.lists else ('List Bullet', None)
+        self._start(style)
+        self.item_started = True
+        if number is not None:
+            properties = self.paragraph._p.get_or_add_pPr().get_or_add_numPr()
+            properties.get_or_add_ilvl().val = 0
+            properties.get_or_add_numId().val = int(number)
 
     def handle_starttag(self, tag, attrs):
         if re.fullmatch(r'h[1-6]', tag):
             self.paragraph = self.document.add_heading(level=int(tag[1]))
         elif tag in ('ul', 'ol'):
-            self.lists.append('List Number' if tag == 'ol' else 'List Bullet')
+            self._start_list(tag, dict(attrs).get('start') or 1)
         elif tag == 'li':
-            depth = min(3, len(self.lists))
-            self._start((self.lists[-1] if self.lists else 'List Bullet') + (f' {depth}' if depth > 1 else ''))
+            self._start_item()
+        elif tag == 'p' and self.lists and self.rows is None:
+            if self.item_started:
+                self.item_started = False
+            else:
+                self._start('List Continue' + (f' {min(3, len(self.lists))}' if len(self.lists) > 1 else ''))
         elif tag == 'p' and not self.lists and self.rows is None:
             self._start('Quote' if self.quoted else None)
         elif tag == 'pre':

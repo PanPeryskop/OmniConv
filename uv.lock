@@ -962,15 +962,6 @@ wheels = [
 ]
 
 [[package]]
-name = "markdown"
-version = "3.11.2"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/f4/32/0b4d0297064244f04af4331b65de16237cc3cce07474171ee14222a28981/markdown-3.11.2.tar.gz", hash = "sha256:87bf5d90f2d2882e2c02fcda182c2800456b985bff38913867c49706481514b0", size = 491445, upload-time = "2026-10-19T19:41:42.687Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/fe/66/bcab3b677b71ad286b4e607e3427499537c76e13ad2e22584ba7a7d9882c/markdown-3.11.2-py3-none-any.whl", hash = "sha256:f80390747a2a0ff2ba54da074ce4f862f72a6685f608cd2637b646a6d83993f5", size = 114266, upload-time = "2026-10-19T19:41:41.244Z" },
-]
-
-[[package]]
 name = "markdown-it-py"
 version = "4.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1372,7 +1363,7 @@ dependencies = [
     { name = "fonttools" },
     { name = "genanki" },
     { name = "imageio-ffmpeg" },
-    { name = "markdown" },
+    { name = "markdown-it-py" },
     { name = "onnxruntime" },
     { name = "openpyxl" },
     { name = "pdf2docx" },
@@ -1415,7 +1406,7 @@ requires-dist = [
     { name = "fonttools", specifier = "==4.68.0" },
     { name = "genanki", specifier = "==0.13.1" },
     { name = "imageio-ffmpeg", specifier = "==0.6.0" },
-    { name = "markdown", specifier = "==3.11.2" },
+    { name = "markdown-it-py", specifier = "==4.2.0" },
     { name = "nvidia-cublas-cu12", marker = "sys_platform == 'win32' and extra == 'gpu'", specifier = "==12.9.0.13" },
     { name = "nvidia-cuda-runtime-cu12", marker = "sys_platform == 'win32' and extra == 'gpu'", specifier = "==12.9.37" },
     { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'win32' and extra == 'gpu'", specifier = "==9.9.0.52" },

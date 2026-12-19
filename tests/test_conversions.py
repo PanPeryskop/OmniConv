@@ -232,6 +232,91 @@ class ConversionDetailsTest(ConversionCase):
         status = self.wait(self.convert(self.upload(plain)['file_id'], 'csv'))
         self.assertEqual(status['error_code'], 'err_pdf_no_tables')
 
+    def grey_ramp(self):
+        path = self.samples / 'ramp16.png'
+        image = Image.new('I;16', (64, 64))
+        image.putdata([column * 1000 for column in range(64)] * 64)
+        image.save(path)
+        return path
+
+    def assert_ramp(self, picture, name):
+        values = [picture.convert('RGB').resize((64, 64)).getpixel((column, 32))[0] for column in (4, 32, 60)]
+        for value, expected in zip(values, (16, 125, 233)):
+            self.assertAlmostEqual(value, expected, delta=12, msg=name)
+
+    def test_sixteen_bit_images_keep_their_greys(self):
+        from app.services.ocr import OCRService
+        path = self.grey_ramp()
+        file_id = self.upload(path)['file_id']
+        for output_format in ('jpg', 'webp', 'gif', 'bmp', 'ico'):
+            job = self.convert(file_id, output_format)
+            self.wait(job)
+            self.assert_ramp(Image.open(io.BytesIO(self.result(job))), output_format)
+        job = self.convert(file_id, 'tiff')
+        self.wait(job)
+        self.assertEqual(Image.open(io.BytesIO(self.result(job))).getpixel((60, 5)), 60000)
+        self.assert_ramp(OCRService._padded_image(str(path)).crop((0, 0, 64, 64)), 'ocr')
+
+    def test_low_rate_recordings_become_ogg(self):
+        for rate, channels in ((8000, 1), (22050, 2), (44100, 1)):
+            path = self.samples / f'voice{rate}.wav'
+            ffmpeg('-f', 'lavfi', '-i', f'sine=duration=1:sample_rate={rate}', '-ac', str(channels), str(path))
+            file_id = self.upload(path)['file_id']
+            for options in ({}, {'bitrate': '320k'}):
+                status = self.wait(self.convert(file_id, 'ogg', options))
+                self.assertEqual(status['status'], 'completed', (rate, channels, options, status))
+
+    def test_start_after_the_end_is_refused(self):
+        path = self.samples / 'short.mp4'
+        make_video(path, 'mp4')
+        status = self.wait(self.convert(self.upload(path)['file_id'], 'mp4', {'start': 50}))
+        self.assertEqual(status['status'], 'failed')
+
+    def test_one_broken_image_does_not_stop_the_others(self):
+        import fitz
+        path = self.samples / 'images.pdf'
+        with fitz.open() as doc:
+            page = doc.new_page()
+            for index, colour in enumerate(((255, 0, 0), (0, 255, 0))):
+                picture = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 20, 20))
+                picture.set_rect(picture.irect, colour)
+                page.insert_image(fitz.Rect(10, 10 + 100 * index, 60, 60 + 100 * index), pixmap=picture)
+            xref = page.get_images()[0][0]
+            doc.update_stream(xref, b'rubbish', compress=False)
+            doc.xref_set_key(xref, 'Filter', '/JPXDecode')
+            doc.save(path)
+        job = self.convert(self.upload(path)['file_id'], 'images')
+        self.assertEqual(self.wait(job)['status'], 'completed')
+        self.assertEqual(len(zipfile.ZipFile(io.BytesIO(self.result(job))).namelist()), 1)
+
+    def test_markdown_lists_survive_the_conversion(self):
+        from docx import Document
+        from app.services import markdown_doc
+        text = 'Wstep:\n- a\n- b\n  - c\n\n1. x\n2. y\n\nkoniec\n\n1. z\n\n   dalej\n2. $a_1*b*c\\,d$\n'
+        body = markdown_doc.render(text)
+        self.assertEqual(body.count('<li>'), 7)
+        self.assertEqual(body.count('<ul>'), 2)
+        self.assertIn('$a_1*b*c\\,d$', body)
+        self.assertIn('- z', markdown_doc.plain_text(text))
+        path = self.samples / 'lists.docx'
+        markdown_doc.write_docx(text, str(path))
+        document = Document(str(path))
+        numbers = {}
+        for paragraph in document.paragraphs:
+            properties = paragraph._p.pPr
+            if properties is not None and properties.numPr is not None:
+                numbers[paragraph.text] = properties.numPr.numId.val
+        self.assertEqual(numbers['x'], numbers['y'])
+        self.assertNotEqual(numbers['x'], numbers['z'])
+        self.assertIn('dalej', [paragraph.text for paragraph in document.paragraphs])
+
+    def test_odd_request_bodies_are_refused(self):
+        for path in ('/api/convert', '/api/ocr', '/api/compress', '/api/upload-url', '/api/smart-rename', '/api/pdf/process', '/api/pdf/info',
+                     '/api/youtube/info', '/api/youtube/download', '/api/sharepoint/info', '/api/sharepoint/download'):
+            for body in ([1], 'text', {'url': 5, 'title': 7, 'label': [], 'format_id': 3, 'tool': [], 'mode': [], 'file_id': {}, 'lang': 4}):
+                status = self.client.post(path, json=body).status_code
+                self.assertIn(status, (400, 404), (path, body))
+
     def test_results_can_be_downloaded_as_one_zip(self):
         path = self.samples / 'same.png'
         make_image(path, 'png')
