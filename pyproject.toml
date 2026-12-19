@@ -3,6 +3,7 @@ name = "omniconv"
 version = "1.0.0"
 description = "Local file converter, media downloader and PDF toolkit with a web UI"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "Flask==3.1.3",

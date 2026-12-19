@@ -227,3 +227,11 @@ Environment variables, all optional. They can also be placed in a `.env` file ne
 | `WHISPER_MODEL` | empty | `large-v3` or `large-v3-turbo`. Empty: picked for your graphics card |
 | `WHISPER_DEVICE` | `auto` | `auto`, `cuda` or `cpu` |
 | `SEARCH_DEVICE` | `auto` | `auto` or `cpu` for the document search models |
+
+---
+
+## License
+
+The code of OmniConv is released under the [MIT License](LICENSE).
+
+The libraries it installs keep their own licenses. PyMuPDF, pdf2docx and EbookLib are under the GNU AGPL 3.0, so a version of the app that you distribute or run for others together with them has to follow that license too. The files in `app/static/vendor` are listed in [LICENSES.md](app/static/vendor/LICENSES.md).
