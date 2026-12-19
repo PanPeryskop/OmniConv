@@ -42,10 +42,12 @@ def letters(text):
     return sum(map(str.isalnum, text))
 
 
-def fits(body):
+def fits(body, is_cancelled):
     import fitz
     buffer = io.BytesIO()
-    draw(body, buffer)
+    draw(body, buffer, is_cancelled)
+    if is_cancelled():
+        return False
     _, box = page_box()
     area, seen = box + (-1, -1, -3, 1), 0
     with fitz.open('pdf', buffer.getvalue()) as doc:
@@ -80,26 +82,41 @@ def records(rows):
     return '<hr>'.join(blocks) if blocks else ''.join(f'<p><b>{name}</b></p>' for name in names)
 
 
-def fitted(rows):
+def widest(rows):
+    def longest_word(text):
+        return max(map(len, html.unescape(TAG_RE.sub(' ', text)).split()), default=0)
+    best = {0: (0, 0)}
+    for number, row in enumerate(rows):
+        for column, (_, _, text) in enumerate(row):
+            best[column] = max(best.get(column, (-1, 0)), (longest_word(text), -number))
+    return [rows[number] for number in sorted({0, *(-number for _, number in best.values())})] if rows else rows
+
+
+def fitted(rows, is_cancelled):
+    few = widest(rows)
     for change in (str, breakable):
         for size in range(len(SIZES)):
+            if is_cancelled():
+                return ''
+            if len(few) < len(rows) and not fits(table_html(few, size, change), is_cancelled):
+                continue
             table = table_html(rows, size, change)
-            if fits(table):
+            if fits(table, is_cancelled):
                 return table
     columns = max(map(len, rows), default=0)
     if columns <= 3:
         return records(rows)
     middle = (columns + 1) // 2
     return ''.join(f'{part}<p></p>' for part in (
-        fitted([row[:middle] for row in rows]),
-        fitted([row[:1] + row[middle:] for row in rows]),
+        fitted([row[:middle] for row in rows], is_cancelled),
+        fitted([row[:1] + row[middle:] for row in rows], is_cancelled),
     ))
 
 
 def write_pdf(body, output_path, is_cancelled=lambda: False):
     def replace(match):
         rows = [CELL_RE.findall(row) for row in ROW_RE.findall(match[0])]
-        return match[0] if is_cancelled() else fitted([row for row in rows if row])
+        return match[0] if is_cancelled() else fitted([row for row in rows if row], is_cancelled)
     body = TABLE_RE.sub(replace, body)
     if is_cancelled():
         return None

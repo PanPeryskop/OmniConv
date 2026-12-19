@@ -340,6 +340,20 @@ class ConversionDetailsTest(ConversionCase):
         self.assertNotEqual(numbers['x'], numbers['z'])
         self.assertIn('dalej', [paragraph.text for paragraph in document.paragraphs])
 
+    def test_big_wide_table_is_tried_on_a_few_rows_and_stops_on_request(self):
+        from app.services import story_pdf
+        cells = lambda number: ''.join(f'<td>{"dlugiewyrazybezprzerwy" * (number == 150)}{number}</td>' for _ in range(14))
+        body = '<table>' + ''.join(f'<tr>{cells(number)}</tr>' for number in range(300)) + '</table>'
+        tried = []
+        fits = story_pdf.fits
+        with mock.patch.object(story_pdf, 'fits', lambda table, stop: tried.append(table.count('<tr>')) or fits(table, stop)):
+            story_pdf.write_pdf(body, str(self.samples / 'big.pdf'))
+            self.assertLessEqual(sum(count == 300 for count in tried), 6)
+            tried.clear()
+            self.assertIsNone(story_pdf.write_pdf(body, str(self.samples / 'stopped.pdf'), lambda: len(tried) >= 2))
+        self.assertEqual(len(tried), 2)
+        self.assertFalse((self.samples / 'stopped.pdf').exists())
+
     def test_markdown_pdf_keeps_all_text(self):
         import fitz
         from app.services.document import DocumentConverter
