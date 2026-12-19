@@ -99,6 +99,14 @@ class PassageTest(unittest.TestCase):
         self.assertEqual(across['page'], 1)
 
 
+def careful(text, quotes=(), found=True, subject='?'):
+    return json.dumps({'quotes': [{'passage': number, 'quote': quote} for number, quote in quotes], 'subject': subject, 'found': found, 'overview': False, 'answer': text})
+
+
+def shape_of(request):
+    return list(request['response_format']['json_schema']['schema']['properties'])
+
+
 class IndexCase(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -190,7 +198,7 @@ class ChatSearchTest(AppCase):
     def test_answer_uses_the_meaning_and_a_short_plan(self):
         source, fake = self.source('long.pdf', pdf_bytes(long_pages())), FakeSearch()
         plan = json.dumps({'question': 'Something else?', 'scope': 'one_topic'})
-        result, model = self.ask(source, 'How to enter the secret room?', fake, [plan, answer(quotes=[(1, SECRET)])])
+        result, model = self.ask(source, 'How to enter the secret room?', fake, [plan, careful('The bronze key.', [(1, SECRET)])])
         self.assertIn(SECRET, ' '.join(seen_by(model).split()))
         self.assertEqual(list(model.requests[0]['response_format']['json_schema']['schema']['properties']), ['question', 'scope'])
         self.assertEqual(fake.ranked[0][0], 'How to enter the secret room?')
@@ -198,17 +206,50 @@ class ChatSearchTest(AppCase):
         self.assertEqual((result['found'], result['quotes'][0]['page']), (True, 20))
         self.assertTrue(fake.embedded)
 
-    def test_missing_answer_needs_one_search(self):
+    def ask_twice(self, *replies):
         source, fake = self.source('long.pdf', pdf_bytes(long_pages())), FakeSearch()
         plan = json.dumps({'question': 'archive', 'scope': 'one_topic'})
-        result, model = self.ask(source, 'archive', fake, [plan, answer('Not here.', found=False)])
-        self.assertEqual((result['found'], result['quotes'], len(model.requests)), (False, [], 2))
-        self.assertEqual(list(model.requests[1]['response_format']['json_schema']['schema']['properties']), ['found', 'overview', 'quotes', 'answer'])
+        return self.ask(source, 'What opens the archive?', fake, [plan, *replies])
+
+    def test_answer_names_whose_fact_it_is(self):
+        result, model = self.ask_twice(careful('A key.', [(1, SECRET)]))
+        self.assertEqual((result['answer'], result['found'], len(model.requests)), ('A key.', True, 2))
+        self.assertEqual(shape_of(model.requests[1]), ['quotes', 'subject', 'found', 'overview', 'answer'])
+
+    def test_missing_answer_is_looked_for_twice(self):
+        result, model = self.ask_twice(careful('Not here.', found=False), answer('Still not here.', found=False))
+        self.assertEqual((result['found'], result['answer'], result['quotes'], len(model.requests)), (False, 'Not here.', [], 3))
+        self.assertEqual(shape_of(model.requests[2]), ['found', 'overview', 'quotes', 'answer'])
+
+    def test_second_look_is_used_only_after_a_check(self):
+        for confirmed in (True, False):
+            with self.subTest(confirmed=confirmed):
+                check = json.dumps({'asked': 'the key', 'given': 'the key' if confirmed else '?', 'answers': confirmed})
+                result, model = self.ask_twice(careful('Not here.', found=False), answer('A key.', [(1, SECRET)]), check)
+                self.assertEqual((result['found'], result['answer']), (True, 'A key.') if confirmed else (False, 'Not here.'))
+                self.assertEqual(shape_of(model.requests[3]), ['asked', 'given', 'answers'])
+                self.assertIn(SECRET, ' '.join(seen_by(model).split()))
+
+    def test_fact_about_somebody_else_is_not_an_answer(self):
+        other = json.dumps({'asked': 'the key of Maria', 'given': '?', 'answers': False})
+        result, model = self.ask_twice(careful('A key.', [(1, SECRET)], subject='Maria Nowak'), other)
+        self.assertEqual((result['found'], result['answer'], result['quotes'], len(model.requests)), (False, '', [], 3))
+        same = json.dumps({'asked': 'the key', 'given': 'the key', 'answers': True})
+        result, _model = self.ask_twice(careful('A key.', [(1, SECRET)], subject='Maria Nowak'), same)
+        self.assertEqual((result['found'], result['answer']), (True, 'A key.'))
+
+    def test_subject_from_the_passage_needs_no_check(self):
+        result, model = self.ask_twice(careful('A key.', [(1, SECRET)], subject=SECRET.split()[-1]))
+        self.assertEqual((result['found'], len(model.requests)), (True, 2))
+
+    def test_second_look_needs_a_real_quote(self):
+        result, model = self.ask_twice(careful('Not here.', found=False), answer('A key.', [(1, 'Words that stand nowhere in this long document at all.')]))
+        self.assertEqual((result['found'], result['answer'], len(model.requests)), (False, 'Not here.', 3))
 
     def test_follow_up_is_searched_by_its_full_meaning(self):
         source, fake = self.source('long.pdf', pdf_bytes(long_pages())), FakeSearch()
         plan = json.dumps({'question': 'Who keeps the key of the archive?', 'scope': 'one_topic'})
-        self.ask(source, 'Who keeps it?', fake, [plan, answer()], history=[{'question': 'What opens the archive?', 'answer': 'A key.'}])
+        self.ask(source, 'Who keeps it?', fake, [plan, careful('The bronze key.')], history=[{'question': 'What opens the archive?', 'answer': 'A key.'}])
         self.assertEqual(fake.ranked[0][0], 'Who keeps the key of the archive?')
 
     def test_broken_models_fall_back_to_words(self):
@@ -225,7 +266,7 @@ class ChatSearchTest(AppCase):
         def files():
             with closing(document_index.connect()) as db:
                 return {row[0] for row in db.execute('SELECT file_id FROM vectors')}
-        self.ask(source, 'archive', fake, [plan, answer()])
+        self.ask(source, 'archive', fake, [plan, careful('The bronze key.')])
         library_id = self.client.post('/api/library', json={'title': 'Books', 'file_ids': [source['file_id']]}).get_json()['data']['id']
         conversion_jobs.pop(source['file_id'])
         drop_old_indexes()

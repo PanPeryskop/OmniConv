@@ -287,7 +287,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const quotes = turn.quotes.map((quote, number) => `<li><button type="button" class="chat-quote" data-quote="${number}" title="${escapeHtml(t('chat_open_quote'))}"><q>${escapeHtml(quote.quote)}</q><span>${escapeHtml(placeOf(quote))}</span></button></li>`).join('');
         const note = noteOf(turn);
         return `
-            <div class="chat-answer">${richText(turn.answer)}</div>
+            <div class="chat-answer">${richText(turn.answer || t('chat_missing'))}</div>
             ${quotes && `<ul class="chat-quotes">${quotes}</ul>`}
             ${note ? `<p class="chat-note ${note.warning ? 'is-warning' : ''}">${escapeHtml(note.text)}</p>` : ''}
             ${canSearchBetter && !turn.whole && !turn.overview && turn === state.turns.at(-1) ? `<p class="chat-note">${escapeHtml(t('chat_better_search'))} <a href="/settings#search">${escapeHtml(t('chat_better_search_link'))}</a></p>` : ''}
