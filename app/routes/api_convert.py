@@ -3,7 +3,7 @@ import os
 import threading
 from flask import Blueprint, request, send_file, current_app
 
-from .api_common import conversion_jobs, api_response, touch_file, file_expiry, register_result_file, register_upload
+from .api_common import conversion_jobs, api_response, touch_file, file_expiry, register_result_file, register_upload, json_body
 from ..utils.file_handler import clean_filename, get_file_extension, get_file_type, save_uploaded_file, get_output_path, generate_file_id
 from ..utils.doc_cache import previews
 from ..utils.exceptions import UnsupportedFormatError, public_message
@@ -22,12 +22,12 @@ ARCHIVE_EXTENSIONS = ('.zip', '.tar', '.tgz', '.gz')
 
 @convert_bp.route('/ocr', methods=['POST'])
 def ocr_file():
-    data = request.get_json(silent=True)
+    data = json_body()
     if not data or 'file_id' not in data:
         return api_response(error={'type': 'InvalidRequestError', 'message': 'file_id required'}, success=False), 400
 
     file_id = data['file_id']
-    lang = data.get('lang', 'en')
+    lang = data['lang'] if isinstance(data.get('lang'), str) else 'en'
 
     job = conversion_jobs.owned(file_id)
     if not job:
@@ -65,7 +65,7 @@ def upload_file():
 
 @convert_bp.route('/upload-url', methods=['POST'])
 def upload_from_url():
-    data = request.get_json(silent=True)
+    data = json_body()
     if not data or not isinstance(data.get('url'), str):
         return api_response(error={'type': 'InvalidRequestError', 'message': 'URL required'}, success=False), 400
         
@@ -130,7 +130,7 @@ def get_formats(file_id):
 
 @convert_bp.route('/convert', methods=['POST'])
 def start_conversion():
-    data = request.get_json(silent=True)
+    data = json_body()
 
     if not data:
         return api_response(error={'type': 'InvalidRequestError', 'message': 'JSON body required'}, success=False), 400
@@ -305,7 +305,7 @@ def touch_uploaded_file(file_id):
 
 @convert_bp.route('/smart-rename', methods=['POST'])
 def smart_rename():
-    data = request.get_json(silent=True)
+    data = json_body()
     if not data or not isinstance(data.get('filename'), str):
         return api_response(error={'type': 'InvalidRequestError', 'message': 'filename required'}, success=False), 400
     

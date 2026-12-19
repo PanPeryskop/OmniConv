@@ -233,7 +233,7 @@ const PdfEditor = (() => {
             s.digest = body.data.digest;
             s.scans = new Set(body.data.scans || []);
             buildPages(body.data.pages);
-            emit('open', bridge.session());
+            emit('open', { ...bridge.session(), unread: body.data.unread || [] });
             s.keepalive = setInterval(keepAlive, KEEPALIVE_MS);
             if (s.ops.length) storeDraft();
             else offerDraft();
@@ -773,7 +773,7 @@ const PdfEditor = (() => {
 
     function undo() {
         if (!s) return;
-        finishText(false);
+        finishText(true);
         const group = takeGroup(s.ops);
         if (!group.length) return;
         s.redo.push(group);
@@ -785,7 +785,7 @@ const PdfEditor = (() => {
 
     function redo() {
         if (!s) return;
-        finishText(false);
+        finishText(true);
         const group = s.redo.pop();
         if (!group) return;
         s.ops.push(...group);
@@ -1156,8 +1156,8 @@ const PdfEditor = (() => {
         task.end(body.success ? 'done' : 'failed');
         if (s !== session) return;
         s.ai.busy = false;
-        if (body.success) s.ai.result = body.data.text;
-        else Toast.error(errorText(body, 'err_ai_failed'));
+        if (body.success && s.editor === ed) s.ai.result = body.data.text;
+        else if (!body.success) Toast.error(errorText(body, 'err_ai_failed'));
         renderSheet();
     }
 
@@ -1779,6 +1779,7 @@ const PdfEditor = (() => {
     }
 
     function onPointerDown(e) {
+        if (s) s.suppressClick = false;
         if (!s || s.gesture || !(e.target instanceof Element)) return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         if (!e.isPrimary || s.drag) return cancelDrag();

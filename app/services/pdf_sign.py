@@ -1,3 +1,4 @@
+import contextlib
 import secrets
 import threading
 import time
@@ -95,18 +96,27 @@ def stamp_font():
     return None
 
 
+def free_field_name(writer):
+    taken = {name for name, *_ in fields.enumerate_sig_fields(writer)}
+    with contextlib.suppress(KeyError):
+        taken |= {str(field.get_object().get('/T')) for field in writer.root['/AcroForm']['/Fields']}
+    names = (FIELD_NAME, *(f'{FIELD_NAME}{number}' for number in range(2, len(taken) + 3)))
+    return next(name for name in names if name not in taken)
+
+
 def sign_pdf(source, target, certificate, placement):
     signer, _certificate = load_signer(*certificate)
     font = stamp_font()
     text_style = TextBoxStyle(font=GlyphAccumulatorFactory(font), font_size=9) if font else TextBoxStyle(font_size=9)
     style = stamp.TextStampStyle(stamp_text='%(signer)s\n%(ts)s', text_box_style=text_style, border_width=1)
-    meta = signers.PdfSignatureMetadata(
-        field_name=FIELD_NAME, subfilter=fields.SigSeedSubFilter.PADES, md_algorithm='sha256',
-        reason=placement.get('reason') or None, location=placement.get('location') or None,
-    )
     with open(source, 'rb') as handle:
         writer = IncrementalPdfFileWriter(handle, strict=False)
-        fields.append_signature_field(writer, fields.SigFieldSpec(FIELD_NAME, on_page=placement['page'], box=placement['box']))
+        field_name = free_field_name(writer)
+        meta = signers.PdfSignatureMetadata(
+            field_name=field_name, subfilter=fields.SigSeedSubFilter.PADES, md_algorithm='sha256',
+            reason=placement.get('reason') or None, location=placement.get('location') or None,
+        )
+        fields.append_signature_field(writer, fields.SigFieldSpec(field_name, on_page=placement['page'], box=placement['box']))
         with open(target, 'wb') as out:
             signers.PdfSigner(meta, signer=signer, stamp_style=style).sign_pdf(writer, output=out)
     return target

@@ -8,7 +8,7 @@ from flask import Blueprint, current_app, redirect, render_template, request
 from ..services.job_registry import registry
 from ..services.settings import RETENTION_CHOICES, new_access_code, settings
 from ..utils.network import ACCESS_COOKIE, ACCESS_MAX_AGE, access, get_local_ip, lan_server
-from .api_common import api_response
+from .api_common import api_response, json_body
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +76,7 @@ def get_network():
 def update_network():
     if not is_local_request():
         return local_only()
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     if data.get('rotate') is True:
         settings.update(access_code=new_access_code())
     if isinstance(data.get('enabled'), bool):
@@ -117,7 +117,7 @@ def get_settings():
 def update_settings():
     if not is_local_request():
         return local_only()
-    hours = (request.get_json(silent=True) or {}).get('retention_hours')
+    hours = json_body().get('retention_hours')
     if isinstance(hours, bool) or hours not in RETENTION_CHOICES:
         choices = ', '.join(str(choice) for choice in RETENTION_CHOICES)
         error = {'type': 'InvalidRequestError', 'message': f'retention_hours must be one of: {choices}'}

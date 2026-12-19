@@ -4,7 +4,7 @@ from flask import Blueprint, request
 
 from ..services.editor_tasks import TASKS
 from ..utils.client import client_id
-from .api_common import api_response
+from .api_common import api_response, json_body
 
 pdf_tasks_bp = Blueprint('pdf_tasks', __name__)
 
@@ -31,7 +31,7 @@ def cancel_task(task_id):
 def drive_task():
     if os.environ.get('OMNICONV_TEST_ROUTES') != '1':
         return not_found()
-    body = request.get_json(silent=True) or {}
+    body = json_body()
     if body.get('task_id'):
         task = TASKS.get(body['task_id'])
         if not task or task.owner != client_id():

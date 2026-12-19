@@ -46,6 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
         merge: [],
         tool: null,
         jobId: null,
+        run: null,
         pages: [],
         sources: [],
         organizeHistory: [],
@@ -70,7 +71,7 @@ document.addEventListener('DOMContentLoaded', () => {
         progress: $('pdfProgress'), progressTitle: $('pdfProgressTitle'), progressPercent: $('pdfProgressPercent'), progressFill: $('pdfProgressFill'), cancel: $('pdfCancel'),
         result: $('pdfResult'), resultName: $('pdfResultName'), resultSize: $('pdfResultSize'), resultSaving: $('pdfResultSaving'),
         resultNote: $('pdfResultNote'), resultThumbs: $('pdfResultThumbs'), resultDownload: $('pdfResultDownload'), resultBack: $('pdfResultBack'),
-        resultCards: $('pdfResultCards'), cardsCurrent: $('pdfCardsCurrent'),
+        resultCards: $('pdfResultCards'), cardsCurrent: $('pdfCardsCurrent'), resultAsk: $('pdfResultAsk'), askCurrent: $('pdfAskCurrent'),
         error: $('pdfError'), errorText: $('pdfErrorText'), errorBack: $('pdfErrorBack'),
         viewer: $('viewer'), viewerImg: $('viewerImg'), viewerCounter: $('viewerCounter')
     };
@@ -270,6 +271,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function startSession(infos) {
+        dropRun();
         state.versions = [{ ...infos[0], label: 'original' }];
         state.current = 0;
         state.merge = infos.map(info => mergeEntry(info));
@@ -318,6 +320,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderCardsShortcut() {
         const result = state.lastResult;
+        els.askCurrent.classList.toggle('hidden', !file());
+        if (file()) {
+            els.askCurrent.href = `/chat?file=${encodeURIComponent(file().file_id)}`;
+            els.askCurrent.title = t('chat_ask_about', { name: file().filename });
+        }
         els.cardsCurrent.classList.toggle('hidden', !result);
         if (!result) return;
         els.cardsCurrent.href = `/anki?job=${encodeURIComponent(result.job_id)}`;
@@ -327,9 +334,11 @@ document.addEventListener('DOMContentLoaded', () => {
     function offerCards(jobId, filename, locked) {
         const usable = !locked && CARD_FORMATS.test(filename);
         els.resultCards.classList.toggle('hidden', !usable);
+        els.resultAsk.classList.toggle('hidden', !usable);
         if (!usable) return;
         state.lastResult = { job_id: jobId, filename };
         els.resultCards.href = `/anki?job=${encodeURIComponent(jobId)}`;
+        els.resultAsk.href = `/chat?job=${encodeURIComponent(jobId)}`;
         renderCardsShortcut();
         saveSession();
     }
@@ -1417,7 +1426,15 @@ document.addEventListener('DOMContentLoaded', () => {
         startJob(tool, spec);
     });
 
+    function dropRun() {
+        if (state.run && state.jobId) OmniApi.cancel(state.jobId);
+        state.run = null;
+        state.jobId = null;
+    }
+
     async function startJob(tool, spec) {
+        dropRun();
+        const run = state.run = {};
         let url = '/api/pdf/process';
         let payload = { tool: spec.tool || tool, file_id: file().file_id, options: spec.options || {} };
         let stat = { kind: 'pdf', from: 'pdf', to: tool };
@@ -1437,14 +1454,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const { status, body } = await postJson(url, payload);
+            if (state.run !== run) {
+                if (body.success) OmniApi.cancel(body.data.job_id);
+                return;
+            }
             if (!body.success) {
                 if (status === 404) markExpired();
                 throw apiError(body.error, null, 'pdf_err_failed');
             }
             state.jobId = body.data.job_id;
             OmniJobs.refresh();
-            waitForResult(tool, stat);
+            waitForResult(tool, stat, run);
         } catch (err) {
+            if (state.run !== run) return;
+            state.run = null;
             showError(err);
         }
     }
@@ -1460,13 +1483,14 @@ document.addEventListener('DOMContentLoaded', () => {
         els.progressFill.style.width = `${value}%`;
     }
 
-    async function waitForResult(tool, stat) {
+    async function waitForResult(tool, stat, run) {
         const jobId = state.jobId;
         let data;
         try {
             data = await OmniApi.waitForJob(jobId, setProgress);
         } catch (err) {
-            if (jobId !== state.jobId) return;
+            if (state.run !== run) return;
+            state.run = null;
             OmniJobs.refresh();
             if (err instanceof JobCancelled) {
                 Toast.info(t('err_cancelled'));
@@ -1477,14 +1501,15 @@ document.addEventListener('DOMContentLoaded', () => {
             } else showError(new ToolError(err.key, err.key ? null : err.message, null, err.vars));
             return;
         }
-        if (jobId !== state.jobId) return;
+        if (state.run !== run) return;
         OmniJobs.refresh();
         if (tool === 'edit') PdfEditor.committed();
         OmniStats.record({ jobId, ...stat, inputSize: data.input_size, outputSize: data.output_size });
-        await showResult(tool, data);
+        await showResult(tool, data, run);
+        if (state.run === run) state.run = null;
     }
 
-    async function showResult(tool, data) {
+    async function showResult(tool, data, run) {
         els.resultName.textContent = data.filename;
         els.resultDownload.href = `/api/download/${state.jobId}`;
         els.resultSaving.classList.add('hidden');
@@ -1516,6 +1541,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (data.result_file_id) {
             try {
                 const info = await fetchInfo(data.result_file_id);
+                if (state.run !== run) return;
                 locked = info.encrypted;
                 state.versions = state.versions.slice(0, state.current + 1);
                 state.versions.push({ ...info, label: tool });
@@ -1533,6 +1559,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             } catch (err) {}
         }
+        if (state.run !== run) return;
         offerCards(state.jobId, data.filename, locked);
         show(els.result);
         Toast.success(t('all_done'));
@@ -1550,6 +1577,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function resetAll() {
+        dropRun();
         state.versions = [];
         state.current = -1;
         state.merge = [];

@@ -2,7 +2,7 @@ import os
 import threading
 from flask import Blueprint, request, current_app
 
-from .api_common import conversion_jobs, api_response, touch_file, unique_output_base
+from .api_common import conversion_jobs, api_response, touch_file, unique_output_base, json_body
 from ..utils.exceptions import public_message
 from ..utils.file_handler import generate_file_id
 from ..services import VideoCompressor, AudioCompressor, ImageCompressor, PdfCompressor
@@ -43,7 +43,7 @@ def get_output_ext(kind, original_ext):
 
 @compress_bp.route('/compress', methods=['POST'])
 def start_compression():
-    data = request.get_json(silent=True)
+    data = json_body()
 
     if not data:
         return api_response(error={'type': 'InvalidRequestError', 'message': 'JSON body required'}, success=False), 400

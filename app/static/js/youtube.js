@@ -119,7 +119,7 @@
     }
 
     async function download(request) {
-        state.request = request;
+        Object.assign(state, { request, jobId: null, cancelled: false });
         show('statusArea');
         MediaJob.setRing(0);
         $('speedText').textContent = '';
@@ -128,6 +128,7 @@
         try {
             const started = await MediaJob.call(`${API}/download`, request);
             state.jobId = started.job_id;
+            if (state.cancelled) MediaJob.cancel(API, state.jobId);
             OmniJobs.refresh();
             state.watcher = MediaJob.watch(API, started.job_id, renderStatus);
             finish(await state.watcher.promise);
@@ -268,6 +269,7 @@
     $('cancelDownload').addEventListener('click', e => {
         e.currentTarget.disabled = true;
         i18n.set($('statusText'), 'conv_status_cancelling');
+        state.cancelled = true;
         if (state.jobId) MediaJob.cancel(API, state.jobId);
     });
     $('retryBtn').addEventListener('click', retry);

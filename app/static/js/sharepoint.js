@@ -425,6 +425,8 @@ function selectedMode() {
 
 async function startDownload() {
     if (!sp.url) return;
+    sp.jobId = null;
+    sp.cancelled = false;
     ['infoSection', 'errorSection', 'resultSection'].forEach(id => show(id, false));
     show('statusArea');
     setProgress(0);
@@ -435,6 +437,7 @@ async function startDownload() {
     try {
         const started = await MediaJob.call(`${SP_API}/download`, { url: sp.url, title: sp.info?.title || '', ...selectedMode() });
         sp.jobId = started.job_id;
+        if (sp.cancelled) MediaJob.cancel(SP_API, sp.jobId);
         OmniJobs.refresh();
         sp.watcher = MediaJob.watch(SP_API, sp.jobId, renderStatus);
         const job = await sp.watcher.promise;
@@ -470,6 +473,7 @@ function renderStatus(s) {
 function cancelDownload() {
     spEl('cancelBtn').disabled = true;
     i18n.set(spEl('statusText'), 'conv_status_cancelling');
+    sp.cancelled = true;
     if (sp.jobId) MediaJob.cancel(SP_API, sp.jobId);
 }
 

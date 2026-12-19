@@ -417,6 +417,36 @@ class DigitalSignatureTest(unittest.TestCase):
             self.assertEqual(signature.sig_object['/SubFilter'], '/ETSI.CAdES.detached')
 
 
+class SecondSignatureTest(unittest.TestCase):
+    def test_signed_pdf_can_be_signed_again(self):
+        from pyhanko.pdf_utils.reader import PdfFileReader
+        from app.services.pdf_sign import sign_pdf
+        folder = tempfile.mkdtemp()
+        paths = [os.path.join(folder, f'{number}.pdf') for number in range(3)]
+        with fitz.open() as doc:
+            doc.new_page()
+            doc.save(paths[0])
+        for number in range(2):
+            sign_pdf(paths[number], paths[number + 1], (self_signed_p12(), 'tajne'), {'page': 0, 'box': (50, 50 + 100 * number, 200, 100 + 100 * number)})
+        with open(paths[2], 'rb') as handle:
+            names = [signature.field_name for signature in PdfFileReader(handle).embedded_signatures]
+        self.assertEqual(names, ['Signature', 'Signature2'])
+
+
+class OcrFailureTest(unittest.TestCase):
+    def test_page_is_not_left_waiting_after_an_error(self):
+        from unittest import mock
+        from app.services import pdf_scan
+        cache = pdf_scan.OcrCache()
+        with fitz.open() as doc:
+            page = doc.new_page()
+            with mock.patch.object(pdf_scan, 'render_orientations', side_effect=RuntimeError('boom')):
+                for _ in range(2):
+                    with self.assertRaises(RuntimeError):
+                        cache.lines(page, True)
+        self.assertFalse(cache.pending)
+
+
 class ShapingTest(unittest.TestCase):
     def library_font(self, family):
         library = fm.FontLibrary.shared().load()

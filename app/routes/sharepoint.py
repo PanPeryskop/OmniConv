@@ -17,7 +17,7 @@ from ..utils.cookies import remove_quietly, request_cookie_file
 from ..utils.exceptions import public_message
 from ..utils.protect import read_protected, write_protected
 from .youtube import url_error
-from .api_common import JobStore
+from .api_common import JobStore, json_body, text_field
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +115,7 @@ def cookies_upload():
     upload = request.files.get('file')
     text = None
     if upload is None:
-        text = (request.get_json(silent=True) or {}).get('content')
+        text = json_body().get('content')
         if not text or not isinstance(text, str):
             return jsonify({'success': False, 'error': 'No cookies file was sent.', 'code': 'missing'}), 400
 
@@ -165,7 +165,7 @@ def cookies_delete():
 
 @sharepoint_bp.route('/api/sharepoint/info', methods=['POST'])
 def info():
-    payload = request.get_json(silent=True) or {}
+    payload = json_body()
     url = payload['url'].strip() if isinstance(payload.get('url'), str) else ''
     problem = url_error(url)
     if problem:
@@ -251,19 +251,19 @@ def _background_download(job_id, app, owner, url, mode, format_id, cookie_file=N
 
 @sharepoint_bp.route('/api/sharepoint/download', methods=['POST'])
 def download():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     url = data['url'].strip() if isinstance(data.get('url'), str) else ''
     mode = data.get('mode') or 'auto'
-    format_id = (data.get('format_id') or '').strip() or None
+    format_id = text_field(data, 'format_id', 200) or None
     problem = url_error(url)
     if problem:
         return jsonify({'success': False, 'error': problem, 'category': 'invalid_url'}), 400
-    if mode not in MODES or (mode == 'format' and not format_id):
+    if not isinstance(mode, str) or mode not in MODES or (mode == 'format' and not format_id):
         return jsonify({'success': False, 'error': 'Unknown download mode.'}), 400
 
     job_id = str(uuid.uuid4())
     owner = client_id()
-    title = (data.get('title') or '').strip()[:300]
+    title = text_field(data, 'title', 300)
     with JOBS_LOCK:
         JOBS[job_id] = {'status': 'pending', 'progress': 0, 'created_at': time.time(), 'url': url}
 
