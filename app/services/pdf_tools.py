@@ -11,6 +11,7 @@ from PIL import Image
 
 from ..utils.doc_cache import previews
 from . import pdf_text
+from .image import eight_bit
 from .pdf_editor import apply_ops
 from .pdf_sign import SignError, sign_pdf
 
@@ -48,7 +49,7 @@ def bookmarks_for(doc, title, offset):
 def image_with_mask(doc, data, mask_xref):
     try:
         with Image.open(io.BytesIO(data['image'])) as image, Image.open(io.BytesIO(doc.extract_image(mask_xref)['image'])) as mask:
-            result = image.convert('RGB')
+            result = eight_bit(image).convert('RGB')
             result.putalpha(mask.convert('L').resize(image.size))
     except (KeyError, OSError, RuntimeError, ValueError):
         return data

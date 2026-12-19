@@ -209,7 +209,7 @@
     }
 
     async function convert() {
-        if (!state.file || !state.format || state.jobId) return;
+        if (!state.file || !state.format || $('convertBtn').closest('.hidden')) return;
         const invalid = $('formatSelection').querySelector('input:invalid');
         if (invalid && !invalid.closest('.hidden')) return invalid.reportValidity();
         show('progress');

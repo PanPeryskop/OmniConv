@@ -86,6 +86,8 @@ class VideoConverter(BaseConverter):
         end = number(options, 'end', 0, MAX_SECONDS)
         if end is not None and end <= start:
             raise ConversionError('The end must be after the start')
+        if info['duration'] and start >= info['duration']:
+            raise ConversionError('The start is after the end of the video')
         length = max(0.0, info['duration'] - start) if info['duration'] else 0
         if end is not None:
             length = min(length, end - start) if length else end - start

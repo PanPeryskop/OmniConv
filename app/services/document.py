@@ -1,5 +1,6 @@
 import contextlib
 import csv
+import logging
 import os
 import re
 import shutil
@@ -16,6 +17,8 @@ from ..utils.exceptions import (
     PasswordRequiredError,
     UnsupportedFormatError,
 )
+
+logger = logging.getLogger(__name__)
 
 FORMULA_START = ('=', '+', '-', '@', '\t', '\r')
 PLAIN_NUMBER = re.compile(r'[+-]?[\d\s.,\u00a0]*\d[\d\s.,\u00a0]*\s*[%\w€$£]{0,4}')
@@ -39,6 +42,7 @@ class DocumentConverter(BaseConverter):
             'docx': self._md_to_docx,
             'html': self._md_to_html,
             'txt': self._md_to_text,
+            'epub': self._md_to_epub,
         } if is_markdown else {
             'docx': self._pdf_to_docx,
             'txt': self._pdf_to_text,
@@ -171,7 +175,11 @@ class DocumentConverter(BaseConverter):
             with self._open_pdf(input_path, options) as doc, zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_STORED) as archive:
                 for index, page in self._pages(doc):
                     for number, image in enumerate(page.get_images(), 1):
-                        extension, data = self._image_bytes(doc, image)
+                        try:
+                            extension, data = self._image_bytes(doc, image)
+                        except Exception as error:
+                            logger.warning('An image on page %s could not be read: %s', index + 1, error)
+                            continue
                         archive.writestr(f'page{index + 1}_img{number}.{extension}', data)
                         count += 1
         except BaseException:
@@ -309,6 +317,12 @@ class DocumentConverter(BaseConverter):
         title = os.path.splitext(os.path.basename(output_path))[0]
         with open(output_path, 'w', encoding='utf-8') as handle:
             handle.write(markdown_doc.html_page(markdown_doc.read_markdown(input_path), title))
+        return output_path
+
+    def _md_to_epub(self, input_path, output_path, options):
+        text = markdown_doc.read_markdown(input_path)
+        heading = next((title for level, title in markdown_doc.outline(text)['headings'] if level == 1), None)
+        markdown_doc.write_epub(text, output_path, heading or os.path.splitext(os.path.basename(output_path))[0])
         return output_path
 
     def _md_to_text(self, input_path, output_path, options):

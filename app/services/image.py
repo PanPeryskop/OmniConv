@@ -37,7 +37,24 @@ def open_upright(path: str) -> Image.Image:
         return ImageOps.exif_transpose(source)
 
 
+def eight_bit(image: Image.Image) -> Image.Image:
+    if not image.mode.startswith(('I', 'F')):
+        return image
+    high = image.getextrema()[1]
+    if image.mode.startswith('I;16') or 255 < high <= 65535:
+        scale = 1 / 257
+    elif image.mode == 'F' and 0 < high <= 1:
+        scale = 255
+    else:
+        scale = 255 / high if high > 255 else 1
+    values = image if image.mode == 'F' else image.convert('I').convert('F')
+    result = values.point(lambda value: value * scale + 0.5).convert('L')
+    result.info.pop('transparency', None)
+    return result
+
+
 def flatten(image: Image.Image) -> Image.Image:
+    image = eight_bit(image)
     if image.mode in ('RGBA', 'LA', 'PA', 'P') or 'transparency' in image.info:
         image = image.convert('RGBA')
         background = Image.new('RGB', image.size, (255, 255, 255))
@@ -119,8 +136,10 @@ class ImageConverter(BaseConverter):
         if output_format in OPAQUE_FORMATS:
             return flatten(image)
         if output_format == 'ico':
-            return image.convert('RGBA')
-        if output_format != 'tiff' and image.mode in ('CMYK', 'YCbCr', 'LAB', 'HSV', 'F'):
+            return eight_bit(image).convert('RGBA')
+        if output_format in ('webp', 'gif') or output_format == 'png' and image.mode == 'F':
+            image = eight_bit(image)
+        if output_format != 'tiff' and image.mode in ('CMYK', 'YCbCr', 'LAB', 'HSV'):
             return image.convert('RGB')
         if output_format in ('webp', 'gif') and image.mode not in ('RGB', 'RGBA', 'P', 'L'):
             return image.convert('RGBA' if has_transparency(image) else 'RGB')

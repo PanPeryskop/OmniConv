@@ -12,7 +12,7 @@ from PIL import Image, ImageOps, ImageSequence
 
 from . import ffmpeg
 from .audio import CODECS as AUDIO_CODECS
-from .image import flatten, has_transparency, open_upright
+from .image import eight_bit, flatten, has_transparency, open_upright
 
 logger = logging.getLogger(__name__)
 
@@ -213,7 +213,7 @@ class ImageCompressor(BaseCompressor):
         if frames > 1 and wanted in ('auto', 'webp'):
             result = self._compress_animation(input_path, _swap_extension(output_path, 'webp'), target)
         else:
-            image = open_upright(input_path)
+            image = eight_bit(open_upright(input_path))
             transparent = has_transparency(image)
             if wanted == 'auto':
                 wanted = 'webp' if transparent or source_format == 'webp' else 'jpg'

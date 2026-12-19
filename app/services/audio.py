@@ -19,9 +19,11 @@ COPY_CODECS = {'mp3': {'mp3'}, 'm4a': {'aac', 'alac'}, 'aac': {'aac'}, 'ogg': {'
 HIGH_RES = {'wav': 'pcm_s24le', 'aiff': 'pcm_s24be'}
 LOSSY = {'mp3', 'm4a', 'aac', 'ogg'}
 DEFAULT_BITRATE = '192k'
+OGG_QUALITY = '6'
+OGG_MAX_QUALITY = '10'
 
 
-def encode_args(output_format: str, info: Dict[str, Any], options: Dict[str, Any]) -> List[str]:
+def encode_args(output_format: str, info: Dict[str, Any], options: Dict[str, Any], best_quality: bool = False) -> List[str]:
     container, codec = CODECS[output_format]
     bitrate = options.get('bitrate')
     sample_rate = options.get('sample_rate')
@@ -36,7 +38,9 @@ def encode_args(output_format: str, info: Dict[str, Any], options: Dict[str, Any
     if info['audio']['bits'] > 16:
         codec = HIGH_RES.get(output_format, codec)
     args += ['-c:a', codec]
-    if output_format in LOSSY:
+    if output_format == 'ogg' and (bitrate is None or best_quality):
+        args += ['-q:a', OGG_MAX_QUALITY if best_quality else OGG_QUALITY]
+    elif output_format in LOSSY:
         args += ['-b:a', str(bitrate or DEFAULT_BITRATE)]
     if sample_rate:
         args += ['-ar', str(sample_rate)]
@@ -54,10 +58,18 @@ class AudioConverter(BaseConverter):
             info = ffmpeg.probe(input_path)
             if not info['audio']:
                 raise ConversionError('This file has no audio track', code='err_no_audio')
-            done = ffmpeg.run(
-                ['-i', input_path, *encode_args(output_format, info, options or {}), output_path],
-                info['duration'], lambda share: self.report_progress(5 + int(share * 93)), lambda: self.is_cancelled,
-            )
+
+            def encode(best_quality=False):
+                return ffmpeg.run(
+                    ['-i', input_path, *encode_args(output_format, info, options or {}, best_quality), output_path],
+                    info['duration'], lambda share: self.report_progress(5 + int(share * 93)), lambda: self.is_cancelled,
+                )
+            try:
+                done = encode()
+            except ffmpeg.FFmpegError:
+                if output_format != 'ogg' or not (options or {}).get('bitrate'):
+                    raise
+                done = encode(best_quality=True)
         except ffmpeg.FFmpegError as e:
             ffmpeg.remove_partial(output_path)
             raise ConversionError(f'Audio conversion failed: {e}')
