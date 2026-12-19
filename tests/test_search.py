@@ -163,6 +163,20 @@ class IndexTest(IndexCase):
         self.index.rank(search_passages([text_source('Auto stoi. ' * 300, file_id=None)]), ['auto'], [])
         self.assertEqual(self.stored(), [])
 
+    def test_damaged_index_starts_again(self):
+        self.index.rank(self.passages, ['kot'], [])
+        size = os.path.getsize(self.index.path)
+        for start, garbage in ((0, b'damaged' * 50), (4096, b'x' * (size - 4096))):
+            with self.subTest(start=start):
+                with open(self.index.path, 'r+b') as handle:
+                    handle.seek(start)
+                    handle.write(garbage)
+                with self.assertLogs(doc_index.logger, 'WARNING'):
+                    self.index.init_app(self.app)
+                self.assertEqual(self.stored(), [])
+                self.index.rank(self.passages, ['kot'], [])
+                self.assertTrue(self.stored())
+
     def test_new_model_starts_a_new_index(self):
         self.index.rank(self.passages, ['kot'], [])
         with mock.patch.object(doc_index, 'VERSION', 'newer'):

@@ -53,11 +53,23 @@ class DocumentIndex:
     def init_app(self, app):
         self.path = os.path.join(str(app.config['DATA_FOLDER']), 'search.db')
         self.word_indexes.clear()
+        if not self.healthy():
+            logger.warning('The search index was damaged and starts again empty')
+            os.remove(self.path)
         with self.lock, closing(self.connect()) as db, db:
             db.executescript(SCHEMA)
             if db.execute("SELECT value FROM details WHERE name = 'version'").fetchone() != (VERSION,):
                 db.execute('DELETE FROM vectors')
                 db.execute("INSERT OR REPLACE INTO details VALUES ('version', ?)", (VERSION,))
+
+    def healthy(self):
+        try:
+            with closing(self.connect()) as db:
+                return db.execute('PRAGMA quick_check(1)').fetchone() == ('ok',)
+        except sqlite3.OperationalError:
+            return True
+        except sqlite3.DatabaseError:
+            return False
 
     def connect(self):
         return sqlite3.connect(self.path, timeout=10)
