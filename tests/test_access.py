@@ -4,17 +4,20 @@ from unittest import mock
 
 from app.services.settings import settings
 from app.utils import network
-from app.utils.network import access, lan_server
+from app.utils.network import access, extensions, lan_server
 from app.utils.remote import RemoteAddressError, check_remote_url
 from tests.test_anki import AppCase
 
+EXTENSION = 'moz-extension://0b1c2d3e-aaaa-bbbb-cccc-000000000000'
+OTHER_EXTENSION = 'moz-extension://0b1c2d3e-aaaa-bbbb-cccc-000000000001'
 PHONE = {'REMOTE_ADDR': '192.168.1.50', 'HTTP_HOST': '192.168.1.10:5000'}
 
 
 class AccessTest(AppCase):
     def setUp(self):
         super().setUp()
-        settings.update(lan_access=False)
+        settings.update(lan_access=False, extensions=[])
+        extensions.waiting = None
         access._failures.clear()
         self.addCleanup(settings.update, lan_access=False)
         self.addCleanup(access._failures.clear)
@@ -39,9 +42,24 @@ class AccessTest(AppCase):
                 self.assertEqual((response.status_code, self.code_of(response)), (403, 'err_access_origin'))
 
     def test_own_page_and_extension_can_send_requests(self):
-        for origin in ('http://localhost', 'moz-extension://0b1c2d3e-aaaa-bbbb-cccc-000000000000'):
+        for origin in ('http://localhost', EXTENSION):
             response = self.client.post('/api/settings', json={'retention_hours': 24}, headers={'Origin': origin})
             self.assertEqual(response.status_code, 200, origin)
+
+    def test_second_extension_waits_for_permission(self):
+        send = lambda origin, path='/api/settings', body=None, **headers: self.client.post(
+            path, json=body or {'retention_hours': 24}, headers={'Origin': origin, **headers})
+        self.assertEqual(send(EXTENSION).status_code, 200)
+        response = send(OTHER_EXTENSION)
+        self.assertEqual((response.status_code, self.code_of(response)), (403, 'err_access_extension'))
+        self.assertEqual(self.client.get('/api/jobs', headers={'Origin': OTHER_EXTENSION}).status_code, 403)
+        self.assertEqual(send(OTHER_EXTENSION, **{'X-OmniConv-Code': settings.get('access_code')}).status_code, 200)
+        self.assertEqual(self.client.get('/api/settings').get_json()['data']['extensions'], {'allowed': 1, 'waiting': True})
+        self.assertEqual(self.code_of(send(EXTENSION, '/api/settings/extensions', {'allow': True})), 'err_access_local_only')
+        allowed = self.client.post('/api/settings/extensions', json={'allow': True}).get_json()['data']['extensions']
+        self.assertEqual(allowed, {'allowed': 2, 'waiting': False})
+        self.assertEqual(send(OTHER_EXTENSION).status_code, 200)
+        self.assertEqual(self.client.post('/api/settings/extensions', json={}).get_json()['data']['extensions']['allowed'], 0)
 
     def test_other_devices_are_blocked_by_default(self):
         response = self.phone.get('/api/jobs', environ_overrides=PHONE)
@@ -103,11 +121,30 @@ class AccessTest(AppCase):
         self.client.post('/api/settings', json={'retention_hours': 24})
 
     def test_tailscale_devices_connect_without_the_code(self):
-        tailnet = {'REMOTE_ADDR': '100.64.0.2', 'HTTP_HOST': '100.64.0.1:5000'}
+        tailnet = {'REMOTE_ADDR': '100.64.0.2', 'HTTP_HOST': '100.64.0.1:5000', 'SERVER_NAME': '100.64.0.1'}
+        own = mock.patch.object(network.tailnet_address, 'get', return_value='100.64.0.1')
+        own.start()
+        self.addCleanup(own.stop)
         self.assertEqual(self.phone.get('/api/jobs', environ_overrides=tailnet).status_code, 200)
+        other_adapter = {**tailnet, 'HTTP_HOST': '192.168.1.10:5000', 'SERVER_NAME': '192.168.1.10'}
+        self.assertEqual(self.phone.get('/api/jobs', environ_overrides=other_adapter).status_code, 403)
+        with mock.patch.object(network.tailnet_server, 'start'):
+            self.assertFalse(self.client.post('/api/network', json={'tailnet': False}).get_json()['data']['tailnet']['enabled'])
+            self.assertEqual(self.phone.get('/api/jobs', environ_overrides=tailnet).status_code, 403)
+            self.assertTrue(self.client.post('/api/network', json={'tailnet': True}).get_json()['data']['tailnet']['enabled'])
         self.assertEqual(self.phone.get('/connect?next=/pdf', environ_overrides=tailnet).headers['Location'], '/pdf')
         response = self.phone.post('/api/settings', json={'retention_hours': 1}, environ_overrides=tailnet)
         self.assertEqual((response.status_code, self.code_of(response)), (403, 'err_access_local_only'))
+
+    def test_provider_addresses_are_not_taken_for_tailscale(self):
+        answer = lambda *addresses: [(0, 0, 0, '', (address, 0)) for address in addresses]
+        for addresses, owned, expected in (
+            (['192.168.1.5', '100.72.1.1'], False, None), (['100.72.1.1'], True, '100.72.1.1'),
+            (['100.72.1.1', 'fd7a:115c:a1e0::1'], False, '100.72.1.1'), (['192.168.1.5'], True, None),
+        ):
+            with self.subTest(addresses), mock.patch('socket.getaddrinfo', return_value=answer(*addresses)), \
+                    mock.patch.object(network, 'tailscale_owns', return_value=owned):
+                self.assertEqual(network.tailnet_ip(), expected)
 
     def test_tailscale_serve_connects_without_the_code(self):
         with mock.patch('socket.gethostname', return_value='PC'):

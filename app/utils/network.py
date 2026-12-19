@@ -1,10 +1,13 @@
+import functools
 import hashlib
 import hmac
 import ipaddress
 import json
 import logging
 import os
+import shutil
 import socket
+import subprocess
 import threading
 import time
 from http.cookies import SimpleCookie
@@ -26,6 +29,7 @@ CODE_FAILURE_WINDOW = 600
 EXTENSION_SCHEME = 'moz-extension'
 TAILNET_NETWORKS = (ipaddress.ip_network('100.64.0.0/10'), ipaddress.ip_network('fd7a:115c:a1e0::/48'))
 TAILNET_CHECK_SECONDS = 30
+MAX_EXTENSIONS = 10
 
 
 def get_local_ip():
@@ -68,12 +72,47 @@ def is_tailnet_host(host):
     return host.startswith(f'{name}.') and host.endswith('.ts.net') and host.count('.') == 3
 
 
+@functools.lru_cache(maxsize=8)
+def tailscale_owns(address):
+    program = shutil.which('tailscale') or os.path.join(os.environ.get('PROGRAMFILES', ''), 'Tailscale', 'tailscale.exe')
+    try:
+        result = subprocess.run([program, 'ip', '-4'], capture_output=True, text=True, timeout=5, stdin=subprocess.DEVNULL,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return address in result.stdout.split()
+
+
 def tailnet_ip():
     try:
-        infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+        found = {info[4][0] for info in socket.getaddrinfo(socket.gethostname(), None) if is_tailnet_ip(info[4][0])}
     except OSError:
         return None
-    return next((info[4][0] for info in infos if is_tailnet_ip(info[4][0])), None)
+    address = next((item for item in sorted(found) if ':' not in item), None)
+    if not address:
+        return None
+    return address if any(':' in item for item in found) or tailscale_owns(address) else None
+
+
+class TailnetAddress:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._checked = 0.0
+        self._address = None
+
+    def get(self, max_age=TAILNET_CHECK_SECONDS):
+        with self._lock:
+            now = time.monotonic()
+            if not self._checked or now - self._checked >= max_age:
+                self._address, self._checked = tailnet_ip(), now
+            return self._address
+
+
+tailnet_address = TailnetAddress()
+
+
+def tailnet_wanted():
+    return tailnet_address.get() if settings.get('tailnet_access', True) else None
 
 
 def host_allowed(host):
@@ -124,6 +163,45 @@ class AccessControl:
 access = AccessControl()
 
 
+class ExtensionAccess:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.waiting = None
+
+    def accepts(self, environ):
+        origin = environ.get('HTTP_ORIGIN') or ''
+        if not origin.startswith(f'{EXTENSION_SCHEME}://') or environ.get('REQUEST_METHOD') == 'OPTIONS':
+            return True
+        if environ.get(ACCESS_HEADER) and access.check_code(environ[ACCESS_HEADER], environ.get('REMOTE_ADDR')):
+            return True
+        with self._lock:
+            allowed = settings.get('extensions') or []
+            if origin in allowed:
+                return True
+            if allowed:
+                self.waiting = origin
+                return False
+            settings.update(extensions=[origin])
+            return True
+
+    def state(self):
+        return {'allowed': len(settings.get('extensions') or []), 'waiting': bool(self.waiting)}
+
+    def allow_waiting(self):
+        with self._lock:
+            if self.waiting:
+                settings.update(extensions=[*(settings.get('extensions') or []), self.waiting][-MAX_EXTENSIONS:])
+                self.waiting = None
+
+    def forget(self):
+        with self._lock:
+            settings.update(extensions=[])
+            self.waiting = None
+
+
+extensions = ExtensionAccess()
+
+
 class AccessGuard:
     def __init__(self, wsgi_app):
         self.wsgi_app = wsgi_app
@@ -136,8 +214,10 @@ class AccessGuard:
     @staticmethod
     def is_tailnet(environ, host):
         remote = environ.get('REMOTE_ADDR')
+        if not settings.get('tailnet_access', True):
+            return False
         if is_tailnet_ip(remote):
-            return True
+            return environ.get('SERVER_NAME') == tailnet_address.get()
         ip = parse_ip(remote)
         if not (ip and ip.is_loopback and is_tailnet_host(host)) or environ.get('HTTP_TAILSCALE_FUNNEL_REQUEST'):
             return False
@@ -175,6 +255,8 @@ class AccessGuard:
         environ['omniconv.local'] = local
         tailnet = not local and self.is_tailnet(environ, host)
         environ['omniconv.tailnet'] = tailnet
+        if (local or tailnet) and not extensions.accepts(environ):
+            return self.reject(environ, start_response, '403 Forbidden', 'err_access_extension', 'Open the OmniConv settings and allow this browser extension')
         if local or tailnet or method == 'OPTIONS' or path.startswith(PUBLIC_PATHS):
             return self.wsgi_app(environ, start_response)
 
@@ -211,6 +293,7 @@ class LanServer:
         self.label = label
         self._lock = threading.Lock()
         self._server = None
+        self._failed = None
         self.address = None
         self.port = None
 
@@ -231,8 +314,11 @@ class LanServer:
             try:
                 server = make_server(address, port, app, threaded=True)
             except (OSError, SystemExit) as error:
-                logger.error('%s could not be started on %s:%s: %s', self.label, address, port, error)
+                if self._failed != (address, port):
+                    logger.error('%s could not be started on %s:%s: %s', self.label, address, port, error)
+                self._failed = (address, port)
                 return False
+            self._failed = None
             self._server, self.address, self.port = server, address, port
             threading.Thread(target=server.serve_forever, daemon=True, name=self.label).start()
             logger.info('%s is on at http://%s:%s', self.label, address, port)
@@ -258,18 +344,22 @@ class LanServer:
 
 
 lan_server = LanServer()
-tailnet_server = LanServer(tailnet_ip, 'Tailscale access')
+tailnet_server = LanServer(tailnet_wanted, 'Tailscale access')
 
 
 def start_lan_access(app, port):
     return bool(settings.get('lan_access')) and lan_server.start(app, port)
 
 
+def refresh_tailnet_access(app, port):
+    address = tailnet_wanted()
+    if address != tailnet_server.address and (address is None or address != lan_server.address):
+        tailnet_server.start(app, port)
+
+
 def keep_tailnet_access(app, port):
     def watch():
         while True:
-            address = tailnet_ip()
-            if address != tailnet_server.address and (address is None or address != lan_server.address):
-                tailnet_server.start(app, port)
+            refresh_tailnet_access(app, port)
             time.sleep(TAILNET_CHECK_SECONDS)
     threading.Thread(target=watch, daemon=True, name='tailnet-watch').start()

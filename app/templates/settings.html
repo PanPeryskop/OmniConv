@@ -37,6 +37,21 @@
             </div>
             <button type="button" class="btn btn-outline" id="networkOpen" data-i18n="settings_network_manage">Manage</button>
         </div>
+        <div class="settings-row hidden" id="tailnetRow">
+            <div>
+                <strong>Tailscale</strong>
+                <span class="settings-hint" data-i18n="settings_tailnet_desc">Devices in your Tailscale network connect without a code</span>
+                <span class="settings-state" id="tailnetStatus"></span>
+            </div>
+            <button type="button" class="btn btn-outline" id="tailnetToggle"></button>
+        </div>
+        <div class="settings-row hidden" id="extensionRow">
+            <div>
+                <strong data-i18n="settings_extension">Firefox extension</strong>
+                <span class="settings-hint" id="extensionHint"></span>
+            </div>
+            <button type="button" class="btn btn-outline" id="extensionAction"></button>
+        </div>
     </div>
 
     <div class="panel settings-panel">
@@ -83,7 +98,7 @@
         <div class="settings-row">
             <div>
                 <strong data-i18n="settings_clear_all">Clear everything</strong>
-                <span class="settings-hint" data-i18n="settings_clear_all_desc">Stops running jobs and deletes results, uploaded files, flashcard decks, PDF drafts, history and stats. Settings and saved signatures stay.</span>
+                <span class="settings-hint" data-i18n="settings_clear_all_desc">Stops running jobs and deletes results, uploaded files, flashcard decks, the library with conversations, PDF drafts, history, stats and saved SharePoint cookies. Settings and saved signatures stay.</span>
             </div>
             <button type="button" class="btn btn-ghost btn-danger" id="clearAllBtn" data-i18n="settings_clear_all_button">Clear everything</button>
         </div>

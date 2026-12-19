@@ -7,7 +7,7 @@ from flask import Blueprint, current_app, redirect, render_template, request
 
 from ..services.job_registry import registry
 from ..services.settings import RETENTION_CHOICES, new_access_code, settings
-from ..utils.network import ACCESS_COOKIE, ACCESS_MAX_AGE, access, get_local_ip, lan_server
+from ..utils.network import ACCESS_COOKIE, ACCESS_MAX_AGE, access, extensions, get_local_ip, lan_server, refresh_tailnet_access, tailnet_address
 from .api_common import api_response, json_body
 
 logger = logging.getLogger(__name__)
@@ -53,6 +53,14 @@ def server_port():
     return int(request.environ.get('SERVER_PORT') or current_app.config['PORT'])
 
 
+def tailnet_state():
+    address = tailnet_address.get()
+    if not address or not is_local_request():
+        return None
+    enabled = bool(settings.get('tailnet_access', True))
+    return {'enabled': enabled, 'url': f'http://{address}:{server_port()}' if enabled else None}
+
+
 def network_state():
     enabled = bool(settings.get('lan_access'))
     if enabled and is_local_request() and lan_server.address != get_local_ip():
@@ -64,6 +72,7 @@ def network_state():
         'running': lan_server.running,
         'url': url,
         'code': settings.get('access_code') if enabled else None,
+        'tailnet': tailnet_state(),
     }
 
 
@@ -79,6 +88,9 @@ def update_network():
     data = json_body()
     if data.get('rotate') is True:
         settings.update(access_code=new_access_code())
+    if isinstance(data.get('tailnet'), bool):
+        settings.update(tailnet_access=data['tailnet'])
+        refresh_tailnet_access(current_app._get_current_object(), server_port())
     if isinstance(data.get('enabled'), bool):
         settings.update(lan_access=data['enabled'])
         if not data['enabled']:
@@ -101,6 +113,7 @@ def settings_state():
         'retention_hours': current_app.config['RESULT_RETENTION_HOURS'],
         'retention_choices': list(RETENTION_CHOICES),
         'results_folder': str(current_app.config['OUTPUT_FOLDER']) if is_local_request() else None,
+        'extensions': extensions.state() if is_local_request() else None,
         'lm_studio': {
             'online': service.available_models(max_age=5) is not None,
             'models': [{'roles': roles, 'model': model, 'status': service.model_status(model)} for model, roles in models.items()],
@@ -125,6 +138,17 @@ def update_settings():
     settings.update(retention_hours=hours)
     current_app.config['RESULT_RETENTION_HOURS'] = float(hours)
     registry.set_retention(hours)
+    return api_response(data=settings_state())
+
+
+@system_bp.route('/api/settings/extensions', methods=['POST'])
+def update_extensions():
+    if not is_local_request() or request.headers.get('Origin', '').startswith('moz-extension:'):
+        return local_only()
+    if json_body().get('allow') is True:
+        extensions.allow_waiting()
+    else:
+        extensions.forget()
     return api_response(data=settings_state())
 
 

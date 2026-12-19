@@ -26,6 +26,7 @@ class SettingsStore:
             self._values = self._load()
             defaults = {
                 'lan_access': False,
+                'tailnet_access': True,
                 'access_code': new_access_code(),
                 'secret': secrets.token_hex(32),
             }

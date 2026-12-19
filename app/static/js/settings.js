@@ -44,6 +44,8 @@
         $('resultsRow').classList.toggle('hidden', !data.local);
         $('settingsRemoteNote').classList.toggle('hidden', data.local);
 
+        renderExtensions();
+
         const studio = data.lm_studio;
         i18n.set($('lmStatus'), studio.online ? 'settings_lm_online' : 'settings_lm_offline');
         $('lmStatus').classList.toggle('is-on', studio.online);
@@ -59,7 +61,22 @@
         }));
     }
 
+    function renderExtensions() {
+        const extensions = data?.extensions;
+        $('extensionRow').classList.toggle('hidden', !extensions || !(extensions.allowed || extensions.waiting));
+        if (!extensions) return;
+        i18n.set($('extensionHint'), extensions.waiting ? 'settings_extension_waiting' : 'settings_extension_allowed');
+        i18n.set($('extensionAction'), extensions.waiting ? 'settings_extension_allow' : 'settings_extension_forget');
+    }
+
     function renderNetwork(state) {
+        $('tailnetRow').classList.toggle('hidden', !state.tailnet);
+        if (state.tailnet) {
+            const { enabled, url } = state.tailnet;
+            i18n.set($('tailnetStatus'), enabled ? 'settings_tailnet_on' : 'network_is_off', { url });
+            $('tailnetStatus').classList.toggle('is-on', enabled);
+            i18n.set($('tailnetToggle'), enabled ? 'network_disable' : 'network_enable');
+        }
         i18n.set($('networkStatus'), state.running ? 'network_is_on' : 'network_is_off');
         $('networkStatus').classList.toggle('is-on', state.running);
     }
@@ -75,6 +92,18 @@
     });
     $('openResults').addEventListener('click', () => {
         OmniApi.post('/api/settings/open-results').catch(error => Toast.error(error.message));
+    });
+    $('tailnetToggle').addEventListener('click', () => {
+        OmniNetwork.update({ tailnet: !OmniNetwork.get().tailnet.enabled }).catch(error => Toast.error(error.message));
+    });
+    $('extensionAction').addEventListener('click', async () => {
+        try {
+            data = await OmniApi.post('/api/settings/extensions', { allow: data.extensions.waiting });
+            Toast.success(t('settings_saved'));
+        } catch (error) {
+            Toast.error(error.message);
+        }
+        renderServer();
     });
     $('networkOpen').addEventListener('click', () => openPhoneDialog());
     $('themeBtn').addEventListener('click', toggleTheme);

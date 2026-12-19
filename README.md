@@ -102,9 +102,9 @@ http://localhost:5000
 
 OmniConv listens only on your own computer. To open it on another device in the same network, click **Phone** in the menu and turn access on. The device then needs the access code (or the QR code, which contains it). "New code" signs out every connected device. The traffic is plain HTTP, so use it only in a network you trust. For access through a domain, put OmniConv behind a reverse proxy with HTTPS and add the domain to `OMNICONV_ALLOWED_HOSTS`.
 
-Devices in your Tailscale network connect without the code, at `http://<tailscale-ip>:5000` or through `tailscale serve` at `https://<machine>.<tailnet>.ts.net`. They cannot change settings on the computer running OmniConv. Tailscale Funnel requests are not trusted.
+Devices in your Tailscale network connect without the code, at `http://<tailscale-ip>:5000` or through `tailscale serve` at `https://<machine>.<tailnet>.ts.net`. They cannot change settings on the computer running OmniConv. You can turn this off in **Settings**. Tailscale Funnel requests are not trusted.
 
-The Firefox extension takes the same code in its options. It sends login cookies only to `localhost` or to an HTTPS server.
+The first Firefox extension that connects on this computer is remembered; another one has to be allowed in **Settings**. The extension takes the access code in its options when OmniConv runs on another device. It sends login cookies only to `localhost` or to an HTTPS server.
 
 ---
 
