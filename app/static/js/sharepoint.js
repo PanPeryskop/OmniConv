@@ -413,6 +413,8 @@ async function fetchInfo() {
     }
 }
 
+const ACTIONS = { removeCookies, fetchInfo, resetPage, startDownload, cancelDownload };
+document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => ACTIONS[button.dataset.action]?.()));
 spEl('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') fetchInfo(); });
 
 function selectedMode() {

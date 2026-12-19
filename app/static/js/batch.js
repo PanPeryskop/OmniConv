@@ -235,7 +235,7 @@
             const job = await OmniApi.post('/api/convert', { file_id: item.fileId, output_format: format }, 'err_conversion_failed');
             item.jobId = job.job_id;
             OmniJobs.refresh();
-            const result = await OmniApi.waitForJob(job.job_id, percent => progress(item, 'conv_status_converting', 30 + percent * 0.7));
+            const result = await OmniApi.waitForJob(job.job_id, (percent, queued) => progress(item, queued || 'conv_status_converting', 30 + percent * 0.7));
             Object.assign(item, { status: 'done', result: result.filename, resultSize: result.output_size || 0 });
             OmniStats.record({
                 jobId: job.job_id, kind: 'conversion', from: OmniFormats.extension(item.name), to: OmniFormats.extensionOf(format),

@@ -135,9 +135,9 @@ try {
     document.documentElement.classList.remove('i18n-pending');
 }
 
-function setLanguage(lang) {
-    i18n.setLanguage(lang);
-}
+document.querySelectorAll('.lang-switch [data-lang]').forEach(button => {
+    button.addEventListener('click', () => i18n.setLanguage(button.dataset.lang));
+});
 
 function t(key, vars) {
     return i18n.t(key, vars);

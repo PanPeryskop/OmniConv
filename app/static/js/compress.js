@@ -88,7 +88,7 @@
             const started = await OmniApi.post('/api/compress', payload(), 'err_compress_failed');
             state.jobId = started.job_id;
             OmniJobs.refresh();
-            finish(await OmniApi.waitForJob(started.job_id, percent => progress(percent)), target);
+            finish(await OmniApi.waitForJob(started.job_id, progress), target);
         } catch (error) {
             if (error instanceof JobCancelled) {
                 show('setup');
@@ -137,6 +137,7 @@
         $('resultNote').classList.toggle('hidden', !note);
         $('downloadBtn').href = `/api/jobs/${result.job_id}/download`;
         show('result');
+        focusNext($('downloadBtn'));
         OmniJobs.showNextSteps($('nextSteps'), result.job_id);
         Toast.success(t('compression_complete'));
         OmniStats.record({ jobId: result.job_id, kind: 'compression', from: extension, to: OmniFormats.extension(result.filename) || extension, inputSize: before, outputSize: after });

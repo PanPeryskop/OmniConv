@@ -14,14 +14,8 @@
     <main>
         <h1 id="title">OmniConv is not running</h1>
         <p id="text">Start OmniConv on the computer, then try again.</p>
-        <button onclick="location.reload()" id="retry">Try again</button>
+        <button id="retry">Try again</button>
     </main>
-    <script>
-        const texts = {
-            pl: ['OmniConv nie działa', 'Uruchom OmniConv na komputerze i spróbuj ponownie.', 'Spróbuj ponownie'],
-            de: ['OmniConv läuft nicht', 'Starte OmniConv auf dem Computer und versuche es erneut.', 'Erneut versuchen']
-        }[navigator.language.slice(0, 2)];
-        if (texts) ['title', 'text', 'retry'].forEach((id, index) => { document.getElementById(id).textContent = texts[index]; });
-    </script>
+    <script src="/static/js/offline.js"></script>
 </body>
 </html>

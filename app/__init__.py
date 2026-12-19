@@ -32,6 +32,9 @@ def create_app(config_class=Config):
     socketio = init_socketio(app)
     app.socketio = socketio
 
+    from .utils.security import init_security
+    init_security(app)
+
     from .services.settings import settings
     settings.init_app(app)
 
@@ -81,6 +84,9 @@ def create_app(config_class=Config):
     from .routes.sharepoint import expire_cookies, sharepoint_bp
     app.register_blueprint(sharepoint_bp)
     expire_cookies(app)
+
+    from .utils.cookies import clear_cookie_copies
+    clear_cookie_copies(app)
     
     from .utils.exceptions import register_error_handlers
     register_error_handlers(app)

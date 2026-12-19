@@ -123,7 +123,7 @@ const OmniApi = (() => {
                     if (data.status === 'failed') {
                         return settle(reject, toError({ code: data.error_code, message: data.error }, 'err_conversion_failed'));
                     }
-                    onProgress?.(data.progress || 0);
+                    onProgress?.(data.progress || 0, data.waiting ? 'status_queued' : undefined);
                 } catch (error) {
                     failures += 1;
                     if (error.key !== 'err_connection' || failures >= MAX_FAILED_POLLS) return settle(reject, error);

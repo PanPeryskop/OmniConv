@@ -18,3 +18,8 @@ document.getElementById('hamburgerBtn')?.addEventListener('click', () => toggleN
 document.getElementById('navBackdrop')?.addEventListener('click', () => toggleNav(false));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleNav(false); });
 window.matchMedia('(min-width: 1280px)').addEventListener('change', e => { if (e.matches) toggleNav(false); });
+
+function focusNext(element) {
+    const current = document.activeElement;
+    if (!current || current === document.body || !current.offsetParent || current.disabled) element.focus();
+}

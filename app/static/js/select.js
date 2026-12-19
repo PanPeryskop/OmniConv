@@ -11,6 +11,12 @@ const CustomSelect = (() => {
         return !instances.has(select) && !select.multiple && !(select.size > 1) && !select.hasAttribute('data-native');
     }
 
+    function labelText(select) {
+        const label = select.labels?.[0]?.cloneNode(true);
+        label?.querySelectorAll('select, button').forEach(element => element.remove());
+        return label ? (label.querySelector('strong') || label).textContent.replace(/\s+/g, ' ').trim() : '';
+    }
+
     function enhance(select) {
         if (!eligible(select)) return;
         const id = `cselect-${++uid}`;
@@ -34,7 +40,7 @@ const CustomSelect = (() => {
             const option = select.options[select.selectedIndex];
             label.textContent = option ? option.textContent : '';
             trigger.disabled = select.disabled;
-            const aria = select.getAttribute('aria-label');
+            const aria = select.getAttribute('aria-label') || labelText(select);
             if (aria) trigger.setAttribute('aria-label', `${aria}: ${label.textContent}`);
             if (select.title) trigger.title = select.title;
             if (open === state) render(state);

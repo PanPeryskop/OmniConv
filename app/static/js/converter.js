@@ -8,6 +8,7 @@
         result: ['downloadSection'],
         error: ['errorMessage']
     };
+    const UNUSABLE = ['err_file_missing', 'err_file_empty', 'err_pdf_damaged', 'err_office_damaged', 'err_document_empty', 'err_document_too_large', 'err_book_locked', 'err_speech_no_audio'];
     const state = { file: null, format: null, jobId: null, upload: null, engines: null, rapid: null, tab: 'upload' };
 
     function show(view) {
@@ -226,7 +227,7 @@
             }, 'err_conversion_failed');
             state.jobId = started.job_id;
             OmniJobs.refresh();
-            finish(await OmniApi.waitForJob(started.job_id, percent => conversionProgress(percent)));
+            finish(await OmniApi.waitForJob(started.job_id, conversionProgress));
         } catch (error) {
             cancelled = error instanceof JobCancelled;
             if (cancelled) {
@@ -270,6 +271,7 @@
         $('resultNote').classList.toggle('hidden', !note);
         if (note) i18n.set($('resultNote'), note);
         show('result');
+        focusNext($('downloadBtn'));
         OmniJobs.showNextSteps($('nextSteps'), jobId);
         Toast.success(t('complete'));
         remember(result.filename);
@@ -280,13 +282,14 @@
     }
 
     function fail(error) {
-        const canRetry = Boolean(state.file) && error.key !== 'err_file_missing';
+        const canRetry = Boolean(state.file) && !UNUSABLE.includes(error.key);
         error.show ? error.show($('errorText')) : i18n.set($('errorText'), 'err_conversion_failed');
         $('errorFormats').classList.toggle('hidden', !['err_unsupported_ext', 'unsupported_format'].includes(error.key));
         $('tryAgain').classList.toggle('hidden', !canRetry);
         $('errorAnother').classList.toggle('btn-primary', !canRetry);
         $('errorAnother').classList.toggle('btn-ghost', canRetry);
         show('error');
+        focusNext(canRetry ? $('tryAgain') : $('errorAnother'));
     }
 
     function reset() {

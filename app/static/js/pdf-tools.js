@@ -1487,7 +1487,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const jobId = state.jobId;
         let data;
         try {
-            data = await OmniApi.waitForJob(jobId, setProgress);
+            data = await OmniApi.waitForJob(jobId, percent => setProgress(percent));
         } catch (err) {
             if (state.run !== run) return;
             state.run = null;

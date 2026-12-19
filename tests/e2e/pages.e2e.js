@@ -1,0 +1,88 @@
+const { chromium } = require('playwright');
+const { startApp, check } = require('./helpers');
+
+async function main() {
+    const app = await startApp({ port: Number(process.env.E2E_PORT || 5071) });
+    const browser = await chromium.launch();
+    try {
+        const context = await browser.newContext({ locale: 'en-US' });
+        const page = await context.newPage();
+        const problems = [];
+        page.on('pageerror', error => problems.push(error.message));
+        page.on('console', message => { if (/Content Security Policy|Refused to/i.test(message.text())) problems.push(message.text()); });
+
+        await page.goto(`${app.url}/api/docs`);
+        await page.waitForSelector('.swagger-ui .opblock');
+        check(!problems.length, `API docs work with the policy (${problems.join('; ')})`);
+
+        await page.goto(`${app.url}/static/offline.html`);
+        await Promise.all([page.waitForNavigation(), page.click('#retry')]);
+        check(!problems.length, 'the offline page can reload itself');
+
+        await page.goto(`${app.url}/anki`);
+        const formula = await page.evaluate(async () => {
+            const box = document.body.appendChild(document.createElement('div'));
+            box.textContent = '\\(\\frac{a}{b}\\)';
+            const script = document.createElement('script');
+            script.src = '/static/vendor/mathjax/tex-svg.js';
+            await new Promise((resolve, reject) => { script.onload = resolve; script.onerror = reject; document.head.append(script); });
+            await MathJax.startup.promise;
+            await MathJax.typesetPromise([box]);
+            return Boolean(box.querySelector('svg'));
+        });
+        check(formula && !problems.length, `formulas are drawn with the policy (${problems.join('; ')})`);
+
+        const framed = await context.newPage();
+        await framed.setContent(`<iframe src="${app.url}/settings"></iframe>`);
+        await framed.waitForTimeout(500);
+        const inside = framed.frames()[1];
+        check(!(await inside.$('#clearAllBtn').catch(() => null)), 'other sites cannot show the app in a frame');
+        await framed.close();
+
+        await page.goto(`${app.url}/sharepoint`);
+        await page.fill('#urlInput', 'not a link');
+        await page.click('#fetchBtn');
+        check(await page.waitForSelector('#toastContainer > *', { timeout: 3000 }), 'SharePoint buttons respond');
+        await page.setViewportSize({ width: 1366, height: 800 });
+        await page.click('.lang-switch [data-lang="pl"]');
+        await page.waitForFunction(() => document.querySelector('.nav-link[href="/chat"]').textContent.trim() === 'Biblioteka');
+        check(await page.evaluate(() => document.documentElement.lang) === 'pl', 'language can be changed');
+        await page.click('.lang-switch [data-lang="en"]');
+
+        await page.goto(app.url);
+        const upload = (name, content) => page.setInputFiles('#fileInput', { name, mimeType: 'application/octet-stream', buffer: Buffer.from(content) });
+        await upload('notes.md', '# Title\n\ntext');
+        await page.waitForSelector('#convertBtn', { state: 'visible' });
+        await page.click('#convertBtn');
+        await page.waitForSelector('#downloadSection:not(.hidden)');
+        check(await page.evaluate(() => document.activeElement.id) === 'downloadBtn', 'focus goes to the download button');
+
+        await page.goto(app.url);
+        await upload('broken.pdf', '%PDF-1.7 nothing');
+        await page.waitForSelector('#convertBtn', { state: 'visible' });
+        await page.click('#convertBtn');
+        await page.waitForSelector('#errorMessage:not(.hidden)');
+        check(/damaged/.test(await page.textContent('#errorText')), 'a damaged PDF is named');
+        check(!(await page.isVisible('#tryAgain')) && await page.evaluate(() => document.activeElement.id) === 'errorAnother', 'another file is suggested instead of a retry');
+
+        const send = origin => fetch(`${app.url}/api/settings`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: '{"retention_hours":24}' });
+        check((await send('moz-extension://aaaa')).status === 200 && (await send('moz-extension://bbbb')).status === 403, 'only the first extension is let in');
+        await page.goto(`${app.url}/settings`);
+        await page.waitForSelector('#extensionRow:not(.hidden)');
+        check(/Another browser extension/.test(await page.textContent('#extensionHint')), 'settings show the waiting extension');
+        await page.click('#extensionAction');
+        await page.waitForFunction(() => /can use OmniConv/.test(document.getElementById('extensionHint').textContent));
+        check((await send('moz-extension://bbbb')).status === 200, 'it works after it is allowed');
+        const retention = await page.getAttribute('#retentionSelect + .cselect-trigger', 'aria-label');
+        check(/^Keep results for.*:/.test(retention), `the list has a name (${retention})`);
+        check(!problems.length, `nothing was blocked (${problems.join('; ')})`);
+    } finally {
+        await browser.close();
+        app.stop();
+    }
+}
+
+main().catch(error => {
+    console.error(error);
+    process.exit(1);
+});

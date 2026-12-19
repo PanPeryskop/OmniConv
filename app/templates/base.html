@@ -13,7 +13,7 @@
     <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
     <script src="{{ url_for('static', filename='vendor/socket.io.min.js') }}" defer></script>
     <style>html.i18n-pending body { visibility: hidden; }</style>
-    <script>
+    <script nonce="{{ script_nonce() }}">
         (function() {
             var root = document.documentElement;
             try {
@@ -30,7 +30,7 @@
             }
         })();
     </script>
-    <script>
+    <script nonce="{{ script_nonce() }}">
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('/sw.js');
@@ -70,9 +70,13 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>
                         <span data-i18n="nav_download">Download</span>
                     </a>
-                    <a href="/pdf" class="nav-link {% if request.path in ('/pdf', '/chat',) %}active{% endif %}">
+                    <a href="/pdf" class="nav-link {% if request.path == '/pdf' %}active{% endif %}">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6M12 12v6"/></svg>
                         <span data-i18n="pdf_btn">PDF</span>
+                    </a>
+                    <a href="/chat" class="nav-link {% if request.path == '/chat' %}active{% endif %}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h14v15H6a2 2 0 00-2 2z"/><path d="M4 20a2 2 0 002 2h14v-4M9 8h6M9 12h4"/></svg>
+                        <span data-i18n="nav_library">Library</span>
                     </a>
                     <a href="/anki" class="nav-link {% if request.path in ('/anki',) %}active{% endif %}">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 012 2v12"/></svg>
@@ -85,9 +89,9 @@
                 </div>
                 <div class="nav-tools">
                     <div class="lang-switch" role="group" aria-label="Language" data-i18n-aria="language">
-                        <button type="button" data-lang="en" onclick="setLanguage('en')">EN</button>
-                        <button type="button" data-lang="pl" onclick="setLanguage('pl')">PL</button>
-                        <button type="button" data-lang="de" onclick="setLanguage('de')">DE</button>
+                        <button type="button" data-lang="en">EN</button>
+                        <button type="button" data-lang="pl">PL</button>
+                        <button type="button" data-lang="de">DE</button>
                     </div>
                     <a href="/settings" class="theme-switch {% if request.path == '/settings' %}active{% endif %}" aria-label="Settings" title="Settings" data-i18n-aria="settings_btn" data-i18n-title="settings_btn">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -151,12 +155,6 @@
             <a href="/about" {% if request.path == '/about' %}class="active" aria-current="page"{% endif %} data-i18n="formats_btn">Formats</a>
         </nav>
         {% endif %}
-        {% if request.path in ('/pdf', '/chat',) %}
-        <nav class="sub-nav" aria-label="PDF" data-i18n-aria="pdf_btn">
-            <a href="/pdf" {% if request.path == '/pdf' %}class="active" aria-current="page"{% endif %} data-i18n="nav_pdf_tools">PDF tools</a>
-            <a href="/chat" {% if request.path == '/chat' %}class="active" aria-current="page"{% endif %} data-i18n="chat_btn">Ask a document</a>
-        </nav>
-        {% endif %}
         {% if request.path in ('/youtube', '/sharepoint',) %}
         <nav class="sub-nav" aria-label="Download" data-i18n-aria="nav_download">
             <a href="/youtube" {% if request.path == '/youtube' %}class="active" aria-current="page"{% endif %} data-i18n="youtube_btn">Web Video</a>
@@ -177,7 +175,7 @@
     </div>
     <script src="{{ url_for('static', filename='js/toast.js') }}"></script>
     <script src="{{ url_for('static', filename='js/i18n/en.js') }}"></script>
-    <script>
+    <script nonce="{{ script_nonce() }}">
         if (['pl', 'de'].includes(document.documentElement.lang)) {
             document.write('<script src="{{ url_for('static', filename='js/i18n/') }}' + document.documentElement.lang + '.js"><\/script>');
         }

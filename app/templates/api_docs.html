@@ -20,7 +20,7 @@
     <div id="swagger-ui"></div>
     <script src="{{ url_for('static', filename='vendor/swagger-ui/swagger-ui-bundle.min.js') }}"> </script>
     <script src="{{ url_for('static', filename='vendor/swagger-ui/swagger-ui-standalone-preset.min.js') }}"> </script>
-    <script>
+    <script nonce="{{ script_nonce() }}">
     window.onload = function() {
         const ui = SwaggerUIBundle({
             url: "/api/swagger.json",

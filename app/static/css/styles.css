@@ -770,7 +770,7 @@ body {
 @media (max-width: 768px) {
     .main-container { padding: var(--space-4); }
     .hero-section { padding: var(--space-8) var(--space-4) var(--space-6); min-height: auto; }
-    .hero-heading { font-size: 2.5rem; }
+    .hero-heading { font-size: min(2.5rem, 9.5vw); hyphens: auto; overflow-wrap: break-word; }
     
     .drop-area { padding: var(--space-8) var(--space-4); }
     .drop-icon { width: 48px; height: 48px; }
@@ -1911,12 +1911,13 @@ button.cselect-trigger.is-open .cselect-chevron { transform: rotate(180deg); }
 .settings-models li { display: flex; justify-content: space-between; gap: var(--space-3); overflow-wrap: anywhere; }
 .settings-models li > :last-child { flex-shrink: 0; overflow-wrap: normal; }
 .btn-danger { color: var(--color-error); }
+[data-theme="light"] .btn-danger { color: #b42318; }
 
 @media (prefers-reduced-motion: reduce) {
     .progress-bar.indeterminate { animation-duration: 4s; }
 }
 .error-panel a:not(.btn) { color: var(--text-primary); text-underline-offset: 3px; }
 @media (max-width: 520px) {
-    .sub-nav { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; scrollbar-width: none; padding: 0 var(--space-2); }
+    .sub-nav { width: 100%; box-sizing: border-box; flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; scrollbar-width: none; padding: 0 var(--space-2); }
     .sub-nav a { padding: var(--space-2) var(--space-3); white-space: nowrap; font-size: 13px; }
 }
