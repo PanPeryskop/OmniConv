@@ -1,3 +1,4 @@
+import json
 import os
 import unittest
 from unittest import mock
@@ -153,6 +154,20 @@ class AccessTest(AppCase):
         with mock.patch.object(network.subprocess, 'run', side_effect=replies) as run:
             self.assertEqual([network.tailscale_owns('100.72.1.1') for _ in range(4)], [False, False, True, True])
         self.assertEqual(run.call_count, 3)
+
+    def test_https_address_from_tailscale_is_shown(self):
+        site = lambda host, proxy: {f'{host}': {'Handlers': {'/': {'Proxy': proxy}}}}
+        status = {'Web': {**site('pc.example.ts.net:443', 'http://127.0.0.1:5000'), **site('pc.example.ts.net:8443', 'http://localhost:7000'), **site('other.example.ts.net:443', 'http://127.0.0.1:9000')}}
+        with mock.patch('socket.gethostname', return_value='PC'):
+            for output, expected in (
+                (json.dumps(status), {5000: 'https://pc.example.ts.net', 7000: 'https://pc.example.ts.net:8443'}), ('{}', {}), ('null', {}), ('not json', {}),
+            ):
+                with self.subTest(output[:20]), mock.patch.object(network, 'run_tailscale', return_value=output):
+                    self.assertEqual(network.secure_addresses(), expected)
+            with mock.patch.object(network, 'run_tailscale', side_effect=FileNotFoundError):
+                self.assertEqual(network.secure_addresses(), {})
+        with mock.patch.object(network.tailnet_sites, 'get', return_value={80: 'https://pc.example.ts.net'}):
+            self.assertEqual(self.client.get('/api/network').get_json()['data']['install_url'], 'https://pc.example.ts.net')
 
     def test_tailscale_serve_connects_without_the_code(self):
         with mock.patch('socket.gethostname', return_value='PC'):

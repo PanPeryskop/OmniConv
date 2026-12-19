@@ -45,6 +45,16 @@
             </div>
             <button type="button" class="btn btn-outline" id="tailnetToggle"></button>
         </div>
+        <div class="settings-row hidden" id="installRow">
+            <div>
+                <strong data-i18n="install_title">OmniConv as an app</strong>
+                <span class="settings-hint install-hint" id="installHint"></span>
+            </div>
+            <button type="button" class="btn btn-outline hidden" id="installQrToggle" data-i18n="install_qr">QR code</button>
+            <a class="btn btn-outline hidden" id="installOpen" data-i18n="install_open">Open</a>
+            <button type="button" class="btn btn-outline hidden" data-install data-i18n="install_button">Install</button>
+        </div>
+        <div class="qr-container install-qr hidden" id="installQr"></div>
         <div class="settings-row hidden" id="extensionRow">
             <div>
                 <strong data-i18n="settings_extension">Firefox extension</strong>

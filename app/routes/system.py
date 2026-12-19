@@ -7,7 +7,7 @@ from flask import Blueprint, current_app, redirect, render_template, request
 
 from ..services.job_registry import registry
 from ..services.settings import RETENTION_CHOICES, new_access_code, settings
-from ..utils.network import ACCESS_COOKIE, ACCESS_MAX_AGE, access, extensions, get_local_ip, lan_server, refresh_tailnet_access, tailnet_address
+from ..utils.network import ACCESS_COOKIE, ACCESS_MAX_AGE, access, extensions, get_local_ip, lan_server, refresh_tailnet_access, tailnet_address, tailnet_sites
 from .api_common import api_response, json_body
 
 logger = logging.getLogger(__name__)
@@ -61,6 +61,10 @@ def tailnet_state():
     return {'enabled': enabled, 'url': f'http://{address}:{server_port()}' if enabled else None}
 
 
+def install_url():
+    return tailnet_sites.get().get(server_port()) if settings.get('tailnet_access', True) else None
+
+
 def network_state():
     enabled = bool(settings.get('lan_access'))
     if enabled and is_local_request() and lan_server.address != get_local_ip():
@@ -73,6 +77,7 @@ def network_state():
         'url': url,
         'code': settings.get('access_code') if enabled else None,
         'tailnet': tailnet_state(),
+        'install_url': install_url(),
     }
 
 

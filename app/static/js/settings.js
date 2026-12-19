@@ -73,7 +73,7 @@
         $('tailnetRow').classList.toggle('hidden', !state.tailnet);
         if (state.tailnet) {
             const { enabled, url } = state.tailnet;
-            i18n.set($('tailnetStatus'), enabled ? 'settings_tailnet_on' : 'network_is_off', { url });
+            i18n.set($('tailnetStatus'), enabled ? 'settings_tailnet_on' : 'network_is_off', { url: state.install_url || url });
             $('tailnetStatus').classList.toggle('is-on', enabled);
             i18n.set($('tailnetToggle'), enabled ? 'network_disable' : 'network_enable');
         }

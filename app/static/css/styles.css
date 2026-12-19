@@ -1892,6 +1892,8 @@ button.cselect-trigger.is-open .cselect-chevron { transform: rotate(180deg); }
 .settings-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); margin-top: var(--space-4); }
 .settings-row strong { display: block; font-weight: 500; }
 .settings-row .btn { flex-shrink: 0; }
+.settings-row a.btn-outline { color: buttontext; background: buttonface; }
+.settings-row > div { min-width: 0; }
 .settings-hint { display: block; font-size: var(--text-sm); color: var(--text-tertiary); }
 .settings-path { overflow-wrap: anywhere; }
 .settings-select {
@@ -1904,7 +1906,9 @@ button.cselect-trigger.is-open .cselect-chevron { transform: rotate(180deg); }
     font: inherit;
     font-size: var(--text-sm);
 }
-.settings-state { font-size: var(--text-sm); color: var(--text-secondary); }
+.install-hint { overflow-wrap: anywhere; }
+.install-qr { width: fit-content; margin: var(--space-4) auto 0; }
+.settings-state { overflow-wrap: anywhere; font-size: var(--text-sm); color: var(--text-secondary); }
 .settings-state.is-on { color: var(--color-success); }
 [data-theme="light"] .settings-state.is-on { color: #1a7f37; }
 .settings-models { list-style: none; margin-top: var(--space-3); display: grid; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-tertiary); }

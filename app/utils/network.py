@@ -72,14 +72,18 @@ def is_tailnet_host(host):
     return host.startswith(f'{name}.') and host.endswith('.ts.net') and host.count('.') == 3
 
 
+def run_tailscale(*arguments):
+    program = shutil.which('tailscale') or os.path.join(os.environ.get('PROGRAMFILES', ''), 'Tailscale', 'tailscale.exe')
+    return subprocess.run([program, *arguments], capture_output=True, text=True, encoding='utf-8', timeout=5, stdin=subprocess.DEVNULL,
+                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), check=True).stdout
+
+
 @functools.lru_cache(maxsize=8)
 def ask_tailscale(address):
-    program = shutil.which('tailscale') or os.path.join(os.environ.get('PROGRAMFILES', ''), 'Tailscale', 'tailscale.exe')
-    result = subprocess.run([program, 'ip', '-4'], capture_output=True, text=True, timeout=5, stdin=subprocess.DEVNULL,
-                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), check=True)
-    if not result.stdout.strip():
+    found = run_tailscale('ip', '-4').split()
+    if not found:
         raise OSError('Tailscale has no address yet')
-    return address in result.stdout.split()
+    return address in found
 
 
 def tailscale_owns(address):
@@ -100,8 +104,23 @@ def tailnet_ip():
     return address if any(':' in item for item in found) or tailscale_owns(address) else None
 
 
+def secure_addresses():
+    try:
+        sites = json.loads(run_tailscale('serve', 'status', '--json')).get('Web') or {}
+        found = {}
+        for site, details in sites.items():
+            target = urlsplit((details.get('Handlers') or {}).get('/', {}).get('Proxy') or '')
+            host, _, port = site.rpartition(':')
+            if target.port and is_loopback_host(target.hostname or '') and is_tailnet_host(host.lower()):
+                found[target.port] = f'https://{host}' + ('' if port == '443' else f':{port}')
+        return found
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        return {}
+
+
 class TailnetAddress:
-    def __init__(self):
+    def __init__(self, locate=None):
+        self._locate = locate or tailnet_ip
         self._lock = threading.Lock()
         self._checked = 0.0
         self._address = None
@@ -110,11 +129,12 @@ class TailnetAddress:
         with self._lock:
             now = time.monotonic()
             if not self._checked or now - self._checked >= max_age:
-                self._address, self._checked = tailnet_ip(), now
+                self._address, self._checked = self._locate(), now
             return self._address
 
 
 tailnet_address = TailnetAddress()
+tailnet_sites = TailnetAddress(secure_addresses)
 
 
 def tailnet_wanted():

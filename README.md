@@ -34,7 +34,7 @@
 | **Shared AI Queue** | Two people can use the language model at the same time. A long task leaves room for short questions |
 | **Smart Compression** | Video, audio, images and PDF. PDF: lossless / balanced / strong / max / target size, hybrid Ghostscript + MuPDF engine |
 | **Batch Processing** | Convert multiple files or a whole archive at once and download the results as one ZIP |
-| **Phone Access** | Open OmniConv on a phone in the same Wi-Fi network with a QR code and an access code (off by default) |
+| **Phone Access** | Open OmniConv on a phone in the same Wi-Fi network with a QR code and an access code (off by default), or install it there as an app |
 | **System Integration** | Tray icon, start with Windows |
 | **Firefox Extension** | Download media, convert files, and ask about the open page, PDF, video (from its captions) or selected text in the side panel. Quotes jump to the place on the page or in the video. Save articles as PDF, DOCX, EPUB or MD, collect files from a page, read text from a part of the screen, make flashcards |
 | **Local** | Conversion, OCR and AI run on your computer. Only downloads, Spotify search and yt-dlp updates use the internet |
@@ -105,6 +105,8 @@ http://localhost:5000
 OmniConv listens only on your own computer. To open it on another device in the same network, click **Phone** in the menu and turn access on. The device then needs the access code (or the QR code, which contains it). "New code" signs out every connected device. The traffic is plain HTTP, so use it only in a network you trust. For access through a domain, put OmniConv behind a reverse proxy with HTTPS and add the domain to `OMNICONV_ALLOWED_HOSTS`.
 
 Devices in your Tailscale network connect without the code, at `http://<tailscale-ip>:5000` or through `tailscale serve` at `https://<machine>.<tailnet>.ts.net`. They cannot change settings on the computer running OmniConv. You can turn this off in **Settings**. Tailscale Funnel requests are not trusted.
+
+**Install on a phone:** Android installs only pages with an `https` address. Run `tailscale serve --bg 5000` on the computer with OmniConv, then open the address from **Settings → OmniConv as an app** (there is a QR code) on the phone and choose **Install**. On an iPhone use Share → Add to Home Screen in Safari.
 
 The first Firefox extension that connects on this computer is remembered; another one has to be allowed in **Settings**. The extension takes the access code in its options when OmniConv runs on another device. It sends login cookies only to `localhost` or to an HTTPS server.
 

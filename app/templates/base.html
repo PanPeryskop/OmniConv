@@ -10,6 +10,10 @@
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+    <meta name="theme-color" content="#000000">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="OmniConv">
     <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
     <script src="{{ url_for('static', filename='vendor/socket.io.min.js') }}" defer></script>
     <style>html.i18n-pending body { visibility: hidden; }</style>
@@ -108,6 +112,10 @@
                             <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
                         </svg>
                     </button>
+                    <button type="button" class="theme-switch phone-btn hidden" id="navInstall" data-install>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v11m-4-4l4 4 4-4M5 20h14"/></svg>
+                        <span data-i18n="install_button">Install</span>
+                    </button>
                     <button type="button" class="theme-switch phone-btn" id="mobileConnectBtn" data-i18n-title="connect_mobile" title="Connect a phone">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
                             <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
@@ -192,6 +200,7 @@
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
     <script src="{{ url_for('static', filename='vendor/qrcode.min.js') }}"></script>
     <script src="{{ url_for('static', filename='js/network.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/install.js') }}"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

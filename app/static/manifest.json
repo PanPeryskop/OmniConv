@@ -1,4 +1,5 @@
 {
+  "id": "/",
   "name": "OmniConv",
   "short_name": "OmniConv",
   "description": "Convert, compress and download files on your own computer",
@@ -24,5 +25,7 @@
       "sizes": "any",
       "type": "image/svg+xml"
     }
-  ]
+  ],
+  "scope": "/",
+  "lang": "en"
 }
