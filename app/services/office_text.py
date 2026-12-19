@@ -3,10 +3,13 @@ import html
 import mimetypes
 import posixpath
 import re
+import threading
 import zipfile
 from urllib.parse import unquote
 
 from .office import OfficeError, check_size
+
+OPENING = threading.Lock()
 
 DATA_IMAGE_RE = re.compile(r'<img\b[^>]*>', re.I)
 CONTAINER = 'META-INF/container.xml'
@@ -30,11 +33,12 @@ def docx_html(path):
 
 
 def open_slides(path):
-    from pptx import Presentation
-    try:
-        return Presentation(path)
-    except Exception as error:
-        raise damaged(error) from error
+    with OPENING:
+        from pptx import Presentation
+        try:
+            return Presentation(path)
+        except Exception as error:
+            raise damaged(error) from error
 
 
 def placed(shapes):
