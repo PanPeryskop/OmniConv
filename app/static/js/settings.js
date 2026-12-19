@@ -105,6 +105,35 @@
         }
         renderServer();
     });
+    let searchState = null;
+    let searchJob = null;
+
+    function renderSearch(progress = null) {
+        if (!searchState) return;
+        const { ready, size } = searchState;
+        const key = progress !== null ? 'settings_search_progress' : ready ? 'settings_search_ready' : 'settings_search_missing';
+        i18n.set($('searchStatus'), key, { progress, size: OmniSpeech.size(size) });
+        $('searchStatus').classList.toggle('is-on', ready);
+        $('searchAction').classList.toggle('hidden', ready);
+        i18n.set($('searchAction'), progress !== null ? 'cancel' : 'settings_search_download');
+    }
+
+    async function downloadSearch(progress) {
+        renderSearch(progress);
+        try {
+            searchState = await OmniSpeech.search.download(percent => renderSearch(percent), id => { searchJob = id; });
+            Toast.success(t('settings_search_done'));
+        } catch (error) {
+            if (error.code !== 'err_cancelled') Toast.error(t(error.code || 'err_search_model_download'));
+        }
+        searchJob = null;
+        renderSearch();
+    }
+
+    $('searchAction').addEventListener('click', () => {
+        if (searchJob) return OmniSpeech.search.cancel(searchJob).catch(() => null);
+        if (confirm(t('search_model_ask', { size: OmniSpeech.size(searchState.size) }))) downloadSearch(0);
+    });
     $('networkOpen').addEventListener('click', () => openPhoneDialog());
     $('themeBtn').addEventListener('click', toggleTheme);
     $('clearHistoryBtn').addEventListener('click', () => clearStored('settings_clear_confirm', 'settings_cleared', () => {
@@ -139,6 +168,11 @@
         renderServer();
     });
     OmniNetwork.load().catch(() => null);
+    OmniSpeech.search.status().then(found => {
+        searchState = found;
+        if (found.progress === null) renderSearch();
+        else downloadSearch(Math.round(found.progress));
+    }).catch(() => null);
     OmniApi.request('/api/capabilities').then(value => {
         capabilities = value;
         renderDefaults();

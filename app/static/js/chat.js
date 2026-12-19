@@ -26,6 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let noteProgress = null;
     const reading = new Map();
     let uploading = false;
+    let canSearchBetter = false;
     let stopping = false;
     let alertShown = null;
     let saveTimer = null;
@@ -289,6 +290,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="chat-answer">${richText(turn.answer)}</div>
             ${quotes && `<ul class="chat-quotes">${quotes}</ul>`}
             ${note ? `<p class="chat-note ${note.warning ? 'is-warning' : ''}">${escapeHtml(note.text)}</p>` : ''}
+            ${canSearchBetter && !turn.whole && !turn.overview && turn === state.turns.at(-1) ? `<p class="chat-note">${escapeHtml(t('chat_better_search'))} <a href="/settings#search">${escapeHtml(t('chat_better_search_link'))}</a></p>` : ''}
             <div class="chat-actions">${button('data-copy', 'chat_copy')}</div>`;
     }
 
@@ -815,5 +817,9 @@ document.addEventListener('DOMContentLoaded', () => {
         goHome();
     }
 
+    OmniSpeech.search.status().then(({ ready }) => {
+        canSearchBetter = !ready;
+        if (canSearchBetter && !state.job) renderThread();
+    }).catch(() => null);
     start();
 });

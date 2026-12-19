@@ -5,7 +5,6 @@ const OmniSpeech = (() => {
         const tail = String(whole % 60).padStart(2, '0');
         return whole < 3600 ? `${Math.floor(whole / 60)}:${tail}` : `${Math.floor(whole / 3600)}:${String(Math.floor(whole % 3600 / 60)).padStart(2, '0')}:${tail}`;
     };
-    let known = null;
 
     async function request(url, options) {
         let body;
@@ -18,34 +17,40 @@ const OmniSpeech = (() => {
         return body.data;
     }
 
-    async function status(fresh = false) {
-        if (!known || fresh || !known.ready) known = await request('/api/speech/status');
-        return known;
-    }
-
-    async function download(onProgress, onStart) {
-        const { job_id: id } = await request('/api/speech/model', { method: 'POST' });
-        onStart?.(id);
-        for (;;) {
-            const job = await request(`/api/anki/jobs/${encodeURIComponent(id)}`);
-            if (job.status === 'completed') return status(true);
-            if (job.status !== 'processing') {
-                const code = job.status === 'cancelled' ? 'err_cancelled' : job.error?.code;
-                throw Object.assign(new Error(code), { code, details: job.error?.details });
-            }
-            onProgress(Math.round(job.progress));
-            await new Promise(resolve => setTimeout(resolve, POLL_MS));
-        }
-    }
-
     const size = bytes => `${(bytes / 1e9).toLocaleString(i18n.currentLang, { maximumFractionDigits: 1 })} GB`;
 
-    async function ready(onProgress, onStart) {
-        const { ready: has, size: bytes } = await status();
-        if (has) return true;
-        if (!confirm(t('speech_model_ask', { size: size(bytes) }))) return false;
-        await download(onProgress, onStart);
-        return true;
+    function model(name) {
+        let known = null;
+
+        async function status(fresh = false) {
+            if (!known || fresh || !known.ready) known = await request(`/api/${name}/status`);
+            return known;
+        }
+
+        async function download(onProgress, onStart) {
+            const { job_id: id } = await request(`/api/${name}/model`, { method: 'POST' });
+            onStart?.(id);
+            for (;;) {
+                const job = await request(`/api/anki/jobs/${encodeURIComponent(id)}`);
+                if (job.status === 'completed') return status(true);
+                if (job.status !== 'processing') {
+                    const code = job.status === 'cancelled' ? 'err_cancelled' : job.error?.code;
+                    throw Object.assign(new Error(code), { code, details: job.error?.details });
+                }
+                onProgress(Math.round(job.progress));
+                await new Promise(resolve => setTimeout(resolve, POLL_MS));
+            }
+        }
+
+        async function ready(onProgress, onStart) {
+            const { ready: has, size: bytes } = await status();
+            if (has) return true;
+            if (!confirm(t(`${name}_model_ask`, { size: size(bytes) }))) return false;
+            await download(onProgress, onStart);
+            return true;
+        }
+
+        return { status, download, ready, cancel: id => request(`/api/cancel/${encodeURIComponent(id)}`, { method: 'POST' }) };
     }
 
     function languageOptions(select) {
@@ -58,5 +63,5 @@ const OmniSpeech = (() => {
         select.value = chosen;
     }
 
-    return { clock, ready, status, languageOptions };
+    return { ...model('speech'), clock, size, languageOptions, search: model('search') };
 })();

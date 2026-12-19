@@ -32,6 +32,26 @@ async function main() {
         });
         check(formula && !problems.length, `formulas are drawn with the policy (${problems.join('; ')})`);
 
+        const reply = data => ({ contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+        const search = { ready: false, progress: null, size: 3511504284 };
+        let polls = 0;
+        await page.route('**/api/search/status', route => route.fulfill(reply(search)));
+        await page.route('**/api/search/model', route => route.fulfill(reply({ job_id: 'search' })));
+        await page.route('**/api/anki/jobs/search', route => {
+            polls += 1;
+            if (polls > 2) Object.assign(search, { ready: true, size: 0 });
+            return route.fulfill(reply({ status: polls > 2 ? 'completed' : 'processing', progress: 40 }));
+        });
+        page.on('dialog', dialog => dialog.accept());
+        await page.goto(`${app.url}/settings`);
+        await page.waitForFunction(() => /3\.5 GB/.test(document.querySelector('#searchStatus').textContent));
+        if (process.env.E2E_SHOTS) await page.locator('#search').screenshot({ path: `${process.env.E2E_SHOTS}/settings-search.png` });
+        await page.click('#searchAction');
+        await page.waitForFunction(() => /40%/.test(document.querySelector('#searchStatus').textContent));
+        check(await page.textContent('#searchAction') === 'Cancel', 'a download of the search models can be cancelled');
+        await page.waitForFunction(() => /Ready/.test(document.querySelector('#searchStatus').textContent));
+        check(await page.isHidden('#searchAction') && !problems.length, `search models are ready after the download (${problems.join('; ')})`);
+
         const framed = await context.newPage();
         await framed.setContent(`<iframe src="${app.url}/settings"></iframe>`);
         await framed.waitForTimeout(500);
