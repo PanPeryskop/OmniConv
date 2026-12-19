@@ -48,6 +48,7 @@ class SearchModels:
         self.download_lock = threading.Lock()
         self.halt = threading.Event()
         self.progress = None
+        self.stopping = lambda: False
         self.process = None
         self.lines = None
         self.device = None
@@ -67,7 +68,7 @@ class SearchModels:
         return self.folder is not None and all(self.has(name) for name in MODELS)
 
     def status(self):
-        return {'ready': self.ready(), 'progress': self.progress, 'size': sum(details['size'] for name, details in MODELS.items() if not self.has(name))}
+        return {'ready': self.ready(), 'progress': None if self.stopping() else self.progress, 'size': sum(details['size'] for name, details in MODELS.items() if not self.has(name))}
 
     def download(self, on_progress, stopped):
         while not self.download_lock.acquire(timeout=0.5):
@@ -77,7 +78,8 @@ class SearchModels:
             on_progress(self.progress or 0)
         try:
             self.halt.clear()
-            return self.prepare_all(on_progress, lambda: stopped() or self.halt.is_set())
+            self.stopping = lambda: stopped() or self.halt.is_set()
+            return self.prepare_all(on_progress, self.stopping)
         finally:
             self.progress = None
             self.download_lock.release()

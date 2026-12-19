@@ -314,6 +314,18 @@ class ModelTest(unittest.TestCase):
         self.assertIsNone(self.models.progress)
         self.assertTrue((self.models.path('embed').with_name(f'{self.models.path("embed").name}.source') / 'model.safetensors').is_file())
 
+    def test_cancelled_download_is_not_shown_as_running(self):
+        cancelled, shown = threading.Event(), []
+
+        def fetch(*_):
+            shown.append(self.models.status()['progress'])
+            cancelled.set()
+            shown.append(self.models.status()['progress'])
+            return False
+        with mock.patch.object(model_files, 'fetch', fetch):
+            self.assertFalse(self.models.download(lambda _: None, cancelled.is_set))
+        self.assertEqual(shown, [0, None])
+
     def test_second_window_can_stop_the_download(self):
         started = threading.Event()
 
