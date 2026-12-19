@@ -113,7 +113,7 @@ def sequences(data):
             head = data[start:offset]
             tag = re.match(rb'\s*/([^\s/<\[]+)', head)
             mcid = MCID_RE.search(head) if value == b'BDC' else None
-            stack.append({'start': start, 'tag': tag.group(1).decode('latin-1') if tag else 'Span',
+            stack.append({'start': start, 'body': offset + 3, 'tag': tag.group(1).decode('latin-1') if tag else 'Span',
                           'mcid': int(mcid.group(1)) if mcid else None, 'text': False, 'paint': False})
         elif value == b'EMC' and stack:
             item = stack.pop()
@@ -141,7 +141,7 @@ def without_sequence(data, mcid):
     if not matches or any(s['text'] or s['paint'] for s in matches):
         return None
     for item in sorted(matches, key=lambda s: -s['start']):
-        data = data[:item['start']] + data[item['end']:]
+        data = data[:item['start']] + data[item['body']:item['end'] - 3] + data[item['end']:]
     return data
 
 

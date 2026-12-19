@@ -514,6 +514,12 @@ class ReviewFixesTest(unittest.TestCase):
         line = [token('שלום'), token(' ', True), token('Version'), token(' ', True), token('2.0'), token(' ', True), token('עולם')]
         self.assertEqual([t['t'] for t in pe.visual_order(line)], ['עולם', ' ', 'Version', ' ', '2.0', ' ', 'שלום'])
 
+    def test_removed_tag_keeps_the_drawing_state_inside(self):
+        from app.services import pdf_tags
+        data = b'q /G1 gs /P <</MCID 2>>BDC BT ET Q q 0 0 9 9 re W n /G2 gs EMC 0 0 5 5 re f Q'
+        self.assertEqual(pdf_tags.without_sequence(data, 2).split(), b'q /G1 gs BT ET Q q 0 0 9 9 re W n /G2 gs 0 0 5 5 re f Q'.split())
+        self.assertIsNone(pdf_tags.without_sequence(b'/P <</MCID 2>>BDC 0 0 5 5 re f EMC', 2))
+
     def test_inline_image_with_ei_bytes_is_skipped_exactly(self):
         from app.services import pdf_tags
         data = b'/P <</MCID 1>> BDC BI /W 3 /H 1 /CS /G /BPC 8 ID  EI EI EMC /P <</MCID 2>> BDC BT (x) Tj ET EMC'
