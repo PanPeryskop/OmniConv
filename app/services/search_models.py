@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -34,11 +35,13 @@ WORKER = Path(__file__).parents[1] / 'workers' / 'search.py'
 QUERY_PREFIX = '[query]: '
 IDLE_SECONDS = 600
 REPLY_SECONDS = 180
+MEMORY_RE = re.compile(r'memor|alloc', re.I)
 GRAPHICS_PLANS = ((3600, 'float16', 8192), (2200, 'int8_float16', 4096))
 
 
 class SearchModelError(ConversionError):
     code = 'err_search_model_download'
+    model = None
 
 
 class SearchModels:
@@ -53,22 +56,24 @@ class SearchModels:
         self.lines = None
         self.device = None
         self.used_at = 0
+        self.broken = set()
 
     def init_app(self, app):
         self.release()
+        self.broken.clear()
         self.folder = Path(app.config['DATA_FOLDER'], 'models')
 
     def path(self, name):
         return self.folder / f'{MODELS[name]["repo"].split("/")[1]}-ct2'
 
     def has(self, name):
-        return (self.path(name) / 'model.bin').is_file()
+        return name not in self.broken and (self.path(name) / 'model.bin').is_file()
 
     def ready(self):
         return self.folder is not None and all(self.has(name) for name in MODELS)
 
     def status(self):
-        return {'ready': self.ready(), 'progress': None if self.stopping() else self.progress, 'size': sum(details['size'] for name, details in MODELS.items() if not self.has(name))}
+        return {'ready': self.ready(), 'broken': bool(self.broken), 'progress': None if self.stopping() else self.progress, 'size': sum(details['size'] for name, details in MODELS.items() if not self.has(name))}
 
     def download(self, on_progress, stopped):
         while not self.download_lock.acquire(timeout=0.5):
@@ -114,6 +119,7 @@ class SearchModels:
         shutil.copyfile(source / 'tokenizer.json', fresh / 'tokenizer.json')
         shutil.rmtree(target, ignore_errors=True)
         os.replace(fresh, target)
+        self.broken.discard(name)
         shutil.rmtree(source, ignore_errors=True)
         return True
 
@@ -147,6 +153,8 @@ class SearchModels:
                 except SearchModelError as error:
                     logger.warning('Search models did not start on %s: %s', device, error)
                     self.release()
+                    if device == 'cpu' and error.model and not MEMORY_RE.search(str(error)):
+                        self.broken.add(error.model)
             raise SearchModelError('The search models did not start')
 
     def open(self, device, compute, tokens):
@@ -190,7 +198,9 @@ class SearchModels:
             if found.get('event') == wanted:
                 return found
             if found.get('event') in ('error', 'failed'):
-                raise SearchModelError(found['message'])
+                failure = SearchModelError(found['message'])
+                failure.model = found.get('model')
+                raise failure
 
     def run(self, task):
         with self.lock:
@@ -227,8 +237,13 @@ class SearchModels:
                     pass
 
     def release_idle(self):
-        if self.process and time.monotonic() - self.used_at > IDLE_SECONDS:
-            self.release()
+        if not self.lock.acquire(blocking=False):
+            return
+        try:
+            if self.process and time.monotonic() - self.used_at > IDLE_SECONDS:
+                self.release()
+        finally:
+            self.lock.release()
 
 
 search_models = SearchModels()

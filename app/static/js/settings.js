@@ -110,8 +110,8 @@
 
     function renderSearch(progress = null) {
         if (!searchState) return;
-        const { ready, size } = searchState;
-        const key = progress !== null ? 'settings_search_progress' : ready ? 'settings_search_ready' : 'settings_search_missing';
+        const { ready, size, broken } = searchState;
+        const key = progress !== null ? 'settings_search_progress' : ready ? 'settings_search_ready' : broken ? 'settings_search_broken' : 'settings_search_missing';
         i18n.set($('searchStatus'), key, { progress, size: OmniSpeech.size(size) });
         $('searchStatus').classList.toggle('is-on', ready);
         $('searchAction').classList.toggle('hidden', ready);

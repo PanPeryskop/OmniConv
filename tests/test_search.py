@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import os
+import queue
 import sqlite3
 import tempfile
 import threading
@@ -260,6 +261,25 @@ class ChatSearchTest(AppCase):
         result, model = self.ask_twice(careful('Not here.', found=False), answer('A key.', [(1, 'Words that stand nowhere in this long document at all.')]))
         self.assertEqual((result['found'], result['answer'], len(model.requests)), (False, 'Not here.', 3))
 
+    def test_unfinished_second_look_keeps_the_first_answer(self):
+        result, model = self.ask_twice(careful('Not here.', found=False), 'broken', 'broken')
+        self.assertEqual((result['found'], result['answer'], len(model.requests)), (False, 'Not here.', 4))
+        result, _model = self.ask_twice(careful('Not here.', found=False), answer('A key.', [(1, SECRET)]), 'broken', 'broken')
+        self.assertEqual((result['found'], result['answer']), (False, 'Not here.'))
+
+    def test_unfinished_check_does_not_confirm(self):
+        result, _model = self.ask_twice(careful('A key.', [(1, SECRET)], subject='Maria Nowak'), 'broken', 'broken')
+        self.assertEqual((result['found'], result['answer']), (False, ''))
+
+    def test_cancelled_second_look_stays_cancelled(self):
+        chat = doc_chat.DocumentChat()
+        first = json.loads(careful('Not here.', found=False))
+        with mock.patch.object(chat, 'ask_about', side_effect=[first, doc_chat.AnkiError('err_cancelled')]), self.assertRaises(doc_chat.AnkiError):
+            chat.careful_answer([], 'What?', [])
+
+    def test_earlier_question_without_an_answer_is_not_left_empty(self):
+        self.assertIn(f'Answer: {doc_chat.NO_ANSWER}', doc_chat.conversation([{'question': 'Who?', 'answer': ''}]))
+
     def test_follow_up_is_searched_by_its_full_meaning(self):
         source, fake = self.source('long.pdf', pdf_bytes(long_pages())), FakeSearch()
         plan = json.dumps({'question': 'Who keeps the key of the archive?', 'scope': 'one_topic'})
@@ -269,8 +289,9 @@ class ChatSearchTest(AppCase):
     def test_broken_models_fall_back_to_words(self):
         source = self.source('long.pdf', pdf_bytes(long_pages()))
         plan = json.dumps({'question': 'Something else?', 'scope': 'one_topic'})
-        result, model = self.ask(source, 'What opens the archive door?', FakeSearch(broken=True), [plan, answer(quotes=[(1, SECRET)])])
+        result, model = self.ask(source, 'What opens the archive door?', FakeSearch(broken=True), [plan, json.dumps({'question': 'Something else?', 'scope': 'one_topic', 'terms': ['archive', 'bronze']}), answer(quotes=[(1, SECRET)])])
         self.assertIn(SECRET, ' '.join(seen_by(model).split()))
+        self.assertIn('terms', shape_of(model.requests[1]))
         self.assertTrue(result['found'])
 
     def test_index_follows_the_life_of_a_file(self):
@@ -290,7 +311,7 @@ class ChatSearchTest(AppCase):
 
     def test_status_says_what_must_be_downloaded(self):
         status = self.client.get('/api/search/status').get_json()['data']
-        self.assertEqual(status, {'ready': False, 'progress': None, 'size': sum(details['size'] for details in search_models.MODELS.values())})
+        self.assertEqual(status, {'ready': False, 'broken': False, 'progress': None, 'size': sum(details['size'] for details in search_models.MODELS.values())})
 
 
 class ModelTest(unittest.TestCase):
@@ -314,7 +335,7 @@ class ModelTest(unittest.TestCase):
             self.assertFalse(self.models.ready())
             self.assertTrue(self.models.download(seen.append, lambda: False))
         self.assertTrue(self.models.ready())
-        self.assertEqual((seen[-1], self.models.status()), (100, {'ready': True, 'progress': None, 'size': 0}))
+        self.assertEqual((seen[-1], self.models.status()), (100, {'ready': True, 'broken': False, 'progress': None, 'size': 0}))
         self.assertEqual({path.name for path in (self.folder / 'models').iterdir()}, {self.models.path(name).name for name in search_models.MODELS})
 
     def test_failed_conversion_leaves_the_download(self):
@@ -368,6 +389,63 @@ class ModelTest(unittest.TestCase):
             with self.assertRaises(SearchModelError):
                 self.models.vectors(['text'])
         self.assertIsNone(self.models.process)
+
+
+    def start_with(self, *events):
+        for name in search_models.MODELS:
+            self.models.path(name).mkdir(parents=True, exist_ok=True)
+            (self.models.path(name) / 'model.bin').write_bytes(b'weights')
+
+        def opened(*_):
+            self.models.lines = queue.Queue()
+            for event in events:
+                self.models.lines.put(json.dumps(event))
+        with mock.patch.object(search_models, 'graphics_memory', return_value=[0, 0]), mock.patch.object(self.models, 'open', opened):
+            with self.assertRaises(SearchModelError):
+                self.models.vectors(['text'])
+
+    def test_damaged_model_can_be_downloaded_again(self):
+        self.start_with({'event': 'failed', 'model': 'rank', 'message': 'RuntimeError: invalid payload size'})
+        self.assertEqual(self.models.status(), {'ready': False, 'broken': True, 'progress': None, 'size': search_models.MODELS['rank']['size']})
+
+        def fetch(address, target, *_):
+            target.write_text('{}')
+            return True
+        with mock.patch.object(model_files, 'fetch', fetch), mock.patch.object(self.models, 'convert', lambda _source, target: (target / 'model.bin').write_bytes(b'new')):
+            self.assertTrue(self.models.download(lambda _: None, lambda: False))
+        self.assertEqual(self.models.status(), {'ready': True, 'broken': False, 'progress': None, 'size': 0})
+        self.assertEqual(((self.models.path('rank') / 'model.bin').read_bytes(), (self.models.path('embed') / 'model.bin').read_bytes()), (b'new', b'weights'))
+
+    def test_lack_of_memory_is_not_a_damaged_model(self):
+        self.start_with({'event': 'failed', 'model': 'rank', 'message': 'MemoryError: bad allocation'})
+        self.assertTrue(self.models.ready())
+
+    def test_program_names_the_damaged_model(self):
+        for path in [self.models.path(name) for name in search_models.MODELS]:
+            path.mkdir(parents=True)
+            (path / 'model.bin').write_bytes(b'damaged')
+        with mock.patch.object(search_models, 'graphics_memory', return_value=[0, 0]), self.assertRaises(SearchModelError):
+            self.models.vectors(['text'])
+        self.assertEqual(self.models.broken, {'embed'})
+
+    def test_idle_cleanup_does_not_stop_a_program_in_use(self):
+        process = mock.Mock(poll=lambda: None)
+        self.models.process, self.models.used_at = process, -search_models.IDLE_SECONDS
+        busy, done = threading.Event(), threading.Event()
+
+        def work():
+            with self.models.lock:
+                busy.set()
+                done.wait(5)
+        worker = threading.Thread(target=work)
+        worker.start()
+        busy.wait(5)
+        self.models.release_idle()
+        done.set()
+        worker.join()
+        process.kill.assert_not_called()
+        self.models.release_idle()
+        process.kill.assert_called_once()
 
 
 class FetchTest(unittest.TestCase):

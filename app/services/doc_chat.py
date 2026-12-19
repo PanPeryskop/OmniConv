@@ -32,6 +32,7 @@ OPENING_CHARS = 600
 OUTLINE_CHARS = 14000
 CUT_ESCAPE_RE = re.compile(r'(?<!\\)((?:\\\\)*)\\u[0-9a-fA-F]{0,3}$')
 ANSWER_RE = re.compile(r'"answer"\s*:\s*"((?:[^"\\]|\\.)*)', re.S)
+NO_ANSWER = 'The documents do not say it.'
 MARK_RE = re.compile(r'</?(?:material|conversation|question|outline|answer)>', re.I)
 
 
@@ -145,7 +146,7 @@ def context_room():
 
 def conversation(history):
     turns = [
-        f'Question: {MARK_RE.sub("", turn["question"])}\nAnswer: {MARK_RE.sub("", turn["answer"])[:MAX_PAST_ANSWER]}'
+        f'Question: {MARK_RE.sub("", turn["question"])}\nAnswer: {MARK_RE.sub("", turn["answer"])[:MAX_PAST_ANSWER] or NO_ANSWER}'
         for turn in history[-MAX_HISTORY:]
     ]
     return f'<conversation>\n{chr(10).join(turns)}\n</conversation>\n\n' if turns else ''
@@ -254,14 +255,14 @@ class DocumentChat(CardGenerator):
             smart = search_models.ready()
             plan = self.plan(sources, question, history, not smart)
             overview, room = plan['overview'], context_room()
-            asked = [plan['question']] if smart else [question, plan['question']]
+            asked, plain = [plan['question']] if smart else [question, plan['question']], question
             question += '' if plan['question'] == question else f'\n(Meaning: {MARK_RE.sub("", plan["question"])})'
             if overview:
                 shown, total = self.notes(passages, room, {} if saved is None else saved)
                 read = len(shown)
             else:
                 passages = search_passages(sources) if smart else passages
-                ranked, precise = self.ranked(passages, asked, plan['terms'], smart)
+                ranked, precise = self.ranked(passages, asked, plan['terms'], smart, lambda: self.plan(sources, plain, history)['terms'])
                 return self.search_answer(passages, ranked, precise, question, history, room)
         data = self.ask_about(shown, question, history, OVERVIEW_PROMPT if overview else ANSWER_PROMPT)
         return self.result(data, shown, read, total, whole, overview)
@@ -276,22 +277,34 @@ class DocumentChat(CardGenerator):
         data = self.ask_about(shown, question, history, CAREFUL_PROMPT, CAREFUL_FORMAT, CAREFUL_SCHEMA)
         if data['found']:
             return data if names_subject(data, shown) or self.confirmed(question, data, shown) else {**data, 'found': False, 'overview': False, 'answer': '', 'quotes': []}
-        again = self.ask_about(shown, question, history, ANSWER_PROMPT, QUOTES_FIRST_FORMAT, QUOTES_FIRST_SCHEMA, quiet=True)
-        return again if again['found'] and self.confirmed(question, again, shown) else data
+        try:
+            again = self.ask_about(shown, question, history, ANSWER_PROMPT, QUOTES_FIRST_FORMAT, QUOTES_FIRST_SCHEMA, quiet=True)
+            return again if again['found'] and self.confirmed(question, again, shown) else data
+        except AnkiError as error:
+            if error.code == 'err_cancelled':
+                raise
+            logger.warning('The second look was not finished: %s', error)
+            return data
 
     def confirmed(self, question, data, shown):
         proofs = proving(data['quotes'], shown)
         if not proofs:
             return False
         user = f'{material(proofs)}\n\n<question>\n{question}\n</question>\n\n<answer>\n{MARK_RE.sub("", data["answer"])}\n</answer>'
-        return self.reply(CHECK_FORMAT, CHECK_SCHEMA, CHECK_PROMPT, user, 400)['answers']
+        try:
+            return self.reply(CHECK_FORMAT, CHECK_SCHEMA, CHECK_PROMPT, user, 400)['answers']
+        except AnkiError as error:
+            if error.code != 'err_chat_failed':
+                raise
+            return False
 
-    def ranked(self, passages, asked, terms, smart):
+    def ranked(self, passages, asked, terms, smart, find_terms):
         if smart:
             try:
                 return document_index.rank(passages, asked, terms, self.check_cancelled, lambda seen, total: self.on_progress(phase='index', parts_seen=seen, parts_total=total)), True
             except SearchModelError as error:
                 logger.warning('Documents are searched by words only: %s', error)
+                terms = find_terms()
         return document_index.words(passages).rank([*asked, *terms]), False
 
     def search_answer(self, passages, ranked, precise, question, history, room):

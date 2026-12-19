@@ -119,7 +119,13 @@ class Encoder:
 
 
 def serve(setup):
-    encoders = {name: Encoder(folder=part['folder'], limit=part['limit'], device=setup['device'], compute=setup['compute'], batch_tokens=setup['batch_tokens']) for name, part in setup['models'].items()}
+    encoders = {}
+    for name, part in setup['models'].items():
+        try:
+            encoders[name] = Encoder(folder=part['folder'], limit=part['limit'], device=setup['device'], compute=setup['compute'], batch_tokens=setup['batch_tokens'])
+        except Exception as error:
+            send(event='failed', model=name, message=f'{type(error).__name__}: {error}'[:300])
+            sys.exit(1)
     send(event='ready')
     for line in sys.stdin:
         task = json.loads(line)

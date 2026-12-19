@@ -902,6 +902,7 @@ translations.pl = Object.assign({
         "settings_search_desc": "Znajduje właściwe miejsce także wtedy, gdy dokument używa innych słów niż Twoje pytanie. Bez karty graficznej pierwsze czytanie długiego dokumentu trwa kilka minut.",
         "settings_search_ready": "Gotowe. Wszystko działa na tym komputerze.",
         "settings_search_missing": "Jeszcze nie pobrano ({size}). Do tego czasu dokumenty są przeszukiwane tylko po słowach.",
+        "settings_search_broken": "Pliki modeli są uszkodzone. Pobierz je ponownie ({size}). Do tego czasu dokumenty są przeszukiwane tylko po słowach.",
         "settings_search_progress": "Pobieranie: {progress}%",
         "settings_search_download": "Pobierz",
         "settings_search_done": "Dokładne wyszukiwanie jest gotowe.",

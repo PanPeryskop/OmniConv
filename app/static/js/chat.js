@@ -691,7 +691,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function copyTurn(turn) {
         const quotes = turn.quotes.map(quote => `"${quote.quote}" (${[quote.file, quote.page && t('chat_page', { page: quote.page }), 'time' in quote && OmniSpeech.clock(quote.time)].filter(Boolean).join(', ')})`);
-        return copyText([turn.answer.replace(/\*\*/g, ''), ...quotes].join('\n\n'));
+        return copyText([(turn.answer || t('chat_missing')).replace(/\*\*/g, ''), ...quotes].join('\n\n'));
     }
 
     els.input.addEventListener('change', () => { if (els.input.files.length) addFiles(els.input.files); });

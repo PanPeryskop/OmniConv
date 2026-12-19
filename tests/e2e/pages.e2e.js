@@ -33,7 +33,7 @@ async function main() {
         check(formula && !problems.length, `formulas are drawn with the policy (${problems.join('; ')})`);
 
         const reply = data => ({ contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
-        const search = { ready: false, progress: null, size: 3511504284 };
+        const search = { ready: false, broken: true, progress: null, size: 3511504284 };
         let polls = 0;
         await page.route('**/api/search/status', route => route.fulfill(reply(search)));
         await page.route('**/api/search/model', route => route.fulfill(reply({ job_id: 'search' })));
@@ -44,6 +44,10 @@ async function main() {
         });
         page.on('dialog', dialog => dialog.accept());
         await page.goto(`${app.url}/settings`);
+        await page.waitForFunction(() => /damaged.*3\.5 GB/.test(document.querySelector('#searchStatus').textContent));
+        check(await page.isVisible('#searchAction'), 'damaged search models can be downloaded again');
+        search.broken = false;
+        await page.reload();
         await page.waitForFunction(() => /3\.5 GB/.test(document.querySelector('#searchStatus').textContent));
         if (process.env.E2E_SHOTS) await page.locator('#search').screenshot({ path: `${process.env.E2E_SHOTS}/settings-search.png` });
         await page.click('#searchAction');

@@ -859,6 +859,7 @@ const translations = {
         "settings_search_desc": "Finds the right place also when the document uses other words than your question. Works best in Polish. Without a graphics card, the first reading of a long document takes a few minutes.",
         "settings_search_ready": "Ready. Everything runs on this computer.",
         "settings_search_missing": "Not downloaded yet ({size}). Until then documents are searched by words only.",
+        "settings_search_broken": "The model files are damaged. Download them again ({size}). Until then documents are searched by words only.",
         "settings_search_progress": "Downloading: {progress}%",
         "settings_search_download": "Download",
         "settings_search_done": "Precise search is ready.",

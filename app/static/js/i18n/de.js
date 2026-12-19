@@ -858,6 +858,7 @@ translations.de = Object.assign({
         "settings_search_desc": "Findet die richtige Stelle auch dann, wenn das Dokument andere Wörter benutzt als deine Frage. Am besten auf Polnisch. Ohne Grafikkarte dauert das erste Lesen eines langen Dokuments einige Minuten.",
         "settings_search_ready": "Bereit. Alles läuft auf diesem Computer.",
         "settings_search_missing": "Noch nicht heruntergeladen ({size}). Bis dahin wird nur nach Wörtern gesucht.",
+        "settings_search_broken": "Die Modelldateien sind beschädigt. Lade sie erneut herunter ({size}). Bis dahin wird nur nach Wörtern gesucht.",
         "settings_search_progress": "Download: {progress}%",
         "settings_search_download": "Herunterladen",
         "settings_search_done": "Die genaue Suche ist bereit.",
