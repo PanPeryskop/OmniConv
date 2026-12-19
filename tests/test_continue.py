@@ -34,17 +34,17 @@ class ContinueCase(AppCase):
 
 class OpenInTest(ContinueCase):
     def test_targets_follow_the_format(self):
-        self.assertEqual(open_targets('a.pdf'), ['pdf', 'convert', 'compress', 'anki'])
+        self.assertEqual(open_targets('a.pdf'), ['pdf', 'convert', 'compress', 'anki', 'chat'])
         self.assertEqual(open_targets('a.mp4'), ['convert', 'compress'])
-        self.assertEqual(open_targets('a.png'), ['convert', 'compress', 'anki'])
-        self.assertEqual(open_targets('a.docx'), ['anki'])
-        self.assertEqual(open_targets('a.md'), ['convert'])
+        self.assertEqual(open_targets('a.png'), ['convert', 'compress', 'anki', 'chat'])
+        self.assertEqual(open_targets('a.docx'), ['anki', 'chat'])
+        self.assertEqual(open_targets('a.md'), ['convert', 'anki', 'chat'])
         for name in ('a.zip', 'a.apkg', 'a'):
             self.assertEqual(open_targets(name), [])
 
     def test_result_opens_as_a_new_file_and_survives_clearing_the_list(self):
         job_id, path = self.result('report.pdf', pdf_bytes([FACTS[0]]))
-        self.assertEqual(self.jobs()[job_id]['open_in'], ['pdf', 'convert', 'compress', 'anki'])
+        self.assertEqual(self.jobs()[job_id]['open_in'], ['pdf', 'convert', 'compress', 'anki', 'chat'])
         opened = self.client.post(f'/api/jobs/{job_id}/open').get_json()['data']
         self.assertEqual((opened['filename'], opened['group']), ('report.pdf', 'pdf'))
         self.client.delete('/api/jobs')
@@ -143,6 +143,13 @@ class DeckTest(ContinueCase):
         self.assertEqual(list(folder.iterdir()), [])
         self.assertEqual(self.client.delete(f'/api/anki/decks/{self.deck}').status_code, 200)
         self.assertFalse(folder.exists())
+
+    def test_removed_file_is_kept_again_when_it_comes_back(self):
+        source = self.source('scan.png', png_bytes('x'))
+        folder = self.folder / 'data' / 'anki' / self.deck
+        for sources, files in (([source], 2), ([], 0), ([source], 2)):
+            self.save({'cards': [basic('Q', 'A')], 'sources': sources})
+            self.assertEqual(len(list(folder.iterdir())), files)
 
     def test_deck_names_cannot_leave_the_folder(self):
         for name in ('..%2F..%2Fevil1234', 'short', 'a' * 65):

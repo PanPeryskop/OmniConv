@@ -22,7 +22,7 @@
             <div class="drop-content">
                 <h2 class="drop-heading" data-i18n="anki_drop_heading">Drop files here</h2>
                 <p class="drop-subtext" data-i18n="anki_drop_subtext">or click to choose</p>
-                <p class="drop-formats" data-i18n="anki_drop_formats">PDF • DOCX • TXT • images and scans (OCR)</p>
+                <p class="drop-formats" data-i18n="anki_drop_formats">PDF • DOCX • TXT • MD • images and scans (OCR)</p>
                 <input type="file" id="ankiInput" class="file-picker" multiple accept="{% for format in formats %}.{{ format }}{{ ',' if not loop.last }}{% endfor %}" aria-label="Drop files here" data-i18n-aria="anki_drop_heading">
             </div>
             <div class="upload-status">
@@ -143,6 +143,7 @@
         <div class="anki-toolbar hidden" id="ankiToolbar">
             <input type="search" class="text-input" id="ankiSearch" placeholder="Search cards" data-i18n="anki_search" aria-label="Search cards" data-i18n-aria="anki_search">
             <select class="select-input" id="ankiFilter" aria-label="Show" data-i18n-aria="anki_filter"></select>
+            <button type="button" class="btn btn-ghost btn-small" id="ankiFindSimilar" data-i18n="anki_similar_find">Find repeats</button>
             <div class="anki-pager" data-pager></div>
         </div>
 

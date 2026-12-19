@@ -1,11 +1,11 @@
 import re
 from pathlib import Path
 
-from . import anki_bold, pdf_chapters
+from . import anki_bold, markdown_doc, pdf_chapters
 from .ocr import IMAGE_EXTENSIONS, OCRService
 
 IMAGE_FORMATS = tuple(sorted(ext.lstrip('.') for ext in IMAGE_EXTENSIONS))
-SUPPORTED_FORMATS = ('pdf', 'docx', 'txt') + IMAGE_FORMATS
+SUPPORTED_FORMATS = ('pdf', 'docx', 'txt', 'md', 'markdown') + IMAGE_FORMATS
 OCR_KINDS = ('pdf', 'image')
 SPARSE_PAGE_CHARS = 20
 SCAN_COVER = 0.5
@@ -14,6 +14,7 @@ MIN_SHAPE = 4
 MIN_SHAPES = 8
 PART_CHARS = 1500
 MAX_HEADING = 90
+MIN_TOPIC_UNITS = 6
 HEADING_RE = re.compile(
     r'^\s*(?:(?:rozdział|część|temat|lekcja|wykład|dział|chapter|part|section|unit|lesson|lecture|kapitel|teil|abschnitt)\b.{0,80}'
     r'|\d{1,2}(?:\.\d{1,2}){0,3}[.)]?\s+[^\W\d_].{2,80})$',
@@ -33,7 +34,7 @@ def source_kind(filename):
     if ext in IMAGE_FORMATS:
         return 'image'
     if ext in SUPPORTED_FORMATS:
-        return ext
+        return 'md' if ext == 'markdown' else ext
     raise AnkiError('err_anki_format', f'Unsupported format: {ext or filename}', name=filename or '', format=ext.upper() or '?')
 
 
@@ -127,6 +128,15 @@ def chapter_list(ranges):
     return [{'title': item['title'], 'start': item['start'] + 1, 'end': item['end'] + 1} for item in ranges]
 
 
+def unit_count(material):
+    return material['pages'] or len(material['segments'])
+
+
+def can_split(material):
+    units, chapters = len(material['segments']), len(material['chapters'])
+    return units >= MIN_TOPIC_UNITS and not material.get('topics') and (not chapters or chapters * 2 > units)
+
+
 def set_chapters(material, starts):
     if not material['pages'] or not isinstance(starts, list):
         return material
@@ -204,18 +214,31 @@ def read_docx(path):
     return {'segments': as_segments([(None, clean_text('\n'.join(blocks)))]), 'headings': headings, 'bold': {None: bold}}
 
 
-def read_txt(path):
+def read_text(path):
     data = Path(path).read_bytes()
     if data.startswith((b'\xff\xfe', b'\xfe\xff')):
-        text = data.decode('utf-16', 'replace')
-    elif b'\x00' in data:
+        return data.decode('utf-16', 'replace')
+    if b'\x00' in data:
         raise AnkiError('err_anki_damaged', 'This is not a text file')
-    else:
-        try:
-            text = data.decode('utf-8-sig')
-        except UnicodeDecodeError:
-            text = data.decode('cp1250', 'replace')
-    return {'segments': as_segments([(None, clean_text(text))])}
+    try:
+        return data.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return data.decode('cp1250', 'replace')
+
+
+def read_txt(path):
+    return {'segments': as_segments([(None, clean_text(read_text(path)))])}
+
+
+def read_markdown(path):
+    found = markdown_doc.outline(read_text(path))
+    levels = [level for level, _ in found['headings']]
+    top = next((level for level in sorted(set(levels)) if levels.count(level) > 1), 0)
+    return {
+        'segments': as_segments([(None, clean_text(found['text']))]),
+        'headings': [{'page': None, 'title': title, 'top': level == top} for level, title in found['headings']],
+        'bold': {None: anki_bold.phrases(found['lines'])},
+    }
 
 
 def read_image(path):
@@ -228,7 +251,7 @@ def read_image(path):
     return {'missing': [None]}
 
 
-READERS = {'pdf': read_pdf, 'docx': read_docx, 'txt': read_txt, 'image': read_image}
+READERS = {'pdf': read_pdf, 'docx': read_docx, 'txt': read_txt, 'md': read_markdown, 'image': read_image}
 
 
 def build_material(kind, found, path=None):
@@ -280,6 +303,8 @@ def describe_chapters(material):
 def describe(material):
     return {
         'chapters': describe_chapters(material),
+        'topics': bool(material.get('topics')),
+        'can_split': can_split(material),
         'kind': material['kind'],
         'pages': material['pages'],
         'chars': sum(len(segment['text']) for segment in material['segments']),

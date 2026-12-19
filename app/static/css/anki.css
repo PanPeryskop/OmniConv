@@ -91,6 +91,8 @@
 @keyframes anki-wait { from { transform: translateX(-110%); } to { transform: translateX(345%); } }
 @media (prefers-reduced-motion: reduce) { #ankiProgressFill.is-waiting { width: 100%; opacity: 0.4; animation: none; } }
 
+.anki-topics { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; padding: 0 var(--space-4); }
+.anki-topics .option-hint { flex: 1 1 240px; margin: 0; }
 .anki-chapters { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); font-size: var(--text-sm); }
 .anki-chapters summary { padding: var(--space-3) var(--space-4); color: var(--text-secondary); cursor: pointer; }
 .anki-chapters summary:focus-visible, .anki-link:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
@@ -119,6 +121,9 @@
 .anki-pager .icon-btn:disabled { opacity: 0.3; cursor: default; }
 .anki-pager-bottom { justify-content: center; margin-top: var(--space-3); }
 
+.anki-group { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-4); font-size: var(--text-xs); color: var(--text-tertiary); }
+.anki-group:first-child { margin-top: 0; }
+.anki-group span { flex: 1; }
 .anki-cards { display: flex; flex-direction: column; gap: var(--space-2); scroll-margin-top: 140px; }
 .anki-card { background: var(--surface-glass); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); scroll-margin-top: 140px; }
 .anki-card:hover { border-color: var(--border-default); }

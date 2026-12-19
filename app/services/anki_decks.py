@@ -118,7 +118,7 @@ class DeckStore:
         folder = os.path.join(self.folder, deck_id)
         for file_id in used:
             job = sources(file_id)
-            if not job or job.get('anki_saved', {}).get(deck_id) is job['anki']:
+            if not job or (file_id in stored and job.get('anki_saved', {}).get(deck_id) is job['anki']):
                 continue
             os.makedirs(folder, exist_ok=True)
             path = stored.get(file_id) or os.path.join(folder, file_id + os.path.splitext(job['input_path'])[1].lower())

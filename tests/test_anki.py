@@ -22,7 +22,8 @@ from app.config import Config
 from app.services import anki_export
 from app.services.anki_cards import CardGenerator, build_chunks, build_cloze, card_key, is_duplicate, locate, make_card, parse_cards, plan, previous_text
 from app.services.anki_scope import apply_scope, outline
-from app.services.anki_source import AnkiError, from_text
+from app.services.anki_similar import grouped, likely_pairs
+from app.services.anki_source import AnkiError, can_split, from_text
 from app.services.job_registry import registry
 from app.services.llm import DEFAULT_MODEL, LLMService
 from app.services.ocr import OcrPage, OCRService
@@ -394,6 +395,54 @@ class InstructionsTest(AppCase):
             generator.generate([paged_source(pages)], 'basic', 'auto', 1, (), 'only glycolysis')
         self.assertIn('Glycolysis', seen[1])
         self.assertNotIn('Rocks', seen[1].split('<material>')[1])
+
+    def test_file_without_chapters_is_split_into_topics(self):
+        source = self.source('notes.pdf', pdf_bytes(FACTS))
+        self.assertEqual((source['can_split'], source['topics'], source['chapters']), (True, False, []))
+        url = f"/api/anki/sources/{source['file_id']}"
+        topics = [{'start': 2, 'title': ' First  half '}, {'start': 4, 'title': 'Second half'}, {'start': 4, 'title': 'Repeated'}, {'start': 90, 'title': 'Outside'}]
+        with FakeModel(['nothing', json.dumps({'topics': topics}), [basic('What is delta?', 'The fourth', FACTS[3])]]) as model:
+            found = self.run_job(f'{url}/topics', {})['result']['source']
+            self.assertEqual([(c['title'], c['start'], c['end']) for c in found['chapters']], [('First half', 1, 3), ('Second half', 4, 6)])
+            self.assertEqual((found['topics'], found['can_split']), (True, False))
+            self.assertEqual(self.client.get(url).get_json()['data']['chapters'], found['chapters'])
+            job = self.run_job('/api/anki/generate', {'count': 1, 'file_ids': [source['file_id']], 'chapters': {source['file_id']: [1]}})
+        self.assertEqual(job['result']['cards'][0]['source']['chapter'], 'Second half')
+        self.assertNotIn(FACTS[0], model.requests[-1]['messages'][1]['content'])
+        self.assertError(self.client.post(f'{url}/topics'), 'err_anki_topics_failed')
+
+    def test_topics_are_offered_only_when_they_help(self):
+        chapters = [{'title': str(n), 'start': n, 'end': n} for n in range(1, 7)]
+        for pages, count, offered in ((6, 0, True), (5, 0, False), (6, 4, True), (6, 3, False)):
+            with self.subTest(pages=pages, count=count):
+                self.assertEqual(can_split(paged_source(FACTS[:pages], chapters[:count])), offered)
+        source = self.source('notes.pdf', pdf_bytes(FACTS))
+        with FakeModel([json.dumps({'topics': [{'start': 1, 'title': 'Everything'}]})] * 2):
+            job = self.run_job(f"/api/anki/sources/{source['file_id']}/topics", {})
+        self.assertEqual(job['error']['code'], 'err_anki_topics_failed')
+
+    def test_repeated_cards_are_found_but_not_deleted(self):
+        cards = [
+            basic('What is a precondition of a function?', 'A requirement that should be true before it starts'),
+            basic('When was the castle built?', 'In 1350'),
+            basic('What are preconditions of functions?', 'Requirements that should be true before they start'),
+            basic('Who won the battle?', 'The northern army'),
+            {'text': 'The {{c1::northern army}} won the {{c2::battle}}'},
+        ]
+        pairs = likely_pairs(cards)
+        self.assertIn((0, 2), pairs)
+        self.assertNotIn((0, 1), pairs)
+        verdict = {'pairs': [{'pair': number, 'repeated': pair == (0, 2)} for number, pair in enumerate(pairs, 1)] + [{'pair': 99, 'repeated': True}]}
+        with FakeModel(['nothing', json.dumps(verdict)]) as model:
+            job = self.run_job('/api/anki/similar', {'cards': cards})
+        self.assertEqual((job['stage'], job['result']), ('similar', {'groups': [[0, 2]]}))
+        self.assertIn('What is a precondition of a function? => A requirement', model.requests[0]['messages'][1]['content'])
+        with FakeModel([]) as model:
+            self.assertEqual(self.run_job('/api/anki/similar', {'cards': cards[:2]})['result'], {'groups': []})
+            self.assertEqual(model.requests, [])
+            self.assertError(self.client.post('/api/anki/similar', json={'cards': cards[:1]}), 'err_anki_options')
+            self.assertEqual(self.run_job('/api/anki/similar', {'cards': [None, 'x', {'front': 5}]})['result'], {'groups': []})
+        self.assertEqual(grouped([(0, 1), (2, 3), (1, 3), (7, 8)]), [[0, 1, 2, 3], [7, 8]])
 
     def test_outline_and_scope_of_plain_text(self):
         material = {**from_text('Chapter 1\nFirst text\nChapter 2\nSecond text'), 'name': 'a.txt'}

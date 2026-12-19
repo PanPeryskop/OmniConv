@@ -2,6 +2,7 @@ import io
 import json
 import logging
 import os
+import re
 import threading
 
 from flask import Blueprint, current_app, request, send_file
@@ -10,12 +11,13 @@ from werkzeug.utils import secure_filename
 from ..services import anki_export, anki_source, anki_view, anki_visual
 from ..services.anki_cards import ACTIONS, CARD_TYPES, LANGUAGES, MAX_COUNT, MODES, CardGenerator, locate
 from ..services.anki_decks import decks
+from ..services.anki_similar import RepeatFinder
 from ..services.anki_source import AnkiError
 from ..services.job_registry import registry
 from ..services.llm import LLMService
 from ..utils.client import client_id
 from ..utils.file_handler import generate_file_id, get_file_extension
-from .api_common import api_response, conversion_jobs, touch_file, unique_output_base
+from .api_common import api_response, conversion_jobs, json_body, touch_file, unique_output_base
 from .api_jobs import JOB_SUFFIX
 
 logger = logging.getLogger(__name__)
@@ -26,7 +28,8 @@ MAX_TEXT = 1_000_000
 MAX_SOURCES = 20
 MAX_EXISTING = 3000
 MAX_INSTRUCTIONS = 1000
-PROGRESS_FIELDS = ('phase', 'cards_ready', 'cards_wanted', 'parts_seen', 'parts_total', 'parts_done')
+PROGRESS_FIELDS = ('phase', 'cards_ready', 'cards_wanted', 'parts_seen', 'parts_total', 'parts_done', 'answer', 'queued')
+FAILURES = {'ocr': 'err_ocr_failed', 'chat': 'err_chat_failed'}
 MAX_PARTS = 5000
 OCR_OPTIONS = ('ocr_engine', 'ocr_quality', 'ocr_script')
 STATUS_ERRORS = {'llm_offline': 'err_anki_llm_offline', 'llm_model_missing': 'err_anki_model_missing'}
@@ -41,11 +44,6 @@ def failure(error):
 @anki_bp.errorhandler(AnkiError)
 def handle_anki_error(error):
     return failure(error)
-
-
-def json_body():
-    data = request.get_json(silent=True)
-    return data if isinstance(data, dict) else {}
 
 
 def public_source(file_id):
@@ -75,7 +73,10 @@ def owned_source(file_id):
 
 
 def add_source(path, filename, kind, chapters=None):
-    material = anki_source.set_chapters(anki_source.extract(path, kind), chapters)
+    return keep_source(path, filename, anki_source.set_chapters(anki_source.extract(path, kind), chapters))
+
+
+def keep_source(path, filename, material):
     file_id = generate_file_id()
     conversion_jobs[file_id] = source_job(path, filename, material)
     touch_file(file_id)
@@ -94,6 +95,14 @@ def source_from_upload(upload):
         raise
 
 
+def keep_text(title, text):
+    path = os.path.join(str(current_app.config['UPLOAD_FOLDER']), f'{generate_file_id()}.md')
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write(text)
+    name = ' '.join(re.sub(r'[\\/:*?"<>|\x00-\x1f]+', ' ', title).split())[:120] or 'Video'
+    return add_source(path, f'{name}.md', 'md')
+
+
 def source_from_job(job_id):
     job = registry.get(job_id, client_id()) if isinstance(job_id, str) else None
     path = job and job.get('output_path')
@@ -110,6 +119,8 @@ def source_from_file(file_id, chapters):
     if not job or not os.path.isfile(job.get('input_path', '')):
         raise AnkiError('err_file_missing', 'File not found')
     name = job['original_filename']
+    if 'anki' in job:
+        return keep_source(job['input_path'], name, job['anki'])
     return add_source(job['input_path'], name, anki_source.source_kind(name), chapters)
 
 
@@ -163,7 +174,7 @@ def start_job(stage, worker, target, *args, input_path=None, deck=None):
             code = getattr(e, 'code', None)
             if not code:
                 logger.exception('Anki %s job failed', stage)
-            code = 'err_cancelled' if job.get('cancel_requested') else code or ('err_ocr_failed' if stage == 'ocr' else 'err_anki_failed')
+            code = 'err_cancelled' if job.get('cancel_requested') else code or FAILURES.get(stage, 'err_anki_failed')
             job['error_code'] = code
             job['error_details'] = getattr(e, 'details', {})
             job['status'] = 'cancelled' if code == 'err_cancelled' else 'failed'
@@ -202,6 +213,26 @@ def ocr_source(file_id):
         return {'source': public_source(file_id) if file_id in conversion_jobs else None}
 
     return start_job('ocr', service, recognize, input_path=source['input_path'])
+
+
+@anki_bp.route('/anki/sources/<file_id>/topics', methods=['POST'])
+def find_topics(file_id):
+    source = owned_source(file_id)
+    if not anki_source.can_split(source['anki']):
+        raise AnkiError('err_anki_topics_failed', 'This file cannot be split into topics')
+    require_model()
+    touch_file(file_id)
+    generator = CardGenerator()
+
+    def split(job):
+        generator.on_progress = lambda **values: job.update(values)
+        material = source['anki']
+        topics = generator.find_topics({**material, 'name': source['original_filename']})
+        source['anki'] = {**material, 'chapters': topics, 'topics': True}
+        touch_file(file_id)
+        return {'source': public_source(file_id) if file_id in conversion_jobs else None}
+
+    return start_job('topics', generator, split, input_path=source['input_path'])
 
 
 def selected_material(material, picked):
@@ -313,6 +344,24 @@ def revise_card():
     require_model()
     passages, generator = card_passages(card), CardGenerator()
     return start_job('card', generator, lambda job: {'cards': generator.revise(card, action, language, passages)})
+
+
+@anki_bp.route('/anki/similar', methods=['POST'])
+def find_similar():
+    given = json_body().get('cards')
+    cards = [{
+        name: card[name][:2000] for name in ('front', 'back', 'text') if isinstance(card.get(name), str)
+    } if isinstance(card, dict) else {} for card in (given if isinstance(given, list) else [])[:MAX_EXISTING]]
+    if len(cards) < 2:
+        raise AnkiError('err_anki_options', 'Give at least two cards')
+    require_model()
+    finder = RepeatFinder()
+
+    def find(job):
+        finder.on_progress = lambda **values: job.update(values)
+        return finder.find(cards)
+
+    return start_job('similar', finder, find)
 
 
 @anki_bp.route('/anki/sources/<file_id>/place', methods=['GET'])

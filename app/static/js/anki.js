@@ -12,6 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const LATE_PHASES = ['gaps', 'choosing', 'checking', 'graphics'];
     const KEEPALIVE_MS = 8 * 60 * 1000;
     const POLL_MS = 700;
+    const MAX_FAILED_POLLS = 20;
     const CLOZE = /\{\{c(\d+)::([\s\S]+?)(?:::([^{}]*?))?\}\}/g;
     const FILE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/></svg>';
     const IMAGE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>';
@@ -41,7 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const blank = () => ({
         sources: [], text: '', instructions: '', type: 'basic', language: 'auto', count: 20,
         amount: 'auto', pace: 'thorough', reverse: false, visuals: false, coverage: [], resume: null, live: null,
-        cards: [], cardType: 'basic', notes: [], deck: '', deckId: null, byChapter: true, view: 'setup', mode: 'edit', job: null
+        cards: [], similar: [], cardType: 'basic', notes: [], deck: '', deckId: null, byChapter: true, view: 'setup', mode: 'edit', job: null
     });
     const state = blank();
     const DECK_SAVE_MS = 1500;
@@ -212,10 +213,19 @@ document.addEventListener('DOMContentLoaded', () => {
             <details class="anki-chapters" data-source="${escapeHtml(source.file_id)}" ${source.chaptersOpen ? 'open' : ''}>
                 <summary></summary>
                 <div class="anki-chapter-list">
-                    <label class="anki-check"><input type="checkbox" data-all><span>${escapeHtml(t('anki_chapters_all'))}</span></label>
+                    <label class="anki-check"><input type="checkbox" data-all><span>${escapeHtml(t(source.topics ? 'anki_topics_all' : 'anki_chapters_all'))}</span></label>
                     ${items}
                 </div>
             </details>
+        `;
+    }
+
+    function topicsHtml(source) {
+        return `
+            <div class="anki-topics">
+                <p class="option-hint">${escapeHtml(t(source.chapters.length ? 'anki_topics_hint_many' : 'anki_topics_hint'))}</p>
+                <button type="button" class="btn btn-secondary btn-small" data-topics="${escapeHtml(source.file_id)}" aria-label="${escapeHtml(`${t('anki_topics_find')}: ${source.filename}`)}">${escapeHtml(t('anki_topics_find'))}</button>
+            </div>
         `;
     }
 
@@ -223,7 +233,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const source = state.sources.find(item => item.file_id === box.dataset.source);
         const total = source.chapters.length;
         const selected = source.selected ? source.selected.length : total;
-        box.querySelector('summary').textContent = t('anki_chapters', { selected, total });
+        box.querySelector('summary').textContent = t(source.topics ? 'anki_topics' : 'anki_chapters', { selected, total });
         box.querySelectorAll('[data-chapter]').forEach(input => { input.checked = isSelected(source, Number(input.dataset.chapter)); });
         const all = box.querySelector('[data-all]');
         all.checked = selected === total;
@@ -299,6 +309,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
             ${visualNote(source)}
             ${source.chapters.length ? chaptersHtml(source) : ''}
+            ${source.can_split ? topicsHtml(source) : ''}
         `).join('');
         els.sources.querySelectorAll('.anki-chapters').forEach(paintChapters);
         renderEstimate();
@@ -393,7 +404,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function progressDetail(job, data) {
+        if (data.queued) return t('ai_queued');
         if (job.kind === 'ocr') return job.name;
+        if (job.kind === 'similar') return data.phase === 'loading' ? t('anki_progress_loading') : '';
+        if (job.kind === 'topics') return data.phase === 'loading' ? t('anki_progress_loading') : job.name;
         if (!data.cards_ready && !LATE_PHASES.includes(data.phase)) return t(`anki_progress_${data.phase || 'waiting'}`);
         const parts = [data.cards_wanted ? t('anki_progress_cards', { ready: data.cards_ready, wanted: data.cards_wanted }) : t('anki_progress_ready', { ready: data.cards_ready })];
         if (LATE_PHASES.includes(data.phase)) parts.push(t(`anki_progress_${data.phase}`));
@@ -433,9 +447,26 @@ document.addEventListener('DOMContentLoaded', () => {
             fill.getBoundingClientRect();
             fill.style.transition = '';
         }
-        els.finish.classList.toggle('hidden', job.kind === 'ocr' || !data.cards_ready);
+        els.finish.classList.toggle('hidden', job.kind !== 'generate' || !data.cards_ready);
         const detail = progressDetail(job, data);
         if (els.progressDetail.textContent !== detail) els.progressDetail.textContent = detail;
+    }
+
+    function jobPoller(id) {
+        let failures = 0;
+        return async (query = '') => {
+            for (;;) {
+                try {
+                    const data = await api(`/api/anki/jobs/${encodeURIComponent(id)}${query}`);
+                    failures = 0;
+                    return data;
+                } catch (e) {
+                    failures += 1;
+                    if (e.code !== 'err_connection' || failures >= MAX_FAILED_POLLS) throw e;
+                }
+                await new Promise(resolve => setTimeout(resolve, POLL_MS * Math.min(4, 1 + failures)));
+            }
+        };
     }
 
     function trackJob(job) {
@@ -443,15 +474,16 @@ document.addEventListener('DOMContentLoaded', () => {
         state.live = job.kind === 'generate' ? { cards: [], parts: [], total: 0 } : null;
         renderLive();
         hideAlert();
-        i18n.set(els.progressTitle, job.kind === 'ocr' ? 'anki_progress_ocr' : 'anki_progress_generate');
+        i18n.set(els.progressTitle, `anki_progress_${job.kind}`);
         renderProgress(job, {});
         els.cancel.disabled = false;
         els.finish.disabled = false;
         show('progress');
+        const poller = jobPoller(job.id);
         return new Promise((resolve, reject) => {
             const tick = async () => {
                 try {
-                    const data = await api(`/api/anki/jobs/${encodeURIComponent(job.id)}?since=${state.live?.cards.length || 0}`);
+                    const data = await poller(`?since=${state.live?.cards.length || 0}`);
                     if (data.status === 'processing') {
                         if (data.phase === 'writing') job.startedAt ||= Date.now();
                         collect(data);
@@ -475,9 +507,42 @@ document.addEventListener('DOMContentLoaded', () => {
         else showAlert(error.code, error.details);
     }
 
-    async function finishOcr(job) {
+    async function finishSource(job) {
         const result = await trackJob(job);
-        if (result.source) state.sources = state.sources.map(source => source.file_id === result.source.file_id ? { ...result.source, selected: source.selected } : source);
+        const kept = source => (job.kind === 'topics' ? { selected: null, chaptersOpen: true } : { selected: source.selected });
+        if (result.source) state.sources = state.sources.map(source => source.file_id === result.source.file_id ? { ...result.source, ...kept(source) } : source);
+    }
+
+    async function findTopics(fileId) {
+        const source = state.sources.find(item => item.file_id === fileId);
+        try {
+            const data = await api(`/api/anki/sources/${encodeURIComponent(fileId)}/topics`, { method: 'POST' });
+            await finishSource({ id: data.job_id, kind: 'topics', name: source.filename });
+            show('setup');
+            els.sources.querySelector(`.anki-chapters[data-source="${CSS.escape(fileId)}"] summary`)?.focus();
+        } catch (e) {
+            jobFailed(e, 'setup');
+        }
+    }
+
+    async function finishSimilar(job) {
+        const { groups } = await trackJob(job);
+        state.similar = groups.map(group => group.map(index => job.ids[index]));
+        resetView();
+        if (similarGroups().length) Object.assign(view, { filter: 'similar' });
+        else notify('success', 'anki_similar_none');
+        state.mode = 'edit';
+        show('review');
+    }
+
+    async function findSimilar() {
+        try {
+            const cards = state.cards.map(({ front, back, text }) => ({ front, back, text }));
+            const data = await api('/api/anki/similar', { json: { cards } });
+            await finishSimilar({ id: data.job_id, kind: 'similar', ids: state.cards.map(card => card.id) });
+        } catch (e) {
+            jobFailed(e, 'review');
+        }
     }
 
     async function runOcr() {
@@ -485,7 +550,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             for (const source of ocrSources()) {
                 const data = await api(`/api/anki/sources/${encodeURIComponent(source.file_id)}/ocr`, { json: { options } });
-                await finishOcr({ id: data.job_id, kind: 'ocr', name: source.filename });
+                await finishSource({ id: data.job_id, kind: 'ocr', name: source.filename });
             }
             show('setup');
             notify('success', 'anki_ocr_done');
@@ -608,11 +673,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const isOwn = card => !card.source?.file;
     const chaptersOf = () => [...new Set(state.cards.map(card => card.source?.chapter).filter(Boolean))];
 
+    function similarGroups() {
+        const cards = new Map(state.cards.map(card => [card.id, card]));
+        return state.similar.map(ids => ids.map(id => cards.get(id)).filter(Boolean)).filter(group => group.length > 1);
+    }
+
     function filterCards(filter) {
         if (filter === 'new') return state.cards.filter(card => card.fresh);
         if (filter === 'key') return state.cards.filter(card => card.weight === 3);
         if (filter === 'check') return state.cards.filter(card => card.visual || card.weak);
         if (filter === 'own') return state.cards.filter(isOwn);
+        if (filter === 'similar') return similarGroups().flat();
         if (filter.startsWith('chapter:')) return state.cards.filter(card => card.source?.chapter === filter.slice(8));
         return state.cards;
     }
@@ -631,7 +702,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderToolbar() {
         const options = [['all', t('anki_filter_all', { count: state.cards.length })]];
-        for (const kind of ['new', 'key', 'check', 'own']) {
+        for (const kind of ['new', 'similar', 'key', 'check', 'own']) {
             const count = filterCards(kind).length;
             if (count) options.push([kind, t(`anki_filter_${kind}`, { count })]);
         }
@@ -743,12 +814,19 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
     }
 
+    function withGroup(card, index, shown) {
+        if (view.filter !== 'similar') return renderCard(card);
+        const groupOf = item => similarGroups().findIndex(group => group.includes(item));
+        if (index && groupOf(shown[index - 1]) === groupOf(card)) return renderCard(card);
+        return `<div class="anki-group"><span>${escapeHtml(t('anki_similar_group'))}</span><button type="button" class="btn btn-ghost btn-small" data-keep="${card.id}">${escapeHtml(t('anki_similar_keep'))}</button></div>${renderCard(card)}`;
+    }
+
     function renderList() {
         const cards = visibleCards();
         view.page = Math.max(0, Math.min(Math.ceil(cards.length / PAGE_SIZE) - 1, view.page));
         const shown = cards.slice(view.page * PAGE_SIZE, (view.page + 1) * PAGE_SIZE);
         const empty = t(state.cards.length ? 'anki_no_match' : 'anki_no_cards');
-        els.cards.innerHTML = shown.length ? shown.map(renderCard).join('') : `<div class="anki-note"><span>${escapeHtml(empty)}</span></div>`;
+        els.cards.innerHTML = shown.length ? shown.map(withGroup).join('') : `<div class="anki-note"><span>${escapeHtml(empty)}</span></div>`;
         els.cards.querySelectorAll('textarea').forEach(fit);
         renderPagers(cards.length);
         AnkiMath.paint(els.cards);
@@ -936,8 +1014,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function waitForCards(id) {
+        const poller = jobPoller(id);
         for (;;) {
-            const data = await api(`/api/anki/jobs/${encodeURIComponent(id)}`);
+            const data = await poller();
             if (data.status === 'completed') return data.result.cards;
             if (data.status !== 'processing') throw new ApiError(data.error?.code, data.error?.details);
             await new Promise(resolve => setTimeout(resolve, POLL_MS));
@@ -1039,6 +1118,10 @@ document.addEventListener('DOMContentLoaded', () => {
         renderSources();
         save();
     });
+    els.sources.addEventListener('click', e => {
+        const button = e.target.closest('[data-topics]');
+        if (button) findTopics(button.dataset.topics);
+    });
     els.sources.addEventListener('change', e => {
         const box = e.target.closest('.anki-chapters');
         const source = state.sources.find(item => item.file_id === box?.dataset.source);
@@ -1121,6 +1204,12 @@ document.addEventListener('DOMContentLoaded', () => {
         saveSoon();
     });
     els.cards.addEventListener('click', e => {
+        const keep = e.target.closest('[data-keep]')?.dataset.keep;
+        if (keep) {
+            state.similar = state.similar.filter(ids => !ids.map(String).includes(keep));
+            renderReview();
+            return save();
+        }
         const id = e.target.closest('[data-id]')?.dataset.id;
         if (!id) return;
         if (e.target.closest('[data-delete]')) deleteCard(id);
@@ -1154,6 +1243,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const gap = state.coverage[group].gaps[number];
         AnkiPages.showSource(gap, gap.text);
     });
+    $('ankiFindSimilar').addEventListener('click', findSimilar);
     $('ankiFillGaps').addEventListener('click', () => generate('auto', true, { only_gaps: true, instructions: '' }));
     els.cards.addEventListener('keydown', e => {
         const id = e.target.closest('[data-id]')?.dataset.id;
@@ -1255,12 +1345,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function resumeJob(job) {
         try {
-            if (job.kind === 'ocr') {
-                await finishOcr(job);
+            if (job.kind === 'ocr' || job.kind === 'topics') {
+                await finishSource(job);
                 show('setup');
-            } else await finishGeneration(job);
+            } else if (job.kind === 'similar') await finishSimilar(job);
+            else await finishGeneration(job);
         } catch (e) {
-            jobFailed(e, job.append ? 'review' : 'setup');
+            jobFailed(e, job.append || job.kind === 'similar' ? 'review' : 'setup');
         }
     }
 
@@ -1273,10 +1364,10 @@ document.addEventListener('DOMContentLoaded', () => {
             history.replaceState(null, '', location.pathname);
             return openDeck(query.get('deck'));
         }
-        const handoff = query.get('job') ? { job_id: query.get('job') } : query.get('file') ? { file_id: query.get('file') } : null;
-        if (handoff) {
-            if (handoff.file_id) {
-                try { handoff.chapters = JSON.parse(sessionStorage.getItem(CHAPTERS_KEY)); } catch (e) {}
+        const handoffs = query.get('job') ? [{ job_id: query.get('job') }] : (query.get('file') || '').split(',').filter(Boolean).map(id => ({ file_id: id }));
+        if (handoffs.length) {
+            if (handoffs.length === 1 && handoffs[0].file_id) {
+                try { handoffs[0].chapters = JSON.parse(sessionStorage.getItem(CHAPTERS_KEY)); } catch (e) {}
                 sessionStorage.removeItem(CHAPTERS_KEY);
             }
             history.replaceState(null, '', location.pathname);
@@ -1285,13 +1376,10 @@ document.addEventListener('DOMContentLoaded', () => {
             Object.assign(state, blank());
             show('setup');
             els.drop.classList.add('uploading');
-            try {
-                addSource(await api('/api/anki/sources', { json: handoff }));
-            } catch (e) {
-                showAlert(e.code, e.details);
-            } finally {
-                els.drop.classList.remove('uploading');
+            for (const json of handoffs) {
+                try { addSource(await api('/api/anki/sources', { json })); } catch (e) { showAlert(e.code, e.details); }
             }
+            els.drop.classList.remove('uploading');
             return;
         }
         await refreshSources();

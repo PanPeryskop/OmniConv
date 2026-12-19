@@ -1,7 +1,7 @@
 import os
 import threading
 import time
-from flask import jsonify, current_app, has_request_context
+from flask import jsonify, current_app, has_request_context, request
 
 from ..services.formats import describe_file
 from ..utils.client import client_id
@@ -27,6 +27,16 @@ class JobStore(dict):
 
 
 conversion_jobs = JobStore()
+
+def json_body():
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
+def text_field(data, key, limit):
+    value = data.get(key)
+    return value.strip()[:limit].strip() if isinstance(value, str) else ''
+
 
 def api_response(data=None, error=None, success=True):
     if error and error.get('message'):

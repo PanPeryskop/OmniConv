@@ -13,6 +13,7 @@ from .agent_providers import FENCE_RE, LMSTUDIO_TIMEOUT, StepStopped, check_sche
 from . import anki_bold, anki_gaps, anki_scope, anki_visual, anki_words
 from .anki_source import AnkiError, letters
 from .llm import LLMService
+from .llm_queue import MODEL_QUEUE, TurnCancelled
 
 logger = logging.getLogger(__name__)
 
@@ -559,7 +560,8 @@ class CardGenerator:
             'response_format': output, 'reasoning_effort': 'none',
         }
         try:
-            with LLMService.using(model):
+            size, slots = len(system) + len(user), service.parallel_requests(model)
+            with MODEL_QUEUE.turn(model, self, size, slots, lambda: self.stopped or self.finishing, lambda queued: self.on_progress(queued=queued)):
                 loaded = service.loaded_instances()
                 if loaded is not None and all(key != model for key, _ in loaded):
                     self.on_progress(phase='loading')
@@ -575,7 +577,7 @@ class CardGenerator:
                             logger.warning('Anki model request failed with HTTP %s', response.status_code)
                             raise AnkiError('err_anki_model_failed', 'The model could not answer', model=model)
                         return self.read(response, model, on_text)
-        except StepStopped as e:
+        except (StepStopped, TurnCancelled) as e:
             raise AnkiError('err_cancelled', 'Cancelled') from e
         except requests.ConnectionError as e:
             raise AnkiError('err_anki_llm_offline', 'LM Studio is not available') from e
@@ -626,6 +628,16 @@ class CardGenerator:
             if scope:
                 return (*anki_scope.apply_scope(sources, scope), scope['terms'])
         raise AnkiError('err_anki_scope_failed', 'The instructions could not be understood')
+
+    def find_topics(self, source):
+        system, user = anki_scope.topics_prompt(source)
+        for _attempt in range(2):
+            self.check_cancelled()
+            self.on_progress(phase='topics')
+            topics = anki_scope.parse_topics(self.request(anki_scope.TOPICS_FORMAT, system, user, 1500, lambda *_: self.on_progress(phase='topics')), source)
+            if topics:
+                return topics
+        raise AnkiError('err_anki_topics_failed', 'No separate topics were found')
 
     def parallel(self):
         service = LLMService()

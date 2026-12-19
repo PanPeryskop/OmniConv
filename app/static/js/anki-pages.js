@@ -39,7 +39,7 @@ const AnkiPages = (() => {
             <div class="anki-dialog-body" data-body></div>
         `;
         dialog.setAttribute('aria-labelledby', 'ankiDialogTitle');
-        document.getElementById('ankiApp').appendChild(dialog);
+        document.querySelector('.anki-area').appendChild(dialog);
         dialog.addEventListener('click', e => {
             const step = e.target.closest('[data-step]');
             const crop = e.target.closest('[data-crop]');

@@ -15,7 +15,7 @@ OUTPUTS = {
     'video': ['mp4', 'mp3', 'gif', 'webm', 'mkv', 'mov', 'avi', 'wav', 'aac', 'ogg'],
     'image': ['jpg', 'png', 'webp', 'pdf', 'gif', 'bmp', 'tiff', 'ico', *OCR_TARGETS],
     'pdf': ['docx', 'txt', 'xlsx', 'images', 'md', 'html', 'epub', 'csv', 'cbz', *OCR_TARGETS],
-    'markdown': ['pdf', 'docx', 'html', 'txt'],
+    'markdown': ['pdf', 'docx', 'html', 'txt', 'epub'],
 }
 
 POPULAR = {
@@ -69,6 +69,7 @@ def open_targets(filename):
         'convert': group is not None,
         'compress': group in ('video', 'audio', 'image', 'pdf'),
         'anki': extension in SUPPORTED_FORMATS,
+        'chat': extension in SUPPORTED_FORMATS,
     }
     return [name for name, usable in targets.items() if usable]
 
