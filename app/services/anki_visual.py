@@ -12,6 +12,7 @@ GAP = 18
 IMAGE_WIDTH = 900
 MAX_GRAPHICS = 40
 MAX_PER_PAGE = 6
+LABEL_SHARE = 0.35
 CARDS_PER_GRAPHIC = 3
 CONTEXT_CHARS = 1500
 SCHEMA = {
@@ -49,7 +50,12 @@ def page_graphics(page):
     areas = [fitz.Rect(info['bbox']) & rect for info in page.get_image_info()]
     areas += [fitz.Rect(area) & rect for area in page.cluster_drawings()]
     areas = merged(area for area in areas if not area.is_empty and area.width > MARGIN and area.height > MARGIN)
-    labels = [fitz.Rect(word[:4]) for word in page.get_text('words')]
+    lines = {}
+    for word in page.get_text('words'):
+        key = word[5:7]
+        lines[key] = lines.get(key, fitz.Rect(word[:4])) | fitz.Rect(word[:4])
+    words = [fitz.Rect(word[:4]) for word in page.get_text('words')]
+    labels = words + [line for line in lines.values() if line.width < rect.width * LABEL_SHARE]
     found = []
     for area in areas:
         if not MIN_COVER <= area.get_area() / total <= MAX_COVER:

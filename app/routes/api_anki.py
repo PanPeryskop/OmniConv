@@ -360,7 +360,7 @@ def generate_cards():
     data = json_body()
     card_type, language, count = data.get('card_type', 'basic'), data.get('language', 'auto'), data.get('count', 20)
     mode, only_gaps = data.get('mode', 'thorough'), data.get('only_gaps') is True
-    reverse, visuals = data.get('reverse') is True, data.get('visuals') is True
+    reverse, visuals, occlusions = data.get('reverse') is True, data.get('visuals') is True, data.get('occlusions') is True
     if card_type not in CARD_TYPES or language not in LANGUAGES or mode not in MODES:
         raise AnkiError('err_anki_options', 'Unknown card type or language')
     if count == 'auto' or only_gaps:
@@ -384,7 +384,7 @@ def generate_cards():
             registry.progress(job['job_id'], job['progress'])
 
         generator.on_progress = report
-        return generator.generate(sources, card_type, language, count, existing, instructions, mode, done, only_gaps, reverse, visuals)
+        return generator.generate(sources, card_type, language, count, existing, instructions, mode, done, only_gaps, reverse, visuals, occlusions)
 
     deck = decks.owned(data['deck_id'], client_id()) if isinstance(data.get('deck_id'), str) else None
     return start_job('generate', generator, generate, deck=deck)
@@ -471,6 +471,26 @@ def source_page(file_id, page):
     return response
 
 
+@anki_bp.route('/anki/sources/<file_id>/labels', methods=['POST'])
+def find_labels(file_id):
+    source, data = owned_source(file_id), json_body()
+    kind, crop, page = source['anki']['kind'], anki_view.checked_crop(data.get('crop')), data.get('page')
+    if kind not in anki_source.OCR_KINDS or not crop or not isinstance(page, int) or isinstance(page, bool):
+        raise AnkiError('err_anki_options', 'Choose a picture first')
+    language = data.get('language') if data.get('language') in LANGUAGES else 'auto'
+    model = LLMService.anki_model()
+    sees = LLMService().model_status(model, max_age=2) == 'ok' and LLMService().sees_images(model) is not False
+    touch_file(file_id)
+    generator, path, index = CardGenerator(), source['input_path'], anki_view.page_number(kind, page)
+
+    def find(job):
+        generator.on_progress = lambda **values: job.update(values)
+        title, labels = generator.choose_labels(path, index, crop, language, anki_source.ocr_service(lambda *_: None), sees)
+        return {'title': title, 'labels': labels}
+
+    return start_job('labels', generator, find, input_path=path)
+
+
 def with_images(cards):
     if not isinstance(cards, list):
         return cards
@@ -524,7 +544,7 @@ def finish_job(job_id):
 
 
 def export_package(data, file_format):
-    cards = anki_export.checked_cards(with_images(data.get('cards')))
+    cards = anki_export.checked_cards(with_images(data.get('cards')), file_format != 'apkg')
     title = anki_export.deck_title(data.get('deck_name'))
     base = secure_filename(title) or 'fiszki'
     path = unique_output_base(str(current_app.config['OUTPUT_FOLDER']), base, 'anki', ('.apkg', '.csv')) + f'.{file_format}'

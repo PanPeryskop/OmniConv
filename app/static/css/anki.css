@@ -277,3 +277,17 @@ body.drag-over .anki-drop::after { border-color: var(--accent-primary); border-s
 }
 .anki-deck-open:hover { border-color: var(--border-default); background: var(--surface-glass-hover); }
 .anki-sound { width: 100%; margin-bottom: var(--space-4); }
+.anki-dialog-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-subtle); }
+.anki-dialog-foot:empty { display: none; }
+.anki-cover { position: absolute; box-sizing: border-box; padding: 0; border: 1px dashed #b45309; border-radius: 2px; background: rgba(255, 235, 162, 0.15); }
+button.anki-cover { cursor: pointer; }
+button.anki-cover:focus-visible { outline: 3px solid #2563eb; outline-offset: 1px; }
+.anki-cover.is-covered { border: 1px solid #212121; background: #ffeba2; }
+button.anki-cover.is-covered { background: rgba(255, 221, 87, 0.75); }
+.anki-cover.is-asked { border: 1px solid #212121; background: #ff8e8e; }
+.anki-cover.is-answer { border: 2px solid #ff8e8e; background: transparent; }
+.anki-cover.is-free { display: none; }
+.anki-covered { position: relative; display: inline-block; max-width: 100%; }
+.anki-covered img { display: block; max-width: 100%; }
+.anki-flip .anki-covered { display: block; width: fit-content; margin: var(--space-4) auto 0; }
+.anki-flip .anki-covered img { margin: 0; }

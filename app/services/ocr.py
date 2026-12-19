@@ -408,6 +408,9 @@ class OCRService(BaseConverter):
             items.append((text, float(score), (min(xs), min(ys), max(xs), max(ys))))
         return items
 
+    def read_boxes(self, image_path: str) -> list:
+        return self._rapid_raw(image_path, LAYOUT_QUALITY)
+
     @staticmethod
     def _orientation_quality(items) -> Tuple[float, float]:
         if not items:

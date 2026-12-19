@@ -10,8 +10,8 @@ from difflib import SequenceMatcher
 import requests
 
 from .agent_providers import FENCE_RE, LMSTUDIO_TIMEOUT, StepStopped, check_schema, stream_lines
-from . import anki_bold, anki_gaps, anki_scope, anki_visual, anki_words
-from .anki_source import AnkiError, letters
+from . import anki_bold, anki_gaps, anki_occlusion, anki_scope, anki_visual, anki_words
+from .anki_source import AnkiError, letters, ocr_service
 from .llm import LLMService
 from .llm_queue import MODEL_QUEUE, TurnCancelled
 
@@ -181,6 +181,8 @@ def card_front(card):
 
 
 def card_key(card):
+    if card.get('type') == 'occlusion':
+        return card['uid'], ''
     return normalized(card_front(card)), normalized(card.get('back') or '')
 
 
@@ -475,6 +477,11 @@ def card_id(card):
     return hashlib.sha256(body.encode()).hexdigest()[:16]
 
 
+def occlusion_id(card):
+    image = card['image']
+    return hashlib.sha256(f'{card["source"]["file"]}|{image["page"]}|{image["crop"]}'.encode()).hexdigest()[:16]
+
+
 def chunk_id(passages):
     return hashlib.sha256('|'.join(f'{p["file"]}:{p["unit"]}:{p["text"]}' for p in passages).encode()).hexdigest()[:12]
 
@@ -664,7 +671,7 @@ class CardGenerator:
         for future in futures:
             future.result()
 
-    def generate(self, sources, card_type, language, count=None, existing=(), instructions='', mode='thorough', done=(), only_gaps=False, reverse=False, visuals=False):
+    def generate(self, sources, card_type, language, count=None, existing=(), instructions='', mode='thorough', done=(), only_gaps=False, reverse=False, visuals=False, occlusions=False):
         instructions = TAG_RE.sub('', instructions).strip()
         auto, reverse = count is None, reverse and card_type == 'basic'
         scope, terms = [], []
@@ -739,9 +746,9 @@ class CardGenerator:
         if not self.finishing and not warning:
             self.check_words(session, language)
         skipped = 0
-        if visuals and not self.finishing and not warning:
+        if (visuals or occlusions) and not self.finishing and not warning:
             try:
-                skipped = self.read_graphics(session, sources, language, instructions)
+                skipped = self.read_graphics(session, sources, language, instructions, visuals, occlusions)
             except AnkiError as e:
                 if self.stopped:
                     raise
@@ -774,12 +781,27 @@ class CardGenerator:
         session.draft = False
         self.on_progress(cards_ready=len(session.cards))
 
-    def read_graphics(self, session, sources, language, instructions):
+    def choose_labels(self, path, index, crop, language, service, sees=True):
+        labels = anki_occlusion.find_labels(path, index, crop, service)
+        if not sees or not any(label['keep'] for label in labels):
+            return '', labels
+        user = [
+            {'type': 'text', 'text': anki_occlusion.listed(labels)},
+            {'type': 'image_url', 'image_url': {'url': anki_visual.image_url(path, index, crop)}},
+        ]
+        content = self.request(anki_occlusion.CHOICE_FORMAT, anki_occlusion.choice_prompt(language_target(language)), user, 700, lambda *_: False)
+        self.check_cancelled()
+        choice = anki_scope.parse_reply(content, anki_occlusion.CHOICE_SCHEMA)
+        if not choice:
+            return '', labels
+        return choice['title'].strip(), [{**label, 'keep': number in choice['labels']} for number, label in enumerate(labels, 1)]
+
+    def read_graphics(self, session, sources, language, instructions, visuals=True, occlusions=False):
         if LLMService().sees_images(LLMService.anki_model()) is False:
             raise AnkiError('err_anki_no_vision', 'The model cannot read images')
         self.on_progress(phase='graphics')
         found = [item for source in sources if source.get('path') for item in source_graphics(source)]
-        system = anki_visual.system_prompt(language_target(language))
+        system, service = anki_visual.system_prompt(language_target(language)), ocr_service(lambda *_: None)
 
         def read(item):
             source, segment, index, crop = item
@@ -793,6 +815,14 @@ class CardGenerator:
             ]
             image = {'file_id': source.get('id'), 'page': index + 1, 'crop': crop, 'side': 'front'}
             taken = []
+            if occlusions:
+                title, labels = self.choose_labels(source['path'], index, crop, language, service)
+                boxes = [{'box': label['box'], 'text': label['text']} for label in labels if label['keep']]
+                if title and len(boxes) >= anki_occlusion.MIN_LABELS:
+                    card = {'type': 'occlusion', 'front': title, 'back': '', 'boxes': boxes, 'hide_all': True, 'weight': 3, 'source': place, 'quote': '', 'visual': True, 'image': image}
+                    session.add_graphic({**card, 'uid': occlusion_id(card), 'weak': None})
+            if not visuals:
+                return
 
             def accept(raw):
                 if len(taken) < anki_visual.CARDS_PER_GRAPHIC:

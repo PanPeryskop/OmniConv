@@ -84,6 +84,7 @@
             <div class="anki-extras">
                 <label class="anki-check" id="ankiReverseRow"><input type="checkbox" id="ankiReverse"><span><span data-i18n="anki_reverse">Add reversed cards</span><span class="option-hint" data-i18n="anki_reverse_desc">For definitions: the description on the front, the term on the back.</span></span></label>
                 <label class="anki-check hidden" id="ankiVisualsRow"><input type="checkbox" id="ankiVisuals"><span><span data-i18n="anki_visuals">Add cards from charts and diagrams</span><span class="option-hint" data-i18n="anki_visuals_desc">The model reads the pictures. These cards are marked, because they cannot be checked against the text.</span></span></label>
+                <label class="anki-check hidden" id="ankiOcclusionsRow"><input type="checkbox" id="ankiOcclusions"><span><span data-i18n="anki_occlusions">Cover the labels on diagrams</span><span class="option-hint" data-i18n="anki_occlusions_desc">Each covered label becomes a card: you see the place and recall its name.</span></span></label>
             </div>
             <label class="field">
                 <span class="field-label" data-i18n="anki_instructions">Instructions (optional)</span>
@@ -177,6 +178,7 @@
             </label>
             <button type="button" class="btn btn-secondary" id="ankiMore" data-i18n="anki_more">Generate more</button>
             <button type="button" class="btn btn-ghost" id="ankiAdd" data-i18n="anki_add">Add my own card</button>
+            <button type="button" class="btn btn-ghost hidden" id="ankiCover" data-i18n="anki_cover_start">Cover labels</button>
         </div>
 
         <div class="panel anki-box">

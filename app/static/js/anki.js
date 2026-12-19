@@ -34,14 +34,14 @@ document.addEventListener('DOMContentLoaded', () => {
         position: $('ankiPosition'), moreCount: $('ankiMoreCount'), deck: $('ankiDeck'),
         toolbar: $('ankiToolbar'), search: $('ankiSearch'), filter: $('ankiFilter'), pagers: document.querySelectorAll('[data-pager]'),
         byChapter: $('ankiByChapter'), amount: $('ankiAmount'), countField: $('ankiCountField'), pace: $('ankiPace'), paceField: $('ankiPaceField'),
-        estimate: $('ankiEstimate'), reverse: $('ankiReverse'), visuals: $('ankiVisuals'), live: $('ankiLive'), coverage: $('ankiCoverage'), decks: $('ankiDecks'), deckList: $('ankiDeckList')
+        estimate: $('ankiEstimate'), reverse: $('ankiReverse'), visuals: $('ankiVisuals'), occlusions: $('ankiOcclusions'), live: $('ankiLive'), coverage: $('ankiCoverage'), decks: $('ankiDecks'), deckList: $('ankiDeckList')
     };
 
     const instructionFields = document.querySelectorAll('[data-instructions]');
 
     const blank = () => ({
         sources: [], text: '', instructions: '', type: 'basic', language: 'auto', count: 20,
-        amount: 'auto', pace: 'thorough', reverse: false, visuals: false, coverage: [], resume: null, live: null,
+        amount: 'auto', pace: 'thorough', reverse: false, visuals: false, occlusions: false, coverage: [], resume: null, live: null,
         cards: [], similar: [], cardType: 'basic', notes: [], deck: '', deckId: null, byChapter: true, view: 'setup', mode: 'edit', job: null
     });
     const state = blank();
@@ -248,6 +248,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }, state.text.trim().length);
     }
 
+    const LABEL_SECONDS = 4;
     const graphicPages = () => state.sources.reduce((sum, source) => sum + (source.kind === 'image' ? 1 : (source.visual_pages || []).length), 0);
 
     function learnedRates() {
@@ -263,7 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!size) return 0;
         const rate = learnedRates()[state.amount === 'auto' ? state.pace : 'manual'];
         const base = state.amount === 'auto' ? workSize(size) * rate : Math.max(size * 0.3, Number(state.count) * rate);
-        return START_SECONDS + base + (state.visuals ? graphicPages() * GRAPHIC_SECONDS : 0);
+        return START_SECONDS + base + ((state.visuals ? GRAPHIC_SECONDS : 0) + (state.occlusions ? LABEL_SECONDS : 0)) * graphicPages();
     }
 
     function learnRate(job, result) {
@@ -280,6 +281,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (seconds < 55) i18n.set(els.estimate, 'anki_estimate_seconds', { seconds: Math.max(10, Math.round(seconds / 10) * 10) });
         else i18n.set(els.estimate, 'anki_estimate_minutes', { minutes: Math.round(seconds / 60) });
         $('ankiVisualsRow').classList.toggle('hidden', !graphicPages());
+        $('ankiOcclusionsRow').classList.toggle('hidden', !graphicPages());
     }
 
     function pageList(pages) {
@@ -306,6 +308,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <p class="anki-source-name" title="${escapeHtml(source.filename)}">${escapeHtml(source.filename)}</p>
                     <p class="anki-source-meta">${escapeHtml(sourceMeta(source))}</p>
                 </div>
+                ${pictured(source) ? `<button type="button" class="btn btn-ghost btn-small" data-cover="${escapeHtml(source.file_id)}">${escapeHtml(t('anki_cover_start'))}</button>` : ''}
                 ${source.status === 'needs_speech' ? `<button type="button" class="btn btn-secondary btn-small" data-speech="${escapeHtml(source.file_id)}">${escapeHtml(t('anki_speech_run'))}</button>` : ''}
                 <button type="button" class="icon-btn danger" data-remove="${escapeHtml(source.file_id)}" aria-label="${escapeHtml(t('anki_remove_source', { name: source.filename }))}">${REMOVE_ICON}</button>
             </div>
@@ -353,6 +356,7 @@ document.addEventListener('DOMContentLoaded', () => {
         $('ankiReverseRow').classList.toggle('hidden', state.type !== 'basic');
         els.reverse.checked = state.reverse;
         els.visuals.checked = state.visuals;
+        els.occlusions.checked = state.occlusions;
         renderDecks();
         els.toReview.classList.toggle('hidden', !state.cards.length);
         if (state.cards.length) i18n.set(els.toReview, 'anki_to_review', { count: state.cards.length });
@@ -558,9 +562,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function findSimilar() {
         try {
-            const cards = state.cards.map(({ front, back, text }) => ({ front, back, text }));
+            const compared = state.cards.filter(card => card.type !== 'occlusion');
+            const cards = compared.map(({ front, back, text }) => ({ front, back, text }));
             const data = await api('/api/anki/similar', { json: { cards } });
-            await finishSimilar({ id: data.job_id, kind: 'similar', ids: state.cards.map(card => card.id) });
+            await finishSimilar({ id: data.job_id, kind: 'similar', ids: compared.map(card => card.id) });
         } catch (e) {
             jobFailed(e, 'review');
         }
@@ -651,8 +656,8 @@ document.addEventListener('DOMContentLoaded', () => {
             file_ids: state.sources.map(source => source.file_id), text: state.text, text_name: t('anki_text_name'),
             chapters: Object.fromEntries(state.sources.filter(source => source.selected).map(source => [source.file_id, source.selected])),
             card_type: cardType, language: state.language, count, instructions: state.instructions, mode: state.pace,
-            reverse: state.reverse, visuals: state.visuals && !append,
-            existing: append ? state.cards.concat(changes.flatMap(change => (change.kind === 'delete' ? change.cards : []))).map(({ front, back, text, quote, source }) => ({ front, back, text, quote, source })) : [],
+            reverse: state.reverse, visuals: state.visuals && !append, occlusions: state.occlusions && !append,
+            existing: append ? state.cards.concat(changes.flatMap(change => (change.kind === 'delete' ? change.cards : []))).filter(card => card.type !== 'occlusion').map(({ front, back, text, quote, source }) => ({ front, back, text, quote, source })) : [],
             ...extra
         };
         hideAlert();
@@ -666,7 +671,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await api('/api/anki/generate', { json: { ...payload, deck_id: deckId } });
             const job = {
                 id: data.job_id, kind: 'generate', append, cardType, gaps: payload.only_gaps === true, amount: count === 'auto' ? 'auto' : 'manual',
-                pace: state.pace, visuals: payload.visuals, size: materialChars() / 1000, deckId
+                pace: state.pace, visuals: payload.visuals || payload.occlusions, size: materialChars() / 1000, deckId
             };
             if (append) state.deckId = deckId;
             else putDeck(deckId, { ...draft, job }).catch(() => {});
@@ -689,6 +694,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function fieldsOf(card) {
+        if (card.type === 'occlusion') return [['front', 'anki_cover_name'], ['back', 'anki_cover_extra']];
         return card.type === 'cloze' ? [['text', 'anki_cloze_text']] : [['front', 'anki_front'], ['back', 'anki_back_side']];
     }
 
@@ -747,6 +753,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function summaryHtml(card) {
+        if (card.type === 'occlusion') return [escapeHtml(card.front || t('anki_cover_title')), escapeHtml(card.boxes.map(item => item.text).filter(Boolean).join(', '))];
         if (card.type !== 'cloze') return [escapeHtml(card.front), escapeHtml(card.back)];
         return [escapeHtml(card.text).replace(CLOZE, '<mark>$2</mark>'), ''];
     }
@@ -765,8 +772,13 @@ document.addEventListener('DOMContentLoaded', () => {
         return `<div class="anki-card-source"><p>${source} ${open}</p>${card.quote ? `<blockquote ${open ? 'data-place' : ''}>${escapeHtml(card.quote)}</blockquote>` : ''}${card.visual ? `<p class="anki-warning">${escapeHtml(t('anki_visual_warning'))}</p>` : ''}</div>`;
     }
 
+    const coveredHtml = (card, name) => `<span class="anki-covered"><img src="${escapeHtml(AnkiPages.cropUrl(card.image, 900))}" alt="${escapeHtml(t('anki_image_alt'))}">${AnkiPages.coversHtml(card.boxes, name)}</span>`;
+
     function imageHtml(card) {
         if (!card.image) return '';
+        if (card.type === 'occlusion') {
+            return `<figure class="anki-figure">${coveredHtml(card)}<figcaption><button type="button" class="btn btn-ghost btn-small" data-cover-edit>${escapeHtml(t('anki_cover_edit'))}</button></figcaption></figure>`;
+        }
         const sides = ['front', 'back'].map(side => `<button type="button" data-side="${side}" aria-pressed="${card.image.side === side}">${escapeHtml(t(`anki_image_${side}`))}</button>`).join('');
         return `
             <figure class="anki-figure">
@@ -780,6 +792,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function actionsHtml(card) {
+        if (card.type === 'occlusion') return '';
         const working = busy.get(card.id);
         const actions = card.quote ? ACTIONS : ACTIONS.filter(action => action !== 'similar');
         const buttons = actions.map(action => `<button type="button" class="btn btn-ghost btn-small" data-action="${action}" ${working ? 'disabled' : ''}>${escapeHtml(t(`anki_action_${action}`))}</button>`).join('');
@@ -808,8 +821,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function badgesHtml(card) {
-        const badges = [card.visual && 'anki_badge_visual', card.reversed && 'anki_badge_reversed'].filter(Boolean);
-        return badges.map(key => `<span class="anki-badge">${escapeHtml(t(key))}</span>`).join('');
+        const covers = card.type === 'occlusion' ? `<span class="anki-badge">${escapeHtml(t('anki_cover_badge', { count: card.boxes.length }))}</span>` : '';
+        const badges = [card.visual && card.type !== 'occlusion' && 'anki_badge_visual', card.reversed && 'anki_badge_reversed'].filter(Boolean);
+        return covers + badges.map(key => `<span class="anki-badge">${escapeHtml(t(key))}</span>`).join('');
     }
 
     function renderCard(card) {
@@ -948,6 +962,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderCoverage();
         els.mode.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', button.dataset.mode === state.mode));
         renderToolbar();
+        $('ankiCover').classList.toggle('hidden', !state.sources.some(pictured));
         const previewing = state.mode === 'preview' && visibleCards().length > 0;
         els.cards.classList.toggle('hidden', previewing);
         els.preview.classList.toggle('hidden', !previewing);
@@ -957,6 +972,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function previewCards() {
         return visibleCards().flatMap(card => {
+            if (card.type === 'occlusion') return card.boxes.map((_, number) => ({ card, number }));
             if (card.type !== 'cloze') return [{ card }];
             const numbers = [...new Set([...card.text.matchAll(CLOZE)].map(match => Number(match[1])))].sort((a, b) => a - b);
             return (numbers.length ? numbers : [null]).map(number => ({ card, number }));
@@ -983,7 +999,11 @@ document.addEventListener('DOMContentLoaded', () => {
         els.flipSide.textContent = t(flipped ? 'anki_answer' : 'anki_flip');
         els.flipFront.innerHTML = cloze ? clozeHtml(card.text, number, flipped) : escapeHtml(card.front);
         els.flipBack.textContent = cloze ? '' : card.back;
-        if (card.image) {
+        if (card.type === 'occlusion') {
+            const name = index => (index === number ? (flipped ? 'is-answer' : 'is-asked') : card.hide_all ? 'is-covered' : 'is-free');
+            els.flipFront.insertAdjacentHTML('beforeend', coveredHtml(card, name));
+            els.flipBack.textContent = [card.boxes[number].text, card.back].filter(Boolean).join('\n');
+        } else if (card.image) {
             const side = !cloze && card.image.side === 'front' ? els.flipFront : els.flipBack;
             side.insertAdjacentHTML('beforeend', `<img src="${escapeHtml(AnkiPages.cropUrl(card.image, 900))}" alt="${escapeHtml(t('anki_image_alt'))}">`);
         }
@@ -1099,6 +1119,30 @@ document.addEventListener('DOMContentLoaded', () => {
         save();
     }
 
+    async function editCover(id) {
+        const card = state.cards.find(item => item.id === id);
+        const made = await AnkiPages.coverLabels(card.image, card);
+        if (!made) return;
+        Object.assign(card, { boxes: made.boxes, hide_all: made.hide_all });
+        renderList();
+        save();
+    }
+
+    async function coverPicture(source) {
+        const picked = await AnkiPages.pickImage(source.file_id, source.visual_pages?.[0]);
+        const made = picked && await AnkiPages.coverLabels(picked);
+        if (!made) return;
+        const id = newId();
+        state.cards.push({
+            id, uid: `own-${id}`, type: 'occlusion', front: made.title, back: '', boxes: made.boxes, hide_all: made.hide_all,
+            image: { ...picked, side: 'front' }, source: { file: source.filename, file_id: source.file_id, page: source.kind === 'pdf' ? picked.page : null, unit: picked.page }
+        });
+        state.mode = 'edit';
+        show('review');
+        focusCard(id);
+        save();
+    }
+
     async function exportCards(format) {
         hideAlert();
         await saveDeck();
@@ -1108,7 +1152,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await api('/api/anki/export', {
                 json: {
                     format, deck_id: state.deckId, deck_name: state.deck, ui_language: i18n.currentLang, by_chapter: state.byChapter,
-                    cards: state.cards.map(({ type, front, back, text, source, uid, weight, visual, image }) => ({ type, front, back, text, source, uid, weight, visual, image: format === 'apkg' ? image : null }))
+                    cards: state.cards.map(({ type, front, back, text, source, uid, weight, visual, boxes, hide_all, image }) => ({ type, front, back, text, source, uid, weight, visual, boxes, hide_all, image: format === 'apkg' ? image : null }))
                 }
             });
             const link = document.createElement('a');
@@ -1144,6 +1188,8 @@ document.addEventListener('DOMContentLoaded', () => {
     els.sources.addEventListener('click', e => {
         const recording = e.target.closest('[data-speech]');
         if (recording) return transcribe(recording.dataset.speech);
+        const picture = e.target.closest('[data-cover]');
+        if (picture) return coverPicture(sourceOf(picture.dataset.cover));
         const button = e.target.closest('[data-topics]');
         if (button) findTopics(button.dataset.topics);
     });
@@ -1186,6 +1232,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
     els.reverse.addEventListener('change', () => { state.reverse = els.reverse.checked; save(); });
+    els.occlusions.addEventListener('change', () => { state.occlusions = els.occlusions.checked; renderEstimate(); save(); });
     els.visuals.addEventListener('change', () => { state.visuals = els.visuals.checked; renderEstimate(); save(); });
     els.language.addEventListener('change', () => { state.language = els.language.value; save(); });
     els.count.addEventListener('input', () => { state.count = els.count.value; renderEstimate(); saveSoon(); });
@@ -1240,6 +1287,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.target.closest('[data-delete]')) deleteCard(id);
         else if (e.target.closest('[data-next-card]')) openNext(id);
         else if (e.target.closest('[data-action]')) revise(id, e.target.closest('[data-action]').dataset.action);
+        else if (e.target.closest('[data-cover-edit]')) editCover(id);
         else if (e.target.closest('[data-image-add]')) addImage(id);
         else if (e.target.closest('[data-image-remove]')) changeImage(id, null);
         else if (e.target.closest('[data-side]')) changeImage(id, e.target.closest('[data-side]').dataset.side);
@@ -1311,6 +1359,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const count = readCount(els.moreCount);
         if (count) generate(count, true);
     });
+    $('ankiCover').addEventListener('click', () => coverPicture(state.sources.find(pictured)));
     $('ankiAdd').addEventListener('click', () => {
         const id = newId();
         const fields = state.cardType === 'cloze' ? { text: '' } : { front: '', back: '' };
