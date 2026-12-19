@@ -1,10 +1,14 @@
 import json
 import os
+import tempfile
 import unittest
+import zipfile
+from pathlib import Path
 from unittest import mock
 
 from app.services.settings import settings
 from app.utils import network
+from app.utils.firefox_extension import newest_signed
 from app.utils.network import access, extensions, lan_server
 from app.utils.remote import RemoteAddressError, check_remote_url
 from tests.test_anki import AppCase
@@ -61,6 +65,24 @@ class AccessTest(AppCase):
         self.assertEqual(allowed, {'allowed': 2, 'waiting': False})
         self.assertEqual(send(OTHER_EXTENSION).status_code, 200)
         self.assertEqual(self.client.post('/api/settings/extensions', json={}).get_json()['data']['extensions']['allowed'], 0)
+
+    def test_newest_signed_extension_is_offered(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(self.app.config, BASE_DIR=Path(folder)):
+            self.assertIsNone(self.client.get('/api/settings').get_json()['data']['extension_version'])
+            self.assertEqual(self.client.get('/omniconv.xpi').status_code, 404)
+            built = Path(folder) / 'extensions' / 'firefox' / 'web-ext-artifacts'
+            built.mkdir(parents=True)
+            for version, signed in (('1.9.0', True), ('1.10.0', True), ('2.0.0', False)):
+                with zipfile.ZipFile(built / f'x-{version}.xpi', 'w') as archive:
+                    archive.writestr('manifest.json', json.dumps({'version': version}))
+                    if signed:
+                        archive.writestr('META-INF/mozilla.rsa', 'x')
+            (built / 'broken.xpi').write_bytes(b'not a zip')
+            self.assertEqual(newest_signed(folder)[1].name, 'x-1.10.0.xpi')
+            self.assertEqual(self.client.get('/api/settings').get_json()['data']['extension_version'], '1.10.0')
+            response = self.client.get('/omniconv.xpi')
+            self.assertEqual((response.mimetype, response.headers.get('Content-Disposition', '').split(';')[0]), ('application/x-xpinstall', 'inline'))
+            response.close()
 
     def test_other_devices_are_blocked_by_default(self):
         response = self.phone.get('/api/jobs', environ_overrides=PHONE)

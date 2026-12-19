@@ -26,7 +26,7 @@ const PREFS = {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function startFirefox({ headless = true, settings = {}, prefs: extra = {} } = {}) {
+async function startFirefox({ headless = true, settings = {}, prefs: extra = {}, extension = true } = {}) {
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'omniconv-firefox-'));
     const downloads = path.join(profile, 'downloads');
     fs.mkdirSync(downloads);
@@ -71,7 +71,7 @@ async function startFirefox({ headless = true, settings = {}, prefs: extra = {} 
 
     await send('session.new', { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
     await send('session.subscribe', { events: ['log.entryAdded'] });
-    await send('webExtension.install', { extensionData: { type: 'path', path: EXTENSION } });
+    if (extension) await send('webExtension.install', { extensionData: { type: 'path', path: EXTENSION } });
 
     const contexts = async () => (await send('browsingContext.getTree', { maxDepth: 0 })).contexts;
 
@@ -146,6 +146,7 @@ async function startFirefox({ headless = true, settings = {}, prefs: extra = {} 
         fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
     }
 
+    if (!extension) return { send, open, stop, logs, tabOf: tab };
     const base = `moz-extension://${UUID}`;
     const options = await findTab(url => url.startsWith(base), 8000).catch(() => null) || await open(`${base}/options.html`);
     await options.run(async values => browser.storage.local.set({ settings: values }), settings);

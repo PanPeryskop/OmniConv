@@ -108,7 +108,7 @@ Devices in your Tailscale network connect without the code, at `http://<tailscal
 
 **Install on a phone:** Android installs only pages with an `https` address. Run `tailscale serve --bg 5000` on the computer with OmniConv, then open the address from **Settings → OmniConv as an app** (there is a QR code) on the phone and choose **Install**. On an iPhone use Share → Add to Home Screen in Safari.
 
-The first Firefox extension that connects on this computer is remembered; another one has to be allowed in **Settings**. The extension takes the access code in its options when OmniConv runs on another device. It sends login cookies only to `localhost` or to an HTTPS server.
+To add the extension, open **Settings** in Firefox on a computer and click **Add to Firefox**. The first Firefox extension that connects on this computer is remembered; another one has to be allowed in **Settings**. The extension takes the access code in its options when OmniConv runs on another device. It sends login cookies only to `localhost` or to an HTTPS server.
 
 ---
 

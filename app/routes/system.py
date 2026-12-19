@@ -3,10 +3,11 @@ import os
 import subprocess
 import sys
 
-from flask import Blueprint, current_app, redirect, render_template, request
+from flask import Blueprint, abort, current_app, redirect, render_template, request, send_file
 
 from ..services.job_registry import registry
 from ..services.settings import RETENTION_CHOICES, new_access_code, settings
+from ..utils.firefox_extension import MIMETYPE, newest_signed
 from ..utils.network import ACCESS_COOKIE, ACCESS_MAX_AGE, access, extensions, get_local_ip, lan_server, refresh_tailnet_access, tailnet_address, tailnet_sites
 from .api_common import api_response, json_body
 
@@ -119,6 +120,7 @@ def settings_state():
         'retention_choices': list(RETENTION_CHOICES),
         'results_folder': str(current_app.config['OUTPUT_FOLDER']) if is_local_request() else None,
         'extensions': extensions.state() if is_local_request() else None,
+        'extension_version': newest_signed(current_app.config['BASE_DIR'])[0],
         'lm_studio': {
             'online': service.available_models(max_age=5) is not None,
             'models': [{'roles': roles, 'model': model, 'status': service.model_status(model)} for model, roles in models.items()],
@@ -155,6 +157,14 @@ def update_extensions():
     else:
         extensions.forget()
     return api_response(data=settings_state())
+
+
+@system_bp.route('/omniconv.xpi', methods=['GET'])
+def firefox_extension():
+    _version, path = newest_signed(current_app.config['BASE_DIR'])
+    if not path:
+        abort(404)
+    return send_file(path, mimetype=MIMETYPE, max_age=0)
 
 
 @system_bp.route('/api/settings/open-results', methods=['POST'])

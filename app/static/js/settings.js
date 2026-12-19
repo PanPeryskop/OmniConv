@@ -2,6 +2,7 @@
     const $ = id => document.getElementById(id);
     let data = null;
     let capabilities = null;
+    const desktopFirefox = /Firefox\//.test(navigator.userAgent) && !/Android|Mobile|Tablet/.test(navigator.userAgent) && matchMedia('(any-pointer: fine)').matches;
 
     function clearStored(confirmKey, doneKey, clear) {
         if (!confirm(t(confirmKey))) return;
@@ -63,7 +64,12 @@
 
     function renderExtensions() {
         const extensions = data?.extensions;
-        $('extensionRow').classList.toggle('hidden', !extensions || !(extensions.allowed || extensions.waiting));
+        const known = Boolean(extensions && (extensions.allowed || extensions.waiting));
+        const installable = Boolean(data?.extension_version) && desktopFirefox && window.isSecureContext;
+        $('extensionPanel').classList.toggle('hidden', !known && !installable);
+        $('extensionInstallRow').classList.toggle('hidden', !installable);
+        $('extensionRow').classList.toggle('hidden', !known);
+        if (installable) i18n.set($('extensionInstallHint'), 'settings_extension_install_desc', { version: data.extension_version });
         if (!extensions) return;
         i18n.set($('extensionHint'), extensions.waiting ? 'settings_extension_waiting' : 'settings_extension_allowed');
         i18n.set($('extensionAction'), extensions.waiting ? 'settings_extension_allow' : 'settings_extension_forget');

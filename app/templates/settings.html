@@ -55,9 +55,20 @@
             <button type="button" class="btn btn-outline hidden" data-install data-i18n="install_button">Install</button>
         </div>
         <div class="qr-container install-qr hidden" id="installQr"></div>
+    </div>
+
+    <div class="panel settings-panel hidden" id="extensionPanel">
+        <h2 class="section-label" data-i18n="settings_extension">Firefox extension</h2>
+        <div class="settings-row hidden" id="extensionInstallRow">
+            <div>
+                <strong data-i18n="settings_extension_install">OmniConv in Firefox</strong>
+                <span class="settings-hint" id="extensionInstallHint"></span>
+            </div>
+            <a class="btn btn-outline" id="extensionInstall" href="/omniconv.xpi" data-i18n="settings_extension_add">Add to Firefox</a>
+        </div>
         <div class="settings-row hidden" id="extensionRow">
             <div>
-                <strong data-i18n="settings_extension">Firefox extension</strong>
+                <strong data-i18n="settings_extension_access">Access to OmniConv</strong>
                 <span class="settings-hint" id="extensionHint"></span>
             </div>
             <button type="button" class="btn btn-outline" id="extensionAction"></button>
