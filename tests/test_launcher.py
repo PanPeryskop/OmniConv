@@ -79,7 +79,8 @@ class LauncherTest(unittest.TestCase):
             self.assertEqual(process.returncode, 0, errors)
 
     def test_tray_texts_exist_in_both_languages(self):
-        self.assertEqual(set(run.TEXTS['pl']), set(run.TEXTS['en']))
+        for language in ('pl', 'de'):
+            self.assertEqual(set(run.TEXTS[language]), set(run.TEXTS['en']), language)
 
 
 if __name__ == '__main__':

@@ -96,17 +96,44 @@ TEXTS = {
         'autostart_failed': 'Could not change the autostart setting.',
         'server_failed': 'The server did not start. See the logs for details.',
     },
+    'de': {
+        'starting': 'wird gestartet…',
+        'updating': 'yt-dlp wird aktualisiert…',
+        'running': 'läuft',
+        'ytdlp': 'yt-dlp {version}',
+        'ytdlp_updated': 'yt-dlp wurde auf Version {version} aktualisiert.',
+        'ytdlp_ready': 'yt-dlp {version} ist heruntergeladen und wird beim nächsten Start installiert.',
+        'error': 'Serverfehler',
+        'status': 'OmniConv: {state}',
+        'open': 'OmniConv öffnen',
+        'youtube': 'Video herunterladen',
+        'pdf': 'PDF-Werkzeuge',
+        'outputs': 'Ordner mit Ergebnissen',
+        'copy_lan': 'Adresse fürs Handy kopieren (Code: {code})',
+        'autostart': 'Mit Windows starten',
+        'logs': 'Protokoll anzeigen',
+        'restart': 'Neu starten',
+        'quit': 'Beenden',
+        'tip_starting': 'OmniConv wird gestartet…',
+        'tip_running': 'OmniConv läuft: {url}\nZum Öffnen klicken',
+        'tip_error': 'OmniConv: Serverfehler, siehe Protokoll',
+        'copied': '{url} kopiert',
+        'wait': 'OmniConv startet noch. Der Browser öffnet sich, sobald es bereit ist.',
+        'autostart_failed': 'Der Autostart konnte nicht geändert werden.',
+        'server_failed': 'Der Server ist nicht gestartet. Einzelheiten stehen im Protokoll.',
+    },
 }
 
 
 def detect_language():
     if IS_WINDOWS:
         try:
-            return 'pl' if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x15 else 'en'
+            return {0x15: 'pl', 0x07: 'de'}.get(ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF, 'en')
         except Exception:
             return 'en'
     import locale
-    return 'pl' if (locale.getlocale()[0] or '').lower().startswith('pl') else 'en'
+    name = (locale.getlocale()[0] or '').lower()
+    return next((language for language in ('pl', 'de') if name.startswith(language)), 'en')
 
 
 LANG = detect_language()
