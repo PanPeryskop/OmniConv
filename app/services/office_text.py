@@ -6,12 +6,14 @@ import re
 import zipfile
 from urllib.parse import unquote
 
-from .office import OfficeError
+from .office import OfficeError, check_size
 
 DATA_IMAGE_RE = re.compile(r'<img\b[^>]*>', re.I)
 CONTAINER = 'META-INF/container.xml'
 LOCKS = ('META-INF/rights.xml', 'META-INF/license.lcpl', 'META-INF/sinf.xml')
 MAX_IMAGE = 8 * 1024 * 1024
+MAX_PAGE = 20 * 1024 * 1024
+MAX_BOOK = 80 * 1024 * 1024
 
 
 def damaged(error):
@@ -141,15 +143,26 @@ def open_book(path):
     if any(name in book.namelist() for name in LOCKS):
         book.close()
         raise OfficeError('The book is locked by its publisher', code='err_book_locked')
+    try:
+        check_size(book, MAX_PAGE, MAX_BOOK)
+    except OfficeError:
+        book.close()
+        raise
     return book
+
+
+def read_part(book, name):
+    if book.getinfo(name).file_size > MAX_PAGE:
+        raise OfficeError('The book has a page that is too large', code='err_document_too_large')
+    return book.read(name)
 
 
 def book_parts(book):
     from lxml import etree
     parser = etree.XMLParser(resolve_entities=False, no_network=True, recover=True)
-    root = etree.fromstring(book.read(CONTAINER), parser)
+    root = etree.fromstring(read_part(book, CONTAINER), parser)
     package = root.find('.//{*}rootfile').get('full-path')
-    tree = etree.fromstring(book.read(package), parser)
+    tree = etree.fromstring(read_part(book, package), parser)
     folder = posixpath.dirname(package)
     files = {item.get('id'): posixpath.normpath(posixpath.join(folder, unquote(item.get('href') or ''))) for item in tree.iterfind('.//{*}manifest/{*}item')}
     title = tree.find('.//{http://purl.org/dc/elements/1.1/}title')
@@ -180,7 +193,7 @@ def book_html(path, images=True):
             for page in order:
                 if page not in book.namelist():
                     continue
-                soup = BeautifulSoup(book.read(page), 'lxml')
+                soup = BeautifulSoup(read_part(book, page), 'lxml')
                 for tag in soup(['script', 'style', 'svg', 'nav']):
                     tag.decompose()
                 for image in soup('img'):

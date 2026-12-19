@@ -24,6 +24,7 @@ MAX_NOTES = 40
 OUTLINE_TITLES = 60
 OPENING_CHARS = 600
 OUTLINE_CHARS = 14000
+CUT_ESCAPE_RE = re.compile(r'(?<!\\)((?:\\\\)*)\\u[0-9a-fA-F]{0,3}$')
 ANSWER_RE = re.compile(r'"answer"\s*:\s*"((?:[^"\\]|\\.)*)', re.S)
 MARK_RE = re.compile(r'</?(?:material|conversation|question|outline)>', re.I)
 
@@ -91,7 +92,8 @@ def partial_answer(content):
     if not found:
         return ''
     try:
-        return restore_math(json.loads(f'"{found.group(1)}"', strict=False))
+        text = CUT_ESCAPE_RE.sub(r'\1', found.group(1))
+        return restore_math(json.loads(f'"{text}"', strict=False))
     except ValueError:
         return ''
 

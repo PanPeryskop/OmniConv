@@ -57,6 +57,12 @@ class SearchTest(unittest.TestCase):
 
 
 class HelperTest(unittest.TestCase):
+    def test_partial_answer_does_not_vanish_inside_an_escape(self):
+        text = '{"answer": "a\\\\u017 za\\u017c\\u00f3'
+        for end in range(text.index('za') + 2, len(text) + 1):
+            self.assertTrue(partial_answer(text[:end]).startswith('a\\u017 za'), text[:end])
+        self.assertEqual(partial_answer(text), 'a\\u017 zażó')
+
     def test_partial_answer_is_readable_at_every_moment(self):
         text = answer('Line\nwith "quotes" and \\(x^2\\)')
         for end in range(len(text) + 1):

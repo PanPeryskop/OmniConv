@@ -15,7 +15,7 @@ import zipfile
 
 import yt_dlp
 
-from . import captions
+from . import captions, ffmpeg
 from ..utils.remote import RemoteAddressError, check_free_space, check_remote_url
 
 logger = logging.getLogger(__name__)
@@ -110,13 +110,6 @@ class GuardedYoutubeDL(yt_dlp.YoutubeDL):
     def _check_url(url):
         if not url.startswith('data:'):
             check_remote_url(url, require_dns=False)
-
-
-def wait_for_slot(semaphore: threading.Semaphore, is_cancelled: Callable[[], bool]) -> bool:
-    while not semaphore.acquire(timeout=1):
-        if is_cancelled():
-            return False
-    return True
 
 
 class VideoDownloaderService:
@@ -220,10 +213,8 @@ class VideoDownloaderService:
         if use_cookies and self.cookies_file and os.path.exists(self.cookies_file):
             opts['cookiefile'] = self.cookies_file
 
-        base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        ffmpeg_path = os.path.join(base_dir, 'dist', 'OmniConv', 'ffmpeg', 'ffmpeg.exe')
-        if os.path.exists(ffmpeg_path):
-            opts['ffmpeg_location'] = os.path.dirname(ffmpeg_path)
+        with contextlib.suppress(ffmpeg.FFmpegError):
+            opts['ffmpeg_location'] = ffmpeg.ffmpeg_path()
 
         return opts
 
@@ -490,6 +481,8 @@ class VideoDownloaderService:
 
     def _download_spotify(self, url: str, folder: str) -> List[str]:
         command = [sys.executable, '-m', 'spotdl', url, '--output', '{title} - {artist}.{ext}', '--format', 'mp3']
+        with contextlib.suppress(ffmpeg.FFmpegError):
+            command += ['--ffmpeg', ffmpeg.ffmpeg_path()]
         with tempfile.TemporaryFile() as errors:
             process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=errors, creationflags=NO_WINDOW)

@@ -1,8 +1,10 @@
 import gzip
+import lzma
 import os
 import tarfile
 import uuid
 import zipfile
+import zlib
 from pathlib import PurePosixPath
 from typing import Any, Dict, List, Tuple
 
@@ -26,10 +28,13 @@ class _Budget:
     def __init__(self, archive_size: int):
         self.archive_size = max(1, archive_size)
         self.total = 0
+        self.skipped = 0
 
-    def add(self, count: int):
-        self.total += count
-        too_dense = self.total > RATIO_FREE_BYTES and self.total / self.archive_size > MAX_RATIO
+    def add(self, count: int, skipped: bool = False):
+        self.total += 0 if skipped else count
+        self.skipped += count if skipped else 0
+        unpacked = self.total + self.skipped
+        too_dense = unpacked > RATIO_FREE_BYTES and unpacked / self.archive_size > MAX_RATIO
         if self.total > MAX_TOTAL_BYTES or too_dense:
             raise ArchiveError('err_archive_too_large', 'The archive unpacks to too much data')
 
@@ -65,19 +70,19 @@ def _zip_members(path: str):
             if not info.is_dir():
                 if info.flag_bits & 1:
                     raise ArchiveError('err_archive_password', 'The archive is password protected')
-                yield info.filename, lambda info=info: archive.open(info)
+                yield info.filename, 0, lambda info=info: archive.open(info)
 
 
 def _tar_members(path: str):
     with tarfile.open(path, 'r:*') as archive:
         for member in archive:
             if member.isreg():
-                yield member.name, lambda member=member: archive.extractfile(member)
+                yield member.name, member.size, lambda member=member: archive.extractfile(member)
 
 
 def _gzip_members(path: str, original_name: str):
     name = original_name[:-3] if original_name.lower().endswith('.gz') else original_name
-    yield name, lambda: gzip.open(path, 'rb')
+    yield name, 0, lambda: gzip.open(path, 'rb')
 
 
 def _members(path: str, original_name: str):
@@ -97,12 +102,11 @@ def extract_archive(path: str, original_name: str, folder: str) -> Tuple[List[Di
     skipped: List[str] = []
     try:
         check_free_space(folder)
-        for member, opener in _members(path, original_name):
-            if not _wanted(member):
-                continue
+        for member, passed_over, opener in _members(path, original_name):
             name = _base_name(member)
-            if not get_file_type(name):
-                skipped.append(name)
+            if not _wanted(member) or not get_file_type(name):
+                budget.add(passed_over, skipped=True)
+                skipped += [name] if _wanted(member) else []
                 continue
             if len(files) >= MAX_FILES:
                 raise ArchiveError('err_archive_too_large', 'The archive has too many files')
@@ -112,7 +116,7 @@ def extract_archive(path: str, original_name: str, folder: str) -> Tuple[List[Di
         for item in files:
             if os.path.exists(item['path']):
                 os.remove(item['path'])
-        if isinstance(error, (zipfile.BadZipFile, tarfile.TarError, gzip.BadGzipFile, EOFError, NotImplementedError)):
+        if isinstance(error, (zipfile.BadZipFile, tarfile.TarError, gzip.BadGzipFile, zlib.error, lzma.LZMAError, EOFError, NotImplementedError)):
             raise ArchiveError('err_archive_damaged', 'The archive is damaged') from error
         raise
     return files, skipped

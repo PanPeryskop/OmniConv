@@ -1,7 +1,6 @@
 import json
 import logging
 import os
-import tempfile
 import threading
 import time
 import uuid
@@ -11,10 +10,11 @@ from flask import Blueprint, current_app, jsonify, render_template, request, sen
 
 from ..services.job_registry import registry
 from ..services.sharepoint_downloader import MAX_COOKIE_FILE_BYTES, SharePointDownloaderService, parse_cookie_file
-from ..services.video_downloader import DownloadCancelledError, DownloadError, wait_for_slot
+from ..services.video_downloader import DownloadCancelledError, DownloadError
 from ..utils.client import client_id
-from ..utils.cookies import remove_quietly, request_cookie_file
+from ..utils.cookies import HEADER, cookie_copy, cookie_paths, delete_cookies, remove_quietly, request_cookie_file
 from ..utils.exceptions import public_message
+from ..utils.slots import wait_for_slot
 from ..utils.protect import read_protected, write_protected
 from .youtube import url_error
 from .api_common import JobStore, json_body, text_field
@@ -28,18 +28,6 @@ JOBS_LOCK = threading.Lock()
 download_semaphore = threading.Semaphore(2)
 COOKIE_DAYS = 30
 MODES = {'auto', 'audio', 'format', 'file'}
-
-
-def _cookie_dir():
-    folder = os.path.join(str(current_app.config['DATA_FOLDER']), 'cookies')
-    os.makedirs(folder, exist_ok=True)
-    return folder
-
-
-def _cookie_paths(owner=None):
-    owner = owner or client_id()
-    folder = _cookie_dir()
-    return os.path.join(folder, f'{owner}.bin'), os.path.join(folder, f'{owner}.json')
 
 
 def _cookie_meta(path):
@@ -56,7 +44,7 @@ def _cookie_status(owner=None):
     if not copy:
         return {'present': False}
     try:
-        return {**_cookie_meta(_cookie_paths(owner)[1]), **parse_cookie_file(copy), 'present': True, 'kept_days': COOKIE_DAYS}
+        return {**_cookie_meta(cookie_paths(owner)[1]), **parse_cookie_file(copy), 'present': True, 'kept_days': COOKIE_DAYS}
     except ValueError:
         return {'present': False}
     finally:
@@ -64,7 +52,7 @@ def _cookie_status(owner=None):
 
 
 def _snapshot_cookies(owner):
-    path, _ = _cookie_paths(owner)
+    path, _ = cookie_paths(owner)
     if not os.path.exists(path):
         return None
     try:
@@ -72,10 +60,7 @@ def _snapshot_cookies(owner):
     except OSError:
         logger.warning('Saved SharePoint cookies could not be read')
         return None
-    fd, copy = tempfile.mkstemp(prefix='oc_cookies_', suffix='.txt')
-    with os.fdopen(fd, 'wb') as fh:
-        fh.write(data)
-    return copy
+    return cookie_copy(data)
 
 
 def expire_cookies(app):
@@ -84,7 +69,7 @@ def expire_cookies(app):
         return
     for name in os.listdir(folder):
         path = os.path.join(folder, name)
-        if name.endswith('.txt') and not name.startswith('oc_cookies_upload_'):
+        if name.endswith('.txt'):
             with open(path, 'rb') as fh:
                 write_protected(os.path.splitext(path)[0] + '.bin', fh.read())
             remove_quietly(path)
@@ -119,20 +104,14 @@ def cookies_upload():
         if not text or not isinstance(text, str):
             return jsonify({'success': False, 'error': 'No cookies file was sent.', 'code': 'missing'}), 400
 
-    fd, tmp = tempfile.mkstemp(prefix='oc_cookies_upload_', suffix='.txt')
-    os.close(fd)
+    data = upload.read(MAX_COOKIE_FILE_BYTES + 1) if upload is not None else text.encode('utf-8')
+    if len(data) > MAX_COOKIE_FILE_BYTES:
+        return jsonify({'success': False, 'error': 'The file is too large for a cookies.txt.', 'code': 'too_large'}), 400
+    data = data.lstrip(b'\xef\xbb\xbf').replace(b'\r\n', b'\n')
+    if not data.lstrip().startswith(b'#'):
+        data = HEADER.encode() + data
+    tmp = cookie_copy(data)
     try:
-        if upload is not None:
-            data = upload.read(MAX_COOKIE_FILE_BYTES + 1)
-        else:
-            data = text.encode('utf-8')
-        if len(data) > MAX_COOKIE_FILE_BYTES:
-            return jsonify({'success': False, 'error': 'The file is too large for a cookies.txt.', 'code': 'too_large'}), 400
-        data = data.lstrip(b'\xef\xbb\xbf').replace(b'\r\n', b'\n')
-        if not data.lstrip().startswith(b'#'):
-            data = b'# Netscape HTTP Cookie File\n' + data
-        with open(tmp, 'wb') as fh:
-            fh.write(data)
         try:
             summary = parse_cookie_file(tmp)
         except ValueError as e:
@@ -144,7 +123,7 @@ def cookies_upload():
             }
             return jsonify({'success': False, 'error': messages.get(code, messages['invalid']), 'code': code}), 400
 
-        path, meta_path = _cookie_paths()
+        path, meta_path = cookie_paths()
         write_protected(path, data)
         meta = {
             'filename': (upload.filename if upload is not None else 'pasted.txt')[:200],
@@ -159,8 +138,7 @@ def cookies_upload():
 
 @sharepoint_bp.route('/api/sharepoint/cookies', methods=['DELETE'])
 def cookies_delete():
-    for path in _cookie_paths():
-        remove_quietly(path)
+    delete_cookies()
     return jsonify({'success': True, 'present': False})
 
 @sharepoint_bp.route('/api/sharepoint/info', methods=['POST'])

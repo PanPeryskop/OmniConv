@@ -1,12 +1,12 @@
 import os
-import threading
-from flask import Blueprint, request, current_app
+from flask import Blueprint, current_app
 
-from .api_common import conversion_jobs, api_response, touch_file, unique_output_base, json_body
-from ..utils.exceptions import public_message
+from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, unique_output_base, json_body
+from ..utils.exceptions import ConversionError, public_message
 from ..utils.file_handler import generate_file_id
 from ..services import VideoCompressor, AudioCompressor, ImageCompressor, PdfCompressor
 from ..services.compressor import CompressionError
+from ..utils.slots import heavy_slots, light_slots
 from .websocket import emit_progress, emit_complete, emit_error
 from ..services.job_registry import registry
 from ..utils.client import client_id
@@ -119,8 +119,8 @@ def start_compression():
         registry.progress(job_id, progress)
         emit_progress(job_id, progress, status='compressing')
 
-    thread = threading.Thread(target=run_compression, args=(job, kind, target_size_mb, options, progress_callback), daemon=True)
-    thread.start()
+    slots = heavy_slots if kind in ('video', 'pdf') else light_slots
+    start_job(job, slots, run_compression, kind, target_size_mb, options, progress_callback)
 
     return api_response(data={'job_id': job_id, 'status': 'compressing'})
 
@@ -128,6 +128,8 @@ def run_compression(job, kind, target_size_mb, options, progress_callback):
     try:
         input_path = job['input_path']
         output_path = job['output_path']
+        if not os.path.getsize(input_path):
+            raise ConversionError('The file is empty', code='err_file_empty')
 
         compressors = {
             'video': VideoCompressor,
@@ -144,10 +146,7 @@ def run_compression(job, kind, target_size_mb, options, progress_callback):
         if job.get('cancel_requested'):
             if result_path and os.path.exists(result_path):
                 os.remove(result_path)
-            job['status'] = 'cancelled'
-            job['error_code'] = 'err_cancelled'
-            registry.fail(job['job_id'], error_code='err_cancelled', cancelled=True)
-            emit_error(job['job_id'], 'Cancelled')
+            finish_cancelled(job)
             return
         if not result_path or not os.path.exists(result_path):
             raise CompressionError('err_compress_failed', "Compression produced no output")

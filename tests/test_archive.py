@@ -5,6 +5,7 @@ import tarfile
 import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 from unittest import mock
 
 from app.services import archive
@@ -84,6 +85,12 @@ class ArchiveTest(unittest.TestCase):
         with mock.patch.object(archive, 'RATIO_FREE_BYTES', 1024 * 1024):
             self.assert_code('err_archive_too_large', self.zip_file([('ok.png', b'x'), ('bomb.png', b'\0' * 8 * 1024 * 1024)]))
 
+    def test_skipped_members_count_towards_the_ratio(self):
+        with mock.patch.object(archive, 'RATIO_FREE_BYTES', 1024 * 1024):
+            members = [('a.md', b'text'), ('skipped.bin', b'\0' * 8 * 1024 * 1024)]
+            self.assert_code('err_archive_too_large', self.tar_file(members, 'w:gz', 'bomb.tar.gz'))
+            self.assertEqual(self.unpack(self.tar_file(members, 'w', 'plain.tar'))[1], ['skipped.bin'])
+
     def test_total_size_and_file_count_are_limited(self):
         with mock.patch.object(archive, 'MAX_TOTAL_BYTES', 10):
             self.assert_code('err_archive_too_large', self.zip_file([('a.png', b'123456'), ('b.png', b'123456')]))
@@ -93,6 +100,10 @@ class ArchiveTest(unittest.TestCase):
     def test_damaged_and_unknown_archives(self):
         data = gzip.compress(os.urandom(4000))
         self.assert_code('err_archive_damaged', self.save('cut.md.gz', data[:2000]))
+        broken = bytearray(Path(self.zip_file([('a.md', os.urandom(4000) + b'text' * 4000)])).read_bytes())
+        for position in range(60, 2000):
+            broken[position] ^= 0x5A
+        self.assert_code('err_archive_damaged', self.save('broken.zip', bytes(broken)))
         self.assert_code('err_archive_unsupported', self.save('file.rar', b'Rar!' + b'0' * 100))
 
 

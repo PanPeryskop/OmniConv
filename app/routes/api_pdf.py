@@ -2,16 +2,16 @@ import hashlib
 import io
 import os
 import re
-import threading
 from flask import Blueprint, request, current_app, send_file, g
 
-from .api_common import conversion_jobs, api_response, unique_output_base, touch_file, file_expiry, register_result_file, json_body
+from .api_common import conversion_jobs, start_job, api_response, unique_output_base, touch_file, file_expiry, register_result_file, json_body
 from ..utils.file_handler import generate_file_id
 from ..services.pdf_tools import PdfTools, PdfToolError
 from ..services import pdf_ai, pdf_chapters, pdf_editor, pdf_translate
 from ..services.editor_tasks import TASKS
 from ..services.font_match import FontLibrary
 from ..services.pdf_sign import CERTIFICATES, MAX_CERT_BYTES, SignError
+from ..utils.slots import heavy_slots, light_slots
 from .websocket import emit_progress, emit_complete, emit_error
 from ..services.job_registry import registry
 from ..utils.client import client_id
@@ -34,6 +34,7 @@ TOOL_SUFFIXES = {
     'edit': 'edited',
 }
 
+HEAVY_TOOLS = {'compress', 'to_images'}
 SUFFIX_RE = re.compile(r'(?:_(?:' + '|'.join(sorted(set(TOOL_SUFFIXES.values()))) + r')(?:_\d+)?)+$')
 IMAGE_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp', '.bmp')
 
@@ -425,8 +426,8 @@ def pdf_process():
     input_paths = [j['input_path'] for j in jobs]
     tools = PdfTools(progress_callback)
     job['_worker'] = tools
-    thread = threading.Thread(target=run_pdf_tool, args=(job, tools, tool, input_paths, out_base, options), daemon=True)
-    thread.start()
+    slots = heavy_slots if tool in HEAVY_TOOLS else light_slots
+    start_job(job, slots, run_pdf_tool, tools, tool, input_paths, out_base, options)
 
     return api_response(data={'job_id': job_id, 'status': 'processing'})
 

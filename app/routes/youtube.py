@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, request, jsonify, current_app, send_file
-from ..services.video_downloader import DownloadCancelledError, DownloadError, VideoDownloaderService, wait_for_slot
+from ..services.video_downloader import DownloadCancelledError, DownloadError, VideoDownloaderService
+from ..utils.slots import wait_for_slot
 from ..services.captions import as_markdown
 from ..services.job_registry import registry
 from ..utils.client import client_id

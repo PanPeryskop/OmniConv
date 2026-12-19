@@ -6,13 +6,14 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 from typing import Any, Callable, Dict, List, Optional
 
 from PIL import Image, ImageOps, ImageSequence
 
 from . import ffmpeg
 from .audio import CODECS as AUDIO_CODECS
-from .image import eight_bit, flatten, has_transparency, open_upright
+from .image import eight_bit, flatten, has_transparency, open_picture, open_upright
 
 logger = logging.getLogger(__name__)
 
@@ -188,6 +189,29 @@ class AudioCompressor(BaseCompressor):
         return AudioCompressor.SUPPORTED_FORMATS
 
 
+class ScaledFrames:
+    def __init__(self, source, scale: float, is_cancelled):
+        self.source = source
+        self.size = (max(1, int(source.width * scale)), max(1, int(source.height * scale)))
+        self.is_cancelled = is_cancelled
+        self.n_frames = source.n_frames - 1
+        self.frame = None
+
+    def first(self):
+        self.seek(-1)
+        return self.frame
+
+    def seek(self, index: int) -> None:
+        if self.is_cancelled():
+            raise InterruptedError
+        self.source.seek(index + 1)
+        frame = self.source.convert('RGBA')
+        self.frame = frame if frame.size == self.size else ImageOps.contain(frame, self.size)
+
+    def __getattr__(self, name):
+        return getattr(self.frame, name)
+
+
 class ImageCompressor(BaseCompressor):
     SUPPORTED_FORMATS = {'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'tif', 'webp', 'ico', 'heic', 'heif'}
     FORMATS = {'auto', 'jpg', 'png', 'webp'}
@@ -208,7 +232,7 @@ class ImageCompressor(BaseCompressor):
         if original <= target and wanted in ('auto', source_format):
             return self.keep_original(input_path, output_path)
 
-        with Image.open(input_path) as probe:
+        with open_picture(input_path) as probe:
             frames = getattr(probe, 'n_frames', 1) if probe.format in ('GIF', 'WEBP', 'PNG') else 1
         if frames > 1 and wanted in ('auto', 'webp'):
             result = self._compress_animation(input_path, _swap_extension(output_path, 'webp'), target)
@@ -287,22 +311,21 @@ class ImageCompressor(BaseCompressor):
         return data
 
     def _compress_animation(self, input_path, path, target) -> Optional[str]:
-        with Image.open(input_path) as source:
-            durations = [frame.info.get('duration', 100) for frame in ImageSequence.Iterator(source)]
-            frames = [frame.convert('RGBA') for frame in ImageSequence.Iterator(source)]
-            loop = source.info.get('loop', 0)
         steps = [(1.0, 80), (1.0, 60), (0.8, 55), (0.6, 50), (0.45, 45), (0.3, 40)]
-        for step, (scale, quality) in enumerate(steps):
-            if self.is_cancelled:
-                ffmpeg.remove_partial(path)
-                return None
-            size = (max(1, int(frames[0].width * scale)), max(1, int(frames[0].height * scale)))
-            scaled = frames if scale == 1.0 else [ImageOps.contain(frame, size) for frame in frames]
-            scaled[0].save(path, 'WEBP', save_all=True, append_images=scaled[1:], duration=durations,
-                           loop=loop, quality=quality, method=4)
-            self.report_progress(20 + int((step + 1) / len(steps) * 75))
-            if os.path.getsize(path) <= target:
-                break
+        with open_picture(input_path) as source:
+            durations = [frame.info.get('duration', 100) for frame in ImageSequence.Iterator(source)]
+            loop = source.info.get('loop', 0)
+            for step, (scale, quality) in enumerate(steps):
+                frames = ScaledFrames(source, scale, lambda: self.is_cancelled)
+                try:
+                    frames.first().save(path, 'WEBP', save_all=True, append_images=[frames], duration=durations,
+                                        loop=loop, quality=quality, method=4)
+                except InterruptedError:
+                    ffmpeg.remove_partial(path)
+                    return None
+                self.report_progress(20 + int((step + 1) / len(steps) * 75))
+                if os.path.getsize(path) <= target:
+                    break
         return path
 
     @staticmethod
@@ -544,16 +567,27 @@ class PdfCompressor(BaseCompressor):
             '>> setdistillerparams',
             '-f', in_path,
         ]
+        return out_path if self._finished(cmd) and os.path.exists(out_path) else None
+
+    def _finished(self, command: List[str]) -> bool:
+        deadline = time.monotonic() + self.GS_TIMEOUT
         try:
-            result = subprocess.run(
-                cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                timeout=self.GS_TIMEOUT, creationflags=NO_WINDOW
+            process = subprocess.Popen(
+                command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW
             )
-        except (subprocess.TimeoutExpired, OSError):
-            return None
-        if result.returncode != 0 or not os.path.exists(out_path):
-            return None
-        return out_path
+        except OSError:
+            return False
+        try:
+            while not self.is_cancelled and time.monotonic() < deadline:
+                try:
+                    return process.wait(0.3) == 0
+                except subprocess.TimeoutExpired:
+                    continue
+            return False
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
 
     @staticmethod
     def get_supported_formats() -> set:

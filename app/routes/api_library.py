@@ -47,7 +47,7 @@ def described(library_id):
 
 
 def set_files(library_id, file_ids):
-    wanted = [file_id for file_id in dict.fromkeys(file_ids) if isinstance(file_id, str)] if isinstance(file_ids, list) else []
+    wanted = list(dict.fromkeys(file_id for file_id in file_ids if isinstance(file_id, str))) if isinstance(file_ids, list) else []
     if len(wanted) > MAX_LIBRARY_FILES:
         raise AnkiError('err_anki_too_many_files', 'Too many files', max=MAX_LIBRARY_FILES)
     sources = {file_id: owned_source(file_id) for file_id in wanted}
@@ -65,7 +65,7 @@ def create_library():
     library_id = library.create(client_id(), text_field(data, 'title', MAX_TITLE))
     try:
         set_files(library_id, data.get('file_ids'))
-    except AnkiError:
+    except Exception:
         library.delete(library_id, client_id())
         raise
     return api_response(data=described(library_id))

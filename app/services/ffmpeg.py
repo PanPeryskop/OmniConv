@@ -76,6 +76,12 @@ def _probe_with_ffmpeg(path: str) -> Dict[str, Any]:
     return {'streams': streams, 'format': {'duration': seconds}}
 
 
+def durations(path: str) -> List[float]:
+    data = _probe_with_ffprobe(path) or _probe_with_ffmpeg(path)
+    streams = [_number(stream.get('duration')) for stream in data.get('streams', []) if stream.get('codec_type') in ('video', 'audio')]
+    return [value for value in streams if value] or [value for value in [_number(data.get('format', {}).get('duration'))] if value]
+
+
 def probe(path: str) -> Dict[str, Any]:
     data = _probe_with_ffprobe(path) or _probe_with_ffmpeg(path)
     streams = data.get('streams', [])

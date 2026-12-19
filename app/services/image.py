@@ -11,6 +11,7 @@ MAX_PIXELS = 120_000_000
 OPAQUE_FORMATS = {'jpg', 'bmp', 'pdf'}
 PILLOW_NAMES = {'jpg': 'JPEG', 'tiff': 'TIFF'}
 ICO_SIZES = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
+READABLE_FORMATS = ('JPEG', 'PNG', 'WEBP', 'GIF', 'BMP', 'TIFF', 'ICO', 'HEIF', 'AVIF', 'JPEG2000')
 OUTPUT_FORMATS = {'jpg', 'png', 'webp', 'pdf', 'gif', 'bmp', 'tiff', 'ico'}
 
 
@@ -28,9 +29,13 @@ def has_transparency(image: Image.Image) -> bool:
     return 'transparency' in image.info
 
 
-def open_upright(path: str) -> Image.Image:
+def open_picture(source) -> Image.Image:
     register_heif_support()
-    with Image.open(path) as source:
+    return Image.open(source, formats=READABLE_FORMATS)
+
+
+def open_upright(path: str) -> Image.Image:
+    with open_picture(path) as source:
         if source.width * source.height > MAX_PIXELS:
             raise ConversionError('The image is too large')
         source.load()

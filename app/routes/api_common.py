@@ -4,8 +4,10 @@ import time
 from flask import jsonify, current_app, has_request_context, request
 
 from ..services.formats import describe_file
+from ..services.job_registry import registry
 from ..utils.client import client_id
 from ..utils.exceptions import public_message
+from ..utils.slots import wait_for_slot
 
 IDLE_STATUSES = ('uploaded', 'completed', 'failed', 'cancelled', 'error')
 
@@ -90,6 +92,27 @@ def register_result_file(path, filename=None, owner=None):
     file_id = generate_file_id()
     register_upload(file_id, path, filename or os.path.basename(path), owner)
     return file_id
+
+def finish_cancelled(job):
+    from .websocket import emit_error
+    job['status'] = 'cancelled'
+    job['error_code'] = 'err_cancelled'
+    registry.fail(job['job_id'], error_code='err_cancelled', cancelled=True)
+    emit_error(job['job_id'], 'Cancelled')
+
+def start_job(job, slots, work, *args):
+    def run():
+        if not slots.acquire(blocking=False):
+            job['waiting'] = True
+            if not wait_for_slot(slots, lambda: bool(job.get('cancel_requested'))):
+                finish_cancelled(job)
+                return
+            job.pop('waiting')
+        try:
+            work(job, *args)
+        finally:
+            slots.release()
+    threading.Thread(target=run, daemon=True).start()
 
 _reserved_outputs = set()
 _reserved_lock = threading.Lock()

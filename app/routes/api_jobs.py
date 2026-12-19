@@ -14,6 +14,7 @@ from ..services.saved_files import keep_copy
 from ..services.formats import open_targets
 from ..services.job_registry import registry
 from ..utils.client import client_id
+from ..utils.cookies import delete_cookies
 from ..utils.doc_cache import previews
 from ..utils.file_handler import generate_file_id, get_file_extension
 from ..utils.remote import check_free_space
@@ -179,4 +180,4 @@ def clear_job_list():
 
 @jobs_bp.route('/data', methods=['DELETE'])
 def clear_data():
-    return api_response(data={'jobs': clear_jobs(True), 'decks': decks.delete_all(client_id()), 'library': library.delete_all(client_id()), 'uploads': clear_uploads()})
+    return api_response(data={'jobs': clear_jobs(True), 'decks': decks.delete_all(client_id()), 'library': library.delete_all(client_id()), 'uploads': clear_uploads(), 'cookies': delete_cookies()})

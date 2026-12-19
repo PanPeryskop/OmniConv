@@ -274,9 +274,9 @@ def outline_material(text):
 
 
 def read_image(path):
-    from PIL import Image
+    from .image import open_picture
     try:
-        with Image.open(path) as image:
+        with open_picture(path) as image:
             image.verify()
     except Exception as e:
         raise AnkiError('err_anki_damaged', 'The image could not be opened') from e

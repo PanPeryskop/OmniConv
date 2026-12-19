@@ -1,17 +1,15 @@
-import json
 import os
 import re
-import shutil
 import subprocess
-import sys
 import time
 import logging
 from http.cookiejar import MozillaCookieJar, LoadError
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Optional
 from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlunparse
 
 import requests
 
+from . import ffmpeg
 from ..utils.remote import RemoteAddressError, guard_session
 from .video_downloader import DownloadCancelledError, DownloadError, VideoDownloaderService
 
@@ -306,45 +304,22 @@ class SharePointDownloaderService(VideoDownloaderService):
             raise DownloadError('The download was cut short. Try again.', category='network', retry_possible=True)
         return path
 
-    def _ffprobe(self) -> Optional[str]:
-        location = self._get_base_opts().get('ffmpeg_location')
-        if location:
-            candidate = os.path.join(location, 'ffprobe.exe' if sys.platform == 'win32' else 'ffprobe')
-            if os.path.exists(candidate):
-                return candidate
-        return shutil.which('ffprobe')
-
     def _verify_media(self, path: str, expected_duration: Optional[float]) -> None:
-        ffprobe = self._ffprobe()
-        if not ffprobe:
+        try:
+            ffmpeg.ffmpeg_path()
+        except ffmpeg.FFmpegError:
             return
         try:
-            result = subprocess.run(
-                [ffprobe, '-v', 'error', '-show_entries', 'stream=codec_type,duration:format=duration',
-                 '-of', 'json', path],
-                capture_output=True, text=True, timeout=60,
-                creationflags=0x08000000 if sys.platform == 'win32' else 0,
-            )
-        except (OSError, subprocess.SubprocessError):
-            logger.warning('ffprobe failed for %s', path, exc_info=True)
+            durations = ffmpeg.durations(path)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            logger.warning('The file could not be checked: %s', path, exc_info=True)
             return
-        if result.returncode != 0:
+        except ffmpeg.FFmpegError:
             os.remove(path)
             raise DownloadError(
                 'The server returned a broken file (downloading may be disabled for this recording).',
                 category='format_error', retry_possible=False,
             )
-        try:
-            data = json.loads(result.stdout or '{}')
-        except json.JSONDecodeError:
-            return
-        durations: List[float] = []
-        for stream in data.get('streams', []):
-            if stream.get('codec_type') in ('video', 'audio') and stream.get('duration'):
-                try:
-                    durations.append(float(stream['duration']))
-                except ValueError:
-                    pass
         reference = expected_duration or max(durations, default=0)
         if reference and reference > 30 and durations and min(durations) < reference * 0.9:
             os.remove(path)

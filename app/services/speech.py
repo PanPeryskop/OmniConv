@@ -4,6 +4,7 @@ import logging
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,7 @@ from pathlib import Path
 import requests
 
 from ..utils.exceptions import ConversionError
+from ..utils.remote import MIN_FREE_BYTES
 from . import captions, ffmpeg
 
 logger = logging.getLogger(__name__)
@@ -125,6 +127,8 @@ class SpeechModels:
         if not details:
             have = 0
         if not details or have < details['size']:
+            if details and shutil.disk_usage(target.parent).free < details['size'] - have + MIN_FREE_BYTES:
+                raise SpeechError('Not enough free disk space for the speech model', code='err_disk_full')
             try:
                 with requests.get(address, stream=True, timeout=30, headers={'Range': f'bytes={have}-'} if have else {}) as response:
                     response.raise_for_status()

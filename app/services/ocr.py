@@ -21,6 +21,7 @@ from .llm import LLMService
 logger = logging.getLogger(__name__)
 
 OCR_DPI = 200
+RAPID_IDLE_SECONDS = 600
 IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff'}
 CONVERTED_EXTENSIONS = {'.heic', '.heif', '.gif', '.ico', '.webp'}
 
@@ -252,6 +253,7 @@ class OCRService(BaseConverter):
     RAPID_CACHE_SIZE = 2
 
     _rapid_engines = OrderedDict()
+    _rapid_used = 0.0
     _rapid_lock = threading.Lock()
     _gpu_run_lock = threading.Lock()
     _status_cache = {'at': 0.0, 'data': None}
@@ -336,6 +338,7 @@ class OCRService(BaseConverter):
         device = rapid_device()
         key = (quality, script, device)
         with cls._rapid_lock:
+            cls._rapid_used = time.monotonic()
             engine = cls._rapid_engines.get(key)
             if engine is not None:
                 cls._rapid_engines.move_to_end(key)
@@ -365,15 +368,13 @@ class OCRService(BaseConverter):
         return cls._gpu_run_lock if rapid_device() == 'gpu' else contextlib.nullcontext()
 
     @classmethod
-    def _release_rapid_locked(cls):
-        if cls._rapid_engines:
+    def release_idle_rapid(cls, idle_seconds: float = RAPID_IDLE_SECONDS) -> bool:
+        with cls._rapid_lock:
+            if not cls._rapid_engines or time.monotonic() - cls._rapid_used < idle_seconds:
+                return False
             cls._rapid_engines.clear()
             gc.collect()
-
-    @classmethod
-    def release_rapid(cls):
-        with cls._rapid_lock:
-            cls._release_rapid_locked()
+            return True
 
     @property
     def rapid_dpi(self) -> int:
@@ -382,8 +383,8 @@ class OCRService(BaseConverter):
     @staticmethod
     def _padded_image(image_path: str):
         from PIL import Image
-        from .image import eight_bit
-        with Image.open(image_path) as source:
+        from .image import eight_bit, open_picture
+        with open_picture(image_path) as source:
             image = eight_bit(source).convert('RGB')
         width, height = image.size
         if min(width, height) >= DET_MIN_SIDE:

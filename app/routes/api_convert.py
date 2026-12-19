@@ -1,16 +1,16 @@
 import logging
 import os
-import threading
 from flask import Blueprint, request, send_file, current_app
 
-from .api_common import conversion_jobs, api_response, touch_file, file_expiry, register_result_file, register_upload, json_body
+from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, file_expiry, register_result_file, register_upload, json_body
 from ..utils.file_handler import clean_filename, get_file_extension, get_file_type, save_uploaded_file, get_output_path, generate_file_id
 from ..utils.doc_cache import previews
-from ..utils.exceptions import UnsupportedFormatError, public_message
+from ..utils.exceptions import ConversionError, UnsupportedFormatError, public_message
 from ..utils.remote import check_free_space
 from ..services.formats import canonical, split_target
 from ..services.speech_convert import SpeechConverter
 from ..services import AudioConverter, VideoConverter, ImageConverter, DocumentConverter, OCRService
+from ..utils.slots import heavy_slots, light_slots
 from .websocket import emit_progress, emit_complete, emit_error
 from ..services.job_registry import registry
 from ..utils.client import client_id
@@ -189,8 +189,8 @@ def start_conversion():
         registry.progress(job_id, progress)
         emit_progress(job_id, progress)
 
-    thread = threading.Thread(target=run_conversion, args=(job, output_format, options, progress_callback), daemon=True)
-    thread.start()
+    heavy = source['file_type'] == 'video' or split_target(output_format)[0]
+    start_job(job, heavy_slots if heavy else light_slots, run_conversion, output_format, options, progress_callback)
 
     return api_response(data={'job_id': job_id, 'status': 'converting'})
 
@@ -202,6 +202,8 @@ def run_conversion(job, output_format, options, progress_callback):
     try:
         input_path = job['input_path']
         output_path = job['output_path']
+        if not os.path.getsize(input_path):
+            raise ConversionError('The file is empty', code='err_file_empty')
 
         if recognizer == 'speech':
             options['title'] = os.path.splitext(job['original_filename'])[0]
@@ -230,10 +232,7 @@ def run_conversion(job, output_format, options, progress_callback):
         result_path = converter.convert(input_path, output_path, output_format, options)
 
         if job.get('cancel_requested') or not result_path:
-            job['status'] = 'cancelled'
-            job['error_code'] = 'err_cancelled'
-            registry.fail(job['job_id'], error_code='err_cancelled', cancelled=True)
-            emit_error(job['job_id'], 'Cancelled')
+            finish_cancelled(job)
             return
 
         job['output_path'] = result_path
@@ -328,6 +327,8 @@ def get_status(job_id):
         return api_response(error={'type': 'NotFoundError', 'message': 'Job not found'}, success=False), 404
     
     response_data = {'job_id': job_id, 'status': job['status'], 'progress': job.get('progress', 0)}
+    if job.get('waiting'):
+        response_data['waiting'] = True
     if job.get('error_code'):
         response_data['error_code'] = job['error_code']
     
@@ -361,6 +362,9 @@ def download_file(job_id):
     
     return send_file(output_path, as_attachment=True, download_name=os.path.basename(output_path))
 
+def inside(path, folder):
+    return os.path.dirname(os.path.realpath(path)) == os.path.realpath(folder)
+
 @convert_bp.route('/download-archive/<filename>', methods=['GET'])
 def download_archive_file(filename):
     if os.path.basename(filename) != filename:
@@ -374,7 +378,7 @@ def download_archive_file(filename):
     if not os.path.exists(file_path):
         return api_response(error={'type': 'FileNotFoundError', 'message': 'File not found in archive'}, success=False), 404
     
-    if not os.path.abspath(file_path).startswith(os.path.abspath(output_folder)):
+    if not inside(file_path, output_folder):
         return api_response(error={'type': 'SecurityError', 'message': 'Access denied'}, success=False), 403
     
     return send_file(file_path, as_attachment=True, download_name=filename)
@@ -392,7 +396,7 @@ def delete_archive_file(filename):
     deleted_files = []
     
     output_path = os.path.join(output_folder, filename)
-    if os.path.exists(output_path) and os.path.abspath(output_path).startswith(os.path.abspath(output_folder)):
+    if os.path.exists(output_path) and inside(output_path, output_folder):
         try:
             previews.release(output_path)
             os.remove(output_path)
@@ -400,14 +404,13 @@ def delete_archive_file(filename):
         except OSError as error:
             logger.warning('Result file could not be removed: %s', error)
     
-    upload_root = os.path.abspath(upload_folder)
     input_paths = {
         job.get('input_path') for job in list(conversion_jobs.values())
         if job.get('output_path') and os.path.basename(job['output_path']) == filename
     }
 
     for upload_path in filter(None, input_paths):
-        if os.path.abspath(upload_path).startswith(upload_root) and os.path.exists(upload_path):
+        if inside(upload_path, upload_folder) and os.path.exists(upload_path):
             try:
                 previews.release(upload_path)
                 os.remove(upload_path)

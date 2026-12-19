@@ -24,6 +24,9 @@ PROGRAM_IDS = {'word': 'Word.Application', 'powerpoint': 'PowerPoint.Application
 SCRIPT = Path(__file__).with_name('office_export.ps1')
 OLE_HEADER = b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'
 MAX_UNPACKED = 2 * 1024 ** 3
+MAX_TEXT_PART = 100 * 1024 ** 2
+MAX_TEXT = 300 * 1024 ** 2
+TEXT_PARTS = ('.xml', '.rels', '.html', '.xhtml', '.htm', '.opf', '.ncx', '.svg', '.css')
 TIMEOUT = 300
 CLOSE_SECONDS = 8
 PROCESSES = ('WINWORD.EXE', 'POWERPNT.EXE')
@@ -69,6 +72,13 @@ def engine_for(ext):
     return app_for(ext) if has_program(app_for(ext)) else 'libreoffice' if libreoffice_path() else None
 
 
+def check_size(package, part=MAX_TEXT_PART, total=MAX_TEXT):
+    items = package.infolist()
+    texts = [item.file_size for item in items if item.filename.lower().endswith(TEXT_PARTS)]
+    if sum(item.file_size for item in items) > MAX_UNPACKED or sum(texts) > total or max(texts, default=0) > part:
+        raise OfficeError('The file unpacks to too much data', code='err_document_too_large')
+
+
 def check_package(path):
     ext = extension(path)
     with open(path, 'rb') as handle:
@@ -81,8 +91,7 @@ def check_package(path):
         raise OfficeError('The file is password protected', code='err_office_password')
     try:
         with zipfile.ZipFile(path) as package:
-            if sum(item.file_size for item in package.infolist()) > MAX_UNPACKED:
-                raise OfficeError('The file is too large', code='err_office_damaged')
+            check_size(package)
     except zipfile.BadZipFile as error:
         raise OfficeError('The file is damaged', code='err_office_damaged') from error
 
