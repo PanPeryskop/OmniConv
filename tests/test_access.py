@@ -146,6 +146,14 @@ class AccessTest(AppCase):
                     mock.patch.object(network, 'tailscale_owns', return_value=owned):
                 self.assertEqual(network.tailnet_ip(), expected)
 
+    def test_tailscale_is_asked_again_until_it_answers(self):
+        network.ask_tailscale.cache_clear()
+        self.addCleanup(network.ask_tailscale.cache_clear)
+        replies = [network.subprocess.TimeoutExpired('tailscale', 5), mock.Mock(stdout=''), mock.Mock(stdout='100.72.1.1\n')]
+        with mock.patch.object(network.subprocess, 'run', side_effect=replies) as run:
+            self.assertEqual([network.tailscale_owns('100.72.1.1') for _ in range(4)], [False, False, True, True])
+        self.assertEqual(run.call_count, 3)
+
     def test_tailscale_serve_connects_without_the_code(self):
         with mock.patch('socket.gethostname', return_value='PC'):
             serve = {'Host': 'pc.example.ts.net', 'X-Forwarded-For': '100.64.0.2'}

@@ -73,14 +73,20 @@ def is_tailnet_host(host):
 
 
 @functools.lru_cache(maxsize=8)
-def tailscale_owns(address):
+def ask_tailscale(address):
     program = shutil.which('tailscale') or os.path.join(os.environ.get('PROGRAMFILES', ''), 'Tailscale', 'tailscale.exe')
+    result = subprocess.run([program, 'ip', '-4'], capture_output=True, text=True, timeout=5, stdin=subprocess.DEVNULL,
+                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), check=True)
+    if not result.stdout.strip():
+        raise OSError('Tailscale has no address yet')
+    return address in result.stdout.split()
+
+
+def tailscale_owns(address):
     try:
-        result = subprocess.run([program, 'ip', '-4'], capture_output=True, text=True, timeout=5, stdin=subprocess.DEVNULL,
-                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        return ask_tailscale(address)
     except (OSError, subprocess.SubprocessError):
         return False
-    return address in result.stdout.split()
 
 
 def tailnet_ip():
