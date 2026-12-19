@@ -1435,10 +1435,12 @@ def page_sizes(path):
 
 def scan_pages(path):
     with fitz.open(path) as doc:
-        found = []
+        found, unread = [], []
         for page in doc:
             area = page.rect.get_area()
             cover = sum((fitz.Rect(info['bbox']) & page.rect).get_area() for info in page.get_image_info())
             if area and cover >= area * 0.5:
                 found.append(page.number)
-        return found
+                if not page.get_text().strip():
+                    unread.append(page.number)
+        return found, unread

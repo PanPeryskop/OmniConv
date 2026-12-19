@@ -327,7 +327,15 @@ class OcrCache:
             with self.lock:
                 self.tasks[key] = progress.task_id
         folder = tempfile.mkdtemp(prefix='pe_ocr_')
-        renders = render_orientations(page, folder, progress.rendered)
+        try:
+            renders = render_orientations(page, folder, progress.rendered)
+        except Exception as error:
+            shutil.rmtree(folder, ignore_errors=True)
+            with self.lock:
+                self.pending.discard(key)
+                self.tasks.pop(key, None)
+            progress.finish('failed', {'code': 'err_ocr_failed', 'message': str(error)})
+            raise
         if not wait:
             threading.Thread(target=self.run, args=(key, folder, renders, progress), daemon=True).start()
             raise OcrPending(progress.task_id)

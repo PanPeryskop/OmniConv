@@ -334,10 +334,16 @@ const PdfOcrView = (() => {
         if (notice) notice.hidden = true;
     }
 
+    function open({ unread }) {
+        reset();
+        unread.forEach(pageId => scanned.add(pageId));
+        renderNotice();
+    }
+
     PdfProgress.onTask('ocr', onTask);
     bridge.on('preview', onPreview);
     bridge.on('ops', renderNotice);
-    bridge.on('open', reset);
+    bridge.on('open', open);
     bridge.on('close', reset);
     setInterval(tick, 1000);
 

@@ -5,7 +5,7 @@ import re
 import threading
 from flask import Blueprint, request, current_app, send_file, g
 
-from .api_common import conversion_jobs, api_response, unique_output_base, touch_file, file_expiry, register_result_file
+from .api_common import conversion_jobs, api_response, unique_output_base, touch_file, file_expiry, register_result_file, json_body
 from ..utils.file_handler import generate_file_id
 from ..services.pdf_tools import PdfTools, PdfToolError
 from ..services import pdf_ai, pdf_chapters, pdf_editor, pdf_translate
@@ -88,7 +88,7 @@ def tool_error_response(e: PdfToolError):
 
 @pdf_bp.route('/pdf/info', methods=['POST'])
 def pdf_info():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     file_id = data.get('file_id')
     job, error = get_pdf_job(file_id)
     if error:
@@ -105,7 +105,7 @@ def pdf_info():
 
 @pdf_bp.route('/pdf/chapters', methods=['POST'])
 def pdf_chapters_detect():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     job, error = get_pdf_job(data.get('file_id'))
     if error:
         return error
@@ -137,22 +137,22 @@ def pdf_page_image(file_id, page):
 
 @pdf_bp.route('/pdf/edit/pages', methods=['POST'])
 def pdf_edit_pages():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     job, error = get_pdf_job(data.get('file_id'))
     if error:
         return error
     try:
         sizes = pdf_editor.page_sizes(job['input_path'])
-        scans = pdf_editor.scan_pages(job['input_path'])
+        scans, unread = pdf_editor.scan_pages(job['input_path'])
     except Exception:
         return api_response(error={'type': 'PdfToolError', 'code': 'err_pdf_damaged', 'message': 'The PDF could not be opened'}, success=False), 400
     touch_file(data.get('file_id'))
-    return api_response(data={'pages': sizes, 'scans': scans, 'digest': file_digest(job)})
+    return api_response(data={'pages': sizes, 'scans': scans, 'unread': unread, 'digest': file_digest(job)})
 
 
 @pdf_bp.route('/pdf/edit/keepalive', methods=['POST'])
 def pdf_edit_keepalive():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     job, error = get_pdf_job(data.get('file_id'))
     if error:
         return error
@@ -217,7 +217,7 @@ def pdf_edit_fonts_status():
 
 @pdf_bp.route('/pdf/edit/ai', methods=['POST'])
 def pdf_edit_ai():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     file_id = data.get('file_id') if isinstance(data.get('file_id'), str) else None
     task = TASKS.create(client_id(), 'ai', file_id)
     TASKS.update(task.id, status='running')
@@ -235,7 +235,7 @@ def pdf_edit_ai():
 
 @pdf_bp.route('/pdf/edit/translate', methods=['POST'])
 def pdf_edit_translate():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     job, error = get_pdf_job(data.get('file_id'))
     if error:
         return error
@@ -285,7 +285,7 @@ def pdf_edit_translate():
 
 @pdf_bp.route('/pdf/edit/search', methods=['POST'])
 def pdf_edit_search():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     job, error = get_pdf_job(data.get('file_id'))
     if error:
         return error
@@ -319,7 +319,7 @@ def pdf_edit_search():
 
 @pdf_bp.route('/pdf/edit/page', methods=['POST'])
 def pdf_edit_page():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     job, error = get_pdf_job(data.get('file_id'))
     if error:
         return error
@@ -343,9 +343,9 @@ def pdf_edit_page():
 
 @pdf_bp.route('/pdf/process', methods=['POST'])
 def pdf_process():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     tool = data.get('tool')
-    if tool not in TOOL_SUFFIXES:
+    if not isinstance(tool, str) or tool not in TOOL_SUFFIXES:
         return api_response(error={'type': 'InvalidRequestError', 'message': f"tool must be one of: {', '.join(sorted(TOOL_SUFFIXES))}"}, success=False), 400
 
     file_ids = data.get('file_ids') if tool == 'merge' else [data.get('file_id')]

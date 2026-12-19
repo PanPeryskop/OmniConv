@@ -49,13 +49,11 @@ async function pageState(page, id) {
 async function recognizeAll(browser, url) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     const errors = await openEditor(page, url, multiScan(3));
-    await page.evaluate(() => { document.querySelector('#peScroll').scrollTop = 1e6; });
-    await until(() => page.evaluate(() => PdfOcrView.candidates().length >= 2));
-    await page.evaluate(() => { document.querySelector('#peScroll').scrollTop = 0; });
     const notice = page.locator('.pe-ocr-notice:not([hidden])');
     await notice.waitFor();
     check((await notice.textContent()).includes('scanned pages'), 'recognize-all notice counts scanned pages');
     const candidates = await page.evaluate(() => PdfOcrView.candidates());
+    check(candidates.length === 3, 'pages that were never shown are counted too');
     await notice.locator('[data-ocr-all="run"]').click();
     await page.waitForFunction(n => PdfEditor.bridge.ops().filter(op => op.type === 'ocr').length >= n, candidates.length);
     const ops = await page.evaluate(() => PdfEditor.bridge.ops());
