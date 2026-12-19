@@ -23,11 +23,13 @@
 | **E-book Support** | Convert PDF to EPUB and CBZ |
 | **YouTube Downloader** | Direct browser download, playlist support, quality selection & realtime progress |
 | **Image Conversion** | PNG, JPG, WEBP, GIF, BMP, TIFF, HEIC, ICO support |
-| **Document Conversion** | PDF to DOCX with layout preservation |
+| **Document Conversion** | PDF to DOCX with layout preservation. Word and PowerPoint files to PDF (needs Microsoft Office or LibreOffice) |
+| **Speech to Text** | Recordings and videos to TXT, DOCX, MD or subtitles (SRT, VTT) with Whisper, on your computer |
 | **OCR** | RapidOCR (fast, local, default) or Qwen 3-VL via LM Studio; searchable PDF output with auto page orientation |
 | **PDF Tools** | Compress, organize pages (reorder/rotate/delete), split, merge, convert, password protect/unlock, watermark, page numbers, metadata, extract images |
-| **Anki Flashcards** | Question and answer or cloze cards from PDF, DOCX, TXT, MD, scans (OCR) or pasted text; pick chapters and topics or describe the scope, preview, edit, find repeated cards, generate more, add pictures from the PDF, export to `.apkg` (a subdeck per chapter) or CSV. Decks are saved until you delete them |
-| **Ask a Document** | Ask questions about PDF, DOCX, TXT and MD files, several at once. Answers come only from the files and quote the place they are taken from |
+| **Anki Flashcards** | Question and answer or cloze cards from PDF, Word, PowerPoint, EPUB, TXT, MD, scans (OCR), recordings or pasted text; pick chapters and topics or describe the scope, preview, edit, find repeated cards, generate more, add pictures from the PDF, cover labels on a diagram (native Image Occlusion in Anki), export to `.apkg` (a subdeck per chapter) or CSV. Decks are saved until you delete them |
+| **Ask a Document** | Ask questions about PDF, Word, PowerPoint, EPUB, TXT and MD files and recordings, several at once. Answers come only from the files and quote the place they are taken from. Files and conversations stay in the library until you delete them |
+| **Lecture Notes** | One note from a recording, or from a recording joined with its slides, with times and slide numbers. Export to DOCX or MD, or turn it into flashcards |
 | **Keep Working** | Open a finished file in PDF tools, conversion, compression, flashcards or questions without downloading it first |
 | **Shared AI Queue** | Two people can use the language model at the same time. A long task leaves room for short questions |
 | **Smart Compression** | Video, audio, images and PDF. PDF: lossless / balanced / strong / max / target size, hybrid Ghostscript + MuPDF engine |
@@ -85,6 +87,8 @@ uv run run.py
 **GPU OCR (NVIDIA, optional):** install with `uv sync --extra gpu` (PaddlePaddle with CUDA 12.9, a few GB). RapidOCR then runs on the GPU automatically, about 10× faster. Set `OCR_DEVICE` in `.env` to `auto` (default: GPU when available), `gpu` or `cpu`.
 
 **Language model (LM Studio):** flashcards, questions about documents, the PDF agent, translation, OCR correction and formatting share one model, set with `LLM_MODEL` (default `google/gemma-4-26b-a4b-qat`). OCR itself uses `LLM_OCR_MODEL` (default `qwen/qwen3-vl-8b`). `LLM_TEXT_MODEL`, `LLM_FORMATTING_MODEL`, `LLM_ANKI_MODEL` and `LLM_AGENT_MODEL` still work and override the shared model for a single task. `python scripts/set_model.py [model]` writes `LLM_MODEL` to your `.env` and removes these four overrides.
+
+**Speech to text (Whisper):** the model is downloaded once, after you agree: `large-v3` (3.1 GB) on graphics cards with enough memory, otherwise `large-v3-turbo` (1.6 GB). Set `WHISPER_MODEL` in `.env` to choose one yourself.
 
 On Windows you can also double-click `start.bat` (runs in the tray, no console window) and `autostart.bat` to launch OmniConv at login. New yt-dlp releases are downloaded in the background once they are at least 2 days old and installed at the next start; pass `--no-update` or set `OMNICONV_NO_UPDATE=1` to turn this off.
 
@@ -216,3 +220,5 @@ Environment variables, all optional. They can also be placed in a `.env` file ne
 | `LLM_OCR_MODEL` | `qwen/qwen3-vl-8b` | Model that reads scans and photos |
 | `LMSTUDIO_API_URL` | `http://127.0.0.1:1234/api/v1/chat` | Address of LM Studio |
 | `OCR_DEVICE` | `auto` | `auto`, `gpu` or `cpu` |
+| `WHISPER_MODEL` | empty | `large-v3` or `large-v3-turbo`. Empty: picked for your graphics card |
+| `WHISPER_DEVICE` | `auto` | `auto`, `cuda` or `cpu` |
