@@ -110,7 +110,7 @@ Click any text on the page and type. You can also tell the assistant what to cha
 
 ### Flashcards that you can check
 
-Each card shows the page it was made from. Pick chapters or describe what you need, then edit the cards, find repeats and export a deck to Anki. Formulas work, and you can cover the labels on a diagram to learn them one by one.
+Each card shows the page it was made from. Pick chapters or describe what you need, then edit the cards, find repeats and export a deck to Anki. Formulas work, and you can cover the labels on a diagram to learn them one by one in Anki.
 
 <p align="center">
   <picture>
@@ -118,14 +118,23 @@ Each card shows the page it was made from. Pick chapters or describe what you ne
     <img src="docs/images/cards-light.webp" width="49%" alt="List of flashcards with page numbers and a formula">
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/cover-dark.webp">
-    <img src="docs/images/cover-light.webp" width="49%" alt="Diagram of an orbit with six covered labels, each one becomes a card">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/occlusion-dark.svg">
+    <img src="docs/images/occlusion-light.svg" width="49%" alt="Animation: a covered label on a diagram of an orbit is asked about, then revealed">
   </picture>
 </p>
 
 ### Lecture notes and batch conversion
 
-Add a recording and its slides to get one note. Every part links to the moment in the recording and to the page. For batch conversion, drop a mix of files and choose a format for each type.
+Add a recording and its slides to get one note. Every part links to the moment in the recording and to the page.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/lecture-dark.svg">
+    <img src="docs/images/lecture-light.svg" alt="Animation: parts of a recording and pages of a PDF join into one note with times and page numbers">
+  </picture>
+</p>
+
+Below is the finished note. Next to it is batch conversion: drop a mix of files and choose a format for each type.
 
 <p align="center">
   <picture>
@@ -279,6 +288,13 @@ To add it, open OmniConv in Firefox on the same computer, go to **Settings** and
 </details>
 
 ## Privacy
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/local-dark.svg">
+    <img src="docs/images/local-light.svg" width="720" alt="Animation: a file goes to OmniConv and comes back as an answer, all inside your computer">
+  </picture>
+</p>
 
 Your files, questions and transcripts stay on your computer. OmniConv has no account, no ads and no tracking. It uses the internet only for things you ask for, such as downloading a video or a model, and to keep [yt-dlp](https://github.com/yt-dlp/yt-dlp) up to date, which you can turn off.
 
