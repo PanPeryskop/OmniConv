@@ -1,6 +1,6 @@
 {
   "extDescription": {
-    "message": "Videos herunterladen, Dateien konvertieren und komprimieren, PDFs in den PDF-Werkzeugen öffnen und Anki-Karteikarten erstellen – mit deinem OmniConv-Server."
+    "message": "Stelle Fragen zu Seiten, PDFs und Videos, erstelle Anki-Karten, lade Videos, konvertiere und komprimiere Dateien über deinen OmniConv-Server."
   },
   "cmdOpen": {
     "message": "OmniConv öffnen"
@@ -372,7 +372,7 @@
     "message": "Datei"
   },
   "tabTools": {
-    "message": "Werkzeuge"
+    "message": "Seite"
   },
   "lblApp": {
     "message": "In der App öffnen"
@@ -417,10 +417,10 @@
     "message": "SharePoint hat OmniConv nicht hineingelassen. Lade die Seite neu, damit Firefox die Anmeldung erneuert, und versuche es dann erneut."
   },
   "errNoText": {
-    "message": "Zu wenig Text auf dieser Seite."
+    "message": "Hier steht zu wenig Text."
   },
   "errCardsFormat": {
-    "message": "Karteikarten funktionieren mit PDF, DOCX, TXT und Bildern."
+    "message": "Hier gehen nur PDF, DOCX, TXT, MD und Bilder."
   },
   "menuCardsSelection": {
     "message": "Karteikarten aus Auswahl erstellen"
@@ -538,5 +538,242 @@
   },
   "errMediaDisk": {
     "message": "Auf dem Datenträger von OmniConv ist zu wenig Platz."
+  },
+  "cmdAsk": {
+    "message": "Seitenleiste öffnen und zur Seite fragen"
+  },
+  "cmdSnip": {
+    "message": "Text aus einem Bildschirmausschnitt lesen"
+  },
+  "pageChat": {
+    "message": "Dokument fragen"
+  },
+  "actAsk": {
+    "message": "Fragen"
+  },
+  "actAskPage": {
+    "message": "Zu dieser Seite fragen"
+  },
+  "actAskFile": {
+    "message": "Zu dieser Datei fragen"
+  },
+  "actAskVideo": {
+    "message": "Zu diesem Video fragen"
+  },
+  "actCardsVideo": {
+    "message": "Karten aus diesem Video"
+  },
+  "actCardsShort": {
+    "message": "Karten"
+  },
+  "actSnip": {
+    "message": "Text aus einem Ausschnitt"
+  },
+  "actMerge": {
+    "message": "PDFs zusammenfügen"
+  },
+  "actSaveFiles": {
+    "message": "Herunterladen"
+  },
+  "lblSavePage": {
+    "message": "Artikel speichern als (nur Text, ohne Bilder)"
+  },
+  "lblPageFiles": {
+    "message": "Dateien auf dieser Seite: $1"
+  },
+  "lblAllFiles": {
+    "message": "Alle auswählen"
+  },
+  "lblFiles": {
+    "message": "Dateien: $1"
+  },
+  "lblPages": {
+    "message": "Seiten: $1"
+  },
+  "lblChars": {
+    "message": "Zeichen: $1"
+  },
+  "toastSaving": {
+    "message": "Wird in den Ordner geladen"
+  },
+  "stUploadingOf": {
+    "message": "Sende $1 von $2…"
+  },
+  "stOpenedPart": {
+    "message": "Geöffnet, nicht lesbare Dateien: $1"
+  },
+  "menuAskPage": {
+    "message": "Zu dieser Seite fragen"
+  },
+  "menuAskSelection": {
+    "message": "Zur Auswahl fragen"
+  },
+  "menuAskLink": {
+    "message": "Zur verlinkten Datei fragen"
+  },
+  "menuSavePage": {
+    "message": "Artikel speichern als"
+  },
+  "menuSnip": {
+    "message": "Text aus einem Ausschnitt"
+  },
+  "snipHint": {
+    "message": "Ziehe über den Text. Esc bricht ab."
+  },
+  "errSnipBlocked": {
+    "message": "Firefox erlaubt das auf dieser Seite nicht."
+  },
+  "errSnipLost": {
+    "message": "Dieser Ausschnitt ist weg. Mach ihn noch einmal."
+  },
+  "errPageGone": {
+    "message": "Der Tab mit dieser Seite ist geschlossen oder zeigt eine andere Seite. Öffne sie erneut."
+  },
+  "errShortSelection": {
+    "message": "Die Auswahl ist zu kurz für Karten."
+  },
+  "errNoCaptions": {
+    "message": "Dieses Video hat keine Untertitel, deshalb kann der Inhalt nicht gelesen werden."
+  },
+  "errModelOffline": {
+    "message": "LM Studio läuft nicht. Starte es auf dem Computer mit OmniConv."
+  },
+  "errModelMissing": {
+    "message": "In LM Studio fehlt das Modell, das OmniConv braucht."
+  },
+  "errChatFailed": {
+    "message": "Die Antwort konnte nicht erstellt werden. Versuche es erneut."
+  },
+  "errOcrFailed": {
+    "message": "Der Text konnte nicht erkannt werden."
+  },
+  "errDamaged": {
+    "message": "Diese Datei konnte nicht gelesen werden. Sie ist vielleicht beschädigt."
+  },
+  "askTitle": {
+    "message": "OmniConv fragen"
+  },
+  "askNew": {
+    "message": "Neue Unterhaltung"
+  },
+  "askAddTabs": {
+    "message": "Tabs hinzufügen"
+  },
+  "askCards": {
+    "message": "Karten"
+  },
+  "askInApp": {
+    "message": "In der App"
+  },
+  "askOtherTab": {
+    "message": "Du bist jetzt auf einer anderen Seite"
+  },
+  "askAddThis": {
+    "message": "Hinzufügen"
+  },
+  "askNothingTitle": {
+    "message": "Hier gibt es nichts zu fragen"
+  },
+  "askNothingText": {
+    "message": "Öffne eine Seite, ein PDF oder ein YouTube-Video."
+  },
+  "askWelcome": {
+    "message": "Frag zu dem, was du siehst. Antworten stammen nur aus diesem Inhalt und zeigen die Fundstelle."
+  },
+  "askSummary": {
+    "message": "Fasse das zusammen"
+  },
+  "askTerms": {
+    "message": "Liste die wichtigsten Begriffe mit kurzer Erklärung auf"
+  },
+  "askNumbers": {
+    "message": "Was sind die wichtigsten Daten und Zahlen?"
+  },
+  "askSimple": {
+    "message": "Erkläre es in einfachen Worten"
+  },
+  "askPlaceholder": {
+    "message": "Stell eine Frage"
+  },
+  "askSend": {
+    "message": "Fragen"
+  },
+  "askStop": {
+    "message": "Stoppen"
+  },
+  "askStopping": {
+    "message": "Wird gestoppt…"
+  },
+  "askStopped": {
+    "message": "Gestoppt."
+  },
+  "askCopy": {
+    "message": "Kopieren"
+  },
+  "askPage": {
+    "message": "Seite $1"
+  },
+  "askShowQuote": {
+    "message": "Stelle zeigen"
+  },
+  "askNoPlace": {
+    "message": "Diese Stelle wurde auf der Seite nicht gefunden."
+  },
+  "askOpening": {
+    "message": "OmniConv wird geöffnet…"
+  },
+  "askBusy": {
+    "message": "Warte zuerst auf die aktuelle Antwort."
+  },
+  "askTooMany": {
+    "message": "Du kannst höchstens $1 Tabs hinzufügen."
+  },
+  "askNoText": {
+    "message": "Kein lesbarer Text: $1"
+  },
+  "askNoteMissing": {
+    "message": "Die passendsten Teile wurden geprüft ($1 von $2). Versuche andere Wörter."
+  },
+  "askNoteSampled": {
+    "message": "Das ist sehr lang. Die Antwort beruht auf $1 von $2 gleichmäßig gewählten Teilen."
+  },
+  "askNoteUnverified": {
+    "message": "Kein genaues Zitat bestätigt diese Antwort. Prüfe sie in der Quelle."
+  },
+  "askQueued": {
+    "message": "Jemand anderes nutzt gerade die KI. Gleich bist du dran."
+  },
+  "askPhase_waiting": {
+    "message": "Es geht los…"
+  },
+  "askPhase_read": {
+    "message": "Lese: $1"
+  },
+  "askPhase_ocr": {
+    "message": "Text wird erkannt: $1%"
+  },
+  "askPhase_loading": {
+    "message": "Modell wird geladen…"
+  },
+  "askPhase_search": {
+    "message": "Suche die richtige Stelle…"
+  },
+  "askPhase_notes": {
+    "message": "Lese Teil $1 von $2"
+  },
+  "askPhase_answer": {
+    "message": "Antwort wird geschrieben…"
+  },
+  "askKind_page": {
+    "message": "Seite"
+  },
+  "askKind_selection": {
+    "message": "Ausgewählter Text"
+  },
+  "askKind_file": {
+    "message": "Datei"
+  },
+  "askKind_video": {
+    "message": "Video, aus Untertiteln"
   }
 }

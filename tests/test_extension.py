@@ -63,7 +63,7 @@ class ExtensionCodeTest(unittest.TestCase):
         known = json.loads((FOLDER / '_locales/en/messages.json').read_text(encoding='utf-8'))
         code = (FOLDER / 'shared.js').read_text(encoding='utf-8')
         texts = dict(re.findall(r'(\w+): "(err\w+)"', code[code.index('MEDIA_ERRORS = {'):].split('}')[0]))
-        self.assertEqual(set(texts), {rule[0] for rule in ERROR_RULES})
+        self.assertEqual(set(texts), {rule[0] for rule in ERROR_RULES} | {'no_captions'})
         self.assertLessEqual(set(texts.values()), set(known))
 
     def test_offered_formats_exist_on_the_server(self):

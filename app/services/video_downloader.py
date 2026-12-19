@@ -15,11 +15,13 @@ import zipfile
 
 import yt_dlp
 
+from . import captions
 from ..utils.remote import RemoteAddressError, check_free_space, check_remote_url
 
 logger = logging.getLogger(__name__)
 
 FREE_SPACE_INTERVAL = 5
+MAX_CAPTION_BYTES = 20 * 1024 * 1024
 WORK_PREFIX = '.work_'
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 PARTIAL_SUFFIXES = ('.part', '.ytdl', '.temp')
@@ -341,6 +343,23 @@ class VideoDownloaderService:
                 result['formats'] = self._get_formats(info)
 
         return result
+
+    def get_captions(self, url: str) -> Dict[str, Any]:
+        options = {**self._get_base_opts(), 'noplaylist': True, 'ignore_no_formats_error': True, 'extract_flat': 'in_playlist'}
+
+        def fetch(ydl, address):
+            info = ydl.extract_info(address, download=False)
+            track = captions.pick_track(info)
+            if not track:
+                raise DownloadError('This video has no captions.', category='no_captions')
+            with ydl.urlopen(track['url']) as response:
+                text = response.read(MAX_CAPTION_BYTES).decode('utf-8', 'replace')
+            cues = captions.read_cues(text, track['ext'])
+            if not cues:
+                raise DownloadError('This video has no captions.', category='no_captions')
+            return {'title': info.get('title') or 'Video', 'cues': cues, 'chapters': info.get('chapters') or []}
+
+        return self._execute_with_retry(fetch, url, options)
 
     def _get_formats(self, info: Dict[str, Any]) -> List[Dict[str, Any]]:
         best: Dict[str, Dict[str, Any]] = {}

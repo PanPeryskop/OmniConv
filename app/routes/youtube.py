@@ -1,11 +1,13 @@
 from flask import Blueprint, render_template, request, jsonify, current_app, send_file
 from ..services.video_downloader import DownloadCancelledError, DownloadError, VideoDownloaderService, wait_for_slot
+from ..services.captions import as_markdown
 from ..services.job_registry import registry
 from ..utils.client import client_id
 from ..utils.cookies import remove_quietly, request_cookie_file
 from ..utils.exceptions import public_message
 from ..utils.remote import RemoteAddressError, check_remote_url
-from .api_common import JobStore
+from .api_anki import keep_text
+from .api_common import JobStore, json_body, text_field
 from urllib.parse import urlparse
 import os
 import threading
@@ -137,7 +139,7 @@ def index():
 
 @youtube_bp.route('/api/youtube/info', methods=['POST'])
 def get_info():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     url = request_url(data)
     problem = url_error(url)
     if problem:
@@ -174,18 +176,50 @@ def get_info():
         remove_quietly(cookie_file)
 
 
+@youtube_bp.route('/api/youtube/captions', methods=['POST'])
+def video_captions():
+    data = json_body()
+    url = request_url(data)
+    problem = url_error(url)
+    if problem:
+        return jsonify({'success': False, 'error': problem, 'category': 'invalid_url'}), 400
+
+    cookie_file = request_cookie_file(data)
+    try:
+        service = VideoDownloaderService(
+            current_app.config['OUTPUT_FOLDER'],
+            cookies_file=cookie_file or (shared_cookies_file() if request.environ.get('omniconv.local') else None)
+        )
+        found = service.get_captions(url)
+        title = ' '.join(found['title'].split())
+        source = keep_text(title, as_markdown(title, found['cues'], found['chapters']))
+        return jsonify({'success': True, 'data': {**source, 'title': title, 'cues': found['cues']}})
+
+    except DownloadError as e:
+        return jsonify({
+            'success': False, 'error': public_message(e)[:300], 'category': e.category, 'retry_possible': e.retry_possible
+        }), 400
+
+    except Exception as e:
+        logger.exception('Captions could not be read')
+        return jsonify({'success': False, 'error': public_message(e)[:200], 'category': 'unknown'}), 500
+
+    finally:
+        remove_quietly(cookie_file)
+
+
 @youtube_bp.route('/api/youtube/download', methods=['POST'])
 def download():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     url = request_url(data)
-    format_id = data.get('format_id')
+    format_id = text_field(data, 'format_id', 200) or None
     is_playlist = data.get('is_playlist', data.get('playlist', False))
 
     problem = url_error(url)
     if problem:
         return jsonify({'success': False, 'error': problem, 'category': 'invalid_url'}), 400
 
-    title = (data.get('title') or '').strip()[:300]
+    title = text_field(data, 'title', 300)
     job_id = str(uuid.uuid4())
     with JOBS_LOCK:
         JOBS[job_id] = {
@@ -196,7 +230,7 @@ def download():
             'title_from_url': not title,
         }
     host = (urlparse(url).hostname or '').removeprefix('www.')
-    label = (data.get('label') or '').strip()[:40] or format_label(format_id)
+    label = text_field(data, 'label', 40) or format_label(format_id)
     registry.start(job_id, client_id(), 'video', title or url, src=host, dst=('playlist:' if is_playlist else '') + label)
 
     app = current_app._get_current_object()

@@ -41,6 +41,12 @@ const UI = (() => {
         cards: [["rect", {x: 3, y: 7, width: 14, height: 14, rx: 2}], ["path", {d: "M7 3h12a2 2 0 0 1 2 2v12"}]],
         info: [["circle", {cx: 12, cy: 12, r: 10}], ["path", {d: "M12 16v-4M12 8h.01"}]],
         stats: [["rect", {x: 3, y: 3, width: 7, height: 9}], ["rect", {x: 14, y: 3, width: 7, height: 5}], ["rect", {x: 14, y: 12, width: 7, height: 9}], ["rect", {x: 3, y: 16, width: 7, height: 5}]],
+        chat: [["path", {d: "M7.9 20A9 9 0 1 0 4 16.1L2 22Z"}]],
+        send: [["path", {d: "m5 12 7-7 7 7"}], ["path", {d: "M12 19V5"}]],
+        stop: [["rect", {width: 12, height: 12, x: 6, y: 6, rx: 1.5}]],
+        plus: [["path", {d: "M5 12h14"}], ["path", {d: "M12 5v14"}]],
+        compose: [["path", {d: "M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"}], ["path", {d: "M18.4 2.6a2.1 2.1 0 1 1 3 3L12 15l-4 1 1-4Z"}]],
+        scan: [["path", {d: "M3 7V5a2 2 0 0 1 2-2h2"}], ["path", {d: "M17 3h2a2 2 0 0 1 2 2v2"}], ["path", {d: "M21 17v2a2 2 0 0 1-2 2h-2"}], ["path", {d: "M7 21H5a2 2 0 0 1-2-2v-2"}], ["path", {d: "M8 9h8"}], ["path", {d: "M12 9v7"}]],
         chevron: [["path", {d: "m9 18 6-6-6-6"}]],
         server: [["rect", {width: 20, height: 8, x: 2, y: 2, rx: 2, ry: 2}], ["rect", {width: 20, height: 8, x: 2, y: 14, rx: 2, ry: 2}], ["line", {x1: 6,x2: 6.01,y1: 6,y2: 6}], ["line", {x1: 6,x2: 6.01,y1: 18,y2: 18}]]
     };
@@ -70,6 +76,10 @@ const UI = (() => {
         const el = document.createElement(tag);
         for (const [k, v] of Object.entries(props)) {
             if (v == null || v === false) continue;
+            if (k === "checked") {
+                el.checked = v;
+                continue;
+            }
             if (k === "class") el.className = v;
             else if (k === "text") el.textContent = v;
             else if (k === "dataset") Object.assign(el.dataset, v);

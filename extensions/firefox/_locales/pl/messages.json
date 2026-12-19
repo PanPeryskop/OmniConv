@@ -1,6 +1,6 @@
 {
   "extDescription": {
-    "message": "Pobieraj filmy, konwertuj i kompresuj pliki, otwieraj PDF-y w narzędziach PDF i twórz fiszki Anki przez swój serwer OmniConv."
+    "message": "Pytaj o strony, PDF-y i filmy, twórz fiszki Anki, pobieraj wideo, konwertuj i kompresuj pliki przez swój serwer OmniConv."
   },
   "cmdOpen": {
     "message": "Otwórz OmniConv"
@@ -372,7 +372,7 @@
     "message": "Plik"
   },
   "tabTools": {
-    "message": "Narzędzia"
+    "message": "Strona"
   },
   "lblApp": {
     "message": "Otwórz w aplikacji"
@@ -420,7 +420,7 @@
     "message": "Za mało tekstu na tej stronie."
   },
   "errCardsFormat": {
-    "message": "Fiszki działają z PDF, DOCX, TXT i obrazami."
+    "message": "Tutaj działają tylko PDF, DOCX, TXT, MD i obrazy."
   },
   "menuCardsSelection": {
     "message": "Utwórz fiszki z zaznaczenia"
@@ -538,5 +538,242 @@
   },
   "errMediaDisk": {
     "message": "Na dysku z OmniConv jest za mało miejsca."
+  },
+  "cmdAsk": {
+    "message": "Otwórz panel boczny i zapytaj o stronę"
+  },
+  "cmdSnip": {
+    "message": "Odczytaj tekst z fragmentu ekranu"
+  },
+  "pageChat": {
+    "message": "Zapytaj dokument"
+  },
+  "actAsk": {
+    "message": "Zapytaj"
+  },
+  "actAskPage": {
+    "message": "Zapytaj o tę stronę"
+  },
+  "actAskFile": {
+    "message": "Zapytaj o ten plik"
+  },
+  "actAskVideo": {
+    "message": "Zapytaj o ten film"
+  },
+  "actCardsVideo": {
+    "message": "Fiszki z tego filmu"
+  },
+  "actCardsShort": {
+    "message": "Fiszki"
+  },
+  "actSnip": {
+    "message": "Tekst z fragmentu ekranu"
+  },
+  "actMerge": {
+    "message": "Połącz PDF-y"
+  },
+  "actSaveFiles": {
+    "message": "Pobierz"
+  },
+  "lblSavePage": {
+    "message": "Zapisz artykuł jako (sam tekst, bez obrazów)"
+  },
+  "lblPageFiles": {
+    "message": "Pliki na tej stronie: $1"
+  },
+  "lblAllFiles": {
+    "message": "Zaznacz wszystkie"
+  },
+  "lblFiles": {
+    "message": "Pliki: $1"
+  },
+  "lblPages": {
+    "message": "stron: $1"
+  },
+  "lblChars": {
+    "message": "znaków: $1"
+  },
+  "toastSaving": {
+    "message": "Pobieram do folderu"
+  },
+  "stUploadingOf": {
+    "message": "Wysyłanie $1 z $2…"
+  },
+  "stOpenedPart": {
+    "message": "Otwarto, nieodczytane pliki: $1"
+  },
+  "menuAskPage": {
+    "message": "Zapytaj o tę stronę"
+  },
+  "menuAskSelection": {
+    "message": "Zapytaj o zaznaczenie"
+  },
+  "menuAskLink": {
+    "message": "Zapytaj o plik z linku"
+  },
+  "menuSavePage": {
+    "message": "Zapisz artykuł jako"
+  },
+  "menuSnip": {
+    "message": "Tekst z fragmentu ekranu"
+  },
+  "snipHint": {
+    "message": "Zaznacz fragment z tekstem. Esc anuluje."
+  },
+  "errSnipBlocked": {
+    "message": "Firefox nie pozwala na to na tej stronie."
+  },
+  "errSnipLost": {
+    "message": "Tego wycinka już nie ma. Zrób go jeszcze raz."
+  },
+  "errPageGone": {
+    "message": "Karta z tą stroną jest zamknięta albo pokazuje inną stronę. Otwórz ją ponownie."
+  },
+  "errShortSelection": {
+    "message": "Zaznaczenie jest za krótkie na fiszki."
+  },
+  "errNoCaptions": {
+    "message": "Ten film nie ma napisów, więc nie da się odczytać jego treści."
+  },
+  "errModelOffline": {
+    "message": "LM Studio nie działa. Uruchom je na komputerze z OmniConv."
+  },
+  "errModelMissing": {
+    "message": "W LM Studio nie ma modelu, którego potrzebuje OmniConv."
+  },
+  "errChatFailed": {
+    "message": "Nie udało się przygotować odpowiedzi. Spróbuj ponownie."
+  },
+  "errOcrFailed": {
+    "message": "Nie udało się rozpoznać tekstu."
+  },
+  "errDamaged": {
+    "message": "Nie udało się odczytać tego pliku. Może być uszkodzony."
+  },
+  "askTitle": {
+    "message": "Zapytaj OmniConv"
+  },
+  "askNew": {
+    "message": "Nowa rozmowa"
+  },
+  "askAddTabs": {
+    "message": "Dodaj karty"
+  },
+  "askCards": {
+    "message": "Fiszki"
+  },
+  "askInApp": {
+    "message": "W aplikacji"
+  },
+  "askOtherTab": {
+    "message": "Jesteś teraz na innej stronie"
+  },
+  "askAddThis": {
+    "message": "Dodaj"
+  },
+  "askNothingTitle": {
+    "message": "Tu nie ma o co zapytać"
+  },
+  "askNothingText": {
+    "message": "Otwórz stronę, PDF albo film na YouTube."
+  },
+  "askWelcome": {
+    "message": "Zapytaj o to, co widzisz. Odpowiedzi pochodzą tylko z tej treści i pokazują miejsce, z którego są wzięte."
+  },
+  "askSummary": {
+    "message": "Streść to"
+  },
+  "askTerms": {
+    "message": "Wypisz najważniejsze pojęcia z krótkim wyjaśnieniem"
+  },
+  "askNumbers": {
+    "message": "Jakie są najważniejsze daty i liczby?"
+  },
+  "askSimple": {
+    "message": "Wyjaśnij to prostymi słowami"
+  },
+  "askPlaceholder": {
+    "message": "Zadaj pytanie"
+  },
+  "askSend": {
+    "message": "Zapytaj"
+  },
+  "askStop": {
+    "message": "Zatrzymaj"
+  },
+  "askStopping": {
+    "message": "Zatrzymuję…"
+  },
+  "askStopped": {
+    "message": "Zatrzymano."
+  },
+  "askCopy": {
+    "message": "Kopiuj"
+  },
+  "askPage": {
+    "message": "strona $1"
+  },
+  "askShowQuote": {
+    "message": "Pokaż to miejsce"
+  },
+  "askNoPlace": {
+    "message": "Nie udało się znaleźć tego miejsca na stronie."
+  },
+  "askOpening": {
+    "message": "Otwieram OmniConv…"
+  },
+  "askBusy": {
+    "message": "Najpierw poczekaj na obecną odpowiedź."
+  },
+  "askTooMany": {
+    "message": "Możesz dodać najwyżej $1 kart."
+  },
+  "askNoText": {
+    "message": "Brak tekstu do odczytania: $1"
+  },
+  "askNoteMissing": {
+    "message": "Sprawdzono najlepiej pasujące fragmenty ($1 z $2). Spróbuj innych słów."
+  },
+  "askNoteSampled": {
+    "message": "To bardzo długa treść. Odpowiedź powstała z $1 równomiernie wybranych części z $2."
+  },
+  "askNoteUnverified": {
+    "message": "Żaden dokładny cytat nie potwierdza tej odpowiedzi. Sprawdź ją w źródle."
+  },
+  "askQueued": {
+    "message": "Ktoś inny korzysta teraz z AI. Zaraz Twoja kolej."
+  },
+  "askPhase_waiting": {
+    "message": "Zaczynam…"
+  },
+  "askPhase_read": {
+    "message": "Czytam: $1"
+  },
+  "askPhase_ocr": {
+    "message": "Rozpoznaję tekst: $1%"
+  },
+  "askPhase_loading": {
+    "message": "Wczytuję model…"
+  },
+  "askPhase_search": {
+    "message": "Szukam właściwego miejsca…"
+  },
+  "askPhase_notes": {
+    "message": "Czytam część $1 z $2"
+  },
+  "askPhase_answer": {
+    "message": "Piszę odpowiedź…"
+  },
+  "askKind_page": {
+    "message": "Strona"
+  },
+  "askKind_selection": {
+    "message": "Zaznaczony tekst"
+  },
+  "askKind_file": {
+    "message": "Plik"
+  },
+  "askKind_video": {
+    "message": "Film, z napisów"
   }
 }

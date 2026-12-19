@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="sidebar">
+    <header class="top">
+        <div class="brand"><span class="logo" data-icon="check" data-size="14"></span><span data-i18n="askTitle"></span></div>
+        <button class="offline-pill" id="offlinePill" type="button" data-i18n-title="statusRecheck" hidden><span class="dot"></span><span data-i18n="statusOffline"></span></button>
+        <div class="spacer"></div>
+        <button class="icon-btn" id="newChat" type="button" data-i18n-title="askNew" hidden><span data-icon="compose"></span></button>
+        <button class="icon-btn" id="openSettings" type="button" data-i18n-title="btnSettings"><span data-icon="sliders"></span></button>
+    </header>
+
+    <section class="subject" id="subject" hidden>
+        <div class="subject-items" id="items"></div>
+        <div class="subject-actions">
+            <button class="pill" id="pickTabs" type="button" aria-expanded="false" aria-controls="tabList"><span data-icon="plus" data-size="13"></span><span data-i18n="askAddTabs"></span></button>
+            <button class="pill" id="makeCards" type="button"><span data-icon="cards" data-size="13"></span><span data-i18n="askCards"></span></button>
+            <button class="pill" id="openInApp" type="button"><span data-icon="external" data-size="13"></span><span data-i18n="askInApp"></span></button>
+        </div>
+        <div class="tab-list" id="tabList" hidden></div>
+    </section>
+
+    <button class="other-tab" id="otherTab" type="button" hidden>
+        <span class="other-text"><small data-i18n="askOtherTab"></small><span id="otherTitle"></span></span>
+        <span class="pill solid" data-i18n="askAddThis"></span>
+    </button>
+
+    <main id="scroller">
+        <div class="empty" id="nothing" hidden>
+            <div class="big-icon" data-icon="globe" data-size="22"></div>
+            <h3 data-i18n="askNothingTitle"></h3>
+            <p data-i18n="askNothingText"></p>
+        </div>
+        <div class="welcome" id="welcome" hidden>
+            <p data-i18n="askWelcome"></p>
+            <div class="suggestions" id="suggestions"></div>
+        </div>
+        <div class="thread" id="thread" aria-live="polite"></div>
+    </main>
+
+    <form class="composer" id="composer">
+        <textarea id="question" rows="1" maxlength="2000" data-i18n-placeholder="askPlaceholder"></textarea>
+        <button class="send" id="send" type="submit" data-i18n-title="askSend" disabled><span data-icon="send"></span></button>
+        <button class="send" id="stop" type="button" data-i18n-title="askStop" hidden><span data-icon="stop" data-size="14"></span></button>
+    </form>
+
+    <script src="shared.js"></script>
+    <script src="ui.js"></script>
+    <script src="page.js"></script>
+    <script src="sources.js"></script>
+    <script src="answer.js"></script>
+    <script src="sidebar.js"></script>
+</body>
+</html>

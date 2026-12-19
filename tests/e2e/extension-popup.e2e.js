@@ -21,7 +21,7 @@ function shim({ url, media }) {
         cookies: { getAll: async () => [{ name: 'a', value: 'b', domain: '.example.com', path: '/', secure: true }] },
         tabs: { query: async () => [{ id: 1, url, title: 'Strona' }] },
         scripting: {
-            executeScript: async ({ func }) => {
+            executeScript: async ({ func, args = [] }) => {
                 const holder = document.createElement('div');
                 holder.innerHTML = media;
                 document.body.append(holder);
@@ -30,7 +30,7 @@ function shim({ url, media }) {
                 document.querySelector = query => holder.querySelector(query);
                 document.querySelectorAll = query => holder.querySelectorAll(query);
                 try {
-                    return [{ result: func() }];
+                    return [{ result: func(...args) }];
                 } finally {
                     document.querySelector = real;
                     document.querySelectorAll = all;
@@ -43,10 +43,10 @@ function shim({ url, media }) {
 
 const CASES = [
     { name: 'unsupported page', error: { category: 'unsupported' }, media: '<video></video>', empty: true, sent: [false] },
-    { name: 'blocked page without a video', error: { category: 'auth' }, media: '<p>Text</p><iframe src="about:blank"></iframe>', empty: true, sent: [false] },
+    { name: 'blocked page without a video', error: { category: 'auth' }, media: '<p>Text</p><iframe src="about:blank"></iframe>', empty: true, tools: true, sent: [false] },
     { name: 'blocked page with a video', error: { category: 'auth' }, media: '<video></video>', text: 'zaloguj się', sent: [false, true] },
-    { name: 'known site that needs a login', error: { category: 'auth', platform: 'instagram' }, media: '', text: 'zaloguj się', sent: [false, true] },
-    { name: 'missing video on a known site', error: { category: 'not_found', platform: 'tiktok' }, media: '', text: 'Nie ma takiego filmu', sent: [false] }
+    { name: 'known site that needs a login', error: { category: 'auth', platform: 'instagram' }, media: '', tools: true, text: 'zaloguj się', sent: [false, true] },
+    { name: 'missing video on a known site', error: { category: 'not_found', platform: 'tiktok' }, media: '', tools: true, text: 'Nie ma takiego filmu', sent: [false] }
 ];
 
 (async () => {
@@ -75,6 +75,9 @@ const CASES = [
                 return route.fulfill({ status: 400, headers, json: { success: false, error: 'English text', ...item.error } });
             });
             await page.goto(`${origin}/popup.html`);
+            await page.waitForSelector('.tab.active');
+            check(await page.getAttribute('.tab.active', 'data-tab') === (item.tools ? 'tools' : 'media'), `${item.name}: first tab`);
+            if (item.tools) await page.click('.tab[data-tab="media"]');
             await page.waitForSelector(item.empty ? '#mediaEmpty:not([hidden])' : '#infoError:not([hidden])', { timeout: 10000 });
             check(await page.isVisible('#mediaEmpty') === !!item.empty, `${item.name}: empty state`);
             check(await page.isVisible('#infoError') === !item.empty, `${item.name}: error`);

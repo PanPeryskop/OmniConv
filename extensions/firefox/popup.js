@@ -1,6 +1,8 @@
 const $ = id => document.getElementById(id);
 const { h, icon } = UI;
 const INFO_TTL = 10 * 60 * 1000;
+const MIN_SELECTION = 40;
+const MAX_FILES = 20;
 
 const state = {
     tab: { url: "", title: "" },
@@ -23,7 +25,9 @@ const state = {
     targets: [],
     target: null,
     toolsLoaded: false,
-    page: null,
+    item: null,
+    files: [],
+    chosen: new Set(),
     highlight: null
 };
 
@@ -242,19 +246,8 @@ async function loadInfo(force) {
     }
 }
 
-function findMedia() {
-    const player = /youtu|vimeo|dailymotion|player|embed|video|stream|audio|soundcloud|spotify/i;
-    return !!document.querySelector("video, audio, meta[property^='og:video'], meta[property^='og:audio'], meta[name='twitter:player']")
-        || [...document.querySelectorAll("iframe")].some(frame => player.test(frame.src));
-}
-
 async function pageHasMedia() {
-    try {
-        const [result] = await browser.scripting.executeScript({ target: { tabId: state.tab.id }, func: findMedia });
-        return !result || result.result !== false;
-    } catch {
-        return true;
-    }
+    return (await PAGE.hasMedia(state.tab.id).catch(() => true)) !== false;
 }
 
 function sharePointChips(info) {
@@ -381,6 +374,7 @@ function actionRow(iconName, label, onclick, extra) {
 function renderFileActions() {
     const ext = state.fileExt;
     const rows = [];
+    if (OC.CARD_EXT.has(ext)) rows.push(actionRow("chat", OC.t("actAskFile"), openSidebar));
     if (ext === "pdf") rows.push(actionRow("pdf", OC.t("actPdfTools"), () => handoff("pdf")));
     if (OC.CARD_EXT.has(ext)) rows.push(actionRow("cards", OC.t("actCards"), () => handoff("anki")));
     if (["image", "audio", "video"].includes(state.fileType) || ext === "pdf") {
@@ -405,18 +399,96 @@ async function runAction(type, payload) {
     }
 }
 
-function handoff(target) {
-    return runAction("start-handoff", { sourceUrl: state.url, target, title: state.fileName });
+function handoff(target, items = [state.item], tool = null) {
+    return runAction("start-handoff", { items, target, tool });
+}
+
+function openSidebar() {
+    browser.sidebarAction.open().catch(() => {});
+    window.close();
 }
 
 function compress(level) {
     return runAction("start-compress", { sourceUrl: state.url, level, title: state.fileName });
 }
 
-function readPage() {
-    const selection = String(getSelection() || "").trim();
-    const root = document.querySelector("article, main, [role=main]") || document.body;
-    return { selection: !!selection, text: selection || (root ? root.innerText : ""), title: document.title };
+async function saveArticle(target) {
+    try {
+        state.highlight = await send("save-article", { tabId: state.tab.id, target });
+        setTab("queue");
+    } catch (e) {
+        UI.toast((e && e.message) || OC.t("errUnknown"), "error");
+    }
+}
+
+async function snip() {
+    await send("snip", { tabId: state.tab.id });
+    window.close();
+}
+
+function renderPageActions(selection) {
+    const { item } = state;
+    const rows = [];
+    if (item) {
+        const ask = { video: "actAskVideo", file: "actAskFile" }[item.kind] || "actAskPage";
+        const cards = { video: "actCardsVideo", file: "actCards" }[item.kind] || "actCardsPage";
+        rows.push(actionRow("chat", OC.t(ask), openSidebar));
+        rows.push(actionRow("cards", OC.t(cards), () => handoff("anki")));
+        if (selection.length >= MIN_SELECTION) {
+            rows.push(actionRow("cards", OC.t("actCardsSelection"), () => handoff("anki", [SOURCES.fromSelection(state.tab, selection)])));
+        }
+        rows.push(actionRow("scan", OC.t("actSnip"), snip));
+    }
+    $("pageActions").replaceChildren(...rows);
+    $("pageActions").hidden = !rows.length;
+}
+
+function chosenFiles() {
+    return state.files.filter(file => state.chosen.has(file.url));
+}
+
+function renderFilesActions() {
+    const files = chosenFiles();
+    const readable = files.filter(file => !file.ext || OC.CARD_EXT.has(file.ext));
+    const items = () => readable.map(file => SOURCES.fromLink(file.url, file.name));
+    const enough = files.length > 0 && files.length <= MAX_FILES;
+    const button = (name, key, enabled, onclick) => h("button", { type: "button", class: "pill", disabled: !enabled, onclick }, icon(name, 13), OC.t(key));
+    const canRead = enough && readable.length === files.length;
+    $("filesActions").replaceChildren(
+        button("chat", "actAsk", canRead, () => handoff("chat", items())),
+        button("cards", "actCardsShort", canRead, () => handoff("anki", items())),
+        button("pdf", "actMerge", enough && files.length > 1 && files.every(file => !file.ext || file.ext === "pdf"), () => handoff("pdf", items(), "merge")),
+        button("download", "actSaveFiles", files.length > 0, async () => {
+            await send("save-files", { files });
+            UI.toast(OC.t("toastSaving"));
+        }));
+}
+
+function renderFiles() {
+    const all = h("label", { class: "file-row all" },
+        h("input", { type: "checkbox", checked: state.chosen.size === state.files.length, onchange: event => {
+            state.chosen = new Set(event.target.checked ? state.files.map(file => file.url) : []);
+            renderFiles();
+        } }), h("span", { text: OC.t("lblAllFiles") }));
+    $("filesList").replaceChildren(all, ...state.files.map(file => h("label", { class: "file-row" },
+        h("input", { type: "checkbox", checked: state.chosen.has(file.url), onchange: event => {
+            state.chosen[event.target.checked ? "add" : "delete"](file.url);
+            renderFiles();
+        } }), h("span", { text: file.name, title: file.name }), h("small", { text: file.ext.toUpperCase() }))));
+    renderFilesActions();
+}
+
+async function setupFiles() {
+    state.files = await PAGE.files(state.tab.id).catch(() => []);
+    if (!state.files.length) return;
+    $("filesLabel").textContent = OC.t("lblPageFiles", [String(state.files.length)]);
+    $("filesBox").hidden = false;
+    $("filesHead").addEventListener("click", () => {
+        const open = $("filesBody").hidden;
+        $("filesBody").hidden = !open;
+        $("filesHead").setAttribute("aria-expanded", String(open));
+    });
+    renderFiles();
 }
 
 async function setupTools() {
@@ -429,24 +501,14 @@ async function setupTools() {
             window.close();
         }
     }, icon(page.icon, 16), h("span", { text: OC.t(page.key) }))));
-    if (!OC.isWebUrl(state.url) || state.fileType || state.tab.id == null) return;
-    try {
-        const [result] = await browser.scripting.executeScript({ target: { tabId: state.tab.id }, func: readPage });
-        const page = result && result.result;
-        if (!page || (page.text || "").trim().length < 40) return;
-        state.page = page;
-        $("cardsFromPageLabel").textContent = OC.t(page.selection ? "actCardsSelection" : "actCardsPage");
-        $("pageActions").hidden = false;
-    } catch {
-        $("pageActions").hidden = true;
-    }
-}
-
-function cardsFromPage() {
-    const page = state.page;
-    if (!page) return;
-    const title = page.title || state.tab.title;
-    return runAction("start-handoff", { text: `${title || ""}\n\n${page.text.trim()}`, target: "anki", title });
+    renderPageActions("");
+    if (!state.item || state.tab.id == null) return;
+    $("saveBox").hidden = state.item.kind !== "page";
+    $("saveChips").replaceChildren(...OC.PAGE_TARGETS.map(target => h("button", { type: "button", class: "chip", onclick: () => saveArticle(target) },
+        h("span", { class: "chip-label", text: OC.targetLabel(target) }))));
+    setupFiles();
+    const selection = await PAGE.selection(state.tab.id).catch(() => "");
+    if (selection) renderPageActions(selection);
 }
 
 function renderTargets() {
@@ -482,7 +544,7 @@ function jobIcon(job) {
     if (job.kind === "ocr") return "text";
     if (job.kind === "convert") return "convert";
     if (job.kind === "compress") return "shrink";
-    if (job.kind === "handoff") return job.payload && job.payload.target === "pdf" ? "pdf" : "cards";
+    if (job.kind === "handoff") return { pdf: "pdf", chat: "chat" }[job.payload && job.payload.target] || "cards";
     if (job.isPlaylist) return "list";
     return job.formatLabel === OC.t("fmtAudio") ? "music" : "film";
 }
@@ -636,7 +698,6 @@ function bind() {
         await send("open-app", { url: currentMediaUrl() });
         window.close();
     });
-    $("cardsFromPage").addEventListener("click", cardsFromPage);
     $("openApp").addEventListener("click", async () => {
         await send("open-app", { url: state.url });
         window.close();
@@ -678,6 +739,7 @@ async function init() {
         state.tab = { url: "", title: "" };
     }
     state.url = state.tab.url;
+    state.item = SOURCES.describe({ ...state.tab, cookieStoreId: state.tab.storeId });
 
     const { jobs } = await browser.storage.local.get("jobs");
     renderQueue(jobs || []);
@@ -685,8 +747,8 @@ async function init() {
     setupFile();
 
     if (state.fileType) setTab("file");
-    else if (!OC.isWebUrl(state.url) && (jobs || []).length) setTab("queue");
-    else setTab("media");
+    else if (!OC.isWebUrl(state.url)) setTab((jobs || []).length ? "queue" : "tools");
+    else setTab(OC.isSharePoint(state.url) || OC.isMediaSite(state.url) || await pageHasMedia() ? "media" : "tools");
 }
 
 document.addEventListener("DOMContentLoaded", init);

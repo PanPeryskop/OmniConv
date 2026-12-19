@@ -1,6 +1,6 @@
 {
   "extDescription": {
-    "message": "Download videos, convert and compress files, open PDFs in PDF Tools and make Anki flashcards with your OmniConv server."
+    "message": "Ask questions about pages, PDFs and videos, make Anki flashcards, download video, convert and compress files with your own OmniConv server."
   },
   "cmdOpen": {
     "message": "Open OmniConv"
@@ -372,7 +372,7 @@
     "message": "File"
   },
   "tabTools": {
-    "message": "Tools"
+    "message": "Page"
   },
   "lblApp": {
     "message": "Open in app"
@@ -417,10 +417,10 @@
     "message": "SharePoint did not let OmniConv in. Reload the page so Firefox renews the sign-in, then try again."
   },
   "errNoText": {
-    "message": "Not enough text on this page."
+    "message": "There is too little text here."
   },
   "errCardsFormat": {
-    "message": "Flashcards work with PDF, DOCX, TXT and images."
+    "message": "Only PDF, DOCX, TXT, MD and images work here."
   },
   "menuCardsSelection": {
     "message": "Make flashcards from selection"
@@ -538,5 +538,242 @@
   },
   "errMediaDisk": {
     "message": "The disk OmniConv uses does not have enough free space."
+  },
+  "cmdAsk": {
+    "message": "Open the side panel and ask about this page"
+  },
+  "cmdSnip": {
+    "message": "Read text from part of the screen"
+  },
+  "pageChat": {
+    "message": "Ask a document"
+  },
+  "actAsk": {
+    "message": "Ask"
+  },
+  "actAskPage": {
+    "message": "Ask about this page"
+  },
+  "actAskFile": {
+    "message": "Ask about this file"
+  },
+  "actAskVideo": {
+    "message": "Ask about this video"
+  },
+  "actCardsVideo": {
+    "message": "Flashcards from this video"
+  },
+  "actCardsShort": {
+    "message": "Flashcards"
+  },
+  "actSnip": {
+    "message": "Text from part of the screen"
+  },
+  "actMerge": {
+    "message": "Merge PDFs"
+  },
+  "actSaveFiles": {
+    "message": "Download"
+  },
+  "lblSavePage": {
+    "message": "Save the article as (text only, no images)"
+  },
+  "lblPageFiles": {
+    "message": "Files on this page: $1"
+  },
+  "lblAllFiles": {
+    "message": "Select all"
+  },
+  "lblFiles": {
+    "message": "Files: $1"
+  },
+  "lblPages": {
+    "message": "pages: $1"
+  },
+  "lblChars": {
+    "message": "characters: $1"
+  },
+  "toastSaving": {
+    "message": "Downloading to your folder"
+  },
+  "stUploadingOf": {
+    "message": "Sending $1 of $2…"
+  },
+  "stOpenedPart": {
+    "message": "Opened, unreadable files: $1"
+  },
+  "menuAskPage": {
+    "message": "Ask about this page"
+  },
+  "menuAskSelection": {
+    "message": "Ask about the selection"
+  },
+  "menuAskLink": {
+    "message": "Ask about the linked file"
+  },
+  "menuSavePage": {
+    "message": "Save the article as"
+  },
+  "menuSnip": {
+    "message": "Text from part of the screen"
+  },
+  "snipHint": {
+    "message": "Drag over the text. Esc cancels."
+  },
+  "errSnipBlocked": {
+    "message": "Firefox does not allow this on this page."
+  },
+  "errSnipLost": {
+    "message": "This screenshot is gone. Take it again."
+  },
+  "errPageGone": {
+    "message": "The tab with this page was closed or shows another page. Open it again."
+  },
+  "errShortSelection": {
+    "message": "The selection is too short for flashcards."
+  },
+  "errNoCaptions": {
+    "message": "This video has no captions, so its content cannot be read."
+  },
+  "errModelOffline": {
+    "message": "LM Studio is not running. Start it on the computer with OmniConv."
+  },
+  "errModelMissing": {
+    "message": "LM Studio does not have the model OmniConv needs."
+  },
+  "errChatFailed": {
+    "message": "The answer could not be prepared. Try again."
+  },
+  "errOcrFailed": {
+    "message": "The text could not be recognized."
+  },
+  "errDamaged": {
+    "message": "This file could not be read. It may be damaged."
+  },
+  "askTitle": {
+    "message": "Ask OmniConv"
+  },
+  "askNew": {
+    "message": "New conversation"
+  },
+  "askAddTabs": {
+    "message": "Add tabs"
+  },
+  "askCards": {
+    "message": "Flashcards"
+  },
+  "askInApp": {
+    "message": "In the app"
+  },
+  "askOtherTab": {
+    "message": "You are now on another page"
+  },
+  "askAddThis": {
+    "message": "Add"
+  },
+  "askNothingTitle": {
+    "message": "Nothing to ask about here"
+  },
+  "askNothingText": {
+    "message": "Open a page, a PDF or a YouTube video."
+  },
+  "askWelcome": {
+    "message": "Ask about what you see. Answers come only from this content, with the place they were found in."
+  },
+  "askSummary": {
+    "message": "Summarize it"
+  },
+  "askTerms": {
+    "message": "List the key terms with short explanations"
+  },
+  "askNumbers": {
+    "message": "What are the most important dates and numbers?"
+  },
+  "askSimple": {
+    "message": "Explain it in simple words"
+  },
+  "askPlaceholder": {
+    "message": "Ask a question"
+  },
+  "askSend": {
+    "message": "Ask"
+  },
+  "askStop": {
+    "message": "Stop"
+  },
+  "askStopping": {
+    "message": "Stopping…"
+  },
+  "askStopped": {
+    "message": "Stopped."
+  },
+  "askCopy": {
+    "message": "Copy"
+  },
+  "askPage": {
+    "message": "page $1"
+  },
+  "askShowQuote": {
+    "message": "Show this place"
+  },
+  "askNoPlace": {
+    "message": "This place could not be found on the page."
+  },
+  "askOpening": {
+    "message": "Opening OmniConv…"
+  },
+  "askBusy": {
+    "message": "Wait for the current answer first."
+  },
+  "askTooMany": {
+    "message": "You can add up to $1 tabs."
+  },
+  "askNoText": {
+    "message": "No readable text: $1"
+  },
+  "askNoteMissing": {
+    "message": "The best matching parts were checked ($1 of $2). Try other words."
+  },
+  "askNoteSampled": {
+    "message": "This is very long. The answer is based on $1 of $2 evenly chosen parts."
+  },
+  "askNoteUnverified": {
+    "message": "No exact quote confirms this answer. Check it in the source."
+  },
+  "askQueued": {
+    "message": "Someone else is using the AI. Your turn is next."
+  },
+  "askPhase_waiting": {
+    "message": "Starting…"
+  },
+  "askPhase_read": {
+    "message": "Reading: $1"
+  },
+  "askPhase_ocr": {
+    "message": "Recognizing text: $1%"
+  },
+  "askPhase_loading": {
+    "message": "Loading the model…"
+  },
+  "askPhase_search": {
+    "message": "Looking for the right place…"
+  },
+  "askPhase_notes": {
+    "message": "Reading part $1 of $2"
+  },
+  "askPhase_answer": {
+    "message": "Writing the answer…"
+  },
+  "askKind_page": {
+    "message": "Page"
+  },
+  "askKind_selection": {
+    "message": "Selected text"
+  },
+  "askKind_file": {
+    "message": "File"
+  },
+  "askKind_video": {
+    "message": "Video, from captions"
   }
 }

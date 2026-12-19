@@ -3,11 +3,31 @@ const MAX_FINISHED = 60;
 const POLL_MS = 1500;
 const POLL_ALARM = "omniconv-poll";
 const MAX_MISSES = 20;
+const SNIP_SCALE = 2;
+const AWAKE_MS = 5000;
 
 let writeChain = Promise.resolve();
 let langReady = OC.loadLanguage();
 let pollTimer = null;
+const snips = new Map();
 let polling = false;
+let working = 0;
+let awakeTimer = null;
+
+function keepAwake(work) {
+    return async (...args) => {
+        working++;
+        awakeTimer = awakeTimer || setInterval(() => browser.runtime.getPlatformInfo(), AWAKE_MS);
+        try {
+            return await work(...args);
+        } finally {
+            if (!--working) {
+                clearInterval(awakeTimer);
+                awakeTimer = null;
+            }
+        }
+    };
+}
 
 async function readJobs() {
     const { jobs } = await browser.storage.local.get(JOBS_KEY);
@@ -148,7 +168,7 @@ async function startMedia({ url, formatId, formatLabel, isPlaylist, title, thumb
     return job;
 }
 
-async function runMedia(id) {
+const runMedia = keepAwake(async id => {
     const job = await getJob(id);
     if (!job) return;
     const { url, formatId, isPlaylist, storeId, withCookies } = job.payload;
@@ -171,46 +191,43 @@ async function runMedia(id) {
         const current = await getJob(id);
         if (current && current.status === "starting") await failJob(id, e);
     }
-}
+});
 
-async function startConvert({ sourceUrl, target, kind, title, source }) {
+async function startConvert({ sourceUrl, item, snip, target, kind, title, source }) {
     const ocr = kind === "ocr";
     const job = await addJob({
         kind: ocr ? "ocr" : "convert",
-        title: title || OC.filenameFromUrl(sourceUrl) || OC.t("lblFile"),
-        url: sourceUrl,
+        title: title || (item && item.title) || OC.filenameFromUrl(sourceUrl) || OC.t("lblFile"),
+        url: sourceUrl || (item && item.url) || null,
         thumbnail: null,
         formatLabel: ocr ? OC.t("fmtOcrText") : OC.targetLabel(target),
         statusText: OC.t("stUploading"),
-        payload: { sourceUrl, target: ocr ? null : String(target).toLowerCase() }
+        payload: { sourceUrl: sourceUrl || null, item: item || null, snip: Boolean(snip), target: ocr ? null : String(target).toLowerCase() }
     });
-    if (source !== "popup") notifyStart(job);
+    if (snip) snips.set(job.id, snip);
+    if (source !== "popup" && !snip) notifyStart(job);
     runConvert(job.id);
     return job;
-}
-
-async function fetchSource(sourceUrl) {
-    const res = await fetch(sourceUrl, { credentials: "include" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const blob = await res.blob();
-    return { blob, name: OC.filenameFor(sourceUrl, res.headers.get("content-disposition"), blob.type) };
 }
 
 async function uploadFromUrl(sourceUrl) {
     let file;
     try {
-        file = await fetchSource(sourceUrl);
-    } catch {
-        if (OC.isWebUrl(sourceUrl)) {
-            const r = await OC.api("/api/upload-url", { method: "POST", json: { url: sourceUrl }, timeout: 600000 });
-            return r.data;
-        }
-        throw new OC.ApiError(OC.t("errFetchSource"), { retryable: true });
+        file = await SOURCES.fetchFile(sourceUrl);
+    } catch (e) {
+        if (!OC.isWebUrl(sourceUrl)) throw e;
+        return (await OC.api("/api/upload-url", { method: "POST", json: { url: sourceUrl }, timeout: 600000 })).data;
     }
-    const form = new FormData();
-    form.append("file", file.blob, file.name);
-    const r = await OC.api("/api/upload", { method: "POST", body: form, timeout: 600000 });
-    return r.data;
+    return SOURCES.send("/api/upload", file);
+}
+
+async function uploadForJob(job) {
+    const { sourceUrl, item, snip } = job.payload;
+    if (item) return SOURCES.send("/api/upload", await SOURCES.fileOf(item));
+    if (!snip) return uploadFromUrl(sourceUrl);
+    const blob = snips.get(job.id);
+    if (!blob) throw new OC.ApiError(OC.t("errSnipLost"), { retryable: false });
+    return SOURCES.send("/api/upload", { blob, name: "fragment.png" });
 }
 
 async function startCompress({ sourceUrl, level, title, source }) {
@@ -228,7 +245,7 @@ async function startCompress({ sourceUrl, level, title, source }) {
     return job;
 }
 
-async function runCompress(id) {
+const runCompress = keepAwake(async id => {
     const job = await getJob(id);
     if (!job) return;
     const { sourceUrl, level } = job.payload;
@@ -252,95 +269,130 @@ async function runCompress(id) {
         const current = await getJob(id);
         if (current && current.status === "starting") await failJob(id, e);
     }
-}
+});
 
-const HANDOFF_PAGES = { pdf: "/pdf", anki: "/anki" };
+const HANDOFF_PAGES = { pdf: "/pdf", anki: "/anki", chat: "/chat" };
+const HANDOFF_LABELS = { pdf: "pagePdf", anki: "pageAnki", chat: "pageChat" };
 
-async function startHandoff({ sourceUrl, text, target, title, source }) {
+async function startHandoff({ items, target, tool, source }) {
     const job = await addJob({
         kind: "handoff",
-        title: title || OC.filenameFromUrl(sourceUrl) || OC.t("lblPage"),
-        url: sourceUrl || null,
+        title: items.length > 1 ? OC.t("lblFiles", [String(items.length)]) : items[0].title,
+        url: items[0].url || null,
         thumbnail: null,
-        formatLabel: OC.t(target === "pdf" ? "pagePdf" : "pageAnki"),
+        formatLabel: OC.t(HANDOFF_LABELS[target]),
         statusText: OC.t("stUploading"),
-        payload: { sourceUrl: sourceUrl || null, text: text || null, target }
+        payload: { items, target, tool: tool || null }
     });
     if (source !== "popup") notifyStart(job);
     runHandoff(job.id);
     return job;
 }
 
-function textFileName(title) {
-    const base = OC.sanitizeFilename(title || OC.t("lblPage")).replace(/\.[a-z0-9]{1,5}$/i, "").slice(0, 120);
-    return `${base || "page"}.txt`;
-}
-
-async function uploadForCards(job) {
-    const { sourceUrl, text } = job.payload;
-    const form = new FormData();
-    if (text) {
-        form.append("file", new Blob([text], { type: "text/plain;charset=utf-8" }), textFileName(job.title));
-    } else {
-        let file;
+async function uploadItems(job) {
+    const { target, sourceUrl, text } = job.payload;
+    const items = job.payload.items || [{ kind: text ? "selection" : "file", url: sourceUrl, text, title: job.title }];
+    const uploaded = [];
+    let failure = null;
+    for (const [index, item] of items.entries()) {
+        if (items.length > 1) await patchJob(job.id, { statusText: OC.t("stUploadingOf", [String(index + 1), String(items.length)]) });
         try {
-            file = await fetchSource(sourceUrl);
-        } catch {
-            throw new OC.ApiError(OC.t("errFetchSource"), { retryable: true });
+            uploaded.push(item.file_id ? item : target === "pdf" ? await uploadFromUrl(item.url) : await SOURCES.upload(item));
+        } catch (e) {
+            failure = e;
         }
-        if (!OC.CARD_EXT.has(OC.extOf(file.name))) throw new OC.ApiError(OC.t("errCardsFormat"), { retryable: false });
-        form.append("file", file.blob, file.name);
+        const current = await getJob(job.id);
+        if (!current || current.status !== "starting") return null;
     }
-    const r = await OC.api("/api/anki/sources", { method: "POST", body: form, timeout: 600000 });
-    return r.data;
+    if (!uploaded.length) throw failure;
+    return { ids: uploaded.map(file => file.file_id), missing: items.length - uploaded.length };
 }
 
-async function runHandoff(id) {
+const runHandoff = keepAwake(async id => {
     const job = await getJob(id);
     if (!job) return;
-    const { sourceUrl, target } = job.payload;
+    const { target, tool } = job.payload;
     try {
-        const uploaded = target === "anki" ? await uploadForCards(job) : await uploadFromUrl(sourceUrl);
+        const uploaded = await uploadItems(job);
+        if (!uploaded) return;
         const base = OC.normalizeServer((await OC.getSettings()).serverUrl);
         const done = await transitionJob(id, ["starting"], {
             status: "done",
             progress: 100,
-            title: uploaded.filename || job.title,
-            statusText: OC.t("stOpened")
+            statusText: uploaded.missing ? OC.t("stOpenedPart", [String(uploaded.missing)]) : OC.t("stOpened")
         });
-        if (done) await browser.tabs.create({ url: `${base}${HANDOFF_PAGES[target]}?file=${encodeURIComponent(uploaded.file_id)}` });
+        const query = `file=${uploaded.ids.map(encodeURIComponent).join(",")}${tool ? `&tool=${encodeURIComponent(tool)}` : ""}`;
+        if (done) await browser.tabs.create({ url: `${base}${HANDOFF_PAGES[target]}?${query}` });
     } catch (e) {
         const current = await getJob(id);
         if (current && current.status === "starting") await failJob(id, e);
     }
+});
+
+async function selectedText(tab, info) {
+    return (await PAGE.selection(tab.id).catch(() => "")) || info.selectionText || "";
 }
 
-function readPage() {
-    const selection = String(getSelection() || "").trim();
-    const root = document.querySelector("article, main, [role=main]") || document.body;
-    return { selection: !!selection, text: selection || (root ? root.innerText : ""), title: document.title };
+async function cardsFromPage(tab, info, selectionOnly) {
+    const item = SOURCES.describe(tab);
+    if (!item) return notifyError(OC.t("errNoText"));
+    if (!selectionOnly) return startHandoff({ items: [item], target: "anki", source: "menu" });
+    const text = await selectedText(tab, info);
+    if (text.trim().length < 40) return notifyError(OC.t("errShortSelection"));
+    return startHandoff({ items: [SOURCES.fromSelection(tab, text)], target: "anki", source: "menu" });
 }
 
-async function pageText(tabId) {
-    const [result] = await browser.scripting.executeScript({ target: { tabId }, func: readPage });
-    return (result && result.result) || { selection: false, text: "", title: "" };
+async function saveArticle(tab, target, source) {
+    const item = SOURCES.describe(tab);
+    if (!item || item.kind === "file") return notifyError(OC.t("errNoText"));
+    if (target !== "md") return startConvert({ item: { ...item, kind: "page", url: tab.url }, target, source });
+    const job = await addJob({
+        kind: "convert", title: item.title, url: tab.url, thumbnail: null, formatLabel: "MD", statusText: OC.t("stSaving"),
+        payload: { item: { ...item, kind: "page", url: tab.url }, target }
+    });
+    runArticleSave(job.id);
+    return job;
 }
 
-async function cardsFromPage(tab, preferSelection) {
-    if (!tab) return notifyError(OC.t("errNoText"));
-    if (OC.CARD_EXT.has(OC.extOf(OC.filenameFromUrl(tab.url)))) {
-        return startHandoff({ sourceUrl: tab.url, target: "anki", title: OC.filenameFromUrl(tab.url), source: "menu" });
-    }
-    let page;
+const runArticleSave = keepAwake(async id => {
+    const job = await getJob(id);
+    if (!job) return;
+    let address = null;
     try {
-        page = await pageText(tab.id);
-    } catch {
-        return notifyError(OC.t("errNoText"));
+        const { blob, name } = await SOURCES.fileOf(job.payload.item);
+        const settings = await OC.getSettings();
+        const folder = OC.sanitizeFolder(settings.subfolder);
+        address = URL.createObjectURL(blob);
+        if (!await transitionJob(id, ["starting"], { status: "saving", filename: name, statusText: OC.t("stSaving") })) return;
+        await saveFile(id, { url: address, filename: folder ? `${folder}/${name}` : name, saveAs: !!settings.saveAs });
+    } catch (e) {
+        const current = await getJob(id);
+        if (current && OC.isActive(current)) await failJob(id, e);
+    } finally {
+        if (address) setTimeout(() => URL.revokeObjectURL(address), 60000);
     }
-    const text = (page.text || "").trim();
-    if (preferSelection && !page.selection) return notifyError(OC.t("errNoText"));
-    if (text.length < 40) return notifyError(OC.t("errNoText"));
-    return startHandoff({ text: `${page.title || tab.title || ""}\n\n${text}`, target: "anki", title: page.title || tab.title, source: "menu" });
+});
+
+async function startSnip(tab) {
+    try {
+        await PAGE.pickArea(tab.id, OC.t("snipHint"));
+    } catch {
+        notifyError(OC.t("errSnipBlocked"));
+    }
+}
+
+async function readSnip(tab, area, title) {
+    try {
+        const address = await browser.tabs.captureVisibleTab(tab.windowId, { format: "png", rect: area, scale: SNIP_SCALE });
+        const blob = await (await fetch(address)).blob();
+        return startConvert({ snip: blob, kind: "ocr", title: title || OC.t("lblPage"), source: "menu" });
+    } catch {
+        return notifyError(OC.t("errSnipBlocked"));
+    }
+}
+
+function requestChat(tab, item) {
+    return browser.storage.session.set({ [`chat-request:${tab.windowId}`]: item });
 }
 
 async function copyText(text) {
@@ -353,13 +405,14 @@ async function copyText(text) {
     }
 }
 
-async function runConvert(id) {
+const runConvert = keepAwake(async id => {
     const job = await getJob(id);
     if (!job) return;
-    const { sourceUrl, target } = job.payload;
+    const { target } = job.payload;
+    if (target === "md" && job.payload.item) return runArticleSave(id);
     try {
-        const uploaded = await uploadFromUrl(sourceUrl);
-        if (uploaded.filename) await patchJob(id, { title: uploaded.filename });
+        const uploaded = await uploadForJob(job);
+        if (uploaded.filename && job.payload.sourceUrl) await patchJob(id, { title: uploaded.filename });
 
         if (job.kind === "ocr") {
             await patchJob(id, { statusText: OC.t("stOcr") });
@@ -370,6 +423,7 @@ async function runConvert(id) {
                 timeout: 600000
             });
             const text = ((res.data && res.data.text) || "").trim();
+            snips.delete(id);
             if (!text) throw new OC.ApiError(OC.t("errOcrEmpty"), { retryable: false });
             const copied = await copyText(text);
             const done = await transitionJob(id, ["starting"], {
@@ -405,7 +459,7 @@ async function runConvert(id) {
         const current = await getJob(id);
         if (current && current.status === "starting") await failJob(id, e);
     }
-}
+});
 
 function schedulePoll(delay = POLL_MS) {
     if (pollTimer) clearTimeout(pollTimer);
@@ -491,7 +545,7 @@ async function retryWithLogin(job) {
     if (next) runMedia(job.id);
 }
 
-async function completeJob(id, serverFilename, extra = {}) {
+const completeJob = keepAwake(async (id, serverFilename, extra = {}) => {
     const job = await transitionJob(id, ["processing"], {
         status: "saving",
         progress: 100,
@@ -524,14 +578,17 @@ async function completeJob(id, serverFilename, extra = {}) {
         patch.titleIsUrl = false;
     }
     await patchJob(id, patch);
+    await saveFile(id, {
+        url: base + path,
+        headers: Object.entries(OC.accessHeaders(settings)).map(([name, value]) => ({ name, value })),
+        filename: folder ? `${folder}/${safe}` : safe,
+        saveAs: !!settings.saveAs
+    });
+});
+
+async function saveFile(id, options) {
     try {
-        const downloadId = await browser.downloads.download({
-            url: base + path,
-            headers: Object.entries(OC.accessHeaders(settings)).map(([name, value]) => ({ name, value })),
-            filename: folder ? `${folder}/${safe}` : safe,
-            saveAs: !!settings.saveAs,
-            conflictAction: "uniquify"
-        });
+        const downloadId = await browser.downloads.download({ ...options, conflictAction: "uniquify" });
         await patchJob(id, { downloadId });
         const [item] = await browser.downloads.search({ id: downloadId });
         if (item && item.state === "complete") await finishDownload(id, item);
@@ -642,6 +699,17 @@ async function markSeen() {
     refreshBadge();
 }
 
+async function saveFiles(files) {
+    const settings = await OC.getSettings();
+    const folder = OC.sanitizeFolder(settings.subfolder);
+    for (const { url, name, ext } of files) {
+        const known = OC.sanitizeFilename(OC.filenameFromUrl(url));
+        const filename = ext && OC.extOf(known) === ext ? known : ext ? `${OC.sanitizeFilename(name.replace(new RegExp(`\\.${ext}$`, "i"), ""))}.${ext}` : null;
+        const target = filename ? { filename: folder ? `${folder}/${filename}` : filename } : {};
+        await browser.downloads.download({ url, ...target, conflictAction: "uniquify" }).catch(() => notifyError(`${OC.t("errSave")}\n${name}`));
+    }
+}
+
 async function openApp(url, page) {
     const base = OC.normalizeServer((await OC.getSettings()).serverUrl);
     let target = `${base}${page || "/"}`;
@@ -684,22 +752,34 @@ async function setupMenus() {
     for (const f of OC.LINK_TARGETS) {
         mk({ id: `link-to-${f}`, parentId: "link-convert", title: OC.targetLabel(f), contexts: ["link"] });
     }
+    mk({ id: "sep-ask", type: "separator", contexts: ["page", "link", "selection"] });
+    mk({ id: "ask-selection", title: OC.t("menuAskSelection"), contexts: ["selection"] });
+    mk({ id: "ask-page", title: OC.t("menuAskPage"), contexts: ["page"] });
     const pdf = ["*://*/*.pdf", "*://*/*.pdf?*", "*://*/*.PDF"];
-    const cardFiles = [...pdf, "*://*/*.docx", "*://*/*.docx?*", "*://*/*.txt", "*://*/*.txt?*"];
-    mk({ id: "sep-cards", type: "separator", contexts: ["page", "link", "selection"] });
+    const cardFiles = [...pdf, "*://*/*.docx", "*://*/*.docx?*", "*://*/*.txt", "*://*/*.txt?*", "*://*/*.md"];
+    mk({ id: "ask-link", title: OC.t("menuAskLink"), contexts: ["link"], targetUrlPatterns: cardFiles });
     mk({ id: "cards-selection", title: OC.t("menuCardsSelection"), contexts: ["selection"] });
     mk({ id: "cards-page", title: OC.t("menuCardsPage"), contexts: ["page"] });
     mk({ id: "pdf-page", title: OC.t("menuPdfTools"), contexts: ["page"], documentUrlPatterns: pdf });
     mk({ id: "cards-link", title: OC.t("menuCardsLink"), contexts: ["link"], targetUrlPatterns: cardFiles });
     mk({ id: "pdf-link", title: OC.t("menuPdfTools"), contexts: ["link"], targetUrlPatterns: pdf });
+    mk({ id: "save-page", title: OC.t("menuSavePage"), contexts: ["page"] });
+    for (const f of OC.PAGE_TARGETS) mk({ id: `save-as-${f}`, parentId: "save-page", title: OC.targetLabel(f), contexts: ["page"] });
+    mk({ id: "snip-text", title: OC.t("menuSnip"), contexts: ["page", "image", "video"] });
     mk({ id: "sep-app", type: "separator", contexts: ["page", "link", "image", "video", "audio"] });
     mk({ id: "open-app", title: OC.t("menuOpenApp"), contexts: ["page", "link", "image", "video", "audio", "action"] });
     mk({ id: "open-queue", title: OC.t("menuOpenQueue"), contexts: ["action"] });
 }
 
 browser.contextMenus.onClicked.addListener(async (info, tab) => {
-    await langReady;
     const id = String(info.menuItemId);
+    if (id.startsWith("ask-")) browser.sidebarAction.open().catch(() => {});
+    await langReady;
+    if (id === "ask-page") return requestChat(tab, SOURCES.describe(tab));
+    if (id === "ask-link") return requestChat(tab, SOURCES.fromLink(info.linkUrl, OC.filenameFromUrl(info.linkUrl)));
+    if (id === "ask-selection") return requestChat(tab, SOURCES.fromSelection(tab, await selectedText(tab, info)));
+    if (id === "snip-text") return startSnip(tab);
+    if (id.startsWith("save-as-")) return saveArticle(tab, id.slice(8), "menu");
     if (id === "open-app") return openApp(info.pageUrl || (tab && tab.url));
     if (id === "open-queue") return browser.action.openPopup().catch(() => {});
     if (id.startsWith("dl-")) {
@@ -714,19 +794,20 @@ browser.contextMenus.onClicked.addListener(async (info, tab) => {
     if (id.startsWith("img-to-")) return startConvert({ sourceUrl: info.srcUrl, target: id.slice(7), source: "menu" });
     if (id === "img-ocr") return startConvert({ sourceUrl: info.srcUrl, kind: "ocr", source: "menu" });
     if (id === "img-compress") return startCompress({ sourceUrl: info.srcUrl, level: "strong", source: "menu" });
-    if (id === "cards-selection" || id === "cards-page") return cardsFromPage(tab, id === "cards-selection");
-    if (id === "cards-link") return startHandoff({ sourceUrl: info.linkUrl, target: "anki", source: "menu" });
+    if (id === "cards-selection" || id === "cards-page") return cardsFromPage(tab, info, id === "cards-selection");
+    if (id === "cards-link") return startHandoff({ items: [SOURCES.fromLink(info.linkUrl)], target: "anki", source: "menu" });
     if (id === "pdf-link" || id === "pdf-page") {
         const sourceUrl = id === "pdf-link" ? info.linkUrl : info.pageUrl;
-        return startHandoff({ sourceUrl, target: "pdf", title: OC.filenameFromUrl(sourceUrl), source: "menu" });
+        return startHandoff({ items: [SOURCES.fromLink(sourceUrl)], target: "pdf", source: "menu" });
     }
     if (id.startsWith("link-to-")) return startConvert({ sourceUrl: info.linkUrl, target: id.slice(8), source: "menu" });
 });
 
 browser.commands.onCommand.addListener(async (command, tab) => {
-    if (command !== "quick-download" && command !== "quick-audio") return;
+    if (!["quick-download", "quick-audio", "snip-text"].includes(command)) return;
     await langReady;
     const active = tab || (await browser.tabs.query({ active: true, currentWindow: true }))[0];
+    if (command === "snip-text") return active ? startSnip(active) : undefined;
     if (!active || !OC.isWebUrl(active.url)) return notifyError(OC.t("errNoUrl"));
     const settings = await OC.getSettings();
     const fmt = OC.presetFormat(command === "quick-audio" ? "audio" : settings.defaultQuality);
@@ -753,14 +834,19 @@ browser.alarms.onAlarm.addListener(alarm => {
     if (alarm.name === POLL_ALARM) langReady.then(() => schedulePoll(0));
 });
 
-browser.runtime.onMessage.addListener(msg => langReady.then(() => handleMessage(msg)));
+browser.runtime.onMessage.addListener((msg, sender) => langReady.then(() => handleMessage(msg, sender)));
 
-function handleMessage(msg) {
+async function handleMessage(msg, sender) {
+    if (msg && msg.type === "area-picked") return sender.tab ? readSnip(sender.tab, msg.area, msg.title).then(() => null) : null;
+    if (sender.tab && !String(sender.url).startsWith(browser.runtime.getURL(""))) return null;
     switch (msg && msg.type) {
         case "start-media": return startMedia({ ...msg.payload, source: "popup" }).then(j => j.id);
         case "start-convert": return startConvert({ ...msg.payload, source: "popup" }).then(j => j.id);
         case "start-compress": return startCompress({ ...msg.payload, source: "popup" }).then(j => j.id);
         case "start-handoff": return startHandoff({ ...msg.payload, source: "popup" }).then(j => j.id);
+        case "save-article": return saveArticle(await browser.tabs.get(msg.tabId), msg.target, "popup").then(j => j && j.id);
+        case "snip": return startSnip(await browser.tabs.get(msg.tabId));
+        case "save-files": return saveFiles(msg.files);
         case "retry": return retryJob(msg.id);
         case "cancel": return cancelJob(msg.id);
         case "remove": return removeJob(msg.id);
@@ -796,7 +882,8 @@ async function recoverJobs() {
             await failJob(job.id, new OC.ApiError(OC.t("errInterrupted"), { retryable: true }));
         } else if (job.status === "saving") {
             if (job.downloadId == null) {
-                await patchJob(job.id, { status: "processing" });
+                if (job.serverJobId) await patchJob(job.id, { status: "processing" });
+                else await failJob(job.id, new OC.ApiError(OC.t("errInterrupted"), { retryable: true }));
                 continue;
             }
             const [item] = await browser.downloads.search({ id: job.downloadId });

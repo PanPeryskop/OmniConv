@@ -26,6 +26,8 @@ const OC = (() => {
         pdf: "document", md: "document", markdown: "document"
     };
 
+    const MEDIA_SITES = /(^|\.)(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch|twitter\.com|x\.com|vimeo\.com|twitch\.tv|soundcloud\.com|spotify\.com|reddit\.com|dailymotion\.com)$/;
+
     const TARGETS = {
         image: ["png", "jpg", "webp", "ico", "ocr-pdf", "ocr-docx", "ocr-txt"],
         document: ["docx", "txt", "md", "html", "pdf", "epub", "xlsx", "images", "ocr-pdf"],
@@ -35,7 +37,9 @@ const OC = (() => {
 
     const LINK_TARGETS = ["mp3", "mp4", "png", "jpg", "webp", "docx", "txt", "md"];
 
-    const CARD_EXT = new Set(["pdf", "docx", "txt", "md", "jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"]);
+    const PAGE_TARGETS = ["pdf", "docx", "epub", "md"];
+
+    const CARD_EXT = new Set(["pdf", "docx", "txt", "md", "markdown", "jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"]);
 
     const COMPRESS_LEVELS = {
         light: { factor: 0.7, pdf: "balanced" },
@@ -50,6 +54,7 @@ const OC = (() => {
         { path: "/batch", key: "pageBatch", icon: "grid" },
         { path: "/compress", key: "pageCompress", icon: "shrink" },
         { path: "/pdf", key: "pagePdf", icon: "pdf" },
+        { path: "/chat", key: "pageChat", icon: "chat" },
         { path: "/anki", key: "pageAnki", icon: "cards" },
         { path: "/about", key: "pageFormats", icon: "info" },
         { path: "/jobs", key: "pageJobs", icon: "stats" }
@@ -79,8 +84,23 @@ const OC = (() => {
         not_found: "errMediaMissing",
         format_error: "errMediaFormat",
         disk_full: "errMediaDisk",
+        no_captions: "errNoCaptions",
         unsupported: "errNoUrl",
         invalid_url: "errNoUrl"
+    };
+
+    const CODE_ERRORS = {
+        err_access_code: "errAccessCode",
+        err_access_lan_off: "errAccessOff",
+        err_anki_llm_offline: "errModelOffline",
+        err_anki_model_missing: "errModelMissing",
+        err_anki_no_material: "errNoText",
+        err_anki_needs_ocr: "errNoText",
+        err_anki_empty: "errNoText",
+        err_anki_format: "errCardsFormat",
+        err_anki_damaged: "errDamaged",
+        err_chat_failed: "errChatFailed",
+        err_ocr_failed: "errOcrFailed"
     };
 
     class ApiError extends Error {
@@ -92,10 +112,12 @@ const OC = (() => {
 
     const LANGUAGES = ["en", "pl", "de"];
     let messages = null;
+    let locale = browser.i18n.getUILanguage() || "en";
 
     async function loadLanguage(settings) {
         const lang = (settings || await getSettings()).language;
         messages = null;
+        locale = LANGUAGES.includes(lang) ? lang : browser.i18n.getUILanguage() || "en";
         if (!LANGUAGES.includes(lang)) return;
         try {
             const res = await fetch(browser.runtime.getURL(`_locales/${lang}/messages.json`));
@@ -113,6 +135,8 @@ const OC = (() => {
         }
         return browser.i18n.getMessage(key, subs) || key;
     }
+
+    const formatNumber = value => Number(value).toLocaleString(locale);
 
     function localize(root = document) {
         root.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
@@ -155,6 +179,11 @@ const OC = (() => {
         return value;
     }
 
+    function codeError(error, extra = {}) {
+        const { code, message } = error || {};
+        return new ApiError(CODE_ERRORS[code] ? t(CODE_ERRORS[code]) : message || t("errUnknown"), { code, ...extra });
+    }
+
     async function api(path, { method = "GET", json, body, timeout = 30000, server } = {}) {
         const settings = await getSettings();
         const base = normalizeServer(server || settings.serverUrl);
@@ -185,12 +214,9 @@ const OC = (() => {
         if (!res.ok || (data && data.success === false)) {
             const err = data && data.error;
             const code = err && err.code;
-            const accessError = { err_access_code: "errAccessCode", err_access_lan_off: "errAccessOff" }[code];
-            const message = accessError ? t(accessError)
-                : (typeof err === "string" ? err : err && err.message) || `HTTP ${res.status}`;
-            throw new ApiError(message, {
+            const message = (typeof err === "string" ? err : err && err.message) || `HTTP ${res.status}`;
+            throw codeError({ code, message }, {
                 status: res.status,
-                code,
                 retryable: !(data && data.retry_possible === false),
                 category: data && data.category,
                 platform: data && data.platform
@@ -306,6 +332,14 @@ const OC = (() => {
         try {
             const host = new URL(url).hostname.toLowerCase();
             return /(^|\.)sharepoint\.(com|de)$/.test(host) || host.endsWith(".svc.ms");
+        } catch {
+            return false;
+        }
+    }
+
+    function isMediaSite(url) {
+        try {
+            return MEDIA_SITES.test(new URL(url).hostname.toLowerCase());
         } catch {
             return false;
         }
@@ -442,10 +476,10 @@ const OC = (() => {
     }
 
     return {
-        DEFAULTS, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, CARD_EXT, COMPRESS_LEVELS, APP_PAGES,
+        DEFAULTS, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, CARD_EXT, COMPRESS_LEVELS, PAGE_TARGETS, APP_PAGES, codeError, isMediaSite,
         ACTIVE_STATES, LOGIN_ERRORS, NO_MEDIA_ERRORS, mediaErrorText, loginCookies, accessHeaders, isPrivateChannel, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
         presetFormat, serverFormatLabel, labelHeight, youtubeParts, singleVideoUrl, isSharePoint, isWebUrl,
         filenameFromUrl, extOf, fileTypeForUrl, sanitizeFilename, sanitizeFolder, stripJobSuffix, filenameFor,
-        targetLabel, formatBytes, formatDuration, uid, isActive, cacheGet, cacheSet
+        targetLabel, formatNumber, formatBytes, formatDuration, uid, isActive, cacheGet, cacheSet
     };
 })();

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "OmniConv",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
   "permissions": [
@@ -25,7 +25,13 @@
     "default_icon": "icon.svg"
   },
   "background": {
-    "scripts": ["shared.js", "background.js"]
+    "scripts": ["shared.js", "page.js", "sources.js", "background.js"]
+  },
+  "sidebar_action": {
+    "default_title": "OmniConv",
+    "default_panel": "sidebar.html",
+    "default_icon": "icon.svg",
+    "open_at_install": false
   },
   "options_ui": {
     "page": "options.html",
@@ -35,6 +41,14 @@
     "_execute_action": {
       "suggested_key": { "default": "Alt+Shift+O" },
       "description": "__MSG_cmdOpen__"
+    },
+    "_execute_sidebar_action": {
+      "suggested_key": { "default": "Alt+Shift+A" },
+      "description": "__MSG_cmdAsk__"
+    },
+    "snip-text": {
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "__MSG_cmdSnip__"
     },
     "quick-download": {
       "suggested_key": { "default": "Alt+Shift+D" },
