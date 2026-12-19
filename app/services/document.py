@@ -4,14 +4,14 @@ import functools
 import logging
 import os
 import re
-import shutil
 import tempfile
 import zipfile
 from typing import Any, Dict, Iterator, List, Optional
 
-from . import markdown_doc, office, office_text
+from . import markdown_doc, office, office_text, story_pdf
 from .converter import BaseConverter
 from .formats import DOCUMENT_GROUPS, INPUTS, OUTPUTS, group_of, split_target
+from ..utils.language import guess_language
 from ..utils.exceptions import (
     ConversionError,
     InvalidPasswordError,
@@ -21,7 +21,9 @@ from ..utils.exceptions import (
 
 logger = logging.getLogger(__name__)
 
+PAGE_NAMES = {'pl': 'Strona', 'en': 'Page', 'de': 'Seite'}
 FORMULA_START = ('=', '+', '-', '@', '\t', '\r')
+DAMAGED_PDF = {'FileDataError', 'EmptyFileError'}
 PLAIN_NUMBER = re.compile(r'[+-]?[\d\s.,\u00a0]*\d[\d\s.,\u00a0]*\s*[%\w€$£]{0,4}')
 
 
@@ -151,10 +153,13 @@ class DocumentConverter(BaseConverter):
 
     @staticmethod
     def _translate_error(error: Exception, password: Optional[str]) -> ConversionError:
-        text = f'{type(error).__name__} {error}'.lower()
+        name = type(error).__name__
+        text = f'{name} {error}'.lower()
         if 'password' in text or 'encrypted' in text:
             return InvalidPasswordError() if password else PasswordRequiredError()
-        return ConversionError(str(error) or type(error).__name__)
+        if name in DAMAGED_PDF:
+            return ConversionError('The PDF could not be opened', code='err_pdf_damaged')
+        return ConversionError(str(error) or name)
 
     @staticmethod
     @contextlib.contextmanager
@@ -334,18 +339,24 @@ class DocumentConverter(BaseConverter):
         chapters = []
         with self._open_pdf(input_path, options) as doc:
             meta = doc.metadata or {}
+            sample = ' '.join(doc[index].get_text() for index in range(min(5, doc.page_count)))
+            language = guess_language(sample, (doc.language or 'und').split('-')[0])
+            outline = [(title, page) for _, title, page in doc.get_toc() if 0 < page <= doc.page_count and title.strip()]
             book.set_identifier(f'id_{os.path.basename(input_path)}')
-            book.set_title(meta.get('title') or 'Untitled')
-            book.set_language('en')
-            book.add_author(meta.get('author') or 'Unknown')
+            book.set_title((meta.get('title') or '').strip() or os.path.splitext(os.path.basename(output_path))[0])
+            book.set_language(language)
+            if (meta.get('author') or '').strip():
+                book.add_author(meta['author'].strip())
             for index, page in self._pages(doc):
-                chapter = epub.EpubHtml(title=f'Page {index + 1}', file_name=f'page_{index + 1}.xhtml', lang='en')
+                title = f'{PAGE_NAMES.get(language, "")} {index + 1}'.strip()
+                chapter = epub.EpubHtml(title=title, file_name=f'page_{index + 1}.xhtml', lang=language)
                 chapter.content = page.get_text('html')
                 book.add_item(chapter)
                 chapters.append(chapter)
         if self.is_cancelled:
             return None
-        book.toc = tuple(epub.Link(chapter.file_name, chapter.title, f'page_{n}') for n, chapter in enumerate(chapters, 1))
+        links = [(title, chapters[page - 1]) for title, page in outline] or [(chapter.title, chapter) for chapter in chapters]
+        book.toc = tuple(epub.Link(chapter.file_name, title, f'entry_{n}') for n, (title, chapter) in enumerate(links, 1))
         book.add_item(epub.EpubNcx())
         book.add_item(epub.EpubNav())
         book.spine = ['nav'] + chapters
@@ -360,26 +371,8 @@ class DocumentConverter(BaseConverter):
         return None if self.is_cancelled else output_path
 
     def _md_to_pdf(self, input_path, output_path, options):
-        import fitz
-        story = fitz.Story(html=markdown_doc.render(markdown_doc.read_markdown(input_path)), user_css=markdown_doc.CSS)
-        fd, draft = tempfile.mkstemp(prefix='omniconv_md_', suffix='.pdf')
-        os.close(fd)
-        try:
-            writer = fitz.DocumentWriter(draft)
-            mediabox = fitz.paper_rect('a4')
-            more = True
-            while more and not self.is_cancelled:
-                device = writer.begin_page(mediabox)
-                more, _ = story.place(mediabox + (54, 54, -54, -54))
-                story.draw(device)
-                writer.end_page()
-            writer.close()
-            if self.is_cancelled:
-                return None
-            shutil.copyfile(draft, output_path)
-            return output_path
-        finally:
-            self._discard(draft)
+        body = markdown_doc.render(markdown_doc.read_markdown(input_path))
+        return story_pdf.write_pdf(body, output_path, lambda: self.is_cancelled)
 
     def _md_to_docx(self, input_path, output_path, options):
         markdown_doc.write_docx(markdown_doc.read_markdown(input_path), output_path)

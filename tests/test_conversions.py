@@ -1,5 +1,6 @@
 import io
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -338,6 +339,35 @@ class ConversionDetailsTest(ConversionCase):
         self.assertEqual(numbers['x'], numbers['y'])
         self.assertNotEqual(numbers['x'], numbers['z'])
         self.assertIn('dalej', [paragraph.text for paragraph in document.paragraphs])
+
+    def test_markdown_pdf_keeps_all_text(self):
+        import fitz
+        from app.services.document import DocumentConverter
+        words = lambda count: [f's{number}' for number in range(count)]
+        table = lambda cells, value: f"|{'|'.join(cells)}|\n|{'---|' * len(cells)}\n|{'|'.join([value] * len(cells))}|\n"
+        cases = {
+            'code': f"```\n{' '.join(words(60))}\n{'y' * 300}s60\n```",
+            'wide': 'przed\n\n' + table(words(14), 'wartość komórki'),
+            'widest': table(words(40), 'wartość komórki'),
+            'tall': f"| a | b |\n|---|---|\n| {' '.join(words(3000))} | b |\n",
+            'address': table(['s0', 's1', 's2'], 'https://example.com/' + 'a1' * 60 + '&amp;b'),
+            'long': '| strona | dwa |\n|---|---|\n' + ''.join(f'| s{number} | trzy |\n' for number in range(400)),
+        }
+        for name, text in cases.items():
+            with self.subTest(name):
+                source, target = self.samples / f'{name}.md', self.samples / f'{name}.pdf'
+                source.write_text(text, encoding='utf-8')
+                DocumentConverter().convert(str(source), str(target), 'pdf')
+                shown = ''
+                with fitz.open(target) as doc:
+                    for page in doc:
+                        shown += ''.join(word[4] + ' ' for word in page.get_text('words') if fitz.Rect(word[:4]) in page.rect + (50, 50, -50, -50))
+                found = set(re.findall(r's\d+', shown.replace('\u200b', '')))
+                self.assertEqual(set(re.findall(r's\d+', text)) - found, set())
+                if name == 'address':
+                    self.assertEqual(''.join(shown.split()).replace('\u200b', '').count('a1' * 60), 3)
+                if name == 'long':
+                    self.assertIn('strona', shown)
 
     def test_odd_request_bodies_are_refused(self):
         for path in ('/api/convert', '/api/ocr', '/api/compress', '/api/upload-url', '/api/smart-rename', '/api/pdf/process', '/api/pdf/info',

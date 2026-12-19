@@ -5,6 +5,8 @@ from html.parser import HTMLParser
 
 from markdown_it import MarkdownIt
 
+from ..utils.language import guess_language
+
 FORMULA = re.compile(r'\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$|\$(?=[^\s$])[^$\n]*?[^\s$\\]\$(?!\d)|\$[^\s$]\$(?!\d)', re.S)
 CSS = (
     'body { font-family: sans-serif; font-size: 11pt; line-height: 1.45; }'
@@ -125,6 +127,7 @@ def write_epub(text: str, output_path: str, title: str) -> None:
     book = epub.EpubBook()
     book.set_identifier(f'omniconv-{uuid.uuid4()}')
     book.set_title(title)
+    book.set_language(guess_language(plain_text(text)))
     chapters = []
     for number, part in enumerate(parts, 1):
         heading = re.match(r'<h[12][^>]*>(.*?)</h[12]>', part, re.S)
