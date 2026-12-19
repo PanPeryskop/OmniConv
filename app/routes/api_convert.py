@@ -8,7 +8,8 @@ from ..utils.file_handler import clean_filename, get_file_extension, get_file_ty
 from ..utils.doc_cache import previews
 from ..utils.exceptions import UnsupportedFormatError, public_message
 from ..utils.remote import check_free_space
-from ..services.formats import canonical
+from ..services.formats import canonical, split_target
+from ..services.speech_convert import SpeechConverter
 from ..services import AudioConverter, VideoConverter, ImageConverter, DocumentConverter, OCRService
 from .websocket import emit_progress, emit_complete, emit_error
 from ..services.job_registry import registry
@@ -159,9 +160,7 @@ def start_conversion():
 
     output_folder = current_app.config['OUTPUT_FOLDER']
 
-    target_extension = output_format.lower()
-    if target_extension.startswith('ocr-'):
-        target_extension = target_extension[4:]
+    target_extension = split_target(output_format.lower())[1]
 
     output_path = get_output_path(output_folder, source['original_filename'], target_extension)
 
@@ -197,17 +196,17 @@ def start_conversion():
 
 def run_conversion(job, output_format, options, progress_callback):
     file_type = job['file_type']
-    output_format = output_format.lower()
-
-    options['force_ocr'] = output_format.startswith('ocr-')
-    if options['force_ocr']:
-        output_format = output_format[4:]
+    recognizer, output_format = split_target(output_format.lower())
+    options['force_ocr'] = recognizer == 'ocr'
 
     try:
         input_path = job['input_path']
         output_path = job['output_path']
 
-        if file_type == 'audio':
+        if recognizer == 'speech':
+            options['title'] = os.path.splitext(job['original_filename'])[0]
+            converter = SpeechConverter(progress_callback)
+        elif file_type == 'audio':
             converter = AudioConverter(progress_callback)
         elif file_type == 'video':
             converter = VideoConverter(progress_callback)
@@ -293,7 +292,11 @@ def download_uploaded_file(file_id):
     if not job or not os.path.exists(job.get('input_path', '')):
         return api_response(error={'type': 'NotFoundError', 'message': 'File not found'}, success=False), 404
     touch_file(file_id)
-    return send_file(job['input_path'], as_attachment=True, download_name=job['original_filename'])
+    name = job['original_filename']
+    kept = os.path.splitext(job['input_path'])[1].lower()
+    if os.path.splitext(name)[1].lower() != kept:
+        name = f'{os.path.splitext(name)[0]}{kept}'
+    return send_file(job['input_path'], as_attachment=True, download_name=name)
 
 @convert_bp.route('/files/<file_id>/touch', methods=['POST'])
 def touch_uploaded_file(file_id):

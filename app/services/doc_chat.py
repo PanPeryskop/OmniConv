@@ -1,7 +1,7 @@
 import json
 import re
 
-from .anki_cards import TAG_RE, CardGenerator, locate, restore_math
+from .anki_cards import TAG_RE, CardGenerator, locate, place_of, restore_math
 from .anki_scope import parse_reply
 from .anki_source import AnkiError
 from .doc_search import PASSAGE_CHARS, SearchIndex, build_passages
@@ -23,6 +23,7 @@ RESERVED_TOKENS = 3500
 MAX_NOTES = 40
 OUTLINE_TITLES = 60
 OPENING_CHARS = 600
+OUTLINE_CHARS = 14000
 ANSWER_RE = re.compile(r'"answer"\s*:\s*"((?:[^"\\]|\\.)*)', re.S)
 MARK_RE = re.compile(r'</?(?:material|conversation|question|outline)>', re.I)
 
@@ -113,11 +114,12 @@ def conversation(history):
 
 
 def outline(sources):
-    lines = []
+    lines, share = [], OUTLINE_CHARS // max(1, len(sources))
     for source in sources:
         titles = [chapter['title'] for chapter in source['chapters'] if chapter['title']][:OUTLINE_TITLES]
         opening = ' '.join(source['segments'][0]['text'][:OPENING_CHARS].split()) if source['segments'] else ''
-        lines += [f'Document: {source["name"]}', f'Beginning: {opening}'] + ([f'Chapters: {"; ".join(titles)}'] if titles else [])
+        described = [f'Document: {source["name"]}', f'Beginning: {opening[:share // 2]}'] + ([f'Chapters: {"; ".join(titles)}'] if titles else [])
+        lines.append('\n'.join(described)[:share])
     return MARK_RE.sub('', '\n'.join(lines))
 
 
@@ -239,5 +241,5 @@ class DocumentChat(CardGenerator):
             quote = ' '.join(restore_math(item['quote']).split())
             place = locate(quote, passages, item['passage'])
             if place and all(quote != other['quote'] for other in kept):
-                kept.append({'quote': quote, **{key: place[key] for key in ('file', 'file_id', 'page', 'unit', 'chapter')}})
+                kept.append({'quote': quote, **place_of(place)})
         return kept

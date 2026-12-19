@@ -13,7 +13,8 @@ def favicon():
 
 @views_bp.route('/')
 def index():
-    return render_template('index.html')
+    from ..services.speech import LANGUAGES
+    return render_template('index.html', speech_languages=LANGUAGES)
 
 
 @views_bp.route('/batch')
@@ -33,15 +34,16 @@ def settings():
 
 @views_bp.route('/about')
 def about():
-    from ..services.formats import INPUTS, OUTPUTS
+    from ..services.formats import INPUTS, OUTPUTS, SPEECH_TARGETS, split_target
     formats = {
-        group: {'input': INPUTS[group], 'output': [fmt for fmt in OUTPUTS[group] if not fmt.startswith('ocr-')]}
+        group: {'input': INPUTS[group], 'output': [fmt for fmt in OUTPUTS[group] if not split_target(fmt)[0]]}
         for group in OUTPUTS
     }
     formats['ocr'] = {
         'input': sorted({fmt for group in ('image', 'pdf') for fmt in INPUTS[group]}),
         'output': ['txt', 'docx', 'pdf', 'md', 'html'],
     }
+    formats['speech'] = {'input': [*INPUTS['audio'], *INPUTS['video']], 'output': [split_target(fmt)[1] for fmt in SPEECH_TARGETS]}
     return render_template('about.html', formats=formats)
 
 

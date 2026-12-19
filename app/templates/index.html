@@ -23,7 +23,7 @@
             </div>
             <h2 class="drop-heading" data-i18n="drop_heading">Drop your file here</h2>
             <p class="drop-subtext" data-i18n="drop_subtext">or click to browse files</p>
-            <p class="drop-formats" data-i18n="convert_formats">Audio • Video • Images • PDF</p>
+            <p class="drop-formats" data-i18n="convert_formats">Audio • Video • Images • PDF • Word • PowerPoint • EPUB</p>
             <input type="file" id="fileInput" class="file-picker" accept="{{ accepted_extensions() }}" aria-label="Choose a file" data-i18n-aria="choose_file" />
         </div>
         <div class="upload-status" id="uploadProgress">
@@ -103,6 +103,14 @@
                 </label>
             </div>
             <p class="preset-hint" data-i18n="gif_hint">A GIF has no sound. It can be up to 60 seconds long, and longer ones get very large.</p>
+        </div>
+
+        <div class="video-options hidden" id="speechOptions">
+            <h3 class="section-label" data-i18n="speech_language">Language of the recording</h3>
+            <div class="preset-selector">
+                <select id="speechLanguage" class="preset-dropdown" data-languages="{{ speech_languages|join(',') }}" aria-label="Language of the recording" data-i18n-aria="speech_language"></select>
+                <p class="preset-hint" data-i18n="speech_hint">The recording is recognized on your computer and is not sent anywhere.</p>
+            </div>
         </div>
 
         <div class="video-options hidden" id="ocrOptions">

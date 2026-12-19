@@ -1,6 +1,6 @@
 const OmniFormats = (() => {
     const KEY = 'omniconv_defaults';
-    const GROUPS = ['audio', 'video', 'image', 'pdf', 'markdown'];
+    const GROUPS = ['audio', 'video', 'image', 'pdf', 'word', 'slides', 'ebook', 'markdown'];
     const ICONS = {
         audio: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
         video: '<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
@@ -8,7 +8,11 @@ const OmniFormats = (() => {
         pdf: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>',
         other: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/>'
     };
-    ICONS.markdown = ICONS.document = ICONS.pdf;
+    Object.assign(ICONS, {
+        markdown: ICONS.pdf, document: ICONS.pdf, word: ICONS.pdf,
+        slides: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21l4-4 4 4"/>',
+        ebook: '<path d="M4 19.5A2.5 2.5 0 016.5 17H20V2H6.5A2.5 2.5 0 004 4.5z"/><path d="M20 17v5H6.5a2.5 2.5 0 010-5"/>'
+    });
 
     function text(key) {
         return key in translations.en ? t(key) : '';
@@ -17,12 +21,15 @@ const OmniFormats = (() => {
     function label(format) {
         const name = String(format || '').toLowerCase();
         if (name.startsWith('ocr-')) return `OCR · ${name.slice(4).toUpperCase()}`;
-        return text(`fmt_${name}`) || name.toUpperCase();
+        return text(`fmt_${name.replace('-', '_')}`) || name.toUpperCase();
     }
 
-    function describe(format, group) {
+    function describe(name, group) {
+        const format = name.replace('-', '_');
         return text(`fmt_${format}_${group}_desc`) || text(`fmt_${format}_desc`);
     }
+
+    const extensionOf = format => String(format || '').replace(/^(?:ocr|speech)-/, '');
 
     function icon(group) {
         return `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[group] || ICONS.other}</svg>`;
@@ -54,5 +61,5 @@ const OmniFormats = (() => {
         return new AppError(ext ? { key: 'err_unsupported_ext', vars: { ext: `.${ext}` } } : { key: 'unsupported_format' });
     }
 
-    return { GROUPS, label, describe, icon, saved, save, preferred, extension, unsupported };
+    return { GROUPS, label, describe, extensionOf, icon, saved, save, preferred, extension, unsupported };
 })();

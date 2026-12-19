@@ -47,7 +47,7 @@ const AnkiPages = (() => {
             else if (step) open({ ...shown, page: shown.page + Number(step.dataset.step), quote: '' });
             else if (crop) choose(shown.crops[Number(crop.dataset.crop)]);
         });
-        dialog.addEventListener('close', () => { finish?.(null); finish = null; });
+        dialog.addEventListener('close', () => { part('body').querySelector('audio')?.pause(); finish?.(null); finish = null; });
         dialog.addEventListener('pointerdown', startDrawing);
         dialog.addEventListener('pointermove', draw);
         dialog.addEventListener('pointerup', stopDrawing);
@@ -108,11 +108,13 @@ const AnkiPages = (() => {
         part('hint').textContent = shown.picking ? t(shown.crops.length ? 'anki_pick_hint' : 'anki_pick_hint_none') : '';
     }
 
-    function paintText(found) {
+    function paintText(found, file) {
+        const heard = Number.isInteger(found.time);
         part('pages').innerHTML = '';
         part('hint').textContent = '';
-        part('body').innerHTML = `<p class="anki-excerpt">${escapeHtml(found.before)}<mark>${escapeHtml(found.quote)}</mark>${escapeHtml(found.after)}</p>`;
+        part('body').innerHTML = `${heard ? `<audio class="anki-sound" controls preload="metadata" src="${escapeHtml(`${base(file)}/sound#t=${found.time}`)}"></audio>` : ''}<p class="anki-excerpt">${escapeHtml(found.before)}<mark>${escapeHtml(found.quote)}</mark>${escapeHtml(found.after)}</p>`;
         part('body').querySelector('mark').scrollIntoView({ block: 'center' });
+        part('body').querySelector('audio')?.play().catch(() => {});
     }
 
     async function open(next) {
@@ -134,7 +136,7 @@ const AnkiPages = (() => {
             } else if (!shown.known) {
                 const found = await get(`${base(shown.file)}/place?${new URLSearchParams({ unit: shown.unit, quote: shown.quote || '' })}`);
                 if (shown !== current) return;
-                if (!found.visual) return paintText(found);
+                if (!found.visual) return paintText(found, current.file);
                 Object.assign(current, { page: found.page || 1, pages: found.pages || 1, known: true });
             }
             if (shown === current) paintPage();

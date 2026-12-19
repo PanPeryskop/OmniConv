@@ -35,9 +35,9 @@ class ContinueCase(AppCase):
 class OpenInTest(ContinueCase):
     def test_targets_follow_the_format(self):
         self.assertEqual(open_targets('a.pdf'), ['pdf', 'convert', 'compress', 'anki', 'chat'])
-        self.assertEqual(open_targets('a.mp4'), ['convert', 'compress'])
+        self.assertEqual(open_targets('a.mp4'), ['convert', 'compress', 'anki', 'chat'])
         self.assertEqual(open_targets('a.png'), ['convert', 'compress', 'anki', 'chat'])
-        self.assertEqual(open_targets('a.docx'), ['anki', 'chat'])
+        self.assertEqual(open_targets('a.docx'), ['convert', 'anki', 'chat'])
         self.assertEqual(open_targets('a.md'), ['convert', 'anki', 'chat'])
         for name in ('a.zip', 'a.apkg', 'a'):
             self.assertEqual(open_targets(name), [])

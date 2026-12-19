@@ -8,12 +8,13 @@ import threading
 from flask import Blueprint, current_app, request, send_file
 from werkzeug.utils import secure_filename
 
-from ..services import anki_export, anki_source, anki_view, anki_visual
+from ..services import anki_export, anki_source, anki_view, anki_visual, speech
 from ..services.anki_cards import ACTIONS, CARD_TYPES, LANGUAGES, MAX_COUNT, MODES, CardGenerator, locate
 from ..services.anki_decks import decks
 from ..services.anki_similar import RepeatFinder
 from ..services.anki_source import AnkiError
 from ..services.job_registry import registry
+from ..services.library import library
 from ..services.llm import LLMService
 from ..utils.client import client_id
 from ..utils.file_handler import generate_file_id, get_file_extension
@@ -26,14 +27,15 @@ anki_bp = Blueprint('anki', __name__)
 
 MAX_TEXT = 1_000_000
 MAX_SOURCES = 20
+MAX_LIBRARY_FILES = 50
 MAX_EXISTING = 3000
 MAX_INSTRUCTIONS = 1000
-PROGRESS_FIELDS = ('phase', 'cards_ready', 'cards_wanted', 'parts_seen', 'parts_total', 'parts_done', 'answer', 'queued')
-FAILURES = {'ocr': 'err_ocr_failed', 'chat': 'err_chat_failed'}
+PROGRESS_FIELDS = ('phase', 'cards_ready', 'cards_wanted', 'parts_seen', 'parts_total', 'parts_done', 'answer', 'queued', 'heard')
+FAILURES = {'ocr': 'err_ocr_failed', 'chat': 'err_chat_failed', 'speech': 'err_speech_failed', 'speech_model': 'err_speech_download', 'note': 'err_note_failed'}
 MAX_PARTS = 5000
 OCR_OPTIONS = ('ocr_engine', 'ocr_quality', 'ocr_script')
 STATUS_ERRORS = {'llm_offline': 'err_anki_llm_offline', 'llm_model_missing': 'err_anki_model_missing'}
-ERROR_STATUS = {'err_anki_llm_offline': 503, 'err_anki_model_missing': 503, 'err_file_missing': 404}
+ERROR_STATUS = {'err_anki_llm_offline': 503, 'err_anki_model_missing': 503, 'err_file_missing': 404, 'err_library_missing': 404}
 
 
 def failure(error):
@@ -59,21 +61,29 @@ def source_job(path, filename, material):
 
 
 def restore_source(file_id):
-    saved = decks.source(file_id, client_id()) if isinstance(file_id, str) and file_id not in conversion_jobs else None
+    saved = (decks.source(file_id, client_id()) or library.source(file_id, client_id())) if isinstance(file_id, str) else None
     if saved:
         conversion_jobs[file_id] = source_job(saved['path'], saved['name'], saved['material'])
     return conversion_jobs.owned(file_id)
 
 
 def owned_source(file_id):
-    job = conversion_jobs.owned(file_id) or restore_source(file_id)
+    job = conversion_jobs.owned(file_id)
+    if not job or not os.path.exists(job.get('input_path', '')):
+        job = restore_source(file_id)
     if not job or 'anki' not in job or not os.path.exists(job.get('input_path', '')):
         raise AnkiError('err_file_missing', 'File not found')
     return job
 
 
+def keep_change(file_id, source):
+    library.refresh(file_id, source)
+    touch_file(file_id)
+
+
 def add_source(path, filename, kind, chapters=None):
-    return keep_source(path, filename, anki_source.set_chapters(anki_source.extract(path, kind), chapters))
+    path, material = anki_source.open_source(path, kind)
+    return keep_source(path, filename, anki_source.set_chapters(material, chapters))
 
 
 def keep_source(path, filename, material):
@@ -95,12 +105,15 @@ def source_from_upload(upload):
         raise
 
 
+def safe_name(title):
+    return ' '.join(re.sub(r'[\\/:*?"<>|\x00-\x1f]+', ' ', title).split())[:120].strip()
+
+
 def keep_text(title, text):
     path = os.path.join(str(current_app.config['UPLOAD_FOLDER']), f'{generate_file_id()}.md')
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write(text)
-    name = ' '.join(re.sub(r'[\\/:*?"<>|\x00-\x1f]+', ' ', title).split())[:120] or 'Video'
-    return add_source(path, f'{name}.md', 'md')
+    return add_source(path, f'{safe_name(title) or "Video"}.md', 'md')
 
 
 def source_from_job(job_id):
@@ -148,7 +161,7 @@ def get_source(file_id):
     return api_response(data=public_source(file_id))
 
 
-def start_job(stage, worker, target, *args, input_path=None, deck=None):
+def start_job(stage, worker, target, *args, input_path=None, deck=None, details=None):
     job_id = generate_file_id()
     job = {'status': 'processing', 'job_id': job_id, 'stage': stage, 'progress': 0, 'anki_result': {}, '_worker': worker}
     if input_path:
@@ -184,7 +197,7 @@ def start_job(stage, worker, target, *args, input_path=None, deck=None):
             job.pop('_worker', None)
 
     threading.Thread(target=run, name=f'anki-{stage}', daemon=True).start()
-    return api_response(data={'job_id': job_id, 'status': 'processing'})
+    return api_response(data={'job_id': job_id, 'status': 'processing', **(details or {})})
 
 
 @anki_bp.route('/anki/sources/<file_id>/ocr', methods=['POST'])
@@ -209,10 +222,67 @@ def ocr_source(file_id):
         if material is None:
             return None
         source['anki'] = material
-        touch_file(file_id)
+        keep_change(file_id, source)
         return {'source': public_source(file_id) if file_id in conversion_jobs else None}
 
     return start_job('ocr', service, recognize, input_path=source['input_path'])
+
+
+def recognized_job(file_id):
+    source = owned_source(file_id)
+    if source['anki']['kind'] != 'speech':
+        raise AnkiError('err_anki_format', 'This file is not a recording', name=source['original_filename'], format=source['anki']['kind'].upper())
+    return source
+
+
+@anki_bp.route('/anki/sources/<file_id>/speech', methods=['POST'])
+def transcribe_source(file_id):
+    source, data = recognized_job(file_id), json_body()
+    language = data.get('language') if data.get('language') in speech.LANGUAGES else 'auto'
+    if not speech.speech_models.usable():
+        raise AnkiError('err_speech_model_missing', 'The speech model is not downloaded yet')
+    helpers = [owned_source(other) for other in (data.get('file_ids') or [])[:MAX_SOURCES] if other != file_id] if isinstance(data.get('file_ids'), list) else []
+    hint = speech.hint_from(segment['text'] for other in helpers if other['anki']['kind'] != 'speech' for segment in other['anki']['segments'])
+    touch_file(file_id)
+    service = speech.SpeechService()
+    sound_path = os.path.join(str(current_app.config['UPLOAD_FOLDER']), f'{generate_file_id()}.m4a')
+
+    def listen(job):
+        service.on_progress = lambda **values: job.update(values)
+        try:
+            found = service.transcribe(source['input_path'], language, hint)
+            sound = speech.compact_sound(source['input_path'], sound_path, service.stopped)
+        except speech.SpeechCancelled:
+            return None
+        source['anki'] = anki_source.apply_speech(source['anki'], found)
+        source['input_path'] = sound
+        keep_change(file_id, source)
+        return {'source': public_source(file_id) if file_id in conversion_jobs else None}
+
+    return start_job('speech', service, listen, input_path=source['input_path'])
+
+
+@anki_bp.route('/anki/sources/<file_id>/sound', methods=['GET'])
+def source_sound(file_id):
+    source = recognized_job(file_id)
+    touch_file(file_id)
+    return send_file(source['input_path'], conditional=True, max_age=0)
+
+
+@anki_bp.route('/speech/status', methods=['GET'])
+def speech_status():
+    return api_response(data=speech.speech_models.status())
+
+
+@anki_bp.route('/speech/model', methods=['POST'])
+def download_speech_model():
+    worker = speech.SpeechService()
+
+    def fetch(job):
+        ready = speech.speech_models.download(lambda value: job.update(progress=min(99, value)), worker.stopped)
+        return {'ready': True} if ready else None
+
+    return start_job('speech_model', worker, fetch)
 
 
 @anki_bp.route('/anki/sources/<file_id>/topics', methods=['POST'])
@@ -229,7 +299,7 @@ def find_topics(file_id):
         material = source['anki']
         topics = generator.find_topics({**material, 'name': source['original_filename']})
         source['anki'] = {**material, 'chapters': topics, 'topics': True}
-        touch_file(file_id)
+        keep_change(file_id, source)
         return {'source': public_source(file_id) if file_id in conversion_jobs else None}
 
     return start_job('topics', generator, split, input_path=source['input_path'])
@@ -247,14 +317,14 @@ def selected_material(material, picked):
 def generation_sources(data):
     picked = data.get('chapters') if isinstance(data.get('chapters'), dict) else {}
     file_ids = data.get('file_ids') if isinstance(data.get('file_ids'), list) else []
-    if len(file_ids) > MAX_SOURCES:
-        raise AnkiError('err_anki_too_many_files', 'Too many files', max=MAX_SOURCES)
+    if len(file_ids) > MAX_LIBRARY_FILES:
+        raise AnkiError('err_anki_too_many_files', 'Too many files', max=MAX_LIBRARY_FILES)
     sources = []
     for file_id in dict.fromkeys(f for f in file_ids if isinstance(f, str)):
         job = owned_source(file_id)
         touch_file(file_id)
         status = anki_source.status_of(job['anki'])
-        if status in ('needs_ocr', 'empty'):
+        if status in ('needs_ocr', 'needs_speech', 'empty'):
             raise AnkiError(f'err_anki_{status}', 'The file has no text', name=job['original_filename'])
         sources.append({**selected_material(job['anki'], picked.get(file_id)), 'name': job['original_filename'], 'id': file_id, 'path': job['input_path']})
     text = data.get('text') if isinstance(data.get('text'), str) else ''
@@ -371,6 +441,7 @@ def source_place(file_id):
     unit, kind = request.args.get('unit', 1, type=int), job['anki']['kind']
     return api_response(data={
         'visual': kind in anki_source.OCR_KINDS, 'page': unit if kind == 'pdf' else None, 'pages': job['anki']['pages'],
+        'time': next((segment.get('time') for segment in job['anki']['segments'] if segment['unit'] == unit), None),
         **anki_view.excerpt(job['anki']['segments'], unit, request.args.get('quote', '')),
     })
 

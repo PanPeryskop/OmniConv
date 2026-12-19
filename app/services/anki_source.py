@@ -1,11 +1,19 @@
+import logging
+import os
 import re
+import tempfile
 from pathlib import Path
 
-from . import anki_bold, markdown_doc, pdf_chapters
+from . import anki_bold, markdown_doc, office, office_text, pdf_chapters
+from .formats import INPUTS
 from .ocr import IMAGE_EXTENSIONS, OCRService
 
 IMAGE_FORMATS = tuple(sorted(ext.lstrip('.') for ext in IMAGE_EXTENSIONS))
-SUPPORTED_FORMATS = ('pdf', 'docx', 'txt', 'md', 'markdown') + IMAGE_FORMATS
+SUPPORTED_FORMATS = ('pdf', 'docx', 'pptx', 'epub', 'txt', 'md', 'markdown', 'doc', 'ppt') + IMAGE_FORMATS
+PAGED_KINDS = ('pdf', 'pptx')
+KIND_OF = {'markdown': 'md', **office.MODERN}
+MEDIA_FORMATS = tuple(INPUTS['audio'] + INPUTS['video'])
+SUPPORTED_FORMATS += MEDIA_FORMATS
 OCR_KINDS = ('pdf', 'image')
 SPARSE_PAGE_CHARS = 20
 SCAN_COVER = 0.5
@@ -21,6 +29,8 @@ HEADING_RE = re.compile(
     re.I,
 )
 
+logger = logging.getLogger(__name__)
+
 
 class AnkiError(Exception):
     def __init__(self, code, message='', **details):
@@ -33,8 +43,10 @@ def source_kind(filename):
     ext = Path(filename or '').suffix.lower().lstrip('.')
     if ext in IMAGE_FORMATS:
         return 'image'
+    if ext in MEDIA_FORMATS:
+        return 'speech'
     if ext in SUPPORTED_FORMATS:
-        return 'md' if ext == 'markdown' else ext
+        return KIND_OF.get(ext, ext)
     raise AnkiError('err_anki_format', f'Unsupported format: {ext or filename}', name=filename or '', format=ext.upper() or '?')
 
 
@@ -92,11 +104,13 @@ def add_units(material):
     titles = {heading['title'] for heading in material['headings']}
     segments = []
     for segment in material['segments']:
-        parts = [segment['text']] if segment['page'] else split_parts(segment['text'], titles)
-        segments += [{'page': segment['page'], 'text': part} for part in parts]
+        if segment['page'] or 'time' in segment:
+            segments.append({key: segment[key] for key in ('page', 'text', 'time') if key in segment})
+        else:
+            segments += [{'page': None, 'text': part} for part in split_parts(segment['text'], titles)]
     for number, segment in enumerate(segments, 1):
         segment['unit'] = segment['page'] or number
-    return {**material, 'segments': segments, 'paged': material['kind'] == 'pdf'}
+    return {**material, 'segments': segments, 'paged': material['kind'] in PAGED_KINDS}
 
 
 def text_chapters(material):
@@ -117,6 +131,8 @@ def detect_chapters(material, path):
         except Exception:
             return []
         ranges = found['chapters'] if found['source'] != 'none' else []
+    elif material['kind'] == 'pptx':
+        return []
     else:
         ranges = text_chapters(material)
     return chapter_list(ranges)
@@ -230,8 +246,24 @@ def read_txt(path):
     return {'segments': as_segments([(None, clean_text(read_text(path)))])}
 
 
+def read_slides(path):
+    slides = office_text.read_slides(path)
+    return {
+        'segments': as_segments([(slide['number'], clean_text(office_text.slide_text(slide))) for slide in slides]), 'pages': len(slides),
+        'headings': [{'page': slide['number'], 'title': slide['title'], 'top': True} for slide in slides if slide['title']],
+    }
+
+
+def read_book(path):
+    return outline_material(office_text.as_markdown(office_text.book_html(path, images=False)[1]))
+
+
 def read_markdown(path):
-    found = markdown_doc.outline(read_text(path))
+    return outline_material(read_text(path))
+
+
+def outline_material(text):
+    found = markdown_doc.outline(text)
     levels = [level for level, _ in found['headings']]
     top = next((level for level in sorted(set(levels)) if levels.count(level) > 1), 0)
     return {
@@ -251,7 +283,28 @@ def read_image(path):
     return {'missing': [None]}
 
 
-READERS = {'pdf': read_pdf, 'docx': read_docx, 'txt': read_txt, 'md': read_markdown, 'image': read_image}
+def read_media(path):
+    from .ffmpeg import FFmpegError, probe
+    try:
+        info = probe(path)
+    except FFmpegError as e:
+        raise AnkiError('err_anki_damaged', 'The recording could not be opened') from e
+    if not info['audio']:
+        raise AnkiError('err_speech_no_audio', 'This file has no sound')
+    return {'seconds': round(info['duration'])}
+
+
+def apply_speech(material, found):
+    from .speech import paragraphs
+    segments = [{'page': None, 'text': clean_text(block['text']), 'time': round(block['start'])} for block in paragraphs(found['cues'])]
+    spoken = add_bold(add_units({**material, 'segments': segments, 'bold': {}, 'language': found['language'], 'cues': found['cues']}))
+    return {**spoken, 'chapters': []}
+
+
+READERS = {
+    'speech': read_media,
+    'pdf': read_pdf, 'docx': read_docx, 'pptx': read_slides, 'epub': read_book, 'txt': read_txt, 'md': read_markdown, 'image': read_image,
+}
 
 
 def build_material(kind, found, path=None):
@@ -261,6 +314,52 @@ def build_material(kind, found, path=None):
 
 def extract(path, kind):
     return build_material(kind, READERS[kind](path), path)
+
+
+def with_notes(material, slides):
+    if len(slides) != material['pages']:
+        return material
+    notes = {slide['number']: clean_text(slide['notes']) for slide in slides if letters(slide['notes'])}
+    texts = {segment['page']: segment for segment in material['segments']}
+    segments = []
+    for page in range(1, material['pages'] + 1):
+        segment = texts.get(page) or {'page': page, 'text': '', 'unit': page, 'bold': []}
+        text = '\n\n'.join(part for part in (segment['text'], notes.get(page)) if part)
+        if text:
+            segments.append({**segment, 'text': text})
+    return {**material, 'segments': segments, 'missing': [page for page in material['missing'] if page not in notes]}
+
+
+def slides_as_pages(path, pdf):
+    slides = office_text.read_slides(path) if office.extension(path) == 'pptx' else []
+    try:
+        office.to_pdf(path, pdf)
+        material = with_notes(extract(pdf, 'pdf'), slides)
+    except Exception as error:
+        logger.warning('Slides are read without pictures: %s', error)
+        if os.path.exists(pdf):
+            os.remove(pdf)
+        return None
+    if not slides or len(material['chapters']) * 2 > material['pages']:
+        material = {**material, 'chapters': []}
+    return material
+
+
+def open_source(path, kind):
+    try:
+        if kind in ('pptx', 'docx'):
+            office.check_package(path)
+        if kind == 'pptx' and office.engine_for(office.extension(path)):
+            pdf = f'{path}.pdf'
+            material = slides_as_pages(path, pdf)
+            if material:
+                return pdf, material
+        if office.extension(path) in office.MODERN:
+            with tempfile.TemporaryDirectory(prefix='omniconv_office_') as folder:
+                return path, extract(office.modern_copy(path, folder), kind)
+        return path, extract(path, kind)
+    except office.OfficeError as error:
+        raise AnkiError(error.code, str(error)) from error
 
 
 def from_text(text):
@@ -290,7 +389,7 @@ def ocr_service(progress):
 def status_of(material):
     if material['segments']:
         return 'partial' if material['missing'] else 'ready'
-    return 'needs_ocr' if material['kind'] in OCR_KINDS else 'empty'
+    return {'speech': 'needs_speech'}.get(material['kind'], 'needs_ocr' if material['kind'] in OCR_KINDS else 'empty')
 
 
 def describe_chapters(material):
@@ -311,4 +410,5 @@ def describe(material):
         'missing_pages': len(material['missing']),
         'visual_pages': material['visual'],
         'status': status_of(material),
+        **({'seconds': material['seconds']} if material.get('seconds') else {}),
     }

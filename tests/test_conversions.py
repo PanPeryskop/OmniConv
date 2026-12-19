@@ -9,10 +9,13 @@ import warnings
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest import mock
 
+from docx import Document
 from PIL import Image
+from pptx import Presentation
 
-from app.services import formats
+from app.services import formats, markdown_doc, office
 from app.services.ffmpeg import NO_WINDOW, ffmpeg_path, probe
 from tests.test_anki import AppCase
 
@@ -24,7 +27,7 @@ VIDEO_ARGS = {
     'mts': ['-c:v', 'libx264', '-c:a', 'ac3', '-f', 'mpegts'],
     'flv': ['-c:v', 'libx264', '-c:a', 'aac'],
 }
-NO_ENCODER = {'ape'}
+NO_ENCODER = {'ape', 'doc', 'ppt'}
 MARKDOWN = '# Tytuł\n\nZażółć **gęślą** jaźń.\n\n- raz\n- dwa\n\n| A | B |\n|---|---|\n| 1 | 2 |\n'
 
 
@@ -70,7 +73,27 @@ def make_markdown(path, extension=None):
     Path(path).write_text(MARKDOWN, encoding='utf-8')
 
 
-MAKERS = {'audio': make_audio, 'video': make_video, 'image': make_image, 'pdf': make_pdf, 'markdown': make_markdown}
+def make_word(path, extension=None):
+    document = Document()
+    document.add_heading('Tytuł', 1)
+    document.add_paragraph('Zażółć gęślą jaźń')
+    document.save(path)
+
+
+def make_slides(path, extension=None):
+    deck = Presentation()
+    deck.slides.add_slide(deck.slide_layouts[5]).shapes.title.text = 'Zażółć'
+    deck.save(path)
+
+
+def make_book(path, extension=None):
+    markdown_doc.write_epub(MARKDOWN, str(path), 'Tytuł')
+
+
+MAKERS = {
+    'word': make_word, 'slides': make_slides, 'ebook': make_book,
+    'audio': make_audio, 'video': make_video, 'image': make_image, 'pdf': make_pdf, 'markdown': make_markdown,
+}
 
 
 class ConversionCase(AppCase):
@@ -115,6 +138,12 @@ class ConversionCase(AppCase):
 
 
 class OfferedConversionsTest(ConversionCase):
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(office, 'engine_for', return_value=None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def run_pairs(self, pairs):
         jobs = [(source, target, self.convert(file_id, target)) for source, file_id, target in pairs]
         for source, target, job_id in jobs:
@@ -139,9 +168,9 @@ class OfferedConversionsTest(ConversionCase):
             self.run_pairs(pairs)
 
     def test_every_offered_output_works(self):
-        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md')):
+        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md'), ('word', 'docx'), ('slides', 'pptx'), ('ebook', 'epub')):
             uploaded = self.upload(self.prepare(group, [source])[0][1])
-            targets = [target for target in uploaded['output_formats'] if not target.startswith('ocr-')]
+            targets = [target for target in uploaded['output_formats'] if not formats.split_target(target)[0]]
             self.assertEqual(set(targets) | set(formats.OUTPUTS[group]), set(formats.OUTPUTS[group]))
             self.run_pairs([(source, uploaded['file_id'], target) for target in targets])
 

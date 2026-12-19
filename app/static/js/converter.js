@@ -191,6 +191,8 @@
         $('gifOptions').classList.toggle('hidden', !(video && format === 'gif'));
         $('ocrOptions').classList.toggle('hidden', !format.startsWith('ocr-'));
         if (format.startsWith('ocr-')) loadOcrEngines();
+        $('speechOptions').classList.toggle('hidden', !isSpeech(format));
+        if (isSpeech(format)) OmniSpeech.languageOptions($('speechLanguage'));
         renderConvertLabel();
     }
 
@@ -201,6 +203,7 @@
     function options() {
         const format = state.format;
         if (format.startsWith('ocr-')) return ocrValues();
+        if (isSpeech(format)) return { speech_language: $('speechLanguage').value };
         if (state.file.group !== 'video') return {};
         if (format === 'gif') {
             return { start: Number($('gifStart').value) || 0, max_duration: Number($('gifLength').value) || 10, width: Number($('gifWidth').value) };
@@ -217,6 +220,7 @@
         conversionProgress(0, 'conv_status_starting');
         let cancelled = false;
         try {
+            if (isSpeech(state.format) && !await speechReady()) return show('setup');
             const started = await OmniApi.post('/api/convert', {
                 file_id: state.file.file_id, output_format: state.format, options: options()
             }, 'err_conversion_failed');
@@ -235,6 +239,17 @@
         }
     }
 
+    const isSpeech = format => format.startsWith('speech-');
+
+    async function speechReady() {
+        try {
+            return await OmniSpeech.ready(percent => conversionProgress(percent, 'speech_model_loading'), id => { state.jobId = id; });
+        } catch (error) {
+            if (error.code === 'err_cancelled') throw new JobCancelled();
+            throw new AppError({ key: error.code || 'err_speech_download', vars: error.details });
+        }
+    }
+
     function conversionProgress(percent, key) {
         $('conversionPercentage').textContent = `${Math.round(percent)}%`;
         $('conversionFill').style.width = `${percent}%`;
@@ -243,7 +258,7 @@
 
     function statusKey(progress) {
         if (progress < 15) return 'conv_status_preparing';
-        if (progress < 95) return 'conv_status_converting';
+        if (progress < 95) return isSpeech(state.format || '') ? 'conv_status_listening' : 'conv_status_converting';
         return 'conv_status_finalizing';
     }
 
@@ -251,15 +266,15 @@
         const jobId = result.job_id;
         $('outputFilename').textContent = [result.filename, SizeSlider.formatSize(result.output_size || 0)].join(' · ');
         $('downloadBtn').href = `/api/jobs/${jobId}/download`;
-        const failed = result.ocr_info?.correction_failed;
-        $('resultNote').classList.toggle('hidden', !failed);
-        if (failed) i18n.set($('resultNote'), 'ocr_correction_failed');
+        const note = result.ocr_info?.correction_failed ? 'ocr_correction_failed' : result.ocr_info?.simple_layout ? 'simple_layout_note' : '';
+        $('resultNote').classList.toggle('hidden', !note);
+        if (note) i18n.set($('resultNote'), note);
         show('result');
         OmniJobs.showNextSteps($('nextSteps'), jobId);
         Toast.success(t('complete'));
         remember(result.filename);
         OmniStats.record({
-            jobId, kind: 'conversion', from: OmniFormats.extension(state.file.name), to: state.format.replace('ocr-', ''),
+            jobId, kind: 'conversion', from: OmniFormats.extension(state.file.name), to: OmniFormats.extensionOf(state.format),
             inputSize: result.input_size, outputSize: result.output_size
         });
     }

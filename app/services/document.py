@@ -1,5 +1,6 @@
 import contextlib
 import csv
+import functools
 import logging
 import os
 import re
@@ -8,9 +9,9 @@ import tempfile
 import zipfile
 from typing import Any, Dict, Iterator, List, Optional
 
-from . import markdown_doc
+from . import markdown_doc, office, office_text
 from .converter import BaseConverter
-from .formats import INPUTS, OUTPUTS
+from .formats import DOCUMENT_GROUPS, INPUTS, OUTPUTS, group_of, split_target
 from ..utils.exceptions import (
     ConversionError,
     InvalidPasswordError,
@@ -36,14 +37,10 @@ class DocumentConverter(BaseConverter):
                 options: Optional[Dict[str, Any]] = None) -> Optional[str]:
         options = options or {}
         output_format = output_format.lower()
-        is_markdown = input_path.lower().endswith(('.md', '.markdown'))
-        handlers = {
-            'pdf': self._md_to_pdf,
-            'docx': self._md_to_docx,
-            'html': self._md_to_html,
-            'txt': self._md_to_text,
-            'epub': self._md_to_epub,
-        } if is_markdown else {
+        group = group_of(input_path)
+        handlers = self._markdown_handlers() if group == 'markdown' else {
+            name: functools.partial(self._from_office, name) for name in OUTPUTS[group]
+        } if group != 'pdf' else {
             'docx': self._pdf_to_docx,
             'txt': self._pdf_to_text,
             'md': self._pdf_to_md,
@@ -71,6 +68,81 @@ class DocumentConverter(BaseConverter):
             return None
         self.report_progress(100)
         return result
+
+    def _markdown_handlers(self):
+        return {
+            'pdf': self._md_to_pdf,
+            'docx': self._md_to_docx,
+            'html': self._md_to_html,
+            'txt': self._md_to_text,
+            'epub': self._md_to_epub,
+        }
+
+    def _from_office(self, output_format, input_path, output_path, options):
+        extension = office.extension(input_path)
+        if output_format == 'pdf' and extension == 'epub':
+            return self._book_to_pdf(input_path, output_path)
+        if output_format == 'pdf' and office.engine_for(extension):
+            self.report_progress(30)
+            return office.to_pdf(input_path, output_path, lambda: self.is_cancelled)
+        with tempfile.TemporaryDirectory(prefix='omniconv_text_') as folder:
+            source = office.modern_copy(input_path, folder, lambda: self.is_cancelled) if extension != 'epub' else input_path
+            if not source or self.is_cancelled:
+                return None
+            self.report_progress(40)
+            title, body = self._office_html(source, extension, output_format == 'html')
+            title = title or os.path.splitext(os.path.basename(output_path))[0]
+            if not re.sub(r'<[^>]+>', '', body).strip() and '<img' not in body:
+                raise ConversionError('The document has no text', code='err_document_empty')
+            self.report_progress(70)
+            if output_format == 'html':
+                return self._write(output_path, markdown_doc.page_of(body, title))
+            if self.is_cancelled:
+                return None
+            if output_format == 'pdf':
+                self.info = {'simple_layout': True}
+            text = office_text.as_markdown(body)
+            if output_format == 'md':
+                return self._write(output_path, text)
+            return self._markdown_handlers()[output_format](self._write(os.path.join(folder, 'text.md'), text), output_path, options)
+
+    @staticmethod
+    def _office_html(source, extension, images):
+        if extension == 'epub':
+            return office_text.book_html(source, images)
+        if extension in office.SLIDE_FORMATS:
+            return '', office_text.slides_html(source)
+        return '', office_text.docx_html(source)
+
+    def _book_to_pdf(self, input_path, output_path):
+        import fitz
+        office_text.open_book(input_path).close()
+        with fitz.open(input_path) as book:
+            book.layout(rect=fitz.paper_rect('a4'), fontsize=11)
+            self.report_progress(30)
+            outline = book.get_toc()
+            data = book.convert_to_pdf()
+        if self.is_cancelled:
+            return None
+        with fitz.open('pdf', data) as result:
+            result.set_toc(self._nested_outline(outline))
+            result.save(output_path, garbage=3, deflate=True)
+        return output_path
+
+    @staticmethod
+    def _nested_outline(outline):
+        entries, depth = [], 0
+        for level, title, page in outline:
+            if page > 0:
+                depth = min(level, depth + 1)
+                entries.append([depth, title, page])
+        return entries
+
+    @staticmethod
+    def _write(path, text):
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+        return path
 
     @staticmethod
     def _discard(path: str) -> None:
@@ -332,8 +404,8 @@ class DocumentConverter(BaseConverter):
 
     @staticmethod
     def get_supported_input_formats() -> set:
-        return set(INPUTS['pdf'] + INPUTS['markdown'])
+        return {extension for group in DOCUMENT_GROUPS for extension in INPUTS[group]}
 
     @staticmethod
     def get_supported_output_formats() -> set:
-        return {fmt for group in ('pdf', 'markdown') for fmt in OUTPUTS[group] if not fmt.startswith('ocr-')}
+        return {fmt for group in DOCUMENT_GROUPS for fmt in OUTPUTS[group] if not split_target(fmt)[0]}

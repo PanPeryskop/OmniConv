@@ -22,7 +22,7 @@
             <div class="drop-content">
                 <h2 class="drop-heading" data-i18n="anki_drop_heading">Drop files here</h2>
                 <p class="drop-subtext" data-i18n="anki_drop_subtext">or click to choose</p>
-                <p class="drop-formats" data-i18n="anki_drop_formats">PDF • DOCX • TXT • MD • images and scans (OCR)</p>
+                <p class="drop-formats" data-i18n="anki_drop_formats">PDF • Word • PowerPoint • EPUB • TXT • MD • images • recordings</p>
                 <input type="file" id="ankiInput" class="file-picker" multiple accept="{% for format in formats %}.{{ format }}{{ ',' if not loop.last }}{% endfor %}" aria-label="Drop files here" data-i18n-aria="anki_drop_heading">
             </div>
             <div class="upload-status">

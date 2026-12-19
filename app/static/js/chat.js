@@ -1,24 +1,29 @@
 document.addEventListener('DOMContentLoaded', () => {
-    const SESSION_KEY = 'omniconv_chat_session';
+    const SESSION_KEY = 'omniconv_library_session';
     const KEEPALIVE_MS = 8 * 60 * 1000;
     const POLL_MS = 400;
-    const HISTORY = 4;
-    const MAX_TURNS = 60;
     const NEAR_BOTTOM = 160;
     const MAX_MISSES = 5;
     const MISS_MS = 1500;
     const EXAMPLES = ['chat_example_summary', 'chat_example_terms', 'chat_example_numbers'];
     const FILE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/></svg>';
+    const AUDIO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v4"/></svg>';
+    const NOTE_FORMATS = ['docx', 'pdf', 'md'];
     const REMOVE_ICON = '<svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>';
 
     const $ = id => document.getElementById(id);
     const formats = $('chatApp').dataset.formats.split(',');
     const els = {
         hero: $('chatHero'), alert: $('chatAlert'), alertText: $('chatAlertText'), drop: $('chatDrop'), input: $('chatInput'), uploadFill: $('chatUploadFill'),
-        sources: $('chatSources'), bar: $('chatBar'), cards: $('chatCards'), clear: $('chatClear'), thread: $('chatThread'), suggestions: $('chatSuggestions'),
+        sources: $('chatSources'), cards: $('chatCards'), clear: $('chatClear'), thread: $('chatThread'), suggestions: $('chatSuggestions'),
+        home: $('libraryHome'), list: $('libraryList'), open: $('libraryOpen'), title: $('libraryTitle'), tabs: $('libraryTabs'), talks: $('chatTalks'),
+        talkPick: $('chatTalkPick'), talkRemove: $('chatTalkRemove'), talkPanel: $('talkPanel'), notePanel: $('notePanel'), noteList: $('noteList'), noteBody: $('noteBody'),
         form: $('chatForm'), question: $('chatQuestion'), send: $('chatSend'), stop: $('chatStop')
     };
-    const state = { sources: [], turns: [], draft: '', job: null };
+    const blank = () => ({ library: null, title: '', sources: [], talks: [], notes: [], talk: null, turns: [], note: null, tab: 'talk', draft: '', job: null, noteJob: null });
+    const state = blank();
+    let visit = 0;
+    let noteProgress = null;
     const reading = new Map();
     let uploading = false;
     let stopping = false;
@@ -49,14 +54,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const sourceUrl = id => `/api/anki/sources/${encodeURIComponent(id)}`;
     const errorText = ({ code, details }) => t(code in translations.en ? code : 'err_chat_failed', details || {});
-    const hasText = source => source.status !== 'needs_ocr' && source.status !== 'empty';
+    const libraryUrl = (id = state.library) => `/api/library/${encodeURIComponent(id)}`;
+    const talkUrl = id => `/api/library/talks/${encodeURIComponent(id)}`;
+    const noteUrl = id => `/api/library/notes/${encodeURIComponent(id)}`;
+    const hasText = source => !['needs_ocr', 'needs_speech', 'empty'].includes(source.status);
     const canAsk = () => !state.job && !uploading && !reading.size && state.sources.length > 0 && state.sources.every(hasText);
     const button = (attributes, key, style = 'btn-ghost') => `<button type="button" class="btn ${style} btn-small" ${attributes}>${escapeHtml(t(key))}</button>`;
     const cancelJob = id => api(`/api/cancel/${encodeURIComponent(id)}`, { method: 'POST' }).catch(() => {});
 
     function save() {
         clearTimeout(saveTimer);
-        try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(state)); } catch (e) {}
+        try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ library: state.library, talk: state.talk, note: state.note?.id || null, tab: state.tab, draft: state.draft, noteJob: state.noteJob })); } catch (e) {}
     }
 
     function saveSoon() {
@@ -108,27 +116,31 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function metaOf(source) {
+        if (source.status === 'needs_speech') return t('anki_meta_needs_speech', { length: OmniSpeech.clock(source.seconds || 0) });
         if (!hasText(source)) return t(source.status === 'needs_ocr' ? 'chat_ocr_hint' : 'anki_meta_empty');
         return [
+            source.seconds && OmniSpeech.clock(source.seconds),
             source.pages && t('anki_meta_pages', { count: source.pages }),
             t('anki_meta_chars', { chars: source.chars.toLocaleString(i18n.currentLang) }),
             source.status === 'partial' && t('anki_meta_missing', { count: source.missing_pages })
         ].filter(Boolean).join(' · ');
     }
 
+    const readingText = source => t(source.kind === 'speech' ? 'chat_speech_running' : 'chat_ocr_running', { progress: reading.get(source.file_id) });
+
     function renderSources() {
         els.sources.innerHTML = state.sources.map(source => {
             const id = escapeHtml(source.file_id);
             const busy = reading.has(source.file_id);
-            const offer = ['needs_ocr', 'partial'].includes(source.status) && !busy;
+            const offer = !busy && { needs_ocr: 'chat_ocr', partial: 'chat_ocr', needs_speech: 'anki_speech_run' }[source.status];
             return `
                 <div class="anki-source ${source.status.replace('_', '-')}" role="listitem">
-                    ${FILE_ICON}
+                    ${source.kind === 'speech' ? AUDIO_ICON : FILE_ICON}
                     <div class="anki-source-main">
                         <p class="anki-source-name" title="${escapeHtml(source.filename)}">${escapeHtml(source.filename)}</p>
-                        <p class="anki-source-meta" data-meta="${id}">${escapeHtml(busy ? t('chat_ocr_running', { progress: reading.get(source.file_id) }) : metaOf(source))}</p>
+                        <p class="anki-source-meta" data-meta="${id}">${escapeHtml(busy ? readingText(source) : metaOf(source))}</p>
                     </div>
-                    ${offer ? button(`data-ocr="${id}"`, 'chat_ocr', 'btn-secondary') : ''}
+                    ${offer ? button(`data-read="${id}"`, offer, 'btn-secondary') : ''}
                     <button type="button" class="icon-btn danger" data-remove="${id}" aria-label="${escapeHtml(t('anki_remove_source', { name: source.filename }))}">${REMOVE_ICON}</button>
                 </div>`;
         }).join('');
@@ -137,26 +149,118 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderControls() {
         const loaded = state.sources.length > 0;
-        els.hero.classList.toggle('is-small', loaded);
+        const opened = Boolean(state.library);
+        const talking = state.tab === 'talk';
+        els.hero.classList.toggle('is-small', opened);
+        els.home.classList.toggle('hidden', opened);
+        els.open.classList.toggle('hidden', !opened);
         els.drop.classList.toggle('hidden', loaded && !uploading);
-        els.bar.classList.toggle('hidden', !loaded && !state.turns.length);
         els.cards.classList.toggle('hidden', !loaded);
         els.cards.href = `/anki?file=${state.sources.map(source => encodeURIComponent(source.file_id)).join(',')}`;
-        els.clear.classList.toggle('hidden', !state.turns.length || Boolean(state.job));
-        if (loaded === els.form.classList.contains('hidden')) {
-            els.form.classList.toggle('hidden', !loaded);
+        if (document.activeElement !== els.title) els.title.value = state.title;
+        els.tabs.querySelectorAll('[data-tab]').forEach(tab => {
+            const active = tab.dataset.tab === state.tab;
+            tab.classList.toggle('active', active);
+            tab.setAttribute('aria-selected', active);
+        });
+        i18n.set(els.tabs.querySelector('[data-tab="note"]'), state.notes.length ? 'library_tab_notes_count' : 'library_tab_notes', { count: state.notes.length });
+        els.talkPanel.classList.toggle('hidden', !opened || !talking);
+        els.notePanel.classList.toggle('hidden', !opened || talking);
+        renderTalks();
+        const typing = opened && loaded && talking;
+        if (typing === els.form.classList.contains('hidden')) {
+            els.form.classList.toggle('hidden', !typing);
             fitQuestion();
         }
-        els.suggestions.classList.toggle('hidden', Boolean(state.turns.length) || !canAsk());
+        els.suggestions.classList.toggle('hidden', !talking || Boolean(state.turns.length) || !canAsk());
         els.suggestions.innerHTML = EXAMPLES.map(key => `<button type="button" class="chat-chip" data-example="${key}">${escapeHtml(t(key))}</button>`).join('');
         els.send.classList.toggle('hidden', Boolean(state.job));
         els.stop.classList.toggle('hidden', !state.job);
         els.stop.disabled = stopping;
         els.send.disabled = !canAsk() || !els.question.value.trim();
+        renderNotes();
+    }
+
+    const dateText = seconds => new Intl.DateTimeFormat(i18n.currentLang, { dateStyle: 'medium', timeStyle: 'short' }).format(seconds * 1000);
+
+    function renderTalks() {
+        els.talks.classList.toggle('hidden', !state.talks.length);
+        els.talkPick.replaceChildren(...(state.talk ? [] : [new Option(t('chat_clear'), '')]), ...state.talks.map(talk => new Option(talk.title, talk.id)));
+        els.talkPick.value = state.talk || '';
+        els.clear.classList.toggle('hidden', !state.talk);
+        els.talkRemove.classList.toggle('hidden', !state.talk || Boolean(state.job));
+    }
+
+    async function renderLibrary() {
+        let items;
+        try { ({ items } = await api('/api/library')); } catch (e) { return showAlert(e); }
+        $('libraryBox').classList.toggle('hidden', !items.length);
+        els.list.innerHTML = items.map(item => {
+            const details = [t('library_files', { count: item.files }), item.talks && t('library_talks', { count: item.talks }), item.notes && t('library_notes', { count: item.notes }), dateText(item.updated_at)];
+            return `
+                <li class="anki-deck-row">
+                    <button type="button" class="anki-deck-open" data-library="${escapeHtml(item.id)}">
+                        <span class="anki-source-name">${escapeHtml(item.title || t('library_untitled'))}</span>
+                        <span class="anki-source-meta">${escapeHtml(details.filter(Boolean).join(' · '))}</span>
+                    </button>
+                    <button type="button" class="icon-btn danger" data-library-remove="${escapeHtml(item.id)}" aria-label="${escapeHtml(`${t('library_remove')}: ${item.title}`)}" title="${escapeHtml(t('library_remove'))}">${REMOVE_ICON}</button>
+                </li>`;
+        }).join('');
+    }
+
+    const canWrite = () => !state.noteJob && !uploading && !reading.size && state.sources.length > 0 && state.sources.every(hasText);
+
+    function renderNotes() {
+        $('noteCreate').classList.toggle('hidden', Boolean(state.noteJob));
+        $('noteCreate').disabled = !canWrite();
+        i18n.set($('noteCreate'), state.notes.length ? 'note_create_again' : 'note_create');
+        $('noteHint').classList.toggle('hidden', Boolean(state.noteJob || state.notes.length));
+        $('noteProgress').classList.toggle('hidden', !state.noteJob);
+        if (state.noteJob) paintNoteProgress();
+        els.noteList.classList.toggle('hidden', state.notes.length < 2);
+        els.noteList.innerHTML = state.notes.map(note => `<button type="button" class="chat-chip ${note.id === state.note?.id ? 'is-active' : ''}" data-note="${escapeHtml(note.id)}">${escapeHtml(note.title)}<small>${escapeHtml(dateText(note.updated_at))}</small></button>`).join('');
+    }
+
+    function paintNoteProgress() {
+        const { phase, queued, parts_seen: seen = 0, parts_total: total = 0, progress = 0 } = noteProgress || {};
+        const steps = { answer: 'note_progress_summary', loading: 'chat_state_loading' };
+        $('noteState').textContent = queued ? t('ai_queued')
+            : phase === 'notes' ? t('note_progress_parts', { seen: Math.min(seen + 1, total), total }) : t(steps[phase] || 'chat_state_waiting');
+        $('noteFill').style.width = `${progress}%`;
+    }
+
+    const placeName = place => ('time' in place ? OmniSpeech.clock(place.time) : place.page ? t('chat_page', { page: place.page }) : place.file);
+
+    function placesHtml(places) {
+        return places.map(place => `<button type="button" class="note-place" data-place="${escapeHtml(JSON.stringify(place))}" title="${escapeHtml(place.file)}">${'time' in place ? '▶ ' : ''}${escapeHtml(placeName(place))}</button>`).join('');
+    }
+
+    function renderNote() {
+        const note = state.note?.body;
+        els.noteBody.classList.toggle('hidden', !note);
+        if (!note) return;
+        const sections = note.sections.map(section => `
+            <section class="note-section">
+                <h3>${inline(section.title)}</h3>
+                <div class="note-places">${placesHtml(section.places)}</div>
+                <div class="chat-answer">${richText(section.text)}</div>
+                ${section.check.length ? `<p class="chat-note is-warning">${escapeHtml(t('note_check', { numbers: section.check.join(', ') }))}</p>` : ''}
+            </section>`).join('');
+        const stressed = note.stressed.map(item => `<li>${inline(item.text)} ${placesHtml(item.places)}</li>`).join('');
+        const terms = note.terms.map(item => `<div><dt>${inline(item.term)}</dt><dd>${inline(item.meaning)}</dd></div>`).join('');
+        els.noteBody.innerHTML = `
+            <div class="note-head"><h2>${inline(note.title)}</h2>
+                <div class="chat-actions">${NOTE_FORMATS.map(format => button(`data-export="${format}"`, `note_export_${format}`, 'btn-secondary')).join('')}${button('data-note-cards', 'note_cards')}${button('data-note-remove', 'note_remove')}</div>
+            </div>
+            <div class="note-summary"><h3>${escapeHtml(t('note_summary'))}</h3><div class="chat-answer">${richText(note.summary)}</div></div>
+            ${stressed && `<div class="note-stressed"><h3>${escapeHtml(t('note_stressed'))}</h3><ul>${stressed}</ul></div>`}
+            ${sections}
+            ${terms && `<div class="note-terms"><h3>${escapeHtml(t('note_terms'))}</h3><dl>${terms}</dl></div>`}`;
+        AnkiMath.paint(els.noteBody);
     }
 
     function placeOf(quote) {
-        const details = [quote.page && t('chat_page', { page: quote.page }), quote.chapter].filter(Boolean);
+        const details = [quote.page && t('chat_page', { page: quote.page }), 'time' in quote && OmniSpeech.clock(quote.time), quote.chapter].filter(Boolean);
         if (state.sources.length > 1 || !details.length) details.unshift(quote.file);
         return details.join(' · ');
     }
@@ -234,8 +338,18 @@ document.addEventListener('DOMContentLoaded', () => {
         fitQuestion();
     }
 
-    function addSource(source) {
-        state.sources.push(source);
+    function useLibrary(data) {
+        Object.assign(state, { library: data.id, title: data.title, sources: data.files, talks: data.talks, notes: data.notes });
+    }
+
+    async function addSource(source) {
+        const ids = [...state.sources.map(other => other.file_id), source.file_id];
+        if (state.library) useLibrary(await api(libraryUrl(), { method: 'PUT', json: { file_ids: ids } }));
+        else {
+            const { draft } = state;
+            Object.assign(state, blank(), { draft });
+            useLibrary(await api('/api/library', { json: { title: source.filename.replace(/\.[^.]+$/, ''), file_ids: ids } }));
+        }
         renderSources();
         save();
     }
@@ -265,7 +379,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 els.uploadFill.style.width = `${Math.round((index + 0.5) / accepted.length * 100)}%`;
                 const body = new FormData();
                 body.append('file', file);
-                try { addSource(await api('/api/anki/sources', { method: 'POST', body })); } catch (e) { failures.push(e); }
+                try { await addSource(await api('/api/anki/sources', { method: 'POST', body })); } catch (e) { failures.push(e); }
             }
         });
         els.input.value = '';
@@ -273,10 +387,11 @@ document.addEventListener('DOMContentLoaded', () => {
         else if (canAsk() && matchMedia('(hover: hover)').matches) els.question.focus();
     }
 
-    async function follow(jobId, onProgress) {
+    async function follow(jobId, onProgress, wanted = () => true) {
         let misses = 0;
         for (;;) {
             let data;
+            if (!wanted()) throw new ApiError('left');
             try {
                 data = await api(`/api/anki/jobs/${encodeURIComponent(jobId)}`);
             } catch (e) {
@@ -292,26 +407,34 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function recognize(fileId) {
+    async function read(fileId) {
+        const source = state.sources.find(other => other.file_id === fileId);
+        const spoken = source.kind === 'speech';
         hideAlert();
         reading.set(fileId, 0);
         renderSources();
+        const report = text => {
+            const meta = els.sources.querySelector(`[data-meta="${CSS.escape(fileId)}"]`);
+            if (meta) meta.textContent = text;
+        };
         let failure = null;
         try {
-            const job = await api(`${sourceUrl(fileId)}/ocr`, { json: { options: { ocr_engine: 'rapid' } } });
-            const result = await follow(job.job_id, data => {
-                reading.set(fileId, Math.round(data.progress));
-                const meta = els.sources.querySelector(`[data-meta="${CSS.escape(fileId)}"]`);
-                if (meta) meta.textContent = t('chat_ocr_running', { progress: Math.round(data.progress) });
-            });
-            if (result.source) state.sources = state.sources.map(source => (source.file_id === fileId ? result.source : source));
+            const ready = !spoken || await OmniSpeech.ready(progress => report(`${t('speech_model_loading')} ${progress}%`));
+            if (ready) {
+                const json = spoken ? { file_ids: state.sources.map(other => other.file_id) } : { options: { ocr_engine: 'rapid' } };
+                const job = await api(`${sourceUrl(fileId)}/${spoken ? 'speech' : 'ocr'}`, { json });
+                const result = await follow(job.job_id, data => {
+                    reading.set(fileId, Math.round(data.progress));
+                    report(data.phase === 'loading' ? t('chat_state_loading') : readingText(source));
+                });
+                if (result.source) state.sources = state.sources.map(other => (other.file_id === fileId ? result.source : other));
+            }
         } catch (e) {
             failure = e;
         }
         reading.delete(fileId);
         renderSources();
-        save();
-        if (failure && state.sources.some(source => source.file_id === fileId)) showAlert(failure);
+        if (failure && state.sources.some(other => other.file_id === fileId)) showAlert(failure);
     }
 
     function endTurn(turn, changes) {
@@ -325,39 +448,46 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function failTurn(turn, { code, details }) {
         endTurn(turn, { status: code === 'err_cancelled' ? 'stopped' : 'failed', error: { code, details } });
-        if (code === 'err_file_missing') refreshSources();
     }
 
     async function track(turn) {
+        const wanted = () => state.turns.includes(turn);
+        state.job = turn.job;
+        renderControls();
         try {
-            const result = await follow(state.job, data => {
+            const result = await follow(turn.job, data => {
+                if (!wanted()) return;
                 turn.progress = { phase: data.phase, queued: data.queued, parts_seen: data.parts_seen, parts_total: data.parts_total };
                 turn.answer = data.answer || '';
                 renderPending(turn);
-                saveSoon();
-            });
-            endTurn(turn, { ...result, status: 'done' });
+            }, wanted);
+            if (wanted()) endTurn(turn, { ...result, status: 'done' });
         } catch (e) {
-            failTurn(turn, e);
+            if (wanted()) failTurn(turn, e);
         }
     }
 
-    async function ask(question) {
+    async function ask(question, replace = null) {
         if (!canAsk() || !question) return;
         hideAlert();
-        const past = state.turns.filter(turn => turn.status === 'done').slice(-HISTORY).map(({ question: asked, answer }) => ({ question: asked, answer }));
+        const here = visit;
         const turn = { question, answer: '', status: 'pending' };
-        state.turns = [...state.turns, turn].slice(-MAX_TURNS);
+        state.turns = [...state.turns.filter(other => !replace || other.id !== replace), turn];
         state.job = 'starting';
         renderThread();
         turnElement(turn).scrollIntoView({ behavior: 'smooth', block: 'start' });
+        let started;
         try {
-            const job = await api('/api/chat/ask', { json: { file_ids: state.sources.map(source => source.file_id), question, history: past } });
-            state.job = job.job_id;
+            started = await api('/api/chat/ask', { json: { library_id: state.library, talk_id: state.talk, question, replace } });
         } catch (e) {
-            return failTurn(turn, e);
+            if (here === visit) failTurn(turn, e);
+            return;
         }
-        if (stopping) cancelJob(state.job);
+        if (here !== visit) return;
+        Object.assign(turn, { id: started.turn_id, job: started.job_id });
+        if (stopping) cancelJob(started.job_id);
+        if (!state.talk) state.talks = [{ id: started.talk_id, title: question, updated_at: Date.now() / 1000 }, ...state.talks];
+        state.talk = started.talk_id;
         save();
         await track(turn);
     }
@@ -367,6 +497,180 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!canAsk() || !question) return;
         setDraft('');
         ask(question);
+    }
+
+    function startTalk() {
+        visit++;
+        Object.assign(state, { talk: null, turns: [], job: null });
+        stopping = false;
+        renderThread();
+        save();
+    }
+
+    async function openTalk(id) {
+        startTalk();
+        const here = visit;
+        let talk;
+        try { talk = await api(talkUrl(id)); } catch (e) { return showAlert(e); }
+        if (here !== visit) return;
+        Object.assign(state, { talk: talk.id, turns: talk.turns });
+        renderThread();
+        save();
+        const pending = state.turns.find(turn => turn.status === 'pending');
+        if (pending) track(pending);
+    }
+
+    async function removeTalk() {
+        if (!state.talk || !confirm(t('chat_talk_remove_confirm'))) return;
+        const id = state.talk;
+        try { await api(talkUrl(id), { method: 'DELETE' }); } catch (e) { return showAlert(e); }
+        state.talks = state.talks.filter(talk => talk.id !== id);
+        startTalk();
+    }
+
+    async function openNote(id) {
+        const here = state.library;
+        let note;
+        try { note = await api(noteUrl(id)); } catch (e) { return showAlert(e); }
+        if (here !== state.library) return;
+        state.note = note;
+        renderNote();
+        renderNotes();
+        save();
+    }
+
+    async function trackNote() {
+        const here = state.library;
+        const wanted = () => state.library === here;
+        renderControls();
+        try {
+            const { note_id: id } = await follow(state.noteJob, data => {
+                if (!wanted()) return;
+                noteProgress = data;
+                paintNoteProgress();
+            }, wanted);
+            if (!wanted()) return;
+            state.noteJob = null;
+            state.notes = (await api(libraryUrl())).notes;
+            renderControls();
+            await openNote(id);
+        } catch (e) {
+            if (!wanted()) return;
+            state.noteJob = null;
+            renderControls();
+            if (e.code !== 'err_cancelled' && e.code !== 'err_file_missing') showAlert(e);
+        }
+        save();
+    }
+
+    async function writeNote() {
+        if (!canWrite()) return;
+        hideAlert();
+        noteProgress = null;
+        const here = state.library;
+        try {
+            const job = await api(`${libraryUrl()}/notes`, { json: {} });
+            if (here !== state.library) return;
+            state.noteJob = job.job_id;
+        } catch (e) {
+            return showAlert(e);
+        }
+        save();
+        await trackNote();
+    }
+
+    async function exportNote(format) {
+        try {
+            const { download_url: url } = await api(`${noteUrl(state.note.id)}/export`, { json: { format, ui_language: i18n.currentLang } });
+            Object.assign(document.createElement('a'), { href: url, download: '' }).click();
+            OmniJobs.refresh();
+        } catch (e) {
+            showAlert(e);
+        }
+    }
+
+    async function noteCards() {
+        try {
+            const source = await api(`${noteUrl(state.note.id)}/source`, { json: { ui_language: i18n.currentLang } });
+            location.href = `/anki?file=${encodeURIComponent(source.file_id)}`;
+        } catch (e) {
+            showAlert(e);
+        }
+    }
+
+    async function removeNote() {
+        if (!confirm(t('note_remove_confirm'))) return;
+        const { id } = state.note;
+        try { await api(noteUrl(id), { method: 'DELETE' }); } catch (e) { return showAlert(e); }
+        state.notes = state.notes.filter(note => note.id !== id);
+        state.note = null;
+        renderNote();
+        renderControls();
+        if (state.notes.length) openNote(state.notes[0].id);
+    }
+
+    function selectTab(tab) {
+        state.tab = tab;
+        renderControls();
+        save();
+        if (tab === 'note' && !state.note && state.notes.length) openNote(state.notes[0].id);
+    }
+
+    function goHome() {
+        visit++;
+        Object.assign(state, blank());
+        setDraft('');
+        hideAlert();
+        renderSources();
+        renderThread();
+        renderNote();
+        save();
+        renderLibrary();
+    }
+
+    async function openLibrary(id, { talk, note, tab = 'talk', draft = '', noteJob = null } = {}) {
+        const here = ++visit;
+        hideAlert();
+        let data;
+        try {
+            data = await api(libraryUrl(id));
+        } catch (e) {
+            goHome();
+            if (e.code !== 'err_library_missing') showAlert(e);
+            return;
+        }
+        if (here !== visit) return;
+        Object.assign(state, blank(), { tab, noteJob });
+        useLibrary(data);
+        setDraft(draft);
+        renderSources();
+        renderThread();
+        renderNote();
+        save();
+        if (noteJob) trackNote();
+        if (note || (tab === 'note' && state.notes.length)) openNote(note || state.notes[0].id);
+        const latest = talk === undefined ? state.talks[0]?.id : talk;
+        if (latest) await openTalk(latest);
+    }
+
+    async function removeLibrary(id) {
+        if (!confirm(t('library_remove_confirm'))) return;
+        try { await api(libraryUrl(id), { method: 'DELETE' }); } catch (e) { return showAlert(e); }
+        renderLibrary();
+    }
+
+    async function rename() {
+        const title = els.title.value.trim();
+        if (!title || title === state.title) return renderControls();
+        state.title = title;
+        try { await api(libraryUrl(), { method: 'PUT', json: { title } }); } catch (e) { showAlert(e); }
+    }
+
+    async function removeSource(id) {
+        hideAlert();
+        const ids = state.sources.map(source => source.file_id).filter(other => other !== id);
+        try { useLibrary(await api(libraryUrl(), { method: 'PUT', json: { file_ids: ids } })); } catch (e) { return showAlert(e); }
+        renderSources();
     }
 
     async function copyText(text) {
@@ -384,18 +688,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function copyTurn(turn) {
-        const quotes = turn.quotes.map(quote => `"${quote.quote}" (${[quote.file, quote.page && t('chat_page', { page: quote.page })].filter(Boolean).join(', ')})`);
+        const quotes = turn.quotes.map(quote => `"${quote.quote}" (${[quote.file, quote.page && t('chat_page', { page: quote.page }), 'time' in quote && OmniSpeech.clock(quote.time)].filter(Boolean).join(', ')})`);
         return copyText([turn.answer.replace(/\*\*/g, ''), ...quotes].join('\n\n'));
-    }
-
-    async function refreshSources() {
-        const checked = await Promise.all(state.sources.map(source => api(sourceUrl(source.file_id)).catch(e => (e.code === 'err_file_missing' ? null : source))));
-        const fresh = new Map(state.sources.map((source, index) => [source.file_id, checked[index]]));
-        const expired = checked.some(source => !source);
-        state.sources = state.sources.map(source => fresh.get(source.file_id)).filter(Boolean);
-        renderSources();
-        save();
-        if (expired) showAlert({ code: 'err_anki_source_gone' });
     }
 
     els.input.addEventListener('change', () => { if (els.input.files.length) addFiles(els.input.files); });
@@ -403,19 +697,39 @@ document.addEventListener('DOMContentLoaded', () => {
     $('chatAlertClose').addEventListener('click', hideAlert);
     els.sources.addEventListener('click', e => {
         const remove = e.target.closest('[data-remove]');
-        const ocr = e.target.closest('[data-ocr]');
-        if (ocr) return recognize(ocr.dataset.ocr);
-        if (!remove || state.job) return;
-        state.sources = state.sources.filter(source => source.file_id !== remove.dataset.remove);
-        hideAlert();
-        renderSources();
-        save();
+        const unread = e.target.closest('[data-read]');
+        if (unread) return read(unread.dataset.read);
+        if (remove && !state.job && !state.noteJob) removeSource(remove.dataset.remove);
     });
-    els.clear.addEventListener('click', () => {
-        if (!confirm(t('chat_clear_confirm'))) return;
-        state.turns = [];
-        renderThread();
-        save();
+    els.clear.addEventListener('click', startTalk);
+    els.talkPick.addEventListener('change', () => (els.talkPick.value ? openTalk(els.talkPick.value) : startTalk()));
+    els.talkRemove.addEventListener('click', removeTalk);
+    $('libraryBack').addEventListener('click', goHome);
+    els.title.addEventListener('change', rename);
+    els.title.addEventListener('keydown', e => { if (e.key === 'Enter') els.title.blur(); });
+    els.list.addEventListener('click', e => {
+        const opened = e.target.closest('[data-library]');
+        const removed = e.target.closest('[data-library-remove]');
+        if (opened) openLibrary(opened.dataset.library);
+        if (removed) removeLibrary(removed.dataset.libraryRemove);
+    });
+    els.tabs.addEventListener('click', e => {
+        const tab = e.target.closest('[data-tab]');
+        if (tab) selectTab(tab.dataset.tab);
+    });
+    $('noteCreate').addEventListener('click', writeNote);
+    $('noteStop').addEventListener('click', () => cancelJob(state.noteJob));
+    els.noteList.addEventListener('click', e => {
+        const note = e.target.closest('[data-note]');
+        if (note) openNote(note.dataset.note);
+    });
+    els.noteBody.addEventListener('click', e => {
+        const place = e.target.closest('[data-place]');
+        const format = e.target.closest('[data-export]');
+        if (place) AnkiPages.showSource(JSON.parse(place.dataset.place), '');
+        else if (format) exportNote(format.dataset.export);
+        else if (e.target.closest('[data-note-cards]')) noteCards();
+        else if (e.target.closest('[data-note-remove]')) removeNote();
     });
     els.suggestions.addEventListener('click', e => {
         const chip = e.target.closest('[data-example]');
@@ -427,8 +741,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (quote) AnkiPages.showSource(quote, quote.quote);
         else if (e.target.closest('[data-copy]')) copyTurn(turn);
         else if (e.target.closest('[data-retry]') && canAsk()) {
-            state.turns = state.turns.filter(other => other !== turn);
-            ask(turn.question);
+            if (!turn.id) state.turns = state.turns.filter(other => other !== turn);
+            ask(turn.question, turn.id);
         }
     });
     els.form.addEventListener('submit', e => { e.preventDefault(); submit(); });
@@ -471,6 +785,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('languagechange', () => {
         renderSources();
         renderThread();
+        renderNote();
+        if (!state.library) renderLibrary();
         if (alertShown) els.alertText.textContent = errorText(alertShown);
     });
     const keepAlive = () => state.sources.forEach(source => api(sourceUrl(source.file_id)).catch(() => {}));
@@ -478,34 +794,25 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? keepAlive() : save()));
 
     async function openHandoff(handoffs) {
-        if (state.job && state.job !== 'starting') cancelJob(state.job);
-        Object.assign(state, { sources: [], turns: [], draft: '', job: null });
-        renderThread();
+        goHome();
         let failure = null;
         await whileUploading(async () => {
             for (const json of handoffs) {
-                try { addSource(await api('/api/anki/sources', { json })); } catch (e) { failure = e; }
+                try { await addSource(await api('/api/anki/sources', { json })); } catch (e) { failure = e; }
             }
         });
         if (failure) showAlert(failure);
     }
 
     async function start() {
-        try { Object.assign(state, JSON.parse(sessionStorage.getItem(SESSION_KEY)) || {}); } catch (e) {}
+        let saved = {};
+        try { saved = JSON.parse(sessionStorage.getItem(SESSION_KEY)) || {}; } catch (e) {}
         const query = new URLSearchParams(location.search);
         const handoffs = query.get('job') ? [{ job_id: query.get('job') }] : (query.get('file') || '').split(',').filter(Boolean).map(id => ({ file_id: id }));
-        if (handoffs.length) {
-            history.replaceState(null, '', location.pathname);
-            return openHandoff(handoffs);
-        }
-        if (state.job === 'starting') state.job = null;
-        setDraft(state.draft);
-        renderSources();
-        renderThread();
-        const pending = state.turns.find(turn => turn.status === 'pending');
-        if (pending && state.job) track(pending);
-        else if (pending) failTurn(pending, { code: 'err_cancelled' });
-        await refreshSources();
+        if (location.search) history.replaceState(null, '', location.pathname);
+        if (handoffs.length) return openHandoff(handoffs);
+        if (saved.library) return openLibrary(saved.library, saved);
+        goHome();
     }
 
     start();

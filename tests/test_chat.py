@@ -174,7 +174,7 @@ class ChatTest(AppCase):
 
     def test_page_lists_the_supported_files(self):
         html = self.client.get('/chat').get_data(as_text=True)
-        self.assertIn('.pdf,.docx,.txt', html)
+        self.assertIn('.pdf,.docx,', html)
         self.assertIn(f'maxlength="{doc_chat.MAX_QUESTION}"', html)
 
 

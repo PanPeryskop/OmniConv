@@ -75,5 +75,5 @@ def find_gaps(chunks, cards):
                 'file': passage['file'], 'chapter': passage['chapter'], 'total': 0, 'covered': 0, 'gaps': []})
             group['total'] += total
             group['covered'] += total - len(missing)
-            group['gaps'] += [{'page': passage['page'], 'unit': passage['unit'], 'file_id': passage['file_id'], 'text': text} for text in missing]
+            group['gaps'] += [{'page': passage['page'], 'unit': passage['unit'], 'file_id': passage['file_id'], 'text': text, **({} if passage.get('time') is None else {'time': passage['time']})} for text in missing]
     return [group for group in groups.values() if group['total']]

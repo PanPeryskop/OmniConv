@@ -31,7 +31,7 @@ def build_passages(sources, limit=PASSAGE_CHARS):
             for text in split_text(TAG_RE.sub('', segment['text']), limit):
                 passages.append({
                     'file': source['name'], 'file_id': source.get('id'), 'page': segment['page'], 'unit': segment['unit'],
-                    'chapter': chapter['title'] if chapter else '', 'text': text,
+                    'chapter': chapter['title'] if chapter else '', 'text': text, 'time': segment.get('time'),
                 })
     return passages
 

@@ -3,7 +3,7 @@
     const MAX_FILES = 20;
     const PARALLEL = 2;
     const ARCHIVE = /\.(zip|tar|tgz|tar\.gz|gz)$/i;
-    const GROUP_ORDER = ['pdf', 'markdown', 'image', 'audio', 'video', 'other'];
+    const GROUP_ORDER = ['pdf', 'word', 'slides', 'ebook', 'markdown', 'image', 'audio', 'video', 'other'];
     const STATUS_ICONS = {
         processing: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>',
         done: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
@@ -238,7 +238,7 @@
             const result = await OmniApi.waitForJob(job.job_id, percent => progress(item, 'conv_status_converting', 30 + percent * 0.7));
             Object.assign(item, { status: 'done', result: result.filename, resultSize: result.output_size || 0 });
             OmniStats.record({
-                jobId: job.job_id, kind: 'conversion', from: OmniFormats.extension(item.name), to: format.replace('ocr-', ''),
+                jobId: job.job_id, kind: 'conversion', from: OmniFormats.extension(item.name), to: OmniFormats.extensionOf(format),
                 inputSize: result.input_size, outputSize: result.output_size
             });
         } catch (error) {
@@ -254,10 +254,20 @@
         }
     }
 
+    async function speechReady(queue) {
+        if (!queue.some(item => formatFor(item.group).startsWith('speech-'))) return true;
+        try {
+            return await OmniSpeech.ready(percent => Toast.info(`${t('speech_model_loading')} ${percent}%`));
+        } catch (error) {
+            Toast.error(t(error.code || 'err_speech_download'));
+            return false;
+        }
+    }
+
     async function start() {
         if (state.running) return;
         const queue = pending();
-        if (!queue.length) return;
+        if (!queue.length || !await speechReady(queue)) return;
         state.running = true;
         state.stopped = false;
         state.items.forEach(item => { item.inRun = queue.includes(item); });

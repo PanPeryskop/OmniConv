@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -199,9 +200,9 @@ class SourceTest(AppCase):
         self.assertEqual(self.source('empty.txt', b'  \n')['status'], 'empty')
 
     def test_unsupported_and_damaged_files_are_explained(self):
-        error = self.assertError(self.upload('slides.pptx', b'data'), 'err_anki_format')
-        self.assertEqual(error['details'], {'name': 'slides.pptx', 'format': 'PPTX'})
-        for name in ('broken.pdf', 'broken.docx', 'broken.png'):
+        error = self.assertError(self.upload('table.xlsx', b'data'), 'err_anki_format')
+        self.assertEqual(error['details'], {'name': 'table.xlsx', 'format': 'XLSX'})
+        for name in ('broken.pdf', 'broken.png'):
             self.assertError(self.upload(name, b'not really a file'), 'err_anki_damaged')
         self.assertError(self.upload('locked.pdf', pdf_bytes([FACTS[0]], 'secret')), 'err_pdf_password')
         leftovers = [path for path in (self.folder / 'uploads').iterdir() if path.read_bytes() == b'not really a file']
@@ -216,7 +217,8 @@ class SourceTest(AppCase):
 
     def test_page_lists_supported_formats(self):
         page = self.client.get('/anki').get_data(as_text=True)
-        self.assertIn('accept=".pdf,.docx,.txt,', page)
+        accepted = re.search(r'accept="([^"]+)"', page).group(1).split(',')
+        self.assertLessEqual({'.pdf', '.docx', '.txt', '.pptx', '.epub', '.mp3', '.mp4'}, set(accepted))
         self.assertIn('href="/anki"', self.client.get('/').get_data(as_text=True))
 
 

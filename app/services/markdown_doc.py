@@ -47,9 +47,13 @@ def render(text: str) -> str:
 
 
 def html_page(text: str, title: str) -> str:
+    return page_of(render(text), title)
+
+
+def page_of(body: str, title: str) -> str:
     return (
         f'<!DOCTYPE html><html><head><meta charset="utf-8"><title>{html.escape(title)}</title>'
-        f'<style>{PAGE_CSS}</style></head><body>{render(text)}</body></html>'
+        f'<style>{PAGE_CSS}</style></head><body>{body}</body></html>'
     )
 
 

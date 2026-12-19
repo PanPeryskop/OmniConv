@@ -32,6 +32,10 @@ dependencies = [
     "uharfbuzz==0.51.1",
     "pyhanko==0.29.1",
     "genanki==0.13.1",
+    "faster-whisper==1.2.1",
+    "python-pptx==1.0.2",
+    "mammoth==1.13.1",
+    "markdownify==1.2.4",
 ]
 
 [project.optional-dependencies]

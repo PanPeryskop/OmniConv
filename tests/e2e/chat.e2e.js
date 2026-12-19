@@ -10,7 +10,9 @@ const RULES = [
     { match: '<question>\\s*Kto ', steps: [reply('Zbudowali ją **dwaj bracia** z Gdańska:\n- w 1867 roku\n- na wybrzeżu <img src=x onerror=alert(1)>')] },
     { match: '<question>\\s*Ile ', steps: [reply('Dokument tego nie podaje.', [], false)] },
     { match: '<question>\\s*Zepsuj', steps: [{ text: 'nothing' }] },
-    { match: '<question>\\s*Streść', steps: [reply('Latarnia i **wybrzeże**.')] }
+    { match: '<question>\\s*Streść', steps: [reply('Latarnia i **wybrzeże**.')] },
+    { match: '^<material>\\s*\\[1\\] \\(Budowa', steps: [{ text: JSON.stringify({ title: 'Latarnia na wybrzeżu', summary: 'Latarnię zbudowano w 1867 roku.' }) }] },
+    { match: '^<material>\\s*\\[1\\] \\(document', steps: [{ text: JSON.stringify({ sections: [{ title: 'Budowa latarni', text: '- **Latarnia** powstała w 1867 roku\n- kosztowała 4500', passages: [2] }], stressed: [{ text: 'Rok budowy będzie na egzaminie.', passages: [2] }], terms: [{ term: 'Latarnia', meaning: 'Znak dla statków.' }] }) }] }
 ];
 
 async function run(browser, url, name, options) {
@@ -60,9 +62,42 @@ async function run(browser, url, name, options) {
     await page.waitForSelector('.chat-turn[data-turn="2"]');
     check((await page.inputValue('#chatQuestion')) === 'Niewysłane', `${name}: the conversation and the draft survive a reload`);
     await page.click('#chatClear');
-    await page.click('.chat-chip');
+    check((await page.locator('.chat-turn').count()) === 0, `${name}: a new conversation is empty`);
+    await page.click('#chatSuggestions .chat-chip');
     await page.waitForSelector('.chat-turn[aria-busy="false"] .chat-answer strong');
     check((await page.locator('.chat-turn').count()) === 1, `${name}: a new conversation starts from an example`);
+    await page.selectOption('#chatTalkPick', { label: 'Kto zbudował latarnię?' });
+    await page.waitForSelector('.chat-turn[data-turn="2"]');
+    check((await page.locator('#chatTalkPick option').count()) === 2, `${name}: the old conversation is still there`);
+
+    await page.click('[data-tab="note"]');
+    await shot(7);
+    await page.click('#noteCreate');
+    await page.waitForSelector('.note-section');
+    check((await page.textContent('.note h2')) === 'Latarnia na wybrzeżu' && (await page.locator('.note-section li').count()) === 2, `${name}: a note is written`);
+    check((await page.textContent('.note-section .is-warning')).includes('4500'), `${name}: a number from nowhere is marked`);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: the note fits the screen`);
+    await shot(8);
+    await page.locator('.note-section .note-place').first().click();
+    await page.waitForSelector('.anki-dialog[open] .anki-excerpt');
+    await page.click('.anki-dialog [data-close]');
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-export="docx"]')]);
+    check(file.suggestedFilename().endsWith('.docx'), `${name}: the note is saved as a Word file`);
+    await page.fill('#libraryTitle', 'Wybrzeże');
+    await page.press('#libraryTitle', 'Enter');
+    await page.reload();
+    await page.waitForSelector('.note-section');
+    check((await page.inputValue('#libraryTitle')) === 'Wybrzeże', `${name}: the name and the note survive a reload`);
+    await page.click('#libraryBack');
+    await page.waitForSelector('#libraryList .anki-source-name');
+    check((await page.textContent('#libraryList .anki-source-name')) === 'Wybrzeże', `${name}: the collection is in the library`);
+    await shot(9);
+    await page.click('[data-library]');
+    await page.waitForSelector('.chat-turn');
+    await page.click('#libraryBack');
+    await page.click('[data-library-remove]');
+    await page.waitForSelector('#libraryBox', { state: 'hidden' });
+    check(true, `${name}: the collection is deleted`);
 
     await page.goto(`${url}/pdf`);
     await page.setInputFiles('#pdfInput', path.join(FIXTURES, 'pe_test.pdf'));

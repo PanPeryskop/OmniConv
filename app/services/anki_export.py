@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .anki_cards import CARD_TYPES, CLOZE_RE, letters, plain_cloze
 from .anki_source import AnkiError
+from .speech import short_clock
 
 FORMATS = ('apkg', 'csv')
 MAX_CARDS = 3000
@@ -52,7 +53,7 @@ def checked_card(card):
     if card['type'] == 'cloze' and not (valid_cloze(fields['text']) and letters(plain_cloze(fields['text']))):
         return None
     source = card.get('source') if isinstance(card.get('source'), dict) else {}
-    page, weight, uid = source.get('page'), card.get('weight'), card.get('uid')
+    page, weight, uid, time = source.get('page'), card.get('weight'), card.get('uid'), source.get('time')
     return {
         'type': card['type'], **fields,
         'uid': uid if isinstance(uid, str) and UID_RE.fullmatch(uid) else None,
@@ -63,6 +64,7 @@ def checked_card(card):
             'file': str(source.get('file') or '')[:300],
             'chapter': str(source.get('chapter') or '').strip()[:MAX_NAME],
             'page': page if isinstance(page, int) and not isinstance(page, bool) and page > 0 else None,
+            **({'time': time} if isinstance(time, int) and not isinstance(time, bool) and time >= 0 else {}),
         },
     }
 
@@ -82,6 +84,8 @@ def checked_cards(cards):
 def source_label(source, language='en'):
     if source['file'] and source['page']:
         return f'{source["file"]}, {PAGE_LABELS.get(language, PAGE_LABELS["en"])} {source["page"]}'
+    if source['file'] and 'time' in source:
+        return f'{source["file"]}, {short_clock(source["time"])}'
     return source['file']
 
 

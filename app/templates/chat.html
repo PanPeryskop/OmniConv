@@ -18,11 +18,25 @@
         <button type="button" class="icon-btn" id="chatAlertClose" aria-label="Close" data-i18n-aria="close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
     </div>
 
+    <div class="library-head hidden" id="libraryOpen">
+        <button type="button" class="btn btn-ghost btn-small" id="libraryBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-i18n="library_back">Library</span></button>
+        <input type="text" class="library-title" id="libraryTitle" maxlength="200" aria-label="Name of the collection" data-i18n-aria="library_name">
+        <div class="anki-sources" id="chatSources" role="list"></div>
+        <div class="chat-bar" id="chatBar">
+            <button type="button" class="btn btn-ghost btn-small" id="chatAdd" data-i18n="chat_add_file">Add a file</button>
+            <a class="btn btn-ghost btn-small hidden" id="chatCards" href="/anki" data-i18n="pdf_make_cards">Make flashcards</a>
+        </div>
+        <div class="library-tabs" id="libraryTabs" role="tablist">
+            <button type="button" role="tab" data-tab="talk" aria-controls="talkPanel" data-i18n="library_tab_talk">Questions</button>
+            <button type="button" role="tab" data-tab="note" aria-controls="notePanel" data-i18n="library_tab_notes">Note</button>
+        </div>
+    </div>
+
     <div class="panel drop-area anki-drop" id="chatDrop">
         <div class="drop-content">
             <h2 class="drop-heading" data-i18n="anki_drop_heading">Drop files here</h2>
             <p class="drop-subtext" data-i18n="anki_drop_subtext">or click to choose</p>
-            <p class="drop-formats" data-i18n="anki_drop_formats">PDF • DOCX • TXT • MD • images and scans (OCR)</p>
+            <p class="drop-formats" data-i18n="anki_drop_formats">PDF • Word • PowerPoint • EPUB • TXT • MD • images • recordings</p>
             <input type="file" id="chatInput" class="file-picker" multiple accept="{% for format in formats %}.{{ format }}{{ ',' if not loop.last }}{% endfor %}" aria-label="Drop files here" data-i18n-aria="anki_drop_heading">
         </div>
         <div class="upload-status">
@@ -31,17 +45,38 @@
         </div>
     </div>
 
-    <div class="anki-sources" id="chatSources" role="list"></div>
-
-    <div class="chat-bar hidden" id="chatBar">
-        <button type="button" class="btn btn-ghost btn-small" id="chatAdd" data-i18n="chat_add_file">Add a file</button>
-        <a class="btn btn-ghost btn-small hidden" id="chatCards" href="/anki" data-i18n="pdf_make_cards">Make flashcards</a>
-        <button type="button" class="btn btn-ghost btn-small hidden" id="chatClear" data-i18n="chat_clear">New conversation</button>
+    <div id="libraryHome">
+        <div class="panel anki-box hidden" id="libraryBox">
+            <h2 class="anki-box-title" data-i18n="library_heading">Your library</h2>
+            <p class="option-hint" data-i18n="library_hint">Files, conversations and notes stay here until you delete them.</p>
+            <ul class="anki-deck-list" id="libraryList"></ul>
+        </div>
     </div>
 
-    <div class="chat-thread" id="chatThread" role="log"></div>
+    <div class="hidden" id="notePanel" role="tabpanel">
+        <div id="noteBar">
+            <p class="option-hint" id="noteHint" data-i18n="note_hint">Add a recording of the lecture and its slides.</p>
+            <button type="button" class="btn btn-primary" id="noteCreate" data-i18n="note_create">Write a note</button>
+            <div class="hidden" id="noteProgress" aria-live="polite">
+                <p class="chat-state" id="noteState"></p>
+                <div class="progress-track large"><div class="progress-bar" id="noteFill"></div></div>
+                <p class="option-hint" data-i18n="note_background">You can close this page. The note will be waiting here.</p>
+                <button type="button" class="btn btn-ghost btn-small" id="noteStop" data-i18n="cancel">Cancel</button>
+            </div>
+        </div>
+        <div class="chat-suggestions hidden" id="noteList"></div>
+        <article class="note hidden" id="noteBody"></article>
+    </div>
 
-    <div class="chat-suggestions hidden" id="chatSuggestions" role="group" aria-label="Example questions" data-i18n-aria="chat_examples"></div>
+    <div class="hidden" id="talkPanel" role="tabpanel">
+        <div class="chat-talks hidden" id="chatTalks">
+            <select class="select-input" id="chatTalkPick" aria-label="Conversation" data-i18n-aria="chat_talk"></select>
+            <button type="button" class="btn btn-ghost btn-small hidden" id="chatClear" data-i18n="chat_clear">New conversation</button>
+            <button type="button" class="icon-btn danger hidden" id="chatTalkRemove" aria-label="Delete the conversation" data-i18n-aria="chat_talk_remove"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="chat-thread" id="chatThread" role="log"></div>
+        <div class="chat-suggestions hidden" id="chatSuggestions" role="group" aria-label="Example questions" data-i18n-aria="chat_examples"></div>
+    </div>
 
     <form class="chat-composer hidden" id="chatForm">
         <textarea class="text-input" id="chatQuestion" rows="1" maxlength="{{ max_question }}" data-i18n="chat_placeholder" placeholder="Ask about your document" aria-label="Your question" data-i18n-aria="chat_question"></textarea>

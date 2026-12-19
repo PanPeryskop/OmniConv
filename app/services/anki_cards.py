@@ -135,6 +135,11 @@ def chapter_at(source, unit):
     return next((chapter for chapter in source['chapters'] if chapter['start'] <= unit <= chapter['end']), None)
 
 
+def place_of(passage):
+    place = {key: passage.get(key) for key in ('file', 'file_id', 'page', 'chapter', 'unit')}
+    return place if passage.get('time') is None else {**place, 'time': passage['time']}
+
+
 def build_chunks(sources, limit=CHUNK_CHARS):
     chunks, size, place = [], 0, None
     for number, source in enumerate(sources):
@@ -148,7 +153,7 @@ def build_chunks(sources, limit=CHUNK_CHARS):
                 chunks[-1].append({
                     'file': source['name'], 'page': segment['page'], 'chapter': chapter['title'] if chapter else '',
                     'text': text, 'unit': segment['unit'], 'file_id': source.get('id'), 'group': group,
-                    'bold': anki_bold.spans(text, segment.get('bold', ())),
+                    'bold': anki_bold.spans(text, segment.get('bold', ())), 'time': segment.get('time'),
                 })
                 size += len(text)
     return chunks
@@ -272,7 +277,7 @@ def make_card(card_type, raw, passages, reverse=False):
         return None
     card = {
         'type': card_type, **fields, 'weight': min(3, max(1, raw['weight'])),
-        'source': {key: passage.get(key) for key in ('file', 'file_id', 'page', 'chapter', 'unit')},
+        'source': place_of(passage),
         'quote': raw['quote'].strip()[:MAX_QUOTE],
     }
     term = reverse_term(raw['term'], fields['back']) if reverse else ''

@@ -190,8 +190,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function sourceMeta(source) {
+        if (source.status === 'needs_speech') return t('anki_meta_needs_speech', { length: OmniSpeech.clock(source.seconds || 0) });
         if (source.status === 'needs_ocr' || source.status === 'empty') return t(`anki_meta_${source.status}`);
-        const parts = [];
+        const parts = source.seconds ? [OmniSpeech.clock(source.seconds)] : [];
         if (source.pages) parts.push(t('anki_meta_pages', { count: source.pages }));
         parts.push(t('anki_meta_chars', { chars: source.chars.toLocaleString(i18n.currentLang) }));
         if (source.status === 'partial') parts.push(t('anki_meta_missing', { count: source.missing_pages }));
@@ -305,6 +306,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <p class="anki-source-name" title="${escapeHtml(source.filename)}">${escapeHtml(source.filename)}</p>
                     <p class="anki-source-meta">${escapeHtml(sourceMeta(source))}</p>
                 </div>
+                ${source.status === 'needs_speech' ? `<button type="button" class="btn btn-secondary btn-small" data-speech="${escapeHtml(source.file_id)}">${escapeHtml(t('anki_speech_run'))}</button>` : ''}
                 <button type="button" class="icon-btn danger" data-remove="${escapeHtml(source.file_id)}" aria-label="${escapeHtml(t('anki_remove_source', { name: source.filename }))}">${REMOVE_ICON}</button>
             </div>
             ${visualNote(source)}
@@ -405,7 +407,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function progressDetail(job, data) {
         if (data.queued) return t('ai_queued');
-        if (job.kind === 'ocr') return job.name;
+        if (job.kind === 'ocr' || job.kind === 'speech_model') return job.name || '';
+        if (job.kind === 'speech') return ['loading', 'waiting'].includes(data.phase) ? t('anki_progress_loading') : job.name;
         if (job.kind === 'similar') return data.phase === 'loading' ? t('anki_progress_loading') : '';
         if (job.kind === 'topics') return data.phase === 'loading' ? t('anki_progress_loading') : job.name;
         if (!data.cards_ready && !LATE_PHASES.includes(data.phase)) return t(`anki_progress_${data.phase || 'waiting'}`);
@@ -520,6 +523,24 @@ document.addEventListener('DOMContentLoaded', () => {
             await finishSource({ id: data.job_id, kind: 'topics', name: source.filename });
             show('setup');
             els.sources.querySelector(`.anki-chapters[data-source="${CSS.escape(fileId)}"] summary`)?.focus();
+        } catch (e) {
+            jobFailed(e, 'setup');
+        }
+    }
+
+    async function transcribe(fileId) {
+        const source = state.sources.find(item => item.file_id === fileId);
+        try {
+            const { ready, size } = await OmniSpeech.status();
+            if (!ready) {
+                if (!confirm(t('speech_model_ask', { size: `${(size / 1e9).toLocaleString(i18n.currentLang, { maximumFractionDigits: 1 })} GB` }))) return;
+                const download = await api('/api/speech/model', { method: 'POST' });
+                await trackJob({ id: download.job_id, kind: 'speech_model' });
+            }
+            const data = await api(`/api/anki/sources/${encodeURIComponent(fileId)}/speech`, { json: { file_ids: state.sources.map(item => item.file_id) } });
+            await finishSource({ id: data.job_id, kind: 'speech', name: source.filename });
+            show('setup');
+            notify('success', 'anki_speech_done');
         } catch (e) {
             jobFailed(e, 'setup');
         }
@@ -659,9 +680,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    const placeText = ({ page, time }) => (page ? t('anki_page_short', { page }) : Number.isInteger(time) ? OmniSpeech.clock(time) : '');
+
     function sourceText(card) {
         if (!card.source?.file) return t('anki_source_own');
-        const place = card.source.page ? t('anki_source_page', card.source) : card.source.file;
+        const place = placeText(card.source) ? `${card.source.file}, ${placeText(card.source)}` : card.source.file;
         return t('anki_source', { source: card.source.chapter ? `${place} · ${card.source.chapter}` : place });
     }
 
@@ -804,7 +827,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             ${answer ? `<span class="anki-card-answer">${answer}</span>` : ''}
                         </span>
                         ${badgesHtml(card)}
-                        ${card.source?.page ? `<span class="anki-card-page">${escapeHtml(t('anki_page_short', { page: card.source.page }))}</span>` : ''}
+                        ${card.source && placeText(card.source) ? `<span class="anki-card-page">${escapeHtml(placeText(card.source))}</span>` : ''}
                         <svg class="anki-card-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
                     </button>
                     <button type="button" class="icon-btn danger" data-delete aria-label="${escapeHtml(`${t('anki_delete_card')} ${number}`)}" title="${escapeHtml(t('anki_delete_card'))}">${DELETE_ICON}</button>
@@ -895,7 +918,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function coverageGroup(group, index) {
         const share = Math.round(group.covered / group.total * 100);
         const gaps = group.gaps.map((gap, number) => {
-            const place = gap.page ? `<small>${escapeHtml(t('anki_page_short', { page: gap.page }))}</small>` : '';
+            const place = placeText(gap) ? `<small>${escapeHtml(placeText(gap))}</small>` : '';
             const text = `${place}<span>${escapeHtml(gap.text)}</span>`;
             return `<li>${sourceOf(gap.file_id) ? `<button type="button" data-gap="${index}:${number}">${text}</button>` : text}</li>`;
         }).join('');
@@ -1119,6 +1142,8 @@ document.addEventListener('DOMContentLoaded', () => {
         save();
     });
     els.sources.addEventListener('click', e => {
+        const recording = e.target.closest('[data-speech]');
+        if (recording) return transcribe(recording.dataset.speech);
         const button = e.target.closest('[data-topics]');
         if (button) findTopics(button.dataset.topics);
     });
@@ -1345,7 +1370,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function resumeJob(job) {
         try {
-            if (job.kind === 'ocr' || job.kind === 'topics') {
+            if (job.kind === 'speech_model') {
+                await trackJob(job);
+                show('setup');
+            } else if (['ocr', 'topics', 'speech'].includes(job.kind)) {
                 await finishSource(job);
                 show('setup');
             } else if (job.kind === 'similar') await finishSimilar(job);
