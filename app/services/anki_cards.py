@@ -476,7 +476,7 @@ def source_graphics(source):
 def graphic_card(raw, place, image):
     raw, errors = check_schema(anki_visual.SCHEMA, {'weight': 2, **raw} if isinstance(raw, dict) else raw, 'card')
     fields = None if errors else card_fields('basic', raw)
-    if not fields:
+    if not fields or answers_itself(fields):
         return None
     card = {'type': 'basic', **fields, 'weight': min(3, max(1, raw['weight'])), 'source': place, 'quote': '', 'visual': True, 'image': image}
     return {**card, 'uid': card_id(card), 'weak': None}
@@ -811,8 +811,10 @@ class CardGenerator:
         session.draft = False
         self.on_progress(cards_ready=len(session.cards))
 
-    def choose_labels(self, path, index, crop, language, service, sees=True):
+    def choose_labels(self, path, index, crop, language, service, sees=True, auto=False):
         labels = anki_occlusion.find_labels(path, index, crop, service)
+        if auto and (anki_occlusion.is_table(labels) or anki_occlusion.is_chart(labels)):
+            return '', [{**label, 'keep': False} for label in labels]
         if not sees or not any(label['keep'] for label in labels):
             return '', labels
         user = [
@@ -824,6 +826,8 @@ class CardGenerator:
         choice = anki_scope.parse_reply(content, anki_occlusion.CHOICE_SCHEMA)
         if not choice:
             return '', labels
+        if choice['kind'] != 'diagram':
+            return choice['title'].strip(), [{**label, 'keep': False} for label in labels]
         return choice['title'].strip(), [{**label, 'keep': number in choice['labels']} for number, label in enumerate(labels, 1)]
 
     def read_graphics(self, session, sources, language, instructions, visuals=True, occlusions=False):
@@ -837,26 +841,35 @@ class CardGenerator:
             source, segment, index, crop = item
             chapter = chapter_at(source, segment['unit'])
             place = {'file': source['name'], 'file_id': source.get('id'), 'page': segment['page'], 'unit': segment['unit'], 'chapter': chapter['title'] if chapter else ''}
-            context = TAG_RE.sub('', segment['text'])[:anki_visual.CONTEXT_CHARS]
-            wishes = f'\n\n<instructions>\n{instructions}\n</instructions>' if instructions else ''
-            user = [
-                {'type': 'text', 'text': f'<context>\n{context}\n</context>{wishes}'},
-                {'type': 'image_url', 'image_url': {'url': anki_visual.image_url(source['path'], index, crop)}},
-            ]
             image = {'file_id': source.get('id'), 'page': index + 1, 'crop': crop, 'side': 'front'}
-            taken = []
+            covered = False
             if occlusions:
-                title, labels = self.choose_labels(source['path'], index, crop, language, service)
+                title, labels = self.choose_labels(source['path'], index, crop, language, service, auto=True)
                 boxes = [{'box': label['box'], 'text': label['text']} for label in labels if label['keep']]
                 if title and len(boxes) >= anki_occlusion.MIN_LABELS:
                     card = {'type': 'occlusion', 'front': title, 'back': '', 'boxes': boxes, 'hide_all': True, 'weight': 3, 'source': place, 'quote': '', 'visual': True, 'image': image}
                     session.add_graphic({**card, 'uid': occlusion_id(card), 'weak': None})
-            if not visuals:
+                    covered = True
+            if not visuals or covered:
                 return
+            context = TAG_RE.sub('', segment['text'])[:anki_visual.CONTEXT_CHARS]
+            text = f'<context>\n{context}\n</context>'
+            if instructions:
+                text += f'\n\n<instructions>\n{instructions}\n</instructions>'
+            avoid = session.avoid_for_place(place)
+            if avoid:
+                listing = '\n'.join(f'- {front}' for front in avoid)
+                text += f'\n\nThese cards already exist. Cover only additional facts visible in the image and do not repeat them:\n{listing}'
+            user = [
+                {'type': 'text', 'text': text},
+                {'type': 'image_url', 'image_url': {'url': anki_visual.image_url(source['path'], index, crop)}},
+            ]
+            taken = []
+            back_image = {**image, 'side': 'back'}
 
             def accept(raw):
                 if len(taken) < anki_visual.CARDS_PER_GRAPHIC:
-                    card = graphic_card(raw, place, image)
+                    card = graphic_card(raw, place, back_image)
                     if card and session.add_graphic(card):
                         taken.append(card)
 
@@ -1010,6 +1023,18 @@ class Session:
         group = self.chunks[index][0]['group']
         with self.lock:
             return list(dict.fromkeys(front for _, front in sorted(self.written, key=lambda item: item[0] == group)))
+
+    def avoid_for_place(self, place):
+        with self.lock:
+            cards = list(self.existing) + list(self.cards) + list(self.graphics)
+        ordered = sorted(
+            cards,
+            key=lambda card: (
+                card.get('source', {}).get('file') == place['file'],
+                card.get('source', {}).get('unit') == place['unit'],
+            ),
+        )
+        return list(dict.fromkeys(card_front(card) for card in ordered if card.get('type') != 'occlusion'))[-MAX_AVOID:]
 
     def saw(self, index, readable, count):
         with self.lock:

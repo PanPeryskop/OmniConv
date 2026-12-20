@@ -75,7 +75,7 @@ async function run(browser, url, file, name, options) {
 (async () => {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cover-')), 'serce.pdf');
     execFileSync(PYTHON, ['-c', 'import sys; from tests.test_anki_occlusion import scheme; open(sys.argv[1], "wb").write(scheme(("Aorta", "Lewy przedsionek", "Prawy przedsionek", "Przegroda")))', file], { cwd: ROOT });
-    const lm = await startFakeLm({ port: Number(process.env.FAKE_LM_PORT || 5322), rules: [{ match: '<labels>', steps: [{ text: JSON.stringify({ title: 'Budowa serca', labels: [1, 2, 3] }) }] }] });
+    const lm = await startFakeLm({ port: Number(process.env.FAKE_LM_PORT || 5322), rules: [{ match: '<labels>', steps: [{ text: JSON.stringify({ kind: 'diagram', title: 'Budowa serca', labels: [1, 2, 3] }) }] }] });
     const app = await startApp({ port: Number(process.env.E2E_PORT || 5122), env: lm.env });
     const browser = await chromium.launch();
     try {

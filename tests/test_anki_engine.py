@@ -316,7 +316,8 @@ class GraphicTest(AppCase):
                 mock.patch('app.services.llm.LLMService.sees_images', return_value=True):
             cards = generator.generate([source], 'basic', 'auto', None, mode='fast', visuals=True)['cards']
         self.assertTrue(cards[-1]['visual'])
-        self.assertEqual((cards[-1]['image']['page'], cards[-1]['image']['side'], cards[-1]['quote']), (1, 'front', ''))
+        self.assertEqual((cards[-1]['image']['page'], cards[-1]['image']['side'], cards[-1]['quote']), (1, 'back', ''))
+        self.assertIn('What is alpha?', seen[-1][1][0]['text'])
         self.assertTrue(seen[-1][1][1]['image_url']['url'].startswith('data:image/png;base64,'))
         data = self.client.post('/api/anki/export', json={'cards': cards, 'deck_name': 'x', 'ui_language': 'pl'}).get_json()['data']
         with self.client.get(data['download_url']) as response, zipfile.ZipFile(io.BytesIO(response.get_data())) as package:
@@ -327,7 +328,8 @@ class GraphicTest(AppCase):
             database.write_bytes(package.read('collection.anki2'))
         with contextlib.closing(sqlite3.connect(database)) as db:
             fields, tags = db.execute("SELECT flds, tags FROM notes WHERE flds LIKE 'Which bar%'").fetchone()
-        self.assertIn(f'<img src="{media["0"]}">', fields.split('\x1f')[0])
+        self.assertNotIn('<img ', fields.split('\x1f')[0])
+        self.assertIn(f'<img src="{media["0"]}">', fields.split('\x1f')[1])
         self.assertIn('z_obrazka', tags)
 
     def test_page_graphics_and_source_preview(self):

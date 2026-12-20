@@ -74,6 +74,34 @@ class LabelTest(AppCase):
         for wrong in (None, [], [{}], [{'box': [0, 0, 1]}], [{'box': [0.5, 0.5, 0.4, 0.9]}], [{'box': [0, 0, 2, 1]}], [{'box': [True, 0, 1, 1]}], BOXES * 31):
             self.assertIsNone(anki_occlusion.checked_boxes(wrong), wrong)
 
+    def test_tables_and_charts_are_detected_by_layout(self):
+        table = [
+            {'box': [x, y, x + 0.14, y + 0.08], 'text': f'Cell {r}{c}', 'keep': True}
+            for r, y in enumerate((0.1, 0.3, 0.5, 0.7))
+            for c, x in enumerate((0.05, 0.35, 0.68))
+        ]
+        two_col_table = [
+            {'box': [x, y, x + 0.2, y + 0.08], 'text': f'Cell {r}{c}', 'keep': True}
+            for r, y in enumerate((0.1, 0.3, 0.5))
+            for c, x in enumerate((0.05, 0.42))
+        ]
+        two_side_diagram = [
+            {'box': [x, y, x + 0.15, y + 0.05], 'text': f'Part {r}{c}', 'keep': True}
+            for r, y in enumerate((0.2, 0.5, 0.8))
+            for c, x in enumerate((0.04, 0.80))
+        ]
+        y_ticks = [{'box': [0.05, 0.15 + n * 0.15, 0.11, 0.19 + n * 0.15], 'text': f'{n * 20}%', 'keep': False} for n in range(5)]
+        x_ticks = [{'box': [0.15 + n * 0.16, 0.85, 0.21 + n * 0.16, 0.89], 'text': f'{n * 10}°C', 'keep': False} for n in range(5)]
+        path, crop = self.picture()
+        heart = anki_occlusion.find_labels(path, 0, crop, NoReading())
+        self.assertTrue(anki_occlusion.is_table(table))
+        self.assertTrue(anki_occlusion.is_table(two_col_table))
+        self.assertFalse(anki_occlusion.is_table(two_side_diagram))
+        self.assertFalse(anki_occlusion.is_table(heart))
+        self.assertTrue(anki_occlusion.is_chart(y_ticks))
+        self.assertTrue(anki_occlusion.is_chart(x_ticks))
+        self.assertFalse(anki_occlusion.is_chart(heart))
+
 
 class CoverCardTest(AppCase):
     def made(self, choice, **options):
@@ -85,22 +113,40 @@ class CoverCardTest(AppCase):
 
         def request(output, *_args):
             names.append(output['json_schema']['name'])
-            return json.dumps(choice if names[-1] == 'labels' else {'cards': [basic()]})
+            if names[-1] == 'labels':
+                return json.dumps(choice)
+            if names[-1] == 'graphic_cards':
+                return json.dumps({'cards': [{'weight': 3, 'front': 'What pumps blood into the aorta?', 'back': 'The left ventricle'}]})
+            return json.dumps({'cards': [basic()]})
 
         with mock.patch.object(generator, 'request', request), mock.patch.object(generator, 'parallel', lambda: 1), \
                 mock.patch('app.services.llm.LLMService.sees_images', return_value=True):
             return generator.generate([source], 'basic', 'auto', None, mode='fast', **options)['cards'], names
 
     def test_a_labelled_picture_becomes_one_card_with_boxes(self):
-        cards, names = self.made({'title': 'Parts of the heart', 'labels': [1, 2, 3]}, occlusions=True)
+        cards, names = self.made({'kind': 'diagram', 'title': 'Parts of the heart', 'labels': [1, 2, 3]}, occlusions=True)
         card = cards[-1]
         self.assertEqual((card['type'], card['front'], card['hide_all'], len(card['boxes'])), ('occlusion', 'Parts of the heart', True, 3))
         self.assertNotIn('graphic_cards', names)
 
-    def test_a_picture_without_enough_labels_is_left_out(self):
-        for choice in ({'title': 'Chart', 'labels': []}, {'title': 'Heart', 'labels': [1, 2]}):
+    def test_a_picture_without_enough_labels_or_wrong_kind_is_left_out(self):
+        for choice in (
+            {'kind': 'diagram', 'title': 'Heart', 'labels': []},
+            {'kind': 'diagram', 'title': 'Heart', 'labels': [1, 2]},
+            {'kind': 'chart', 'title': 'Chart', 'labels': [1, 2, 3]},
+            {'kind': 'table', 'title': 'Table', 'labels': [1, 2, 3]},
+        ):
             cards, _names = self.made(choice, occlusions=True)
             self.assertNotIn('occlusion', [card['type'] for card in cards])
+
+    def test_covered_diagram_skips_visual_cards_while_chart_gets_them(self):
+        cards, names = self.made({'kind': 'diagram', 'title': 'Parts of the heart', 'labels': [1, 2, 3]}, visuals=True, occlusions=True)
+        self.assertIn('occlusion', [card['type'] for card in cards])
+        self.assertNotIn('graphic_cards', names)
+        cards, names = self.made({'kind': 'chart', 'title': 'Chart', 'labels': [1, 2, 3]}, visuals=True, occlusions=True)
+        self.assertNotIn('occlusion', [card['type'] for card in cards])
+        self.assertIn('graphic_cards', names)
+        self.assertEqual(cards[-1]['image']['side'], 'back')
 
     def test_labels_are_found_on_request(self):
         file_id = self.source('scheme.pdf', scheme())['file_id']
