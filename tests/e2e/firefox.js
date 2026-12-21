@@ -110,9 +110,11 @@ async function startFirefox({ headless = true, settings = {}, prefs: extra = {},
                     context, actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [move(from), { type: 'pointerDown', button: 0 }, move([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]), move(to), { type: 'pointerUp', button: 0 }] }]
                 });
             },
-            size: (width, height) => page.run((x, y) => {
+            size: (width, height) => page.until((x, y) => {
+                if (document.readyState !== 'complete' || !document.body) return false;
                 Object.assign(document.documentElement.style, { width: `${x}px`, height: `${y}px` });
                 if (document.body.classList.contains('sidebar')) document.body.style.height = `${y}px`;
+                return true;
             }, width, height)
         };
         return page;
