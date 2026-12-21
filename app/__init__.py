@@ -23,11 +23,14 @@ def cleanup_folder(folder_path):
 
 
 def create_app(config_class=Config):
+    from .utils import pdf_lock
+    pdf_lock.install()
+
     app = Flask(__name__)
     app.config.from_object(config_class)
-    
+
     CORS(app, origins=[r'^moz-extension://[0-9a-f-]+$'], supports_credentials=True)
-    
+
     from .routes.websocket import init_socketio
     socketio = init_socketio(app)
     app.socketio = socketio
@@ -35,12 +38,15 @@ def create_app(config_class=Config):
     from .utils.security import init_security
     init_security(app)
 
+    from .utils.assets import init_assets
+    init_assets(app)
+
     from .services.settings import settings
     settings.init_app(app)
 
     from .utils.network import AccessGuard
     app.wsgi_app = AccessGuard(app.wsgi_app)
-    
+
     cleanup_folder(app.config['UPLOAD_FOLDER'])
 
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
@@ -70,16 +76,16 @@ def create_app(config_class=Config):
     from .services.scheduler import start_cleanup_scheduler, run_cleanup
     run_cleanup(app)
     start_cleanup_scheduler(app)
-    
+
     from .routes.views import views_bp
     from .routes.api import api_bp
-    
+
     app.register_blueprint(views_bp)
     app.register_blueprint(api_bp, url_prefix='/api')
-    
+
     from .routes.swagger import swagger_bp
     app.register_blueprint(swagger_bp, url_prefix='/api')
-    
+
     from .routes.system import system_bp
     app.register_blueprint(system_bp)
 
@@ -92,8 +98,8 @@ def create_app(config_class=Config):
 
     from .utils.cookies import clear_cookie_copies
     clear_cookie_copies(app)
-    
+
     from .utils.exceptions import register_error_handlers
     register_error_handlers(app)
-    
+
     return app

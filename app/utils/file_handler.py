@@ -3,7 +3,6 @@ import os
 import re
 import urllib.request
 import uuid
-import time
 import unicodedata
 from urllib.parse import unquote, urlparse
 from pathlib import Path
@@ -69,26 +68,26 @@ def save_uploaded_file(file, upload_folder: Path) -> Tuple[str, str, str]:
     file_id = generate_file_id()
     original_filename = clean_filename(file.filename)
     ext = get_file_extension(original_filename)
-    
+
     saved_filename = f"{file_id}.{ext}" if ext else file_id
     saved_path = upload_folder / saved_filename
-    
+
     file.save(str(saved_path))
-    
+
     return file_id, str(saved_path), original_filename
 
 
 def get_output_path(output_folder: Path, original_filename: str, output_format: str) -> str:
     base_name = original_filename.rsplit('.', 1)[0] if '.' in original_filename else original_filename
     base_name = re.sub(r'(_[0-9a-f]{8})+$', '', clean_filename(f'{base_name}.x')[:-2]) or 'file'
-    
+
     if output_format == 'pdf_ocr':
         output_format = 'pdf'
-    
+
     job_id = generate_file_id()[:8]
     output_filename = f"{base_name}_{job_id}.{output_format}"
     output_path = output_folder / output_filename
-    
+
     return str(output_path)
 
 
@@ -96,7 +95,11 @@ def get_file_size_mb(file_path: str) -> float:
     return os.path.getsize(file_path) / (1024 * 1024)
 
 
-def download_file_from_url(url: str, upload_folder: Path, max_bytes: Optional[int] = None) -> Tuple[str, str, str]:
+class DownloadStopped(Exception):
+    pass
+
+
+def download_file_from_url(url: str, upload_folder: Path, max_bytes: Optional[int] = None, is_cancelled=lambda: False) -> Tuple[str, str, str]:
     url = (url or '').strip()
     check_remote_url(url)
     request = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 OmniConv'})
@@ -120,7 +123,9 @@ def download_file_from_url(url: str, upload_folder: Path, max_bytes: Optional[in
             check_free_space(upload_folder, declared)
             written = 0
             with open(saved_path, 'wb') as out:
-                while chunk := response.read(1024 * 1024):
+                while chunk := response.read1(1024 * 1024):
+                    if is_cancelled():
+                        raise DownloadStopped()
                     written += len(chunk)
                     if max_bytes and written > max_bytes:
                         raise ValueError('The file is too large')
@@ -130,7 +135,7 @@ def download_file_from_url(url: str, upload_folder: Path, max_bytes: Optional[in
     except Exception as e:
         if saved_path and os.path.exists(saved_path):
             os.remove(saved_path)
-        if isinstance(e, ValueError):
+        if isinstance(e, (ValueError, DownloadStopped)):
             raise
         if isinstance(getattr(e, 'reason', None), ValueError):
             raise e.reason

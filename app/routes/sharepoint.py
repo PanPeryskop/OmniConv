@@ -1,31 +1,25 @@
 import json
 import logging
 import os
-import threading
 import time
-import uuid
-from urllib.parse import urlparse
 
-from flask import Blueprint, current_app, jsonify, render_template, request, send_file
+from flask import Blueprint, current_app, jsonify, render_template, request
 
-from ..services.job_registry import registry
 from ..services.sharepoint_downloader import MAX_COOKIE_FILE_BYTES, SharePointDownloaderService, parse_cookie_file
-from ..services.video_downloader import DownloadCancelledError, DownloadError
+from ..services.video_downloader import DownloadError
 from ..utils.client import client_id
 from ..utils.cookies import HEADER, cookie_copy, cookie_paths, delete_cookies, remove_quietly, request_cookie_file
-from ..utils.exceptions import public_message
-from ..utils.slots import wait_for_slot
 from ..utils.protect import read_protected, write_protected
-from .youtube import url_error
-from .api_common import JobStore, json_body, text_field
+from .api_common import json_body, text_field
+from .media_jobs import MediaJobs, crash, download_failure, failure, invalid_url, request_url, url_error
 
 logger = logging.getLogger(__name__)
 
 sharepoint_bp = Blueprint('sharepoint', __name__)
 
-JOBS = JobStore()
-JOBS_LOCK = threading.Lock()
-download_semaphore = threading.Semaphore(2)
+downloads = MediaJobs('sharepoint', 2)
+downloads.add_routes(sharepoint_bp)
+JOBS = downloads.jobs
 COOKIE_DAYS = 30
 MODES = {'auto', 'audio', 'format', 'file'}
 
@@ -77,15 +71,6 @@ def expire_cookies(app):
             remove_quietly(path)
 
 
-def _set(job_id, **values):
-    with JOBS_LOCK:
-        if job_id in JOBS:
-            JOBS[job_id].update(values)
-
-
-def _error_payload(e: DownloadError):
-    return {'success': False, 'error': str(e), 'category': e.category, 'retry_possible': e.retry_possible}
-
 @sharepoint_bp.route('/sharepoint')
 def index():
     return render_template('sharepoint.html')
@@ -102,11 +87,11 @@ def cookies_upload():
     if upload is None:
         text = json_body().get('content')
         if not text or not isinstance(text, str):
-            return jsonify({'success': False, 'error': 'No cookies file was sent.', 'code': 'missing'}), 400
+            return failure('No cookies file was sent.', 400, code='missing')
 
     data = upload.read(MAX_COOKIE_FILE_BYTES + 1) if upload is not None else text.encode('utf-8')
     if len(data) > MAX_COOKIE_FILE_BYTES:
-        return jsonify({'success': False, 'error': 'The file is too large for a cookies.txt.', 'code': 'too_large'}), 400
+        return failure('The file is too large for a cookies.txt.', 400, code='too_large')
     data = data.lstrip(b'\xef\xbb\xbf').replace(b'\r\n', b'\n')
     if not data.lstrip().startswith(b'#'):
         data = HEADER.encode() + data
@@ -121,7 +106,7 @@ def cookies_upload():
                 'empty': 'The file contains no cookies.',
                 'too_large': 'The file is too large for a cookies.txt.',
             }
-            return jsonify({'success': False, 'error': messages.get(code, messages['invalid']), 'code': code}), 400
+            return failure(messages.get(code, messages['invalid']), 400, code=code)
 
         path, meta_path = cookie_paths()
         write_protected(path, data)
@@ -144,10 +129,10 @@ def cookies_delete():
 @sharepoint_bp.route('/api/sharepoint/info', methods=['POST'])
 def info():
     payload = json_body()
-    url = payload['url'].strip() if isinstance(payload.get('url'), str) else ''
+    url = request_url(payload)
     problem = url_error(url)
     if problem:
-        return jsonify({'success': False, 'error': problem, 'category': 'invalid_url'}), 400
+        return invalid_url(problem)
 
     cookies = request_cookie_file(payload) or _snapshot_cookies(client_id())
     try:
@@ -155,148 +140,37 @@ def info():
         data = service.get_info(url)
         return jsonify({'success': True, 'has_cookies': bool(cookies), **data})
     except DownloadError as e:
-        return jsonify({**_error_payload(e), 'has_cookies': bool(cookies)}), 400
+        return download_failure(e, has_cookies=bool(cookies))
     except Exception as e:
         logger.exception('SharePoint info failed')
-        return jsonify({'success': False, 'error': f'Could not read this link: {public_message(e)[:200]}', 'category': 'unknown'}), 500
+        return crash(e, has_cookies=bool(cookies))
     finally:
         remove_quietly(cookies)
-
-def _background_download(job_id, app, owner, url, mode, format_id, cookie_file=None):
-    def is_cancelled():
-        with JOBS_LOCK:
-            return bool(JOBS.get(job_id, {}).get('cancel_requested'))
-
-    acquired = False
-    cookies = cookie_file
-    try:
-        _set(job_id, status_text='queued')
-        acquired = wait_for_slot(download_semaphore, is_cancelled)
-        if not acquired:
-            raise DownloadCancelledError()
-        with app.app_context():
-            _set(job_id, status='downloading', progress=0, status_text=None)
-            cookies = cookies or _snapshot_cookies(owner)
-            service = SharePointDownloaderService(app.config['OUTPUT_FOLDER'], cookies_file=cookies, is_cancelled=is_cancelled)
-            parts = {}
-
-            def progress_hook(d):
-                try:
-                    name = d.get('filename') or d.get('tmpfilename') or 'file'
-                    if d.get('status') == 'downloading':
-                        total = d.get('total_bytes') or d.get('total_bytes_estimate') or 0
-                        parts[name] = (d.get('downloaded_bytes') or 0, total)
-                        done = sum(p[0] for p in parts.values())
-                        whole = sum(p[1] for p in parts.values())
-                        if whole:
-                            pct = min(done / whole * 100, 99)
-                            _set(job_id, progress=pct, speed=d.get('speed'), eta=d.get('eta'),
-                                 downloaded=done, total=whole, status_text=None)
-                            registry.progress(job_id, pct)
-                        else:
-                            _set(job_id, speed=d.get('speed'), downloaded=done, status_text=None)
-                    elif d.get('status') == 'finished':
-                        total = d.get('total_bytes') or d.get('downloaded_bytes') or 0
-                        parts[name] = (total, total)
-                        _set(job_id, status_text='processing', speed=None, eta=None)
-                except Exception:
-                    logger.debug('progress hook failed', exc_info=True)
-
-            path = service.download(url, mode=mode, format_id=format_id, progress_hook=progress_hook)
-            if is_cancelled():
-                remove_quietly(path)
-                raise DownloadCancelledError()
-            _set(job_id, status='completed', progress=100, path=path, filename=os.path.basename(path), status_text=None)
-            registry.complete(job_id, path, title=os.path.splitext(os.path.basename(path))[0])
-
-    except DownloadCancelledError:
-        _set(job_id, status='cancelled', category='cancelled')
-        registry.fail(job_id, error_code='err_cancelled', cancelled=True)
-    except DownloadError as e:
-        logger.error('SharePoint job %s failed (%s): %s', job_id, e.category, e)
-        _set(job_id, status='error', error=str(e), category=e.category, retry_possible=e.retry_possible)
-        registry.fail(job_id, str(e), e.category)
-    except Exception as e:
-        logger.exception('SharePoint job %s crashed', job_id)
-        message = public_message(e).replace('ERROR:', '').strip()[:300]
-        _set(job_id, status='error', error=message, category='unknown', retry_possible=True)
-        registry.fail(job_id, message, 'unknown')
-    finally:
-        remove_quietly(cookies)
-        if acquired:
-            download_semaphore.release()
 
 
 @sharepoint_bp.route('/api/sharepoint/download', methods=['POST'])
 def download():
     data = json_body()
-    url = data['url'].strip() if isinstance(data.get('url'), str) else ''
+    url = request_url(data)
     mode = data.get('mode') or 'auto'
     format_id = text_field(data, 'format_id', 200) or None
     problem = url_error(url)
     if problem:
-        return jsonify({'success': False, 'error': problem, 'category': 'invalid_url'}), 400
+        return invalid_url(problem)
     if not isinstance(mode, str) or mode not in MODES or (mode == 'format' and not format_id):
-        return jsonify({'success': False, 'error': 'Unknown download mode.'}), 400
+        return failure('Unknown download mode.', 400)
 
-    job_id = str(uuid.uuid4())
-    owner = client_id()
-    title = text_field(data, 'title', 300)
-    with JOBS_LOCK:
-        JOBS[job_id] = {'status': 'pending', 'progress': 0, 'created_at': time.time(), 'url': url}
-
-    host = (urlparse(url).hostname or '').removeprefix('www.')
-    label = {'auto': 'best', 'audio': 'mp3', 'file': 'file'}.get(mode, format_id or '')[:40]
-    registry.start(job_id, owner, 'video', title or url, src=host, dst=label)
-
+    owner, cookie_file = client_id(), request_cookie_file(data)
     app = current_app._get_current_object()
-    threading.Thread(
-        target=_background_download,
-        args=(job_id, app, owner, url, mode, format_id, request_cookie_file(data)),
-        daemon=True,
-        name=f'sharepoint-{job_id[:8]}',
-    ).start()
-    return jsonify({'success': True, 'job_id': job_id})
 
+    def fetch(is_cancelled, progress_hook):
+        with app.app_context():
+            saved = None if cookie_file else _snapshot_cookies(owner)
+        try:
+            service = SharePointDownloaderService(app.config['OUTPUT_FOLDER'], cookies_file=cookie_file or saved, is_cancelled=is_cancelled)
+            return service.download(url, mode=mode, format_id=format_id, progress_hook=progress_hook)
+        finally:
+            remove_quietly(saved)
 
-@sharepoint_bp.route('/api/sharepoint/status/<job_id>')
-def status(job_id):
-    with JOBS_LOCK:
-        job = JOBS.owned(job_id)
-        job = dict(job) if job else None
-    if not job:
-        return jsonify({'error': 'Job not found'}), 404
-
-    response = {key: job.get(key) for key in ('status', 'progress', 'speed', 'eta', 'downloaded', 'total', 'status_text')
-                if job.get(key) is not None}
-    if job.get('status') == 'completed':
-        response['filename'] = job.get('filename')
-    elif job.get('status') == 'error':
-        response['error'] = job.get('error') or 'Unknown error'
-        response['category'] = job.get('category') or 'unknown'
-        response['retry_possible'] = job.get('retry_possible', True)
-    return jsonify(response)
-
-
-@sharepoint_bp.route('/api/sharepoint/cancel/<job_id>', methods=['POST'])
-def cancel(job_id):
-    with JOBS_LOCK:
-        job = JOBS.owned(job_id)
-        if job:
-            job['cancel_requested'] = True
-    if not job:
-        return jsonify({'success': False, 'error': 'Job not found'}), 404
-    return jsonify({'success': True, 'status': job['status']})
-
-
-@sharepoint_bp.route('/api/sharepoint/download-file/<job_id>')
-def download_file(job_id):
-    with JOBS_LOCK:
-        job = JOBS.owned(job_id)
-        job = dict(job) if job else None
-    if not job or job.get('status') != 'completed':
-        return jsonify({'error': 'File not ready'}), 404
-    path = job.get('path')
-    if not path or not os.path.exists(path):
-        return jsonify({'error': 'File not found on disk'}), 404
-    return send_file(path, as_attachment=True, download_name=job.get('filename'))
+    label = {'auto': 'best', 'audio': 'mp3', 'file': 'file'}.get(mode, format_id or '')[:40]
+    return downloads.start(url, text_field(data, 'title', 300), label, fetch, cookie_file)

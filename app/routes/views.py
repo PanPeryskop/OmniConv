@@ -1,6 +1,8 @@
 import os
 
-from flask import Blueprint, current_app, render_template, send_from_directory
+from flask import Blueprint, current_app, redirect, render_template, send_from_directory
+
+from ..version import VERSION
 
 views_bp = Blueprint('views', __name__)
 
@@ -19,7 +21,7 @@ def index():
 
 @views_bp.route('/batch')
 def batch():
-    return render_template('batch.html')
+    return redirect('/')
 
 
 @views_bp.route('/compress')
@@ -63,6 +65,11 @@ def service_worker():
 def accepted_extensions(*groups):
     from ..services.formats import INPUTS
     return ','.join(f'.{extension}' for group in groups or INPUTS for extension in INPUTS[group])
+
+
+@views_bp.app_template_global()
+def app_version():
+    return VERSION
 
 
 @views_bp.route('/jobs')

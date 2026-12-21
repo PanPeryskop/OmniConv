@@ -158,9 +158,10 @@ def run_compression(job, kind, target_size_mb, options, progress_callback):
         job['input_size'] = input_size
         job['output_size'] = output_size
         job['compression_info'] = getattr(compressor, 'info', {})
+        job['notes'] = getattr(compressor, 'notes', [])
+        registry.complete(job['job_id'], result_path, input_size, output_size)
         job['progress'] = 100
         job['status'] = 'completed'
-        registry.complete(job['job_id'], result_path, input_size, output_size)
 
         emit_complete(job['job_id'], os.path.basename(result_path))
 

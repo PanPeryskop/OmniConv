@@ -446,9 +446,9 @@ def run_pdf_tool(job, tools, tool, input_paths, out_base, options):
         if result_path.lower().endswith('.pdf'):
             job['result_file_id'] = register_result_file(result_path, owner=job.get('owner'))
 
+        registry.complete(job['job_id'], result_path, job['input_size'], job['output_size'])
         job['progress'] = 100
         job['status'] = 'completed'
-        registry.complete(job['job_id'], result_path, job['input_size'], job['output_size'])
         emit_complete(job['job_id'], os.path.basename(result_path))
     except Exception as e:
         code = getattr(e, 'code', 'err_pdf_failed')

@@ -20,8 +20,7 @@ from ..services.llm import LLMService
 from ..services.search_models import search_models
 from ..utils.client import client_id
 from ..utils.file_handler import generate_file_id, get_file_extension
-from .api_common import api_response, conversion_jobs, json_body, touch_file, unique_output_base
-from .api_jobs import JOB_SUFFIX
+from .api_common import JOB_SUFFIX, api_response, conversion_jobs, json_body, touch_file, unique_output_base
 
 logger = logging.getLogger(__name__)
 

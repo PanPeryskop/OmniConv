@@ -20,6 +20,7 @@ from app.services.image import open_picture
 from app.services.ocr import OCRService
 from app.services.office import OfficeError
 from app.services.video_downloader import VideoDownloaderService
+from app.utils.slots import JobSlots
 from app.utils.cookies import clear_cookie_copies, cookie_copy, copies_folder
 from tests.test_anki import AppCase
 
@@ -189,7 +190,7 @@ class RequestsTest(AppCase):
             self.assertEqual(response.headers['X-Frame-Options'], 'DENY')
 
     def test_pages_have_no_code_the_policy_blocks(self):
-        for path in ('/', '/batch', '/youtube', '/sharepoint', '/pdf', '/compress', '/chat', '/anki', '/jobs', '/dashboard', '/about', '/settings', '/connect', '/api/docs'):
+        for path in ('/', '/youtube', '/sharepoint', '/pdf', '/compress', '/chat', '/anki', '/jobs', '/dashboard', '/about', '/settings', '/connect', '/api/docs'):
             page = self.client.get(path).get_data(as_text=True)
             with self.subTest(path):
                 self.assertNotRegex(page, r'<script>')
@@ -206,27 +207,29 @@ class RequestsTest(AppCase):
     def test_full_queue_is_shown_and_can_be_cancelled(self):
         data = FilesTest.png()
         file_id = self.upload('a.png', data)['file_id']
-        slots = threading.Semaphore(0)
+        slots = JobSlots(0)
         with mock.patch('app.routes.api_convert.light_slots', slots):
             send = lambda: self.client.post('/api/convert', json={'file_id': file_id, 'output_format': 'jpg'}).get_json()['data']['job_id']
             state = lambda job: self.client.get(f'/api/status/{job}').get_json()['data']
             first, second = send(), send()
             time.sleep(0.2)
-            self.assertTrue(state(first)['waiting'])
+            self.assertEqual((state(first)['waiting'], state(first)['queue_position']), (True, 1))
+            self.assertEqual(state(second)['queue_position'], 2)
             self.client.post(f'/api/cancel/{first}')
             for _ in range(60):
                 if state(first)['status'] == 'cancelled':
                     break
                 time.sleep(0.05)
             self.assertEqual(state(first)['status'], 'cancelled')
-            slots.release()
+            self.assertEqual(state(second)['queue_position'], 1)
+            slots.limit = 1
             for _ in range(100):
                 if state(second)['status'] == 'completed':
                     break
                 time.sleep(0.05)
             self.assertEqual(state(second)['status'], 'completed')
             self.assertNotIn('waiting', state(second))
-            self.assertTrue(slots.acquire(timeout=2))
+            self.assertEqual(slots.running, 0)
 
     def test_clearing_everything_removes_saved_cookies(self):
         cookies = '# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tFALSE\t0\ta\tb\n'

@@ -1,13 +1,12 @@
 import logging
 import os
-import re
 import tempfile
 import time
 import zipfile
 
 from flask import Blueprint, current_app, request, send_file
 
-from .api_common import IDLE_STATUSES, api_response, conversion_jobs, register_upload
+from .api_common import IDLE_STATUSES, api_response, conversion_jobs, output_name, register_upload
 from ..services.anki_decks import decks
 from ..services.library import library
 from ..services.saved_files import keep_copy
@@ -25,7 +24,6 @@ logger = logging.getLogger(__name__)
 jobs_bp = Blueprint('jobs', __name__)
 
 MAX_ZIP_JOBS = 200
-JOB_SUFFIX = re.compile(r'_[0-9a-f]{8}(?=\.[^.]+$)')
 
 
 def not_found():
@@ -60,8 +58,7 @@ def list_jobs():
 
 
 def download_name(job, path):
-    name = job.get('output_name') or os.path.basename(path)
-    return JOB_SUFFIX.sub('', name) if job['kind'] == 'convert' else name
+    return output_name(job.get('output_name') or path, job['kind'])
 
 
 def cancel_download(job_id):

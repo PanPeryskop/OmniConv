@@ -2,8 +2,9 @@ import logging
 import os
 from flask import Blueprint, request, send_file, current_app
 
-from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, file_expiry, register_result_file, register_upload, json_body
-from ..utils.file_handler import clean_filename, get_file_extension, get_file_type, save_uploaded_file, get_output_path, generate_file_id
+from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, file_expiry, register_result_file, register_upload, json_body, output_name
+from ..utils.file_handler import clean_filename, get_file_extension, get_file_type, save_uploaded_file, get_output_path, generate_file_id, download_file_from_url, DownloadStopped
+from ..utils.requested import link_downloads
 from ..utils.doc_cache import previews
 from ..utils.exceptions import ConversionError, UnsupportedFormatError, public_message
 from ..utils.remote import check_free_space
@@ -35,8 +36,8 @@ def ocr_file():
         return api_response(error={'type': 'NotFoundError', 'message': 'File not found'}, success=False), 404
 
     try:
-        ocr_service = OCRService()
-        text = ocr_service.get_text_from_image(job['input_path'], lang)
+        with heavy_slots.turn():
+            text = OCRService().get_text_from_image(job['input_path'], lang)
         return api_response(data={'text': text, 'file_id': file_id})
     except Exception as e:
         return api_response(error={'type': 'OCRError', 'message': str(e)}, success=False), 500
@@ -45,17 +46,17 @@ def ocr_file():
 def upload_file():
     if 'file' not in request.files:
         return api_response(error={'type': 'NoFileError', 'message': 'No file provided'}, success=False), 400
-    
+
     file = request.files['file']
-    
+
     if not file.filename:
         return api_response(error={'type': 'NoFileError', 'message': 'No file selected'}, success=False), 400
-    
+
     file_type = get_file_type(file.filename)
     if not file_type:
         ext = get_file_extension(file.filename)
         return api_response(error={'type': 'UnsupportedFormatError', 'message': f'Unsupported file format: {ext}'}, success=False), 400
-    
+
     try:
         upload_folder = current_app.config['UPLOAD_FOLDER']
         check_free_space(upload_folder, request.content_length or 0)
@@ -69,36 +70,44 @@ def upload_from_url():
     data = json_body()
     if not data or not isinstance(data.get('url'), str):
         return api_response(error={'type': 'InvalidRequestError', 'message': 'URL required'}, success=False), 400
-        
+
     url = data['url']
-    
+    cancelled = link_downloads.start(data.get('request_id'))
+
     try:
-        from ..utils.file_handler import download_file_from_url
         upload_folder = current_app.config['UPLOAD_FOLDER']
-        
-        file_id, saved_path, original_filename = download_file_from_url(url, upload_folder, current_app.config.get('MAX_CONTENT_LENGTH'))
-        
+        file_id, saved_path, original_filename = download_file_from_url(
+            url, upload_folder, current_app.config.get('MAX_CONTENT_LENGTH'), cancelled.is_set)
+
         file_type = get_file_type(original_filename)
         if not file_type:
             ext = get_file_extension(original_filename)
             os.remove(saved_path)
             return api_response(error={'type': 'UnsupportedFormatError', 'message': f'Unsupported file format: {ext}'}, success=False), 400
-            
+
         return api_response(data=register_upload(file_id, saved_path, original_filename))
+    except DownloadStopped:
+        return api_response(error={'type': 'CancelledError', 'code': 'err_cancelled', 'message': 'Cancelled'}, success=False), 409
     except ValueError as e:
         return api_response(error={'type': 'InvalidRequestError', 'message': str(e)}, success=False), 400
     except Exception as e:
         return api_response(error={'type': 'DownloadError', 'message': str(e)}, success=False), 500
+    finally:
+        link_downloads.finish(cancelled)
+
+@convert_bp.route('/upload-url/cancel', methods=['POST'])
+def cancel_url_upload():
+    return api_response(data={'cancelled': link_downloads.cancel(json_body().get('request_id'))})
 
 @convert_bp.route('/upload-archive', methods=['POST'])
 def upload_archive():
     if 'file' not in request.files:
         return api_response(error={'type': 'NoFileError', 'message': 'No file provided'}, success=False), 400
-    
+
     file = request.files['file']
     if not file.filename:
         return api_response(error={'type': 'NoFileError', 'message': 'No file selected'}, success=False), 400
-        
+
     if not file.filename.lower().endswith(ARCHIVE_EXTENSIONS):
         return api_response(error={'type': 'ArchiveError', 'code': 'err_archive_unsupported', 'message': 'Only ZIP, TAR, TGZ and GZ archives are supported'}, success=False), 400
 
@@ -244,11 +253,13 @@ def run_conversion(job, output_format, options, progress_callback):
         info = getattr(converter, 'info', None)
         if info:
             job['ocr_info'] = info
+        if getattr(converter, 'notes', None):
+            job['notes'] = converter.notes
         if result_path.lower().endswith('.pdf'):
             job['result_file_id'] = register_result_file(result_path, owner=job.get('owner'))
+        registry.complete(job['job_id'], result_path, job.get('input_size'), job.get('output_size'))
         job['progress'] = 100
         job['status'] = 'completed'
-        registry.complete(job['job_id'], result_path, job.get('input_size'), job.get('output_size'))
 
         emit_complete(job['job_id'], os.path.basename(result_path))
 
@@ -310,7 +321,7 @@ def smart_rename():
     data = json_body()
     if not data or not isinstance(data.get('filename'), str):
         return api_response(error={'type': 'InvalidRequestError', 'message': 'filename required'}, success=False), 400
-    
+
     filename = data['filename']
     try:
         from ..services.llm import LLMService
@@ -325,22 +336,23 @@ def get_status(job_id):
     job = conversion_jobs.owned(job_id)
     if not job:
         return api_response(error={'type': 'NotFoundError', 'message': 'Job not found'}, success=False), 404
-    
+
     response_data = {'job_id': job_id, 'status': job['status'], 'progress': job.get('progress', 0)}
     if job.get('waiting'):
         response_data['waiting'] = True
+        response_data['queue_position'] = job['waiting']
     if job.get('error_code'):
         response_data['error_code'] = job['error_code']
-    
+
     if job['status'] == 'completed':
         response_data['download_ready'] = True
-        response_data['filename'] = os.path.basename(job['output_path'])
-        for key in ('input_size', 'output_size', 'compression_info', 'result_file_id', 'tool', 'ocr_info'):
+        response_data['filename'] = output_name(job['output_path'], 'convert' if 'output_format' in job else '')
+        for key in ('input_size', 'output_size', 'compression_info', 'result_file_id', 'tool', 'ocr_info', 'notes'):
             if key in job:
                 response_data[key] = job[key]
     elif job['status'] == 'failed':
         response_data['error'] = job.get('error', 'Unknown error')
-    
+
     return api_response(data=response_data)
 
 @convert_bp.route('/download/<job_id>', methods=['GET'])
@@ -351,16 +363,17 @@ def download_file(job_id):
         if not record:
             return api_response(error={'type': 'NotFoundError', 'message': 'Job not found'}, success=False), 404
         job = record
+    kind = job.get('kind') or ('convert' if 'output_format' in job else '')
 
     if job['status'] != 'completed':
         return api_response(error={'type': 'NotReadyError', 'message': 'Conversion not complete'}, success=False), 400
 
     output_path = job.get('output_path') or ''
-    
+
     if not os.path.exists(output_path):
         return api_response(error={'type': 'FileNotFoundError', 'message': 'Output file not found'}, success=False), 404
-    
-    return send_file(output_path, as_attachment=True, download_name=os.path.basename(output_path))
+
+    return send_file(output_path, as_attachment=True, download_name=output_name(output_path, kind))
 
 def inside(path, folder):
     return os.path.dirname(os.path.realpath(path)) == os.path.realpath(folder)
@@ -371,16 +384,16 @@ def download_archive_file(filename):
         return api_response(error={'type': 'InvalidFilenameError', 'message': 'Invalid filename'}, success=False), 400
     if not registry.find_by_output_name(client_id(), filename):
         return api_response(error={'type': 'FileNotFoundError', 'message': 'File not found in archive'}, success=False), 404
-    
+
     output_folder = current_app.config['OUTPUT_FOLDER']
     file_path = os.path.join(output_folder, filename)
-    
+
     if not os.path.exists(file_path):
         return api_response(error={'type': 'FileNotFoundError', 'message': 'File not found in archive'}, success=False), 404
-    
+
     if not inside(file_path, output_folder):
         return api_response(error={'type': 'SecurityError', 'message': 'Access denied'}, success=False), 403
-    
+
     return send_file(file_path, as_attachment=True, download_name=filename)
 
 @convert_bp.route('/delete-archive/<filename>', methods=['DELETE'])
@@ -389,12 +402,12 @@ def delete_archive_file(filename):
         return api_response(error={'type': 'InvalidFilenameError', 'message': 'Invalid filename'}, success=False), 400
     if not registry.find_by_output_name(client_id(), filename):
         return api_response(error={'type': 'FileNotFoundError', 'message': 'File not found in archive'}, success=False), 404
-    
+
     output_folder = current_app.config['OUTPUT_FOLDER']
     upload_folder = current_app.config['UPLOAD_FOLDER']
-    
+
     deleted_files = []
-    
+
     output_path = os.path.join(output_folder, filename)
     if os.path.exists(output_path) and inside(output_path, output_folder):
         try:
@@ -403,7 +416,7 @@ def delete_archive_file(filename):
             deleted_files.append('output')
         except OSError as error:
             logger.warning('Result file could not be removed: %s', error)
-    
+
     input_paths = {
         job.get('input_path') for job in list(conversion_jobs.values())
         if job.get('output_path') and os.path.basename(job['output_path']) == filename

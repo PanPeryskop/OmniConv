@@ -1,5 +1,7 @@
 from flask import Blueprint, jsonify, render_template
 
+from ..version import VERSION
+
 swagger_bp = Blueprint('swagger', __name__)
 
 @swagger_bp.route('/docs')
@@ -12,7 +14,7 @@ def swagger_spec():
         "openapi": "3.0.0",
         "info": {
             "title": "OmniConv API",
-            "version": "1.0.0",
+            "version": VERSION,
             "description": "OmniConv HTTP API"
         },
         "servers": [

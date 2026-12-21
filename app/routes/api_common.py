@@ -1,4 +1,6 @@
+import logging
 import os
+import re
 import threading
 import time
 from flask import jsonify, current_app, has_request_context, request
@@ -7,8 +9,10 @@ from ..services.formats import describe_file
 from ..services.job_registry import registry
 from ..utils.client import client_id
 from ..utils.exceptions import public_message
-from ..utils.slots import wait_for_slot
 
+logger = logging.getLogger(__name__)
+
+JOB_SUFFIX = re.compile(r'_[0-9a-f]{8}(?=\.[^.]+$)')
 IDLE_STATUSES = ('uploaded', 'completed', 'failed', 'cancelled', 'error')
 
 
@@ -44,6 +48,10 @@ def api_response(data=None, error=None, success=True):
     if error and error.get('message'):
         error = {**error, 'message': public_message(error['message'])}
     return jsonify({'success': success, 'data': data, 'error': error})
+
+def output_name(path, kind):
+    name = os.path.basename(path or '')
+    return JOB_SUFFIX.sub('', name) if kind == 'convert' else name
 
 def touch_file(file_id):
     job = conversion_jobs.get(file_id)
@@ -100,32 +108,43 @@ def finish_cancelled(job):
     registry.fail(job['job_id'], error_code='err_cancelled', cancelled=True)
     emit_error(job['job_id'], 'Cancelled')
 
+def discard_partial(job):
+    path = job.get('output_path')
+    if path and job['status'] != 'completed' and os.path.isfile(path):
+        try:
+            os.remove(path)
+        except OSError as error:
+            logger.warning('Unfinished result could not be removed: %s', error)
+
 def start_job(job, slots, work, *args):
     def run():
-        if not slots.acquire(blocking=False):
-            job['waiting'] = True
-            if not wait_for_slot(slots, lambda: bool(job.get('cancel_requested'))):
-                finish_cancelled(job)
-                return
-            job.pop('waiting')
+        if not slots.enter(lambda: bool(job.get('cancel_requested')), lambda position: job.update(waiting=position)):
+            finish_cancelled(job)
+            return
+        job.pop('waiting', None)
         try:
             work(job, *args)
         finally:
-            slots.release()
+            slots.leave()
+            discard_partial(job)
     threading.Thread(target=run, daemon=True).start()
 
-_reserved_outputs = set()
+RESERVED_SECONDS = 24 * 3600
+_reserved_outputs = {}
 _reserved_lock = threading.Lock()
 
 def unique_output_base(folder, base_name, suffix, extensions=('.pdf', '.zip', '.png', '.jpg')):
+    now = time.time()
     with _reserved_lock:
+        for key in [key for key, reserved_at in _reserved_outputs.items() if now - reserved_at > RESERVED_SECONDS]:
+            del _reserved_outputs[key]
         candidate = f"{base_name}_{suffix}"
         counter = 2
         while True:
             path = os.path.join(folder, candidate)
             key = os.path.normcase(path)
             if key not in _reserved_outputs and not any(os.path.exists(path + ext) for ext in extensions):
-                _reserved_outputs.add(key)
+                _reserved_outputs[key] = now
                 return path
             candidate = f"{base_name}_{suffix}_{counter}"
             counter += 1

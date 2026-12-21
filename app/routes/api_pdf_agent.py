@@ -2,7 +2,7 @@ import json
 import queue
 import threading
 
-from flask import Blueprint, Response, copy_current_request_context, g, request, stream_with_context
+from flask import Blueprint, Response, copy_current_request_context, g, stream_with_context
 
 from ..services import pdf_editor
 from ..services.agent_providers import provider_from_env
