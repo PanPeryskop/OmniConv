@@ -96,7 +96,8 @@ class PageTest(unittest.TestCase):
         self.assertEqual(len(found), 2)
         for path in found:
             response = self.client.get(path)
-            self.assertEqual((response.status_code, response.mimetype), (200, 'text/javascript'))
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(response.mimetype, ('text/javascript', 'application/javascript'))
             response.close()
 
     def test_inline_handlers_have_functions(self):
