@@ -795,9 +795,9 @@ button.action:hover { background: var(--hover); }
     justify-content: space-between;
     gap: 16px;
     padding: 12px 0;
-    border-top: 1px solid var(--border);
 }
-.panel h2 + .field { border-top: none; }
+.field + .field, .shortcuts + .field { border-top: 1px solid var(--border); }
+.panel > .desc { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
 .field .label { font-weight: 500; }
 .field .desc { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .field.stack { flex-direction: column; align-items: stretch; }

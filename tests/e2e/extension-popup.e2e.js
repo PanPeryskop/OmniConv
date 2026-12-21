@@ -18,6 +18,7 @@ function shim({ url, media }) {
             managed: { get: async () => ({}) },
             onChanged: nothing
         },
+        commands: { getAll: async () => [{ name: 'open', description: 'Open', shortcut: 'Alt+O' }] },
         cookies: { getAll: async () => [{ name: 'a', value: 'b', domain: '.example.com', path: '/', secure: true }] },
         tabs: { query: async () => [{ id: 1, url, title: 'Strona' }] },
         scripting: {
@@ -89,6 +90,13 @@ const CASES = [
             check(!errors.length, `${item.name}: ${errors.join('; ') || 'no errors'}`);
             if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `popup-${CASES.indexOf(item)}.png`) });
         }));
+        const options = await browser.newPage();
+        await options.addInitScript(shim, { url: '', media: '' });
+        await options.route('http://127.0.0.1:5000/**', route => route.abort());
+        await options.goto(`${origin}/options.html`);
+        await options.waitForSelector('.shortcut');
+        const lines = await options.$$eval('.panel .field', fields => fields.map(field => [getComputedStyle(field).borderTopWidth !== '0px', !!field.previousElementSibling?.matches('.field, .shortcuts')]));
+        check(lines.length > 10 && lines.every(([line, wanted]) => line === wanted), 'options: lines only between fields');
     } finally {
         await browser.close();
         server.close();
