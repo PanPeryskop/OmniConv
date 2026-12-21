@@ -47,6 +47,13 @@ body.pe-open { overflow: hidden; }
 .pe-icon-btn:disabled { opacity: 0.35; cursor: default; }
 .pe-icon-btn svg, .pe-tool svg, .pe-chip svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
+.pe-btn-label { display: none; }
+
+@media (min-width: 1100px) {
+    .pe-labelled:not([hidden]) { width: auto; gap: 6px; padding: 0 10px; font-size: var(--text-xs); white-space: nowrap; }
+    .pe-btn-label { display: inline; }
+}
+
 .pe-zoom { display: flex; align-items: center; gap: 2px; padding: 0 4px; border-left: 1px solid var(--border-default); border-right: 1px solid var(--border-default); margin: 0 4px; }
 .pe-zoom-value { min-width: 52px; background: none; border: none; color: var(--text-secondary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; cursor: pointer; }
 .pe-save { margin-left: 4px; }
@@ -359,6 +366,9 @@ textarea.pe-widget { padding-top: 0.15em; }
     backdrop-filter: blur(16px);
 }
 
+.pe-tools.more-after { mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+.pe-tools.more-before { mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
+.pe-tools.more-before.more-after { mask-image: linear-gradient(to right, transparent, #000 48px calc(100% - 48px), transparent); }
 .pe-context::-webkit-scrollbar, .pe-tools::-webkit-scrollbar { display: none; }
 .pe-context.hidden { display: none; }
 

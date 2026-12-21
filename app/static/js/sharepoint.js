@@ -3,6 +3,7 @@
         en: {
             sp_page_title: 'SharePoint Downloader - OmniConv',
             sp_hero_title: '<span class="hero-heading-accent">SharePoint</span> Downloader',
+            sp_url_public: 'Recordings that need a login also need your cookies. OmniConv will ask for them.',
             sp_cookies_title: 'Cookies',
             sp_cookies_none: 'No cookies uploaded. Public links still work.',
             sp_cookies_loaded: '{count} cookies from {filename}, uploaded {date}',
@@ -69,6 +70,7 @@
         pl: {
             sp_page_title: 'Pobieranie z SharePoint - OmniConv',
             sp_hero_title: 'Pobieranie z <span class="hero-heading-accent">SharePoint</span>',
+            sp_url_public: 'Nagranie wymagające logowania potrzebuje ciasteczek. OmniConv poprosi o nie, gdy będą potrzebne.',
             sp_cookies_title: 'Ciasteczka',
             sp_cookies_none: 'Brak ciasteczek. Publiczne linki i tak działają.',
             sp_cookies_loaded: '{count} ciasteczek z pliku {filename}, wgrane {date}',
@@ -135,6 +137,7 @@
         de: {
             sp_page_title: 'SharePoint-Downloader - OmniConv',
             sp_hero_title: '<span class="hero-heading-accent">SharePoint</span>-Downloader',
+            sp_url_public: 'Aufnahmen mit Anmeldung brauchen deine Cookies. OmniConv fragt danach, wenn sie nötig sind.',
             sp_cookies_title: 'Cookies',
             sp_cookies_none: 'Keine Cookies hochgeladen. Öffentliche Links funktionieren trotzdem.',
             sp_cookies_loaded: '{count} Cookies aus {filename}, hochgeladen am {date}',
@@ -219,17 +222,10 @@ const { setRaw, formatDuration, setRing: setProgress } = MediaJob;
 
 function show(id, visible = true) { spEl(id).classList.toggle('hidden', !visible); }
 
-function formatBytes(bytes) {
-    if (!bytes) return '';
-    if (bytes >= 1073741824) return `${(bytes / 1073741824).toFixed(2)} GB`;
-    if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(1)} MB`;
-    if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
-    return `${bytes} B`;
-}
-
 function renderCookies(state) {
     sp.cookieState = state;
     sp.hasCookies = !!state.present;
+    show('cookiePanel', sp.hasCookies || Boolean(sp.needsCookies));
     const panel = spEl('cookiePanel');
     const status = spEl('cookieStatus');
     const domains = spEl('cookieDomains');
@@ -274,10 +270,15 @@ async function uploadCookies(file) {
         const data = await res.json();
         if (!data.success) {
             const key = { invalid: 'sp_cookies_invalid', empty: 'sp_cookies_empty', too_large: 'sp_cookies_too_large' }[data.code];
-            throw new Error(key ? t(key) : (data.error || t('sp_cookies_invalid')));
+            throw new Error(key ? t(key) : (data.error?.message || t('sp_cookies_invalid')));
         }
         renderCookies(data);
         Toast.success(t('sp_cookies_saved'));
+        if (sp.needsCookies && sp.url) {
+            sp.needsCookies = false;
+            resetPage();
+            fetchInfo();
+        }
     } catch (e) {
         Toast.error(e.message);
     } finally {
@@ -361,9 +362,7 @@ function renderInfo(data) {
     if (isFile && data.content_type) meta.push(data.content_type);
     spEl('infoMeta').textContent = meta.join(' · ');
 
-    const thumb = spEl('thumbnail');
-    thumb.hidden = !data.thumbnail;
-    if (data.thumbnail) thumb.src = data.thumbnail;
+    MediaJob.setThumbnail(spEl('thumbnail'), data.thumbnail);
 
     const badge = spEl('infoBadge');
     if (isFile) i18n.set(badge, 'sp_badge_file');
@@ -401,7 +400,7 @@ async function fetchInfo() {
         });
         const data = await res.json();
         if (!data.success) {
-            showError(data.error, data.category, false);
+            showError(data.error?.message, data.category, false);
             return;
         }
         renderInfo(data);
@@ -447,7 +446,6 @@ async function startDownload() {
         show('resultSection');
         setRaw(spEl('resultFilename'), job.filename || '');
         spEl('resultDownloadBtn').href = `${SP_API}/download-file/${sp.jobId}`;
-        Toast.success(t('sp_complete'));
     } catch (e) {
         if (e.category === 'cancelled') {
             show('statusArea', false);
@@ -462,9 +460,9 @@ async function startDownload() {
 function renderStatus(s) {
     setProgress(s.progress);
     const statusKey = s.status_text === 'processing' ? 'sp_status_processing'
-        : s.status_text === 'queued' ? 'sp_status_queued'
+        : s.status_text === 'queued' ? (s.queue_position ? 'yt_status_queue_position' : 'sp_status_queued')
         : s.status === 'pending' ? 'sp_status_waiting' : 'sp_status_downloading';
-    i18n.set(spEl('statusText'), statusKey);
+    i18n.set(spEl('statusText'), statusKey, { position: s.queue_position });
     const parts = [];
     if (s.downloaded) parts.push(s.total ? `${formatBytes(s.downloaded)} / ${formatBytes(s.total)}` : formatBytes(s.downloaded));
     if (s.speed) parts.push(`${formatBytes(s.speed)}/s`);
@@ -488,6 +486,10 @@ function showError(message, category, retryPossible) {
     else if (message) setRaw(text, message);
     else i18n.set(text, 'sp_failed');
 
+    if (category === 'auth') {
+        sp.needsCookies = true;
+        show('cookiePanel');
+    }
     const hintKey = category === 'auth' ? (sp.hasCookies ? 'sp_hint_auth' : 'sp_hint_auth_none')
         : category === 'format_error' && sp.info?.kind === 'media' ? 'sp_hint_format' : null;
     show('errorHint', !!hintKey);

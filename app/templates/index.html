@@ -23,8 +23,8 @@
             </div>
             <h2 class="drop-heading" data-i18n="drop_heading">Drop your file here</h2>
             <p class="drop-subtext" data-i18n="drop_subtext">or click to browse files</p>
-            <p class="drop-formats" data-i18n="convert_formats">Audio • Video • Images • PDF • Word • PowerPoint • EPUB</p>
-            <input type="file" id="fileInput" class="file-picker" accept="{{ accepted_extensions() }}" aria-label="Choose a file" data-i18n-aria="choose_file" />
+            <p class="drop-formats" data-i18n="convert_formats">Audio • Video • Images • PDF • Word • PowerPoint • EPUB • ZIP</p>
+            <input type="file" id="fileInput" class="file-picker" multiple accept="{{ accepted_extensions() }},.zip,.tar,.tgz,.gz" aria-label="Choose files" data-i18n-aria="choose_files" />
         </div>
         <div class="upload-status" id="uploadProgress">
             <div class="progress-track large">
@@ -41,7 +41,6 @@
         <button type="button" class="btn btn-primary" id="urlSubmit" data-i18n="fetch_file">Fetch File</button>
     </div>
 
-
     <div class="panel file-preview hidden" id="fileInfo">
         <div class="file-info">
             <div class="file-icon-wrapper" id="fileIcon">
@@ -55,7 +54,8 @@
                 <p class="file-category" id="fileType"></p>
             </div>
         </div>
-        <button class="btn btn-ghost" id="removeFile" aria-label="Remove file" title="Remove file" data-i18n-aria="remove_file" data-i18n-title="remove_file">
+        <button type="button" class="btn btn-ghost btn-sm" id="addMoreFiles" data-i18n="batch_add_files">Add files</button>
+        <button type="button" class="btn btn-ghost" id="removeFile" aria-label="Remove file" title="Remove file" data-i18n-aria="remove_file" data-i18n-title="remove_file">
             <svg viewBox="0 0 24 24">
                 <line x1="18" y1="6" x2="6" y2="18"/>
                 <line x1="6" y1="6" x2="18" y2="18"/>
@@ -73,11 +73,12 @@
             </details>
         </div>
 
-        <div class="video-options hidden" id="videoOptions">
-            <h3 class="section-label" data-i18n="video_speed">Encoding speed</h3>
+        <details class="video-options more-formats hidden" id="videoOptions">
+            <summary data-i18n="video_speed">Encoding speed</summary>
             <div class="preset-selector">
                 <select id="presetSelect" class="preset-dropdown" aria-label="Encoding speed" data-i18n-aria="video_speed">
                     <option value="auto" selected data-i18n="video_preset_auto">Automatic (recommended)</option>
+                    <option value="graphics" id="graphicsPreset" hidden data-i18n="video_preset_graphics">Graphics card (fastest)</option>
                     <option value="ultrafast" data-i18n="video_preset_ultrafast">Fastest (largest file)</option>
                     <option value="veryfast" data-i18n="video_preset_veryfast">Very fast</option>
                     <option value="fast" data-i18n="video_preset_fast">Fast</option>
@@ -86,7 +87,7 @@
                 </select>
                 <p class="preset-hint" data-i18n="video_preset_hint">Automatic copies the video without quality loss when the new format allows it. The other options always encode it again.</p>
             </div>
-        </div>
+        </details>
 
         <div class="video-options hidden" id="gifOptions">
             <h3 class="section-label" data-i18n="gif_options">GIF length and size</h3>
@@ -128,14 +129,6 @@
                         <option value="dark" data-i18n="ocr_theme_dark">Dark</option>
                     </select>
                 </div>
-
-                <div id="ocrCssContainer" class="hidden" style="margin-top: var(--space-2);">
-                    <label class="check-row"><input type="checkbox" id="ocrLimitCss"><span data-i18n="ocr_css_limit">Limit CSS length</span></label>
-                    <div id="ocrCssSliderContainer" class="hidden" style="padding-left: var(--space-4); margin-top: var(--space-2);">
-                        <input type="range" id="ocrCssLength" min="200" max="2000" step="100" value="1000" style="width: 100%;" aria-label="CSS" data-i18n-aria="ocr_css_limit">
-                        <div class="preset-hint" id="ocrCssValueDisplay"></div>
-                    </div>
-                </div>
             </div>
         </div>
 
@@ -176,11 +169,12 @@
             </svg>
             <span data-i18n="download">Download File</span>
         </a>
-        <div class="next-steps hidden" id="nextSteps"></div>
-        <div class="result-actions">
+        <button type="button" class="btn btn-ghost" id="convertAnother" data-i18n="next_file">Next file</button>
+        <details class="more-formats result-more" id="resultMore">
+            <summary data-i18n="more">More</summary>
             <button type="button" class="btn btn-ghost" id="otherFormat" data-i18n="other_format">Same file, another format</button>
-            <button type="button" class="btn btn-ghost" id="convertAnother" data-i18n="convert_another">Convert another file</button>
-        </div>
+            <div class="next-steps hidden" id="nextSteps"></div>
+        </details>
     </div>
 
     <div class="panel error-panel hidden" id="errorMessage">
@@ -199,81 +193,13 @@
             <button type="button" class="btn btn-ghost" id="errorAnother" data-i18n="choose_other_file">Choose another file</button>
         </div>
     </div>
-</section>
 
-<section class="feature-grid">
-    <div class="panel feature-item">
-        <div class="feature-icon-box type-audio">
-            <svg viewBox="0 0 24 24">
-                <path d="M9 18V5l12-2v13"/>
-                <circle cx="6" cy="18" r="3"/>
-                <circle cx="18" cy="16" r="3"/>
-            </svg>
-        </div>
-        <h3 class="feature-title" data-i18n="feature_audio_title">Audio</h3>
-        <p class="feature-description" data-i18n="feature_audio_desc">MP3, WAV, FLAC, OGG, M4A, AAC and 10+ more formats</p>
-    </div>
-    <div class="panel feature-item">
-        <div class="feature-icon-box type-video">
-            <svg viewBox="0 0 24 24">
-                <polygon points="23 7 16 12 23 17"/>
-                <rect x="1" y="5" width="15" height="14" rx="2"/>
-            </svg>
-        </div>
-        <h3 class="feature-title" data-i18n="feature_video_title">Video</h3>
-        <p class="feature-description" data-i18n="feature_video_desc">MP4, WebM, AVI, MKV, GIF extraction and more</p>
-    </div>
-    <div class="panel feature-item">
-        <div class="feature-icon-box type-image">
-            <svg viewBox="0 0 24 24">
-                <rect x="3" y="3" width="18" height="18" rx="2"/>
-                <circle cx="8.5" cy="8.5" r="1.5"/>
-                <polyline points="21 15 16 10 5 21"/>
-            </svg>
-        </div>
-        <h3 class="feature-title" data-i18n="feature_image_title">Images</h3>
-        <p class="feature-description" data-i18n="feature_image_desc">PNG, JPG, WebP, HEIC, ICO and more</p>
-    </div>
-    <div class="panel feature-item">
-        <div class="feature-icon-box type-document">
-            <svg viewBox="0 0 24 24">
-                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
-                <path d="M14 2v6h6"/>
-                <line x1="16" y1="13" x2="8" y2="13"/>
-                <line x1="16" y1="17" x2="8" y2="17"/>
-            </svg>
-        </div>
-        <h3 class="feature-title" data-i18n="feature_document_title">Documents</h3>
-        <p class="feature-description" data-i18n="feature_document_desc">PDF to Word, Excel, text and images, with OCR</p>
-    </div>
-    <a class="panel feature-item" href="/compress" style="text-decoration: none; color: inherit;">
-        <div class="feature-icon-box">
-            <svg viewBox="0 0 24 24">
-                <polyline points="4 14 10 14 10 20"/>
-                <polyline points="20 10 14 10 14 4"/>
-                <line x1="14" y1="10" x2="21" y2="3"/>
-                <line x1="3" y1="21" x2="10" y2="14"/>
-            </svg>
-        </div>
-        <h3 class="feature-title" data-i18n="feature_compress_title">Compression</h3>
-        <p class="feature-description" data-i18n="feature_compress_desc">Shrink video, audio, images and PDFs</p>
-    </a>
-    <a class="panel feature-item" href="/pdf" style="text-decoration: none; color: inherit;">
-        <div class="feature-icon-box type-document">
-            <svg viewBox="0 0 24 24">
-                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
-                <path d="M14 2v6h6"/>
-                <path d="M9 15h6M12 12v6"/>
-            </svg>
-        </div>
-        <h3 class="feature-title" data-i18n="feature_pdf_title">PDF Tools</h3>
-        <p class="feature-description" data-i18n="feature_pdf_desc">Merge, split, rotate, protect and more</p>
-    </a>
+    {% with mode='convert' %}{% include 'partials/batch.html' %}{% endwith %}
 </section>
-
-<section class="recent-history" id="recentHistory"></section>
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
+<script src="{{ url_for('static', filename='js/batch.js') }}"></script>
 <script src="{{ url_for('static', filename='js/converter.js') }}"></script>
 {% endblock %}

@@ -1,7 +1,6 @@
 (() => {
     const $ = id => document.getElementById(id);
     const API = '/api/youtube';
-    const HISTORY_KEY = 'omni_history';
     const MP3_FORMAT = 'bestaudio/best';
     const SECTIONS = ['inputSection', 'videoInfo', 'statusArea', 'resultSection', 'errorSection'];
     const state = { url: '', info: null, format: null, request: null, jobId: null, watcher: null };
@@ -46,8 +45,7 @@
 
     function renderInfo() {
         const info = state.info;
-        $('thumbnail').classList.toggle('hidden', !info.thumbnail);
-        if (info.thumbnail) $('thumbnail').src = info.thumbnail;
+        MediaJob.setThumbnail($('thumbnail'), info.thumbnail);
         if (info.title) MediaJob.setRaw($('videoTitle'), info.title);
         else i18n.set($('videoTitle'), 'yt_unknown_title');
         $('videoUploader').textContent = info.uploader || '';
@@ -146,7 +144,8 @@
         MediaJob.setRing(job.progress);
         const key = { processing: 'yt_status_processing', queued: 'yt_status_queued' }[job.status_text]
             || (job.status === 'pending' ? 'yt_status_waiting' : null);
-        if (key) i18n.set($('statusText'), key);
+        if (job.status_text === 'queued' && job.queue_position) i18n.set($('statusText'), 'yt_status_queue_position', { position: job.queue_position });
+        else if (key) i18n.set($('statusText'), key);
         else if (job.status_text) MediaJob.setRaw($('statusText'), job.status_text);
         else i18n.set($('statusText'), 'yt_status_downloading');
         const eta = MediaJob.formatTime(job.eta);
@@ -164,8 +163,6 @@
         i18n.set($('renameLabel'), 'yt_ai_rename');
         show('resultSection');
         OmniJobs.showNextSteps($('nextSteps'), state.jobId);
-        Toast.success(t('yt_complete'));
-        remember(state.info?.title || job.filename || 'Audio', state.url, state.info?.platform || (state.request.label === 'mp3' ? 'MP3' : ''));
     }
 
     function fail(error) {
@@ -210,42 +207,6 @@
         }
     }
 
-    function history() {
-        try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch (e) { return []; }
-    }
-
-    function remember(title, url, platform) {
-        const items = [{ title, url, platform, date: new Date().toLocaleDateString(i18n.currentLang) }, ...history().filter(item => item.url !== url)];
-        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, 5))); } catch (e) {}
-        renderHistory();
-    }
-
-    function renderHistory() {
-        const items = history().filter(item => isWebUrl(item.url));
-        $('recentHistoryContainer').innerHTML = !items.length ? '' : `
-            <div class="history-head">
-                <h3 class="section-label">${escapeHtml(t('yt_recent_downloads'))}</h3>
-                <button type="button" class="btn btn-ghost jobs-clear" data-clear-history>${escapeHtml(t('settings_clear_data'))}</button>
-            </div>
-            <div class="history-list">${items.map((item, index) => `
-                <div class="history-item">
-                    <span class="history-item-name">${escapeHtml(item.title)}</span>
-                    <span class="history-item-time">${escapeHtml([item.date, item.platform].filter(Boolean).join(' · '))}</span>
-                    <button type="button" class="btn btn-ghost btn-sm" data-again="${index}">${escapeHtml(t('yt_again'))}</button>
-                    <a class="btn btn-ghost btn-sm" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('yt_open'))}</a>
-                </div>`).join('')}
-            </div>`;
-        $('recentHistoryContainer').querySelectorAll('[data-again]').forEach(button => button.addEventListener('click', () => {
-            useUrl(items[button.dataset.again].url);
-        }));
-    }
-
-    $('recentHistoryContainer').addEventListener('click', e => {
-        if (!e.target.closest('[data-clear-history]')) return;
-        try { localStorage.removeItem(HISTORY_KEY); } catch (error) {}
-        renderHistory();
-    });
-
     function useUrl(url) {
         if (!isWebUrl(url) || !$('statusArea').classList.contains('hidden')) return;
         $('urlInput').value = url;
@@ -253,7 +214,7 @@
         fetchInfo();
     }
 
-    document.addEventListener('dragover', e => e.preventDefault());
+    document.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('text/uri-list')) e.preventDefault(); });
     document.addEventListener('drop', e => {
         e.preventDefault();
         useUrl((e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text')).trim());
@@ -275,9 +236,7 @@
     $('retryBtn').addEventListener('click', retry);
     $('smartRenameBtn').addEventListener('click', rename);
     ['anotherBtn', 'otherUrlBtn'].forEach(id => $(id).addEventListener('click', reset));
-    document.addEventListener('languagechange', renderHistory);
 
-    renderHistory();
     const passed = new URLSearchParams(location.search).get('url');
     if (passed) useUrl(passed);
 })();

@@ -39,6 +39,25 @@ const Toast = {
         return toast;
     },
 
+    ask(message, actions) {
+        const toast = this.show(message, 'warning', 0);
+        const row = document.createElement('div');
+        row.className = 'toast-actions';
+        row.append(...actions.map(({ label, primary, run }) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = `btn btn-small ${primary ? 'btn-primary' : 'btn-ghost'}`;
+            button.textContent = label;
+            button.addEventListener('click', () => {
+                this.dismiss(toast);
+                run();
+            });
+            return button;
+        }));
+        toast.append(row);
+        return toast;
+    },
+
     dismiss(toast) {
         if (!toast || toast.classList.contains('removing')) return;
         toast.classList.add('removing');

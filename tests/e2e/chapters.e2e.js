@@ -3,9 +3,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { chromium, devices } = require('playwright');
-const { ROOT, startApp, check } = require('./helpers');
+const { PYTHON, ROOT, startApp, check } = require('./helpers');
 
-const PYTHON = process.env.E2E_PYTHON || path.join(ROOT, '.venv', 'bin', 'python');
 const SHOTS = process.env.E2E_SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'chapters-shots-'));
 
 function makeBook(name, options) {

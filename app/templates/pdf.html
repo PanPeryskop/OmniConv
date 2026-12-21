@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pdf-editor-progress.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pdf-editor-ocr.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pdf-editor-agent.css') }}">
-<section class="hero-section" style="padding-bottom: var(--space-8);">
+<section class="hero-section">
     <h1 class="hero-heading" data-i18n="pdf_hero_title">PDF <span class="hero-heading-accent">Tools</span></h1>
     <p class="hero-description" data-i18n="pdf_hero_desc">Upload a PDF and pick what to do with it.</p>
 </section>
@@ -299,15 +299,11 @@
                             <option value="dark" data-i18n="ocr_theme_dark">Dark</option>
                         </select>
                     </label>
-                    <label class="check-row"><input type="checkbox" id="ocrCssLimit"><span data-i18n="ocr_css_limit">Limit CSS length</span></label>
-                    <label class="field inline hidden" id="ocrCssField">
-                        <span class="field-label"><span data-i18n="ocr_css_max">Max CSS</span> <span id="ocrCssValue">1000</span></span>
-                        <input type="range" id="ocrCssLength" min="200" max="2000" step="100" value="1000">
-                    </label>
                 </div>
             </div>
 
-            <div class="tool-options" data-tool="protect">
+            <form class="tool-options" data-tool="protect" novalidate>
+                <input type="text" class="hidden" id="protectAccount" autocomplete="username" tabindex="-1" aria-hidden="true">
                 <div class="field">
                     <label class="field-label" for="protectPassword" data-i18n="pdf_password">Password</label>
                     <input type="password" class="text-input" id="protectPassword" autocomplete="new-password">
@@ -325,16 +321,17 @@
                     <label class="check-row"><input type="checkbox" id="permEdit" checked><span data-i18n="pdf_perm_edit">Editing and comments</span></label>
                 </fieldset>
                 <p class="option-hint" data-i18n="pdf_protect_hint">The file is encrypted with AES-256. Without the password nobody can open it, including you.</p>
-            </div>
+            </form>
 
-            <div class="tool-options" data-tool="unlock">
+            <form class="tool-options" data-tool="unlock" novalidate>
+                <input type="text" class="hidden" id="unlockAccount" autocomplete="username" tabindex="-1" aria-hidden="true">
                 <div class="field" id="unlockPasswordField">
                     <label class="field-label" for="unlockPassword" data-i18n="pdf_password">Password</label>
                     <input type="password" class="text-input" id="unlockPassword" autocomplete="current-password">
                     <label class="check-row"><input type="checkbox" class="show-password" data-targets="unlockPassword"><span data-i18n="pdf_show_password">Show password</span></label>
                 </div>
                 <p class="option-hint hidden" id="unlockRestrictedHint" data-i18n="pdf_unlock_restricted_hint">This file only has restrictions (printing, copying or editing). No password is needed to remove them.</p>
-            </div>
+            </form>
 
             <div class="tool-options" data-tool="watermark">
                 <div class="watermark-layout">
@@ -563,10 +560,16 @@
 <script src="{{ url_for('static', filename='vendor/Sortable.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-editor-drafts.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-editor-sign.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pdf-editor-sheets.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pdf-editor-text.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pdf-editor-pointer.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pdf-editor-selection.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-editor.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-editor-progress.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-editor-ocr.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-editor-activity-hooks.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-editor-agent.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pdf-tools-pages.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pdf-tools-options.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-tools.js') }}"></script>
 {% endblock %}

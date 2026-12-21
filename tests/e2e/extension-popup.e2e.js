@@ -78,6 +78,9 @@ const CASES = [
             await page.waitForSelector('.tab.active');
             check(await page.getAttribute('.tab.active', 'data-tab') === (item.tools ? 'tools' : 'media'), `${item.name}: first tab`);
             if (item.tools) await page.click('.tab[data-tab="media"]');
+            await page.waitForSelector('#mediaAsk:not([hidden])');
+            check(!sent.length, `${item.name}: the address is not sent before a click`);
+            await page.click('#checkPage');
             await page.waitForSelector(item.empty ? '#mediaEmpty:not([hidden])' : '#infoError:not([hidden])', { timeout: 10000 });
             check(await page.isVisible('#mediaEmpty') === !!item.empty, `${item.name}: empty state`);
             check(await page.isVisible('#infoError') === !item.empty, `${item.name}: error`);

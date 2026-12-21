@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -20,10 +20,11 @@
     <script nonce="{{ script_nonce() }}">
         (function() {
             var root = document.documentElement;
-            try {
-                var savedTheme = localStorage.getItem('theme-preference');
-                if (savedTheme) root.setAttribute('data-theme', savedTheme);
-            } catch (e) {}
+            var theme = null;
+            try { theme = localStorage.getItem('theme-preference'); } catch (e) {}
+            if (theme !== 'dark' && theme !== 'light') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            root.setAttribute('data-theme', theme);
+            document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#000000' : '#ffffff';
             var lang = null;
             try { lang = localStorage.getItem('lang'); } catch (e) {}
             if (!lang) lang = (navigator.language || 'en').slice(0, 2).toLowerCase();
@@ -66,7 +67,7 @@
             </button>
             <div class="nav-controls" id="navMenu">
                 <div class="nav-links">
-                    <a href="/" class="nav-link {% if request.path in ('/', '/batch', '/compress', '/about',) %}active{% endif %}">
+                    <a href="/" class="nav-link {% if request.path in ('/', '/compress',) %}active{% endif %}">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
                         <span data-i18n="nav_convert">Convert</span>
                     </a>
@@ -116,6 +117,7 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v11m-4-4l4 4 4-4M5 20h14"/></svg>
                         <span data-i18n="install_button">Install</span>
                     </button>
+                    {% if request.environ.get('omniconv.local') %}
                     <button type="button" class="theme-switch phone-btn" id="mobileConnectBtn" data-i18n-title="connect_mobile" title="Connect a phone">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
                             <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
@@ -123,6 +125,7 @@
                         </svg>
                         <span data-i18n="nav_phone">Phone</span>
                     </button>
+                    {% endif %}
                 </div>
             </div>
         </nav>
@@ -137,7 +140,6 @@
                 <div data-net="off" class="hidden">
                     <p class="modal-subtitle" data-i18n="network_off_desc">Other devices can't open OmniConv now. Turn access on to use it from a phone in the same Wi-Fi network.</p>
                     <button type="button" class="btn btn-primary" data-net="enable" data-i18n="network_enable">Turn on access</button>
-                    <p class="modal-note hidden" data-net="remote" data-i18n="network_remote_note">This can be changed only on the computer running OmniConv.</p>
                 </div>
                 <div data-net="on" class="hidden">
                     <p class="modal-subtitle" data-i18n="connect_mobile_desc">Scan the code with a phone in the same Wi-Fi network.</p>
@@ -147,7 +149,8 @@
                         <code class="modal-url-value" data-net="url"></code>
                         <code class="modal-url-value modal-code" data-net="code"></code>
                     </div>
-                    <div class="modal-actions" data-net="controls">
+                    <p class="modal-note" data-i18n="network_trusted">Use this only on a network you trust, for example at home. The connection is not encrypted.</p>
+                    <div class="modal-actions">
                         <button type="button" class="btn btn-ghost" data-net="rotate" data-i18n="network_new_code">New code</button>
                         <button type="button" class="btn btn-ghost" data-net="disable" data-i18n="network_disable">Turn off access</button>
                     </div>
@@ -155,12 +158,10 @@
             </div>
         </div>
 
-        {% if request.path in ('/', '/batch', '/compress', '/about',) %}
+        {% if request.path in ('/', '/compress',) %}
         <nav class="sub-nav" aria-label="Convert" data-i18n-aria="nav_convert">
-            <a href="/" {% if request.path == '/' %}class="active" aria-current="page"{% endif %} data-i18n="nav_single">One file</a>
-            <a href="/batch" {% if request.path == '/batch' %}class="active" aria-current="page"{% endif %} data-i18n="batch_btn">Batch</a>
+            <a href="/" {% if request.path == '/' %}class="active" aria-current="page"{% endif %} data-i18n="nav_convert">Convert</a>
             <a href="/compress" {% if request.path == '/compress' %}class="active" aria-current="page"{% endif %} data-i18n="compress_btn">Compress</a>
-            <a href="/about" {% if request.path == '/about' %}class="active" aria-current="page"{% endif %} data-i18n="formats_btn">Formats</a>
         </nav>
         {% endif %}
         {% if request.path in ('/youtube', '/sharepoint',) %}
@@ -178,6 +179,11 @@
         <main class="main-container">
             {% block content %}{% endblock %}
         </main>
+        <footer class="page-footer">
+            <a href="/about" data-i18n="see_formats">Supported formats</a>
+            <a href="/api/docs">API</a>
+            <span>OmniConv {{ app_version() }}</span>
+        </footer>
         
         <div class="toast-container" id="toastContainer" aria-live="polite"></div>
     </div>
@@ -185,7 +191,8 @@
     <script src="{{ url_for('static', filename='js/i18n/en.js') }}"></script>
     <script nonce="{{ script_nonce() }}">
         if (['pl', 'de'].includes(document.documentElement.lang)) {
-            document.write('<script src="{{ url_for('static', filename='js/i18n/') }}' + document.documentElement.lang + '.js"><\/script>');
+            var texts = { pl: "{{ url_for('static', filename='js/i18n/pl.js') }}", de: "{{ url_for('static', filename='js/i18n/de.js') }}" };
+            document.write('<script src="' + texts[document.documentElement.lang] + '"><\/script>');
         }
     </script>
     <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
@@ -201,6 +208,7 @@
     <script src="{{ url_for('static', filename='vendor/qrcode.min.js') }}"></script>
     <script src="{{ url_for('static', filename='js/network.js') }}"></script>
     <script src="{{ url_for('static', filename='js/install.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/extension-access.js') }}"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

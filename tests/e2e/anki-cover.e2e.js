@@ -3,9 +3,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { chromium, devices } = require('playwright');
-const { ROOT, startApp, startFakeLm, check } = require('./helpers');
+const { PYTHON, ROOT, startApp, startFakeLm, check } = require('./helpers');
 
-const PYTHON = process.env.E2E_PYTHON || path.join(ROOT, '.venv', 'Scripts', 'python.exe');
 
 async function run(browser, url, file, name, options) {
     const context = await browser.newContext({ ...options, locale: 'pl-PL' });

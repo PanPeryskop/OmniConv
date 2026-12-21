@@ -4,7 +4,7 @@
 {% block title_i18n %} data-i18n="yt_page_title"{% endblock %}
 
 {% block content %}
-<section class="hero-section" style="padding-bottom: var(--space-8);">
+<section class="hero-section">
     <h1 class="hero-heading" data-i18n="yt_hero_title"><span class="hero-heading-accent">Web Video</span> Downloader</h1>
     <p class="hero-description" data-i18n="yt_hero_desc">Download videos from YouTube, Instagram, TikTok, Twitter and 1000+ more</p>
 </section>
@@ -32,7 +32,7 @@
 
     <div class="panel yt-video-info hidden" id="videoInfo">
         <div style="display: flex; gap: var(--space-4); align-items: flex-start;">
-            <img id="thumbnail" src="" alt="Thumbnail" data-i18n-alt="yt_thumbnail" class="yt-thumbnail">
+            <img id="thumbnail" class="yt-thumbnail" alt="Thumbnail" data-i18n-alt="yt_thumbnail" hidden>
             <div style="flex: 1; min-width: 0;">
                 <h3 id="videoTitle" style="margin-bottom: var(--space-2);"></h3>
                 <p id="videoUploader" style="color: var(--text-tertiary); font-size: var(--text-sm);"></p>
@@ -126,7 +126,6 @@
             <button type="button" class="btn btn-ghost" id="otherUrlBtn" data-i18n="yt_try_other">Try Different URL</button>
         </div>
     </div>
-    <div id="recentHistoryContainer"></div>
 </section>
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/youtube.css') }}">

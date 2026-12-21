@@ -6,12 +6,15 @@
         setup: ['fileInfo', 'formatSelection'],
         progress: ['conversionProgress'],
         result: ['downloadSection'],
-        error: ['errorMessage']
+        error: ['errorMessage'],
+        batch: []
     };
     const UNUSABLE = ['err_file_missing', 'err_file_empty', 'err_pdf_damaged', 'err_office_damaged', 'err_document_empty', 'err_document_too_large', 'err_book_locked', 'err_speech_no_audio'];
-    const state = { file: null, format: null, jobId: null, upload: null, engines: null, rapid: null, tab: 'upload' };
+    const state = { file: null, format: null, jobId: null, upload: null, engines: null, rapid: null, tab: 'upload', view: 'source' };
 
     function show(view) {
+        state.view = view;
+        document.body.classList.toggle('has-work', view !== 'source');
         Object.entries(VIEWS).forEach(([name, ids]) => ids.forEach(id => $(id).classList.toggle('hidden', name !== view)));
         $('urlZone').classList.add('hidden');
         if (view === 'source') switchTab(state.tab);
@@ -43,8 +46,19 @@
         $('progressPercent').textContent = `${Math.round(percent)}%`;
     }
 
+    function takeFiles(files) {
+        if (OmniBatch.isOpen()) return OmniBatch.add(files);
+        if (state.upload || state.view === 'progress') return Toast.info(t('intake_busy'));
+        const [first] = files;
+        const keepCurrent = state.view === 'setup';
+        if (files.length === 1 && !keepCurrent && !OmniIntake.isArchive(first.name)) return selectFile(first);
+        if (keepCurrent) OmniBatch.addUploaded(state.file);
+        state.file = null;
+        show('batch');
+        OmniBatch.add(files);
+    }
+
     async function selectFile(file) {
-        if (state.upload) return;
         if (!isSupported(file.name)) return fail(OmniFormats.unsupported(file.name));
         state.upload = new AbortController();
         setUploading(true);
@@ -61,27 +75,26 @@
     }
 
     function isSupported(name) {
-        return $('fileInput').accept.split(',').includes(`.${OmniFormats.extension(name)}`);
+        return !OmniIntake.isArchive(name) && $('fileInput').accept.split(',').includes(`.${OmniFormats.extension(name)}`);
     }
 
     async function submitUrl() {
         const url = $('urlInput').value.trim();
         if (!url || state.upload) return;
         if (!/^https?:\/\//i.test(url)) return Toast.error(t('yt_invalid_url'));
-        const controller = state.upload = new AbortController();
+        state.upload = new AbortController();
         $('uploadZone').classList.remove('hidden');
         $('urlZone').classList.add('hidden');
         setUploading(true, 'url_downloading');
         try {
-            const data = await OmniApi.post('/api/upload-url', { url }, 'err_url_failed');
-            if (!controller.signal.aborted) accept(data, data.filename);
+            const data = await OmniApi.uploadLink(url, state.upload.signal);
+            accept(data, data.filename);
         } catch (error) {
-            if (!controller.signal.aborted) fail(error);
+            if (error instanceof JobCancelled) reset();
+            else fail(error);
         } finally {
-            if (state.upload === controller) {
-                state.upload = null;
-                setUploading(false);
-            }
+            state.upload = null;
+            setUploading(false);
         }
     }
 
@@ -251,10 +264,11 @@
         }
     }
 
-    function conversionProgress(percent, key) {
+    function conversionProgress(percent, queued) {
+        const { key, vars } = typeof queued === 'string' ? { key: queued } : queued || {};
         $('conversionPercentage').textContent = `${Math.round(percent)}%`;
         $('conversionFill').style.width = `${percent}%`;
-        i18n.set($('conversionStatus'), key || statusKey(percent));
+        i18n.set($('conversionStatus'), key || statusKey(percent), vars);
     }
 
     function statusKey(progress) {
@@ -267,14 +281,13 @@
         const jobId = result.job_id;
         $('outputFilename').textContent = [result.filename, SizeSlider.formatSize(result.output_size || 0)].join(' · ');
         $('downloadBtn').href = `/api/jobs/${jobId}/download`;
-        const note = result.ocr_info?.correction_failed ? 'ocr_correction_failed' : result.ocr_info?.simple_layout ? 'simple_layout_note' : '';
+        const note = [result.ocr_info?.correction_failed && t('ocr_correction_failed'), OmniJobs.notes(result.notes)].filter(Boolean).join(' ');
         $('resultNote').classList.toggle('hidden', !note);
-        if (note) i18n.set($('resultNote'), note);
+        $('resultNote').textContent = note;
+        $('resultMore').open = false;
         show('result');
         focusNext($('downloadBtn'));
         OmniJobs.showNextSteps($('nextSteps'), jobId);
-        Toast.success(t('complete'));
-        remember(result.filename);
         OmniStats.record({
             jobId, kind: 'conversion', from: OmniFormats.extension(state.file.name), to: OmniFormats.extensionOf(state.format),
             inputSize: result.input_size, outputSize: result.output_size
@@ -295,7 +308,6 @@
     function reset() {
         state.file = null;
         state.format = null;
-        $('fileInput').value = '';
         show('source');
     }
 
@@ -335,12 +347,7 @@
         $('ocrCorrectHint').textContent = correction.available
             ? t('ocr_ai_correction_desc') : t(`ocr_reason_${correction.reason}`, { model: correction.model || '' });
 
-        const isHtml = state.format === 'ocr-html';
-        const styled = isHtml && (!rapid || $('useLLM').checked);
-        $('ocrThemeContainer').classList.toggle('hidden', !isHtml);
-        $('ocrCssContainer').classList.toggle('hidden', !styled);
-        $('ocrCssSliderContainer').classList.toggle('hidden', !styled || !$('ocrLimitCss').checked);
-        $('ocrCssValueDisplay').textContent = t('ocr_css_chars', { count: Number($('ocrCssLength').value) });
+        $('ocrThemeContainer').classList.toggle('hidden', state.format !== 'ocr-html');
     }
 
     function ocrValues() {
@@ -348,83 +355,13 @@
         const values = { ocr_engine: engine, use_llm: engine === 'rapid' && $('useLLM').checked };
         if (engine === 'rapid' && state.rapid) Object.assign(values, state.rapid.values());
         if (state.format === 'ocr-html') values.ocr_theme = $('ocrThemeSelect').value;
-        if ($('ocrLimitCss').checked && !$('ocrCssContainer').classList.contains('hidden')) {
-            values.css_limit_enabled = true;
-            values.css_limit_value = Number($('ocrCssLength').value);
-        }
         return values;
     }
 
-    function history() {
-        try { return JSON.parse(localStorage.getItem('omniconv_history')) || []; } catch (e) { return []; }
-    }
-
-    function remember(outputFilename) {
-        const items = history();
-        items.unshift({
-            inputName: state.file.name,
-            inputFormat: OmniFormats.extension(state.file.name).toUpperCase() || '?',
-            outputFormat: OmniFormats.extension(outputFilename).toUpperCase() || '?',
-            outputFilename,
-            type: state.file.group,
-            timestamp: Date.now()
-        });
-        try { localStorage.setItem('omniconv_history', JSON.stringify(items.slice(0, 50))); } catch (e) {}
-        renderHistory();
-    }
-
-    function timeAgo(timestamp) {
-        const formatter = new Intl.RelativeTimeFormat(i18n.currentLang, { numeric: 'auto' });
-        const minutes = Math.round((timestamp - Date.now()) / 60000);
-        if (Math.abs(minutes) < 1) return t('just_now');
-        if (Math.abs(minutes) < 60) return formatter.format(minutes, 'minute');
-        if (Math.abs(minutes) < 1440) return formatter.format(Math.round(minutes / 60), 'hour');
-        return formatter.format(Math.round(minutes / 1440), 'day');
-    }
-
-    function renderHistory() {
-        const items = history().slice(0, 5);
-        $('recentHistory').innerHTML = !items.length ? '' : `
-            <div class="history-head">
-                <h3 class="section-label">${escapeHtml(t('recent_conversions'))}</h3>
-                <button type="button" class="btn btn-ghost jobs-clear" data-clear-history>${escapeHtml(t('settings_clear_data'))}</button>
-            </div>
-            <div class="history-list">${items.map(item => `
-                <div class="history-item">
-                    <div class="history-item-info">
-                        <div class="history-item-icon">${OmniFormats.icon(item.type)}</div>
-                        <span class="history-item-name">${escapeHtml(item.inputName)}</span>
-                    </div>
-                    <span class="history-item-badge">${escapeHtml(item.inputFormat)} → ${escapeHtml(item.outputFormat)}</span>
-                    <span class="history-item-time">${escapeHtml(timeAgo(item.timestamp))}</span>
-                </div>`).join('')}
-            </div>`;
-    }
-
-    $('recentHistory').addEventListener('click', e => {
-        if (!e.target.closest('[data-clear-history]')) return;
-        try { localStorage.removeItem('omniconv_history'); } catch (error) {}
-        renderHistory();
-    });
-
-    const zone = $('uploadZone');
-    ['dragenter', 'dragover'].forEach(name => zone.addEventListener(name, e => {
-        e.preventDefault();
-        zone.classList.add('dragging');
-    }));
-    ['dragleave', 'drop'].forEach(name => zone.addEventListener(name, e => {
-        e.preventDefault();
-        zone.classList.remove('dragging');
-    }));
-    zone.addEventListener('drop', e => { if (e.dataTransfer.files.length) selectFile(e.dataTransfer.files[0]); });
-    $('fileInput').addEventListener('change', e => { if (e.target.files.length) selectFile(e.target.files[0]); });
-    document.addEventListener('paste', e => {
-        if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName) || state.file) return;
-        const item = [...(e.clipboardData?.items || [])].find(entry => entry.kind === 'file');
-        if (!item) return;
-        e.preventDefault();
-        selectFile(item.getAsFile());
-    });
+    OmniApi.request('/api/capabilities').then(found => { $('graphicsPreset').hidden = !found.graphics_encoder; }).catch(() => null);
+    OmniIntake.init({ zone: $('uploadZone'), input: $('fileInput'), onFiles: takeFiles });
+    OmniBatch.onClose(reset);
+    OmniApi.keep(() => [state.file?.file_id]);
 
     document.querySelectorAll('#sourceTabs [data-tab]').forEach(button => button.addEventListener('click', () => switchTab(button.dataset.tab)));
     $('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') submitUrl(); });
@@ -432,14 +369,9 @@
     $('cancelUpload').addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
-        const viaLink = $('progressFill').classList.contains('indeterminate');
         state.upload?.abort();
-        if (viaLink) {
-            state.upload = null;
-            setUploading(false);
-            reset();
-        }
     });
+    $('addMoreFiles').addEventListener('click', () => $('fileInput').click());
     $('removeFile').addEventListener('click', reset);
     $('convertAnother').addEventListener('click', reset);
     $('errorAnother').addEventListener('click', reset);
@@ -452,11 +384,9 @@
         i18n.set($('conversionStatus'), 'conv_status_cancelling');
         OmniApi.cancel(state.jobId);
     });
-    ['ocrSelect', 'useLLM', 'ocrLimitCss'].forEach(id => $(id).addEventListener('change', renderOcr));
-    $('ocrCssLength').addEventListener('input', renderOcr);
+    ['ocrSelect', 'useLLM'].forEach(id => $(id).addEventListener('change', renderOcr));
     document.addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'Enter') convert(); });
     document.addEventListener('languagechange', () => {
-        renderHistory();
         if (!state.file) return;
         const { format } = state;
         renderFileType();
@@ -464,6 +394,5 @@
         selectFormat(format);
     });
 
-    renderHistory();
     OmniJobs.takeHandoff().then(data => { if (data) accept(data, data.filename); }).catch(fail);
 })();

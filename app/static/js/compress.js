@@ -7,13 +7,18 @@
         setup: ['fileInfo', 'compressionSettings'],
         progress: ['compressionProgress'],
         result: ['downloadSection'],
-        error: ['errorMessage']
+        error: ['errorMessage'],
+        batch: []
     };
-    const state = { file: null, jobId: null, upload: null, mode: 'balanced' };
-    const modes = [...document.querySelectorAll('.mode-option')];
+    const LEVELS = { small: 0.25, medium: 0.5, large: 0.75 };
+    const state = { file: null, jobId: null, upload: null, mode: 'balanced', level: 'medium', view: 'source' };
+    const modes = [...document.querySelectorAll('[data-mode].mode-option')];
+    const levels = [...document.querySelectorAll('[data-level]')];
     const slider = SizeSlider.create($('sizeControl'));
 
     function show(view) {
+        state.view = view;
+        document.body.classList.toggle('has-work', view !== 'source');
         Object.entries(VIEWS).forEach(([name, ids]) => ids.forEach(id => $(id).classList.toggle('hidden', name !== view)));
     }
 
@@ -22,8 +27,18 @@
         $('uploadPercent').textContent = `${Math.round(percent)}%`;
     }
 
+    function takeFiles(files) {
+        if (OmniBatch.isOpen()) return OmniBatch.add(files);
+        if (state.upload || state.view === 'progress') return Toast.info(t('intake_busy'));
+        const keepCurrent = state.view === 'setup';
+        if (files.length === 1 && !keepCurrent) return selectFile(files[0]);
+        if (keepCurrent) OmniBatch.addUploaded(state.file);
+        state.file = null;
+        show('batch');
+        OmniBatch.add(files);
+    }
+
     async function selectFile(file) {
-        if (state.upload) return;
         if (!$('fileInput').accept.split(',').includes(`.${OmniFormats.extension(file.name)}`)) return fail(new AppError({ key: 'unsupported_compress' }));
         state.upload = new AbortController();
         $('uploadZone').classList.add('uploading');
@@ -54,23 +69,42 @@
         $('fileIcon').innerHTML = OmniFormats.icon(group);
         $('pdfOptions').classList.toggle('hidden', group !== 'pdf');
         $('imageOptions').classList.toggle('hidden', group !== 'image');
+        $('levelOptions').classList.toggle('hidden', group === 'pdf');
+        slider.configure(size, group === 'pdf' ? { ratio: 0.3, minRatio: 0.01 } : { ratio: 0.5, minRatio: 0.1 });
         if (group === 'pdf') setMode(state.mode);
-        else $('sizeControl').classList.remove('hidden');
-        slider.configure(size, group === 'pdf' ? { ratio: 0.3, minRatio: 0.01 } : { ratio: 0.6, minRatio: 0.1 });
+        else setLevel(state.level);
+        document.querySelectorAll('[data-level-size]').forEach(hint => {
+            i18n.set(hint, 'level_about', { size: SizeSlider.formatSize(size * LEVELS[hint.dataset.levelSize]) });
+        });
+    }
+
+    function mark(buttons, key, value) {
+        buttons.forEach(button => {
+            const active = button.dataset[key] === value;
+            button.classList.toggle('active', active);
+            button.setAttribute('aria-checked', active);
+        });
     }
 
     function setMode(mode) {
         state.mode = mode;
-        modes.forEach(button => {
-            const active = button.dataset.mode === mode;
-            button.classList.toggle('active', active);
-            button.setAttribute('aria-checked', active);
-        });
+        mark(modes, 'mode', mode);
         $('sizeControl').classList.toggle('hidden', mode !== 'target');
     }
 
+    function setLevel(level) {
+        state.level = level;
+        mark(levels, 'level', level);
+        $('sizeControl').classList.toggle('hidden', level !== 'custom');
+    }
+
+    function targetSize() {
+        const ratio = state.file.group === 'pdf' ? null : LEVELS[state.level];
+        return ratio ? state.file.size * ratio / MEGABYTE : slider.target();
+    }
+
     function payload() {
-        const values = { file_id: state.file.file_id, target_size_mb: slider.target() };
+        const values = { file_id: state.file.file_id, target_size_mb: targetSize() };
         if (state.file.group === 'pdf') {
             Object.assign(values, { mode: state.mode, grayscale: $('pdfGrayscale').checked, strip_metadata: $('pdfStripMeta').checked });
         }
@@ -80,7 +114,7 @@
 
     async function compress() {
         if (!state.file || state.jobId) return;
-        const target = slider.target() * MEGABYTE;
+        const target = targetSize() * MEGABYTE;
         show('progress');
         $('cancelCompression').disabled = false;
         progress(0, 'status_starting');
@@ -100,10 +134,11 @@
         }
     }
 
-    function progress(percent, key) {
+    function progress(percent, queued) {
+        const { key, vars } = typeof queued === 'string' ? { key: queued } : queued || {};
         $('compressionPercentage').textContent = `${Math.round(percent)}%`;
         $('compressionFill').style.width = `${percent}%`;
-        i18n.set($('compressionStatus'), key || statusKey(percent));
+        i18n.set($('compressionStatus'), key || statusKey(percent), vars);
     }
 
     function statusKey(percent) {
@@ -131,15 +166,15 @@
         $('resultFilename').textContent = result.filename;
         $('originalSize').textContent = SizeSlider.formatSize(before);
         $('finalSize').textContent = SizeSlider.formatSize(after);
-        $('savedPercent').textContent = `${saved > 0 && saved < 1 ? saved.toFixed(1) : saved.toFixed(0)}%`;
+        $('savedPercent').textContent = `${saved.toLocaleString(i18n.currentLang, { maximumFractionDigits: saved < 1 ? 1 : 0 })}%`;
         const note = noteFor(result, target);
-        if (note) i18n.set($('resultNote'), ...note);
-        $('resultNote').classList.toggle('hidden', !note);
+        $('resultNote').textContent = [note && t(...note), OmniJobs.notes(result.notes)].filter(Boolean).join(' ');
+        $('resultNote').classList.toggle('hidden', !$('resultNote').textContent);
         $('downloadBtn').href = `/api/jobs/${result.job_id}/download`;
+        $('resultMore').open = false;
         show('result');
         focusNext($('downloadBtn'));
         OmniJobs.showNextSteps($('nextSteps'), result.job_id);
-        Toast.success(t('compression_complete'));
         OmniStats.record({ jobId: result.job_id, kind: 'compression', from: extension, to: OmniFormats.extension(result.filename) || extension, inputSize: before, outputSize: after });
     }
 
@@ -154,21 +189,14 @@
 
     function reset() {
         state.file = null;
-        $('fileInput').value = '';
         show('source');
     }
 
-    const zone = $('uploadZone');
-    ['dragenter', 'dragover'].forEach(name => zone.addEventListener(name, e => {
-        e.preventDefault();
-        zone.classList.add('dragging');
-    }));
-    ['dragleave', 'drop'].forEach(name => zone.addEventListener(name, e => {
-        e.preventDefault();
-        zone.classList.remove('dragging');
-    }));
-    zone.addEventListener('drop', e => { if (e.dataTransfer.files.length) selectFile(e.dataTransfer.files[0]); });
-    $('fileInput').addEventListener('change', e => { if (e.target.files.length) selectFile(e.target.files[0]); });
+    OmniIntake.init({ zone: $('uploadZone'), input: $('fileInput'), onFiles: takeFiles });
+    OmniBatch.onClose(reset);
+    OmniApi.keep(() => [state.file?.file_id]);
+    $('addMoreFiles').addEventListener('click', () => $('fileInput').click());
+    levels.forEach(button => button.addEventListener('click', () => setLevel(button.dataset.level)));
     modes.forEach(button => button.addEventListener('click', () => setMode(button.dataset.mode)));
     $('compressBtn').addEventListener('click', compress);
     $('cancelUpload').addEventListener('click', e => {

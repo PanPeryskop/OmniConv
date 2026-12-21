@@ -4,6 +4,7 @@ const OmniNetwork = (() => {
 
     async function load() {
         state = await OmniApi.request('/api/network');
+        if (state.local) state = await OmniApi.post('/api/network', {});
         listeners.forEach(listener => listener(state));
         return state;
     }
@@ -15,7 +16,7 @@ const OmniNetwork = (() => {
     }
 
     function connectUrl(current) {
-        return current?.url ? `${current.url}/connect?code=${encodeURIComponent(current.code)}` : null;
+        return current?.url && current.code ? `${current.url}/connect#code=${encodeURIComponent(current.code)}` : null;
     }
 
     return { load, update, connectUrl, subscribe: listener => listeners.push(listener), get: () => state };
@@ -31,9 +32,6 @@ const OmniNetwork = (() => {
         const url = OmniNetwork.connectUrl(state);
         el('on').classList.toggle('hidden', !url);
         el('off').classList.toggle('hidden', Boolean(url));
-        el('controls').classList.toggle('hidden', !state.local);
-        el('enable').classList.toggle('hidden', !state.local);
-        el('remote').classList.toggle('hidden', state.local);
         el('qr').replaceChildren();
         if (!url) return;
         new QRCode(el('qr'), { text: url, width: 180, height: 180 });

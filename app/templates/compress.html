@@ -4,7 +4,7 @@
 {% block title_i18n %} data-i18n="compress_page_title"{% endblock %}
 
 {% block content %}
-<section class="hero-section" style="padding-bottom: var(--space-8);">
+<section class="hero-section">
     <h1 class="hero-heading" data-i18n="compress_hero_title">Compress <span class="hero-heading-accent">Files</span></h1>
     <p class="hero-description" data-i18n="compress_hero_desc">Shrink videos, audio, images and PDFs. Pick a quality level or a target size.</p>
 </section>
@@ -22,7 +22,7 @@
             <h2 class="drop-heading" data-i18n="drop_heading">Drop your file here</h2>
             <p class="drop-subtext" data-i18n="drop_subtext">or click to browse files</p>
             <p class="drop-formats" data-i18n="compress_formats">Video • Audio • Images • PDF</p>
-            <input type="file" id="fileInput" class="file-picker" accept="{{ accepted_extensions('video', 'audio', 'image', 'pdf') }}" aria-label="Choose a file" data-i18n-aria="choose_file" />
+            <input type="file" id="fileInput" class="file-picker" multiple accept="{{ accepted_extensions('video', 'audio', 'image', 'pdf') }}" aria-label="Choose files" data-i18n-aria="choose_files" />
         </div>
         <div class="upload-status" id="uploadProgress">
             <div class="progress-track large">
@@ -46,7 +46,8 @@
                 <p class="file-category" id="fileSize">0 MB</p>
             </div>
         </div>
-        <button class="btn btn-ghost" id="removeFile" aria-label="Remove file" data-i18n-aria="remove_file" data-i18n-title="remove_file" title="Remove file">
+        <button type="button" class="btn btn-ghost btn-sm" id="addMoreFiles" data-i18n="batch_add_files">Add files</button>
+        <button type="button" class="btn btn-ghost" id="removeFile" aria-label="Remove file" data-i18n-aria="remove_file" data-i18n-title="remove_file" title="Remove file">
             <svg viewBox="0 0 24 24">
                 <line x1="18" y1="6" x2="6" y2="18"/>
                 <line x1="6" y1="6" x2="18" y2="18"/>
@@ -99,6 +100,28 @@
                 <option value="webp">WebP</option>
                 <option value="png">PNG</option>
             </select>
+        </div>
+
+        <div class="level-options hidden" id="levelOptions">
+            <h3 class="section-label" id="levelHeading" data-i18n="level_title">Size of the result</h3>
+            <div class="mode-grid" role="radiogroup" aria-labelledby="levelHeading">
+                <button type="button" class="mode-option" role="radio" data-level="small">
+                    <span class="mode-title" data-i18n="level_small">Small</span>
+                    <span class="mode-desc" data-level-size="small"></span>
+                </button>
+                <button type="button" class="mode-option" role="radio" data-level="medium">
+                    <span class="mode-title"><span data-i18n="level_medium">Medium</span> <span class="mode-badge" data-i18n="recommended">Recommended</span></span>
+                    <span class="mode-desc" data-level-size="medium"></span>
+                </button>
+                <button type="button" class="mode-option" role="radio" data-level="large">
+                    <span class="mode-title" data-i18n="level_large">Large</span>
+                    <span class="mode-desc" data-level-size="large"></span>
+                </button>
+                <button type="button" class="mode-option" role="radio" data-level="custom">
+                    <span class="mode-title" data-i18n="level_custom">Own size</span>
+                    <span class="mode-desc" data-i18n="level_custom_desc">Set it with a slider</span>
+                </button>
+            </div>
         </div>
 
         <div class="size-control" id="sizeControl">
@@ -192,11 +215,12 @@
             </svg>
             <span data-i18n="download">Download File</span>
         </a>
-        <div class="next-steps hidden" id="nextSteps"></div>
-        <div class="result-actions">
+        <button type="button" class="btn btn-ghost" id="compressAnother" data-i18n="next_file">Next file</button>
+        <details class="more-formats result-more" id="resultMore">
+            <summary data-i18n="more">More</summary>
             <button type="button" class="btn btn-ghost" id="otherSettings" data-i18n="other_settings">Same file, other settings</button>
-            <button type="button" class="btn btn-ghost" id="compressAnother" data-i18n="compress_another">Compress another file</button>
-        </div>
+            <div class="next-steps hidden" id="nextSteps"></div>
+        </details>
     </div>
 
     <div class="panel error-panel hidden" id="errorMessage">
@@ -214,11 +238,15 @@
             <button type="button" class="btn btn-ghost" id="errorAnother" data-i18n="choose_other_file">Choose another file</button>
         </div>
     </div>
+
+    {% with mode='compress' %}{% include 'partials/batch.html' %}{% endwith %}
 </section>
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/compress.css') }}">
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
+<script src="{{ url_for('static', filename='js/batch.js') }}"></script>
 <script src="{{ url_for('static', filename='js/compress.js') }}"></script>
 {% endblock %}

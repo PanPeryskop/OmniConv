@@ -3,9 +3,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { chromium } = require('playwright');
-const { ROOT, FIXTURES, startApp, openEditor, check } = require('./helpers');
+const { PYTHON, ROOT, FIXTURES, startApp, openEditor, check } = require('./helpers');
 
-const PYTHON = process.env.E2E_PYTHON || path.join(ROOT, '.venv', 'bin', 'python');
 const SHOTS = process.env.E2E_SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'wp2-shots-'));
 
 function multiScan(pages) {

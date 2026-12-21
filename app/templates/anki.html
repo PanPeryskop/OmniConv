@@ -5,7 +5,7 @@
 
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/anki.css') }}">
-<section class="hero-section" style="padding-bottom: var(--space-8);">
+<section class="hero-section">
     <h1 class="hero-heading" data-i18n="anki_hero_title"><span class="hero-heading-accent">Anki</span> Flashcards</h1>
     <p class="hero-description" data-i18n="anki_hero_desc">Add your material, check the cards and export a deck to Anki.</p>
 </section>
@@ -54,7 +54,7 @@
             </label>
         </div>
 
-        <div class="panel anki-box">
+        <div class="panel anki-box hidden" id="ankiOptions">
             <div class="field">
                 <span class="field-label" data-i18n="anki_type">Card type</span>
                 <div class="choice-grid two" id="ankiType" role="group" aria-label="Card type" data-i18n-aria="anki_type">
@@ -201,5 +201,7 @@
 <script src="{{ url_for('static', filename='js/anki-strings.js') }}"></script>
 <script src="{{ url_for('static', filename='js/anki-math.js') }}"></script>
 <script src="{{ url_for('static', filename='js/anki-pages.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-cards.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-sources.js') }}"></script>
 <script src="{{ url_for('static', filename='js/anki.js') }}"></script>
 {% endblock %}

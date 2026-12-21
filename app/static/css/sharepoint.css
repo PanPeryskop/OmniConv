@@ -79,7 +79,8 @@
     transition: border-color 0.15s, background 0.15s;
 }
 .sp-option:hover { background: var(--bg-secondary); }
-.sp-option:has(input:checked) { border-color: var(--text-primary); background: var(--bg-secondary); }
+.sp-option:has(input:checked) { border-color: var(--text-primary); background: var(--text-primary); color: var(--bg-primary); }
+.sp-option:has(input:checked) .sp-muted { color: inherit; }
 .sp-option input { margin-top: 3px; accent-color: var(--text-primary); }
 .sp-option-body { display: flex; flex-direction: column; gap: 2px; text-align: left; }
 .sp-option-body .sp-muted { font-size: var(--text-xs); }

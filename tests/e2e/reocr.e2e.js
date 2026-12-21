@@ -3,10 +3,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { chromium, devices } = require('playwright');
-const { ROOT, FIXTURES, startApp, openEditor, check } = require('./helpers');
+const { PYTHON, ROOT, FIXTURES, startApp, openEditor, check } = require('./helpers');
 const { textOp } = require('./wp6-mock');
 
-const PYTHON = process.env.E2E_PYTHON || path.join(ROOT, '.venv', 'bin', 'python');
 const OLD = 'Bledny tekst ze starego OCR';
 
 function layeredScan() {

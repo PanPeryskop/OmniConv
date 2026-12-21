@@ -1,4 +1,4 @@
-const CACHE_NAME = 'omniconv-v4';
+const CACHE_NAME = 'omniconv-v5';
 const OFFLINE_PAGE = '/static/offline.html';
 const OFFLINE_FILES = [OFFLINE_PAGE, '/static/js/offline.js'];
 
@@ -24,12 +24,12 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(fetch(request).catch(() => caches.match(OFFLINE_PAGE)));
     return;
   }
-  if (!url.pathname.startsWith('/static/')) return;
+  if (!url.pathname.startsWith('/static/') || url.searchParams.has('v')) return;
 
   event.respondWith(
     fetch(request)
       .then((response) => {
-        if (response.ok && !url.search) {
+        if (response.ok) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
         }

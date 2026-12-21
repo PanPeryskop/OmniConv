@@ -96,7 +96,14 @@ const MediaJob = (() => {
         el.textContent = text;
     }
 
-    return {
+    function setThumbnail(image, url) {
+        image.hidden = !url;
+        image.onerror = () => { image.hidden = true; };
+        if (url) image.src = `/api/thumbnail?url=${encodeURIComponent(url)}`;
+        else image.removeAttribute('src');
+    }
+
+    return { setThumbnail,
         CATEGORIES, MediaError, call, watch, setRing, formatTime, formatDuration, setRaw,
         cancel: (base, jobId) => call(`${base}/cancel/${jobId}`).catch(() => null)
     };

@@ -1,4 +1,3 @@
-.anki-area { max-width: 760px; }
 .anki-area .panel + .panel, .anki-sources:not(:empty) + .panel, .anki-sources:empty + .panel, .anki-box, #ankiProgress { margin-top: var(--space-4); }
 .anki-drop { padding: var(--space-10) var(--space-8); }
 .anki-drop .upload-status { padding: var(--space-4); }
@@ -42,7 +41,8 @@
     cursor: pointer;
 }
 .anki-area .choice:hover { border-color: var(--border-default); background: var(--surface-glass-hover); }
-.anki-area .choice.active { border-color: var(--accent-primary); background: var(--surface-glass-active); }
+.anki-area .choice.active { border-color: var(--text-primary); background: var(--text-primary); color: var(--bg-primary); }
+.anki-area .choice.active .choice-desc { color: inherit; }
 .anki-area .choice-title { font-weight: 600; font-size: var(--text-sm); }
 .anki-area .choice-desc { font-size: var(--text-xs); color: var(--text-tertiary); line-height: 1.4; }
 

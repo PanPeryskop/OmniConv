@@ -1,0 +1,56 @@
+<div id="batchArea" class="hidden" data-mode="{{ mode }}">
+    <div class="panel conversion-status hidden" id="batchProgress">
+        <div class="batch-progress-head">
+            <span data-i18n="{{ 'compressing' if mode == 'compress' else 'converting' }}">Working...</span>
+            <span id="batchProgressCount" aria-live="polite">0 / 0</span>
+        </div>
+        <div class="progress-track large">
+            <div class="progress-bar" id="batchProgressBar"></div>
+        </div>
+        <p class="job-bg-hint"><span data-i18n="jobs_bg_hint_batch">Keep this page open until every file is processed. Finished results also land in</span> <a href="/jobs" target="_blank" data-i18n="jobs_bg_hint_batch_link">Jobs</a></p>
+        <button type="button" class="btn btn-ghost cancel-btn" id="stopBatch" data-i18n="cancel">Cancel</button>
+    </div>
+
+    <div class="panel result-panel hidden" id="batchComplete">
+        <div class="result-icon" id="batchResultIcon">
+            <svg viewBox="0 0 88 88" stroke="currentColor">
+                <circle cx="44" cy="44" r="38"/>
+                <path d="M28 44l11 11 21-21" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+        </div>
+        <h2 class="result-heading" id="batchHeading" data-i18n="all_done">All Done!</h2>
+        <p class="result-filename" id="batchCompleteText"></p>
+        <a class="btn btn-primary" id="downloadAllBtn" href="#" download>
+            <svg viewBox="0 0 24 24">
+                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span data-i18n="batch_download_zip">Download all (ZIP)</span>
+        </a>
+        <div class="result-actions">
+            <button type="button" class="btn btn-ghost" id="retryFailed" data-i18n="batch_retry_failed">Retry failed files</button>
+            <button type="button" class="btn btn-ghost" id="batchAnother" data-i18n="next_files">Next files</button>
+        </div>
+    </div>
+
+    <div class="batch-queue" id="batchQueue">
+        <div class="queue-header">
+            <h2 class="section-label" data-i18n="files_in_queue">Files</h2>
+            <div class="queue-actions">
+                <span id="queueCount" class="queue-count"></span>
+                <button type="button" class="btn btn-ghost btn-sm" id="addFilesBtn" data-i18n="batch_add_files">Add files</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="clearAllBtn" data-i18n="batch_clear_all">Remove all</button>
+            </div>
+        </div>
+        <div class="file-groups" id="fileGroups"></div>
+    </div>
+
+    <div class="batch-actions hidden" id="batchActions">
+        <button type="button" class="btn btn-primary convert-btn" id="startBatchBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span data-i18n="{{ 'batch_compress_all' if mode == 'compress' else 'start_batch' }}">Start</span>
+        </button>
+    </div>
+</div>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/batch.css') }}">

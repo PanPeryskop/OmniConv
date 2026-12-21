@@ -17,6 +17,7 @@
             <label for="code" data-text="enter">Enter the access code</label>
             <input id="code" name="code" class="compress-url-input connect-code" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus{% if error %} aria-invalid="true" aria-describedby="problem"{% endif %}>
             {% if error %}<p class="connect-error" id="problem" role="alert" data-text="{{ error }}"></p>{% endif %}
+            <p class="modal-note" data-text="trusted">Connect only on a network you trust, for example at home. The connection is not encrypted.</p>
             <button type="submit" class="btn btn-primary" data-text="open">Open OmniConv</button>
             <p class="modal-note" data-text="where">You will find the code on the computer running OmniConv, under "Phone".</p>
             {% else %}

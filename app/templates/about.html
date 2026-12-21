@@ -4,12 +4,12 @@
 {% block title_i18n %} data-i18n="formats_page_title"{% endblock %}
 
 {% block content %}
-<section class="hero-section" style="padding-bottom: var(--space-8);">
+<section class="hero-section">
     <h1 class="hero-heading" data-i18n="formats_hero_title">Supported <span class="hero-heading-accent">Formats</span></h1>
     <p class="hero-description" data-i18n="formats_hero_desc">All file formats supported by OmniConv</p>
 </section>
 
-<section class="converter-area" style="max-width: 720px;">
+<section class="converter-area">
     {% for category, data in formats.items() %}
     <div class="format-category panel" style="padding: var(--space-6); margin-bottom: var(--space-4);">
         <div class="format-header">

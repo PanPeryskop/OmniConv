@@ -63,4 +63,9 @@ function check(condition, message) {
     console.log(`  ok - ${message}`);
 }
 
-module.exports = { ROOT, FIXTURES, startApp, startFakeLm, openEditor, check, waitFor };
+async function allowExtension(app, origin) {
+    await fetch(`${app.url}/api/capabilities`, { headers: { Origin: origin } });
+    await fetch(`${app.url}/api/settings/extensions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"allow":true}' });
+}
+
+module.exports = { ROOT, PYTHON, allowExtension, FIXTURES, startApp, startFakeLm, openEditor, check, waitFor };

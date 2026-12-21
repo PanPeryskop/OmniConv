@@ -1,4 +1,3 @@
-.pdf-area { max-width: 900px; }
 
 .pdf-restoring {
     display: flex;
@@ -137,7 +136,7 @@
 .preview-thumb:focus-visible img, .preview-thumb:hover img { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .preview-thumb span { font-size: 11px; font-variant-numeric: tabular-nums; }
 
-.tool-group { margin-top: var(--space-6); }
+.tool-group { margin-top: var(--space-5); }
 .tool-group-title { font-size: var(--text-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: var(--space-3); }
 .tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--space-3); }
 .tool-card {
@@ -201,7 +200,8 @@
     transition: border-color var(--duration-fast), background var(--duration-fast);
 }
 .choice:hover:not(:disabled) { border-color: var(--border-default); background: var(--surface-glass-hover); }
-.choice.active { border-color: var(--accent-primary); background: var(--surface-glass-active); }
+.choice.active { border-color: var(--text-primary); background: var(--text-primary); color: var(--bg-primary); }
+.choice.active .choice-desc { color: inherit; }
 .choice:disabled { opacity: 0.4; cursor: not-allowed; }
 .choice:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .choice-title { font-weight: 600; font-size: var(--text-sm); }
@@ -210,7 +210,7 @@
 
 .swatches { display: flex; gap: var(--space-2); }
 .choice.swatch { width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--swatch); border: 2px solid transparent; }
-.choice.swatch.active { border-color: var(--text-primary); box-shadow: 0 0 0 2px var(--bg-primary) inset; }
+.choice.swatch.active { background: var(--swatch); border-color: var(--text-primary); box-shadow: 0 0 0 2px var(--bg-primary) inset; }
 
 .option-row { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); align-items: flex-end; }
 .option-hint { font-size: var(--text-xs); color: var(--text-muted); line-height: 1.5; }
@@ -432,7 +432,7 @@
 }
 .position-grid .choice { padding: 0; align-items: center; justify-content: center; }
 .position-grid .choice::after { content: ''; width: 16px; height: 3px; border-radius: 2px; background: var(--text-muted); }
-.position-grid .choice.active::after { background: var(--text-primary); }
+.position-grid .choice.active::after { background: var(--bg-primary); }
 
 .progress-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-3); }
 .progress-footer .status-message { margin: 0; }

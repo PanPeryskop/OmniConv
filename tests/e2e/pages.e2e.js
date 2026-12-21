@@ -89,14 +89,17 @@ async function main() {
         check(/damaged/.test(await page.textContent('#errorText')), 'a damaged PDF is named');
         check(!(await page.isVisible('#tryAgain')) && await page.evaluate(() => document.activeElement.id) === 'errorAnother', 'another file is suggested instead of a retry');
 
-        const send = origin => fetch(`${app.url}/api/settings`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: '{"retention_hours":24}' });
-        check((await send('moz-extension://aaaa')).status === 200 && (await send('moz-extension://bbbb')).status === 403, 'only the first extension is let in');
+        const send = () => fetch(`${app.url}/api/capabilities`, { headers: { Origin: 'moz-extension://aaaa' } }).then(answer => answer.status);
+        check(await send() === 403, 'an extension waits for permission');
+        await page.goto(app.url);
+        await page.click('.toast-actions .btn-ghost');
+        await page.waitForSelector('.toast-actions', { state: 'detached' });
+        check(await send() === 403, 'an extension can be refused');
         await page.goto(`${app.url}/settings`);
         await page.waitForSelector('#extensionRow:not(.hidden)');
-        check(/Another browser extension/.test(await page.textContent('#extensionHint')), 'settings show the waiting extension');
-        await page.click('#extensionAction');
+        await page.click('.toast-actions .btn-primary');
         await page.waitForFunction(() => /can use OmniConv/.test(document.getElementById('extensionHint').textContent));
-        check((await send('moz-extension://bbbb')).status === 200, 'it works after it is allowed');
+        check(await send() === 200, 'it works after it is allowed');
         const retention = await page.getAttribute('#retentionSelect + .cselect-trigger', 'aria-label');
         check(/^Keep results for.*:/.test(retention), `the list has a name (${retention})`);
         check(!problems.length, `nothing was blocked (${problems.join('; ')})`);

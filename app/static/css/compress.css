@@ -18,6 +18,8 @@
     margin-top: var(--space-3);
 }
 
+.level-options { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+
 .mode-option {
     display: flex;
     flex-direction: column;
@@ -39,9 +41,11 @@
 }
 
 .mode-option.active {
-    border-color: var(--accent-primary);
-    background: var(--surface-glass-active);
+    border-color: var(--text-primary);
+    background: var(--text-primary);
+    color: var(--bg-primary);
 }
+.mode-option.active .mode-desc { color: inherit; }
 
 .mode-option:focus-visible {
     outline: 2px solid var(--accent-primary);

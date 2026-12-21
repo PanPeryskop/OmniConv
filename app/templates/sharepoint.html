@@ -4,44 +4,17 @@
 {% block title_i18n %} data-i18n="sp_page_title"{% endblock %}
 
 {% block content %}
-<section class="hero-section" style="padding-bottom: var(--space-8);">
+<section class="hero-section">
     <h1 class="hero-heading" data-i18n="sp_hero_title"><span class="hero-heading-accent">SharePoint</span> Downloader</h1>
+    <p class="hero-description" data-i18n="sp_url_desc">Copy the link to the recording from SharePoint or Teams and paste it below.</p>
 </section>
 
 <section class="converter-area">
-    <div class="panel sp-cookies" id="cookiePanel">
-        <div class="sp-cookies-head">
-            <div class="sp-step">1</div>
-            <div class="sp-cookies-text">
-                <h3 class="sp-card-title" data-i18n="sp_cookies_title">Cookies</h3>
-                <p class="sp-muted" id="cookieStatus" data-i18n="sp_cookies_none">No cookies uploaded. Public links still work.</p>
-            </div>
-            <div class="sp-cookies-actions">
-                <label class="btn btn-ghost sp-upload-btn" for="cookieInput">
-                    <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
-                    <span id="cookieUploadLabel" data-i18n="sp_cookies_upload">Upload cookies.txt</span>
-                </label>
-                <input type="file" id="cookieInput" accept=".txt,text/plain" hidden>
-                <button class="btn btn-ghost hidden" id="cookieRemoveBtn" data-action="removeCookies" data-i18n="sp_cookies_remove">Remove</button>
-            </div>
-        </div>
-        <div class="sp-domains hidden" id="cookieDomains"></div>
-        <details class="sp-help">
-            <summary data-i18n="sp_cookies_how">How do I get cookies.txt?</summary>
-            <ol>
-                <li data-i18n="sp_cookies_step1">Log in to SharePoint in your browser and open the recording once.</li>
-                <li data-i18n="sp_cookies_step2">Export cookies for that site with an extension such as "cookies.txt" (Firefox) or "Get cookies.txt LOCALLY" (Chrome, Brave, Edge).</li>
-                <li data-i18n="sp_cookies_step3">Upload the file here or drop it onto this card. It stays on this computer and is used only for your downloads.</li>
-            </ol>
-        </details>
-    </div>
-
     <div class="panel" id="inputSection">
         <div class="sp-cookies-head">
-            <div class="sp-step">2</div>
             <div class="sp-cookies-text">
                 <h3 class="sp-card-title" data-i18n="sp_url_title">Link</h3>
-                <p class="sp-muted" data-i18n="sp_url_desc">Copy the link to the recording from SharePoint or Teams and paste it below.</p>
+                <p class="sp-muted" data-i18n="sp_url_public">Recordings that need a login also need your cookies. OmniConv will ask for them.</p>
             </div>
         </div>
         <input type="text" id="urlInput" class="yt-url-input" placeholder="Paste the link here" data-i18n="sp_url_placeholder" aria-label="URL" data-i18n-aria="sp_url_title">
@@ -138,6 +111,32 @@
             <button class="btn btn-primary hidden" id="retryBtn" data-action="startDownload" data-i18n="sp_retry">Retry</button>
             <button class="btn btn-ghost" data-action="resetPage" data-i18n="sp_try_other">Try a different link</button>
         </div>
+    </div>
+
+    <div class="panel sp-cookies hidden" id="cookiePanel">
+        <div class="sp-cookies-head">
+            <div class="sp-cookies-text">
+                <h3 class="sp-card-title" data-i18n="sp_cookies_title">Cookies</h3>
+                <p class="sp-muted" id="cookieStatus" data-i18n="sp_cookies_none">No cookies uploaded. Public links still work.</p>
+            </div>
+            <div class="sp-cookies-actions">
+                <label class="btn btn-ghost sp-upload-btn" for="cookieInput">
+                    <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+                    <span id="cookieUploadLabel" data-i18n="sp_cookies_upload">Upload cookies.txt</span>
+                </label>
+                <input type="file" id="cookieInput" accept=".txt,text/plain" hidden>
+                <button class="btn btn-ghost hidden" id="cookieRemoveBtn" data-action="removeCookies" data-i18n="sp_cookies_remove">Remove</button>
+            </div>
+        </div>
+        <div class="sp-domains hidden" id="cookieDomains"></div>
+        <details class="sp-help">
+            <summary data-i18n="sp_cookies_how">How do I get cookies.txt?</summary>
+            <ol>
+                <li data-i18n="sp_cookies_step1">Log in to SharePoint in your browser and open the recording once.</li>
+                <li data-i18n="sp_cookies_step2">Export cookies for that site with an extension such as "cookies.txt" (Firefox) or "Get cookies.txt LOCALLY" (Chrome, Brave, Edge).</li>
+                <li data-i18n="sp_cookies_step3">Upload the file here or drop it onto this card. It stays on this computer and is used only for your downloads.</li>
+            </ol>
+        </details>
     </div>
 </section>
 

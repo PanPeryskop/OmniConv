@@ -4,32 +4,36 @@
 {% block title_i18n %} data-i18n="settings_page_title"{% endblock %}
 
 {% block content %}
-<section class="hero-section" style="padding-bottom: var(--space-8);">
+<section class="hero-section">
     <h1 class="hero-heading" data-i18n="settings_hero_title">App <span class="hero-heading-accent">Settings</span></h1>
     <p class="hero-description" data-i18n="settings_hero_desc">Customize your OmniConv experience</p>
 </section>
 
 <section class="settings-area">
-    <div class="panel settings-panel">
+    <nav class="settings-menu" id="settingsMenu" aria-label="Settings" data-i18n-aria="settings_btn"></nav>
+    <div class="panel settings-panel" id="appearance">
         <h2 class="section-label" data-i18n="settings_appearance">Appearance</h2>
-        <div class="settings-row">
-            <div>
-                <strong data-i18n="settings_dark_mode">Dark Mode</strong>
-                <span class="settings-hint" data-i18n="settings_dark_mode_desc">Toggle dark or light interface theme</span>
-            </div>
-            <button type="button" class="btn btn-outline" id="themeBtn" data-i18n="settings_switch_theme">Switch Theme</button>
-        </div>
+        <label class="settings-row">
+            <strong data-i18n="settings_theme">Theme</strong>
+            <select class="settings-select" id="themeSelect">
+                <option value="system" data-i18n="theme_system">Same as the system</option>
+                <option value="light" data-i18n="theme_light">Light</option>
+                <option value="dark" data-i18n="theme_dark">Dark</option>
+            </select>
+        </label>
     </div>
 
-    <div class="panel settings-panel">
+    <div class="panel settings-panel" id="formats">
         <h2 class="section-label" data-i18n="settings_defaults">Default formats</h2>
-        <p class="settings-hint" data-i18n="settings_defaults_desc">The format selected right after you add a file</p>
-        <div id="defaultFormats"></div>
+        <details class="settings-more">
+            <summary data-i18n="settings_defaults_desc">The format selected right after you add a file</summary>
+            <div id="defaultFormats"></div>
+        </details>
     </div>
 
-    <div class="panel settings-panel">
+    <div class="panel settings-panel" id="network">
         <h2 class="section-label" data-i18n="settings_network">Phone and other devices</h2>
-        <div class="settings-row">
+        <div class="settings-row" id="networkRow">
             <div>
                 <strong data-i18n="settings_network_access">Access from the home network</strong>
                 <span class="settings-hint" data-i18n="settings_network_desc">Other devices need an access code</span>
@@ -75,7 +79,7 @@
         </div>
     </div>
 
-    <div class="panel settings-panel">
+    <div class="panel settings-panel" id="results">
         <h2 class="section-label" data-i18n="settings_results">Results</h2>
         <label class="settings-row">
             <span>
@@ -106,21 +110,14 @@
         </div>
     </div>
 
-    <div class="panel settings-panel">
+    <div class="panel settings-panel" id="models">
         <h2 class="section-label">LM Studio</h2>
         <p class="settings-state" id="lmStatus"></p>
         <ul class="settings-models" id="lmModels"></ul>
     </div>
 
-    <div class="panel settings-panel">
+    <div class="panel settings-panel" id="privacy">
         <h2 class="section-label" data-i18n="settings_privacy">Privacy & History</h2>
-        <div class="settings-row">
-            <div>
-                <strong data-i18n="settings_clear_history">Clear Local History</strong>
-                <span class="settings-hint" data-i18n="settings_clear_history_desc">Wipe recent downloads and conversions from this browser</span>
-            </div>
-            <button type="button" class="btn btn-ghost btn-danger" id="clearHistoryBtn" data-i18n="settings_clear_data">Clear Data</button>
-        </div>
         <div class="settings-row">
             <div>
                 <strong data-i18n="settings_clear_stats">Reset stats</strong>

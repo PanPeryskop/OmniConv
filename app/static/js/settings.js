@@ -1,6 +1,7 @@
 (() => {
     const $ = id => document.getElementById(id);
     let data = null;
+    let studio = null;
     let capabilities = null;
     const desktopFirefox = /Firefox\//.test(navigator.userAgent) && !/Android|Mobile|Tablet/.test(navigator.userAgent) && matchMedia('(any-pointer: fine)').matches;
 
@@ -46,8 +47,10 @@
         $('settingsRemoteNote').classList.toggle('hidden', data.local);
 
         renderExtensions();
+    }
 
-        const studio = data.lm_studio;
+    function renderModels() {
+        if (!studio) return;
         i18n.set($('lmStatus'), studio.online ? 'settings_lm_online' : 'settings_lm_offline');
         $('lmStatus').classList.toggle('is-on', studio.online);
         $('lmModels').replaceChildren(...studio.models.map(model => {
@@ -70,12 +73,14 @@
         $('extensionInstallRow').classList.toggle('hidden', !installable);
         $('extensionRow').classList.toggle('hidden', !known);
         if (installable) i18n.set($('extensionInstallHint'), 'settings_extension_install_desc', { version: data.extension_version });
+        renderMenu();
         if (!extensions) return;
         i18n.set($('extensionHint'), extensions.waiting ? 'settings_extension_waiting' : 'settings_extension_allowed');
         i18n.set($('extensionAction'), extensions.waiting ? 'settings_extension_allow' : 'settings_extension_forget');
     }
 
     function renderNetwork(state) {
+        $('networkRow').classList.toggle('hidden', !state.local);
         $('tailnetRow').classList.toggle('hidden', !state.tailnet);
         if (state.tailnet) {
             const { enabled, url } = state.tailnet;
@@ -88,6 +93,7 @@
     }
 
     $('retentionSelect').addEventListener('change', async e => {
+        if (Number(e.target.value) < data.retention_hours && !confirm(t('settings_retention_confirm', { hours: e.target.value }))) return renderServer();
         try {
             data = await OmniApi.post('/api/settings', { retention_hours: Number(e.target.value) });
             Toast.success(t('settings_saved'));
@@ -104,7 +110,7 @@
     });
     $('extensionAction').addEventListener('click', async () => {
         try {
-            data = await OmniApi.post('/api/settings/extensions', { allow: data.extensions.waiting });
+            data = await OmniApi.post('/api/settings/extensions', data.extensions.waiting ? { allow: true } : {});
             Toast.success(t('settings_saved'));
         } catch (error) {
             Toast.error(error.message);
@@ -141,11 +147,7 @@
         if (confirm(t('search_model_ask', { size: OmniSpeech.size(searchState.size) }))) downloadSearch(0);
     });
     $('networkOpen').addEventListener('click', () => openPhoneDialog());
-    $('themeBtn').addEventListener('click', toggleTheme);
-    $('clearHistoryBtn').addEventListener('click', () => clearStored('settings_clear_confirm', 'settings_cleared', () => {
-        localStorage.removeItem('omni_history');
-        localStorage.removeItem('omniconv_history');
-    }));
+    $('themeSelect').addEventListener('change', e => OmniTheme.choose(e.target.value));
     $('clearStatsBtn').addEventListener('click', () => clearStored('settings_clear_stats_confirm', 'settings_stats_cleared', () => OmniStats.clear()));
 
     $('clearAllBtn').addEventListener('click', async e => {
@@ -154,7 +156,6 @@
         button.disabled = true;
         try {
             await OmniApi.request('/api/data', { method: 'DELETE' });
-            ['omni_history', 'omniconv_history'].forEach(key => localStorage.removeItem(key));
             Object.keys(localStorage).filter(key => key.startsWith('pe-draft:')).forEach(key => localStorage.removeItem(key));
             window.indexedDB?.deleteDatabase('omniconv-pdf-editor');
             sessionStorage.clear();
@@ -168,11 +169,41 @@
         }
     });
 
+    function renderMenu() {
+        const panels = [...document.querySelectorAll('.settings-panel')].filter(panel => !panel.classList.contains('hidden'));
+        $('settingsMenu').replaceChildren(...panels.map(panel => {
+            const link = document.createElement('a');
+            link.href = `#${panel.id}`;
+            link.textContent = panel.querySelector('.section-label').textContent;
+            return link;
+        }));
+    }
+
+    function renderTheme() {
+        $('themeSelect').value = OmniTheme.chosen();
+    }
+
+    document.addEventListener('themechange', renderTheme);
+    renderTheme();
+    renderMenu();
     OmniNetwork.subscribe(renderNetwork);
+    document.addEventListener('extensionaccess', () => {
+        OmniApi.request('/api/settings').then(value => {
+            data = value;
+            renderServer();
+        }).catch(() => null);
+    });
     document.addEventListener('languagechange', () => {
         renderDefaults();
         renderServer();
+        renderModels();
+        renderMenu();
     });
+    i18n.set($('lmStatus'), 'settings_lm_checking');
+    OmniApi.request('/api/settings/models').then(value => {
+        studio = value;
+        renderModels();
+    }).catch(() => i18n.set($('lmStatus'), 'settings_lm_offline'));
     OmniNetwork.load().catch(() => null);
     OmniSpeech.search.status().then(found => {
         searchState = found;

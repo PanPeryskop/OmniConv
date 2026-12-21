@@ -1,8 +1,8 @@
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
-const { startApp, startFakeLm, check, FIXTURES } = require('./helpers');
-const { startFirefox, sleep } = require('./firefox');
+const { startApp, startFakeLm, check, FIXTURES, allowExtension } = require('./helpers');
+const { startFirefox, sleep, ORIGIN } = require('./firefox');
 
 const FACT = 'Latarnię zbudowali w 1867 roku dwaj bracia z Gdańska.';
 const FILLER = 'Wybrzeże jest zimą długie i ciche, a łodzie rybackie wypływają z portu przed świtem. '.repeat(6);
@@ -81,6 +81,9 @@ async function popup(fx, page) {
         const panel = await background(fx, article, 'sidebar.html');
         await panel.size(360, 760);
         await panel.until(() => document.querySelector('.subject-title')?.textContent === 'Latarnia morska');
+        await panel.until(() => /czeka na zgodę/.test(document.querySelector('#offlinePill:not([hidden])')?.textContent));
+        check(true, 'panel says that the extension waits for permission');
+        await allowExtension(app, ORIGIN);
         check(await panel.run(() => document.querySelectorAll('#suggestions .pill').length === 4 && document.querySelector('#send').disabled), 'panel offers example questions for the open page');
         await shot(panel, 'panel-1');
         await panel.run(() => {

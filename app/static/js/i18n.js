@@ -8,6 +8,7 @@ function escapeHtml(value) {
 }
 
 const LANGUAGES = ['en', 'pl', 'de'];
+const TOUCH = matchMedia('(hover: none) and (pointer: coarse)').matches;
 
 class I18n {
     constructor() {
@@ -29,6 +30,7 @@ class I18n {
     lookup(lang, key, vars) {
         const dict = translations?.[lang];
         if (!dict) return undefined;
+        if (TOUCH && dict[`${key}_touch`] !== undefined) return dict[`${key}_touch`];
         if (vars && typeof vars.count === 'number') {
             const rule = new Intl.PluralRules(lang).select(vars.count);
             if (dict[`${key}_${rule}`] !== undefined) return dict[`${key}_${rule}`];
@@ -99,13 +101,14 @@ class I18n {
                 el.textContent = this.t(key, vars);
                 return;
             }
-            if (!(key in dict)) return;
+            const text = this.lookup(lang, key);
+            if (text === undefined) return;
             if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
-                el.placeholder = dict[key];
+                el.placeholder = text;
             } else if (el.tagName === 'TITLE') {
-                document.title = dict[key];
+                document.title = text;
             } else {
-                el.innerHTML = dict[key];
+                el.innerHTML = text;
             }
         });
 
@@ -138,6 +141,13 @@ try {
 document.querySelectorAll('.lang-switch [data-lang]').forEach(button => {
     button.addEventListener('click', () => i18n.setLanguage(button.dataset.lang));
 });
+
+const SIZE_UNITS = [[1073741824, 'GB', 2], [1048576, 'MB', 1], [1024, 'KB', 1], [1, 'B', 0]];
+
+function formatBytes(bytes) {
+    const [size, unit, digits] = SIZE_UNITS.find(([size]) => bytes >= size) || SIZE_UNITS[3];
+    return `${(bytes / size).toLocaleString(i18n.currentLang, { maximumFractionDigits: digits })} ${unit}`;
+}
 
 function t(key, vars) {
     return i18n.t(key, vars);

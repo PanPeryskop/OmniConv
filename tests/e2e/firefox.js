@@ -153,4 +153,4 @@ async function startFirefox({ headless = true, settings = {}, prefs: extra = {},
     return { send, open, findTab, tabOf: tab, contexts, stop, logs, downloads, base, control: options };
 }
 
-module.exports = { startFirefox, sleep };
+module.exports = { ORIGIN: `moz-extension://${UUID}`, startFirefox, sleep };

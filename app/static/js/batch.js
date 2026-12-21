@@ -1,27 +1,34 @@
-(() => {
+const OmniBatch = (() => {
     const $ = id => document.getElementById(id);
     const MAX_FILES = 20;
     const PARALLEL = 2;
-    const ARCHIVE = /\.(zip|tar|tgz|tar\.gz|gz)$/i;
+    const LEVELS = ['small', 'medium', 'large'];
+    const PDF_LEVELS = { small: 'strong', medium: 'balanced', large: 'lossless' };
+    const RATIOS = { small: 0.25, medium: 0.5, large: 0.75 };
+    const MEGABYTE = 1048576;
+    const compressing = $('batchArea').dataset.mode === 'compress';
+    const COMPRESSIBLE = ['pdf', 'image', 'audio', 'video'];
     const GROUP_ORDER = ['pdf', 'word', 'slides', 'ebook', 'markdown', 'image', 'audio', 'video', 'other'];
     const STATUS_ICONS = {
         processing: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>',
         done: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
         error: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
     };
-    const state = { items: [], formats: {}, capabilities: null, running: false, stopped: false, collapsed: new Set(), nextId: 1 };
+    const state = { items: [], formats: {}, capabilities: null, running: false, stopped: false, collapsed: new Set(), nextId: 1, open: false, onClose: () => null };
 
     const ready = OmniApi.request('/api/capabilities').then(value => { state.capabilities = value; });
 
     function groupOf(name) {
         const extension = OmniFormats.extension(name);
-        return OmniFormats.GROUPS.find(group => state.capabilities[group].input.includes(extension)) || 'other';
+        const groups = compressing ? COMPRESSIBLE : OmniFormats.GROUPS;
+        return groups.find(group => state.capabilities[group].input.includes(extension)) || 'other';
     }
 
     function formatFor(group) {
         const capability = state.capabilities[group];
         if (!capability) return null;
         if (state.formats[group]) return state.formats[group];
+        if (compressing) return 'medium';
         const present = new Set(state.items.filter(item => item.group === group).map(item => OmniFormats.extension(item.name).replace('jpeg', 'jpg')));
         const preferred = OmniFormats.preferred(group, capability.output, capability.default);
         return [preferred, ...capability.popular].find(format => !present.has(format)) || preferred;
@@ -35,7 +42,22 @@
         state.items.push({ id: state.nextId++, status: 'waiting', progress: 0, error: null, group: groupOf(values.name), ...values });
     }
 
+    function open() {
+        state.open = true;
+        $('batchArea').classList.remove('hidden');
+    }
+
+    function addUploaded(entry) {
+        open();
+        ready.then(() => {
+            addItem({ name: entry.name, size: entry.size, fileId: entry.file_id });
+            render();
+        }).catch(error => Toast.error(error.message));
+    }
+
     async function addFiles(list) {
+        if (state.running) return Toast.info(t('intake_busy'));
+        open();
         try {
             await ready;
         } catch (error) {
@@ -44,7 +66,7 @@
         let left = 0;
         const unsupported = [];
         for (const file of list) {
-            if (ARCHIVE.test(file.name)) {
+            if (OmniIntake.isArchive(file.name)) {
                 left += await addArchive(file);
             } else if (groupOf(file.name) === 'other') {
                 unsupported.push(file.name);
@@ -56,7 +78,8 @@
         }
         if (unsupported.length) Toast.warning(t('batch_unsupported', { names: unsupported.slice(0, 3).join(', ') + (unsupported.length > 3 ? '…' : '') }));
         if (left) Toast.warning(t('batch_limit', { count: left, max: MAX_FILES }));
-        render();
+        if (state.items.length) render();
+        else clear();
     }
 
     async function addArchive(file) {
@@ -86,12 +109,11 @@
     function renderSelect(group) {
         const select = element('select', 'file-group-select');
         const { popular, output } = state.capabilities[group];
-        const add = (parent, format) => parent.append(new Option(OmniFormats.label(format), format));
-        popular.forEach(format => add(select, format));
-        output.filter(format => !popular.includes(format)).forEach(format => add(select, format));
+        if (compressing) select.append(...LEVELS.map(level => new Option(t(`level_${level}`), level)));
+        else [...new Set([...popular, ...output])].forEach(format => select.append(new Option(OmniFormats.label(format), format)));
         select.value = formatFor(group);
         select.disabled = state.running;
-        select.setAttribute('aria-label', t('batch_target_format', { group: t(`batch_group_${group}`) }));
+        select.setAttribute('aria-label', t(compressing ? 'batch_target_level' : 'batch_target_format', { group: t(`batch_group_${group}`) }));
         select.addEventListener('change', () => {
             state.formats[group] = select.value;
             state.items.filter(item => item.group === group && item.status === 'error').forEach(resetItem);
@@ -141,7 +163,7 @@
         note.className = `file-item-size ${item.status === 'error' ? 'is-error' : ''}`;
         note.textContent = item.status === 'error' ? item.error
             : item.status === 'processing' ? `${t(item.phase)} ${Math.round(item.progress)}%`
-            : item.status === 'done' ? `${item.result} · ${SizeSlider.formatSize(item.resultSize)}`
+            : item.status === 'done' ? [`${item.result} · ${compressing ? `${SizeSlider.formatSize(item.inputSize)} → ${SizeSlider.formatSize(item.resultSize)}` : SizeSlider.formatSize(item.resultSize)}`, OmniJobs.notes(item.notes)].filter(Boolean).join(' · ')
             : SizeSlider.formatSize(item.size);
         const status = row.querySelector('.file-item-status');
         status.className = `file-item-status ${item.status}`;
@@ -161,7 +183,8 @@
             remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
             remove.addEventListener('click', () => {
                 state.items = state.items.filter(other => other !== item);
-                render();
+                if (state.items.length) render();
+                else clear();
             });
             actions.append(remove);
         }
@@ -178,8 +201,6 @@
             return items.length ? [renderGroup(group, items)] : [];
         }));
         i18n.set($('queueCount'), 'batch_file_count', { count: state.items.length });
-        $('batchUploadZone').classList.toggle('hidden', state.items.length > 0);
-        $('batchQueue').classList.toggle('hidden', !state.items.length);
         $('addFilesBtn').classList.toggle('hidden', state.running || state.items.length >= MAX_FILES);
         $('clearAllBtn').classList.toggle('hidden', state.running);
         $('batchActions').classList.toggle('hidden', state.running || !waiting.length);
@@ -191,7 +212,7 @@
 
     function renderSummary(done, failed) {
         i18n.set($('batchHeading'), done.length ? 'all_done' : 'batch_failed_heading');
-        i18n.set($('batchCompleteText'), 'batch_complete_text', { done: done.length, count: state.items.length });
+        i18n.set($('batchCompleteText'), compressing ? 'batch_compressed_text' : 'batch_complete_text', { done: done.length, count: state.items.length });
         $('batchResultIcon').classList.toggle('is-error', !done.length);
         $('downloadAllBtn').classList.toggle('hidden', !done.length);
         $('downloadAllBtn').href = OmniJobs.zipUrl(done.map(item => item.jobId));
@@ -216,11 +237,16 @@
         renderProgress();
     }
 
+    function compression(item, level) {
+        const values = { file_id: item.fileId, target_size_mb: item.size * RATIOS[level] / MEGABYTE };
+        return item.group === 'pdf' ? { ...values, mode: PDF_LEVELS[level] } : values;
+    }
+
     async function convert(item) {
         const format = formatFor(item.group);
         item.status = 'processing';
         try {
-            if (OmniFormats.extension(item.name) === format) throw new AppError({ key: 'batch_same_format', vars: { format: OmniFormats.label(format) } });
+            if (!compressing && OmniFormats.extension(item.name) === format) throw new AppError({ key: 'batch_same_format', vars: { format: OmniFormats.label(format) } });
             if (!item.fileId) {
                 progress(item, 'uploading', 0);
                 item.controller = new AbortController();
@@ -231,14 +257,18 @@
                 item.fileId = uploaded.file_id;
             }
             if (state.stopped) throw new JobCancelled();
-            progress(item, 'conv_status_converting', 30);
-            const job = await OmniApi.post('/api/convert', { file_id: item.fileId, output_format: format }, 'err_conversion_failed');
+            const working = compressing ? 'status_compressing' : 'conv_status_converting';
+            progress(item, working, 30);
+            const job = compressing
+                ? await OmniApi.post('/api/compress', compression(item, format), 'err_compress_failed')
+                : await OmniApi.post('/api/convert', { file_id: item.fileId, output_format: format }, 'err_conversion_failed');
             item.jobId = job.job_id;
             OmniJobs.refresh();
-            const result = await OmniApi.waitForJob(job.job_id, (percent, queued) => progress(item, queued || 'conv_status_converting', 30 + percent * 0.7));
-            Object.assign(item, { status: 'done', result: result.filename, resultSize: result.output_size || 0 });
+            const result = await OmniApi.waitForJob(job.job_id, (percent, queued) => progress(item, queued?.key || working, 30 + percent * 0.7));
+            Object.assign(item, { status: 'done', result: result.filename, resultSize: result.output_size || 0, notes: result.notes, inputSize: result.input_size || item.size });
             OmniStats.record({
-                jobId: job.job_id, kind: 'conversion', from: OmniFormats.extension(item.name), to: OmniFormats.extensionOf(format),
+                jobId: job.job_id, kind: compressing ? 'compression' : 'conversion', from: OmniFormats.extension(item.name),
+                to: compressing ? OmniFormats.extension(result.filename) : OmniFormats.extensionOf(format),
                 inputSize: result.input_size, outputSize: result.output_size
             });
         } catch (error) {
@@ -255,7 +285,7 @@
     }
 
     async function speechReady(queue) {
-        if (!queue.some(item => formatFor(item.group).startsWith('speech-'))) return true;
+        if (compressing || !queue.some(item => formatFor(item.group).startsWith('speech-'))) return true;
         try {
             return await OmniSpeech.ready(percent => Toast.info(`${t('speech_model_loading')} ${percent}%`));
         } catch (error) {
@@ -281,11 +311,7 @@
         state.running = false;
         OmniJobs.refresh();
         render();
-        const done = state.items.filter(item => item.inRun && item.status === 'done').length;
-        const count = state.items.filter(item => item.inRun).length;
         if (state.stopped) Toast.info(t('err_cancelled'));
-        else if (done) Toast[done === count ? 'success' : 'warning'](t('batch_toast_done', { done, count }));
-        else Toast.error(t('batch_failed'));
     }
 
     function stop() {
@@ -299,28 +325,14 @@
 
     function clear() {
         state.items = [];
+        state.formats = {};
         state.collapsed.clear();
-        $('batchFileInput').value = '';
-        render();
+        state.open = false;
+        $('batchArea').classList.add('hidden');
+        state.onClose();
     }
 
-    document.addEventListener('dragover', e => {
-        e.preventDefault();
-        $('batchUploadZone').classList.add('dragging');
-    });
-    ['dragleave', 'drop'].forEach(name => document.addEventListener(name, e => {
-        e.preventDefault();
-        $('batchUploadZone').classList.remove('dragging');
-    }));
-    document.addEventListener('drop', e => {
-        if (!state.running && e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]);
-    });
-    $('batchFileInput').addEventListener('change', e => {
-        const files = [...e.target.files];
-        e.target.value = '';
-        addFiles(files);
-    });
-    $('addFilesBtn').addEventListener('click', () => $('batchFileInput').click());
+    $('addFilesBtn').addEventListener('click', () => $('fileInput').click());
     $('clearAllBtn').addEventListener('click', clear);
     $('batchAnother').addEventListener('click', clear);
     $('startBatchBtn').addEventListener('click', start);
@@ -328,4 +340,7 @@
     $('stopBatch').addEventListener('click', stop);
     window.addEventListener('beforeunload', e => { if (state.running) e.preventDefault(); });
     document.addEventListener('languagechange', () => { if (state.items.length) render(); });
+    OmniApi.keep(() => state.items.map(item => item.fileId));
+
+    return { add: addFiles, addUploaded, isOpen: () => state.open, onClose: action => { state.onClose = action; } };
 })();

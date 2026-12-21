@@ -1,4 +1,8 @@
 const OmniJobs = (() => {
+    function notes(found = []) {
+        return found.map(({ code, count }) => t(code, { count })).join(' ');
+    }
+
     const ACTIVE_POLL_MS = 1500;
     const BADGE_POLL_MS = 8000;
     const IDLE_POLL_MS = 30000;
@@ -137,14 +141,6 @@ const OmniJobs = (() => {
         return OmniApi.post(`/api/jobs/${encodeURIComponent(jobId)}/open`);
     }
 
-    function formatBytes(bytes) {
-        if (!bytes) return '';
-        if (bytes < 1024) return `${bytes} B`;
-        if (bytes < 1048576) return `${(bytes / 1024).toFixed(0)} KB`;
-        if (bytes < 1073741824) return `${(bytes / 1048576).toFixed(1)} MB`;
-        return `${(bytes / 1073741824).toFixed(2)} GB`;
-    }
-
     function relative(targetSeconds) {
         const diff = targetSeconds * 1000 - (Date.now() + state.serverOffset);
         const abs = Math.abs(diff);
@@ -180,7 +176,7 @@ const OmniJobs = (() => {
         if (job.status === 'completed') {
             if (job.dst === 'cards') return t(job.deck_id ? 'jobs_deck_ready' : 'jobs_deck_gone');
             if (!job.file_available) return t('jobs_file_missing');
-            return [formatBytes(job.output_size), t('jobs_expires', { time: relative(job.expires_at) })].filter(Boolean).join(' · ');
+            return [job.output_size && formatBytes(job.output_size), t('jobs_expires', { time: relative(job.expires_at) })].filter(Boolean).join(' · ');
         }
         if (job.status === 'cancelled') return t('jobs_status_cancelled');
         const fallback = job.error || t('jobs_status_failed');
@@ -201,6 +197,7 @@ const OmniJobs = (() => {
         if (job.source_files?.length) {
             out.push(iconLink(`/pdf?file=${job.source_files.map(encodeURIComponent).join(',')}&tool=${encodeURIComponent(job.dst)}`, 'reopen', 'jobs_reopen'));
         }
+        if (job.url && job.status !== 'running') out.push(iconLink(`/youtube?url=${encodeURIComponent(job.url)}`, 'reopen', 'jobs_again'));
         if (job.status === 'completed' && job.file_available) {
             out.push(`<a class="job-action primary" href="/api/jobs/${encodeURIComponent(job.id)}/download" title="${escapeHtml(t('jobs_download'))}" aria-label="${escapeHtml(t('jobs_download'))}">${svg(ACTION_ICONS.download)}</a>`);
         }
@@ -293,5 +290,5 @@ const OmniJobs = (() => {
         refresh();
     });
 
-    return { refresh, subscribe, remove, zipUrl, showNextSteps, takeHandoff };
+    return { notes, refresh, subscribe, remove, zipUrl, showNextSteps, takeHandoff };
 })();

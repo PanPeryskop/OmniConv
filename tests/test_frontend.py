@@ -10,7 +10,7 @@ TEMPLATES = ROOT / 'app' / 'templates'
 LANGUAGES = ('en', 'pl', 'de')
 SERVER_ONLY_CODES = {'err_access_code', 'err_access_host', 'err_access_origin', 'err_access_lan_off'}
 PLURAL = re.compile(r'_(one|few|many|other)$')
-PAGES = ('/', '/batch', '/compress', '/youtube', '/sharepoint', '/pdf', '/chat', '/anki', '/jobs', '/dashboard', '/settings', '/about', '/api/docs')
+PAGES = ('/', '/compress', '/youtube', '/sharepoint', '/pdf', '/chat', '/anki', '/jobs', '/dashboard', '/settings', '/about', '/api/docs')
 
 
 def read(path):
@@ -85,11 +85,19 @@ class PageTest(unittest.TestCase):
     def test_static_files_exist(self):
         for page in PAGES:
             html = self.client.get(page).get_data(as_text=True)
-            for path in set(re.findall(r'(?:src|href)="(/static/[^"\'?]+)"', html)):
+            for path in set(re.findall(r'(?:src|href)="(/static/[^"\']+)"', html)):
                 with self.subTest(page=page, path=path):
                     response = self.client.get(path)
                     self.assertEqual(response.status_code, 200)
                     response.close()
+
+    def test_every_language_file_is_served(self):
+        found = re.findall(r'(?:pl|de): "(/static/js/i18n/[^"]+)"', self.client.get('/').get_data(as_text=True))
+        self.assertEqual(len(found), 2)
+        for path in found:
+            response = self.client.get(path)
+            self.assertEqual((response.status_code, response.mimetype), (200, 'text/javascript'))
+            response.close()
 
     def test_inline_handlers_have_functions(self):
         scripts = ''.join(read(path) for path in own_scripts()) + ''.join(read(path) for path in TEMPLATES.rglob('*.html'))

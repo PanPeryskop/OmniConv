@@ -21,7 +21,7 @@
 }
 
 .btn-sm {
-    padding: var(--space-2);
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-sm);
 }
 
@@ -81,17 +81,11 @@
 }
 
 .file-group-select option {
-    background-color: #1e1e1e;
+    background-color: var(--bg-primary);
     color: var(--text-primary);
     padding: 8px;
 }
 
-@media (prefers-color-scheme: dark) {
-    .file-group-select option {
-        background-color: #1e1e1e;
-        color: #ffffff;
-    }
-}
 
 .file-group-header:hover {
     background: var(--surface-glass-active);

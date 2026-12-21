@@ -1,7 +1,7 @@
 I18n.extend('en', {
-    chat_page_title: 'Ask a Document - OmniConv',
-    chat_hero_title: 'Ask a <span class="hero-heading-accent">Document</span>',
-    chat_hero_desc: 'Answers come only from your files, with the place they were found in.',
+    chat_page_title: 'Library - OmniConv',
+    chat_hero_title: 'Library',
+    chat_hero_desc: 'Ask your documents. Answers come only from your files, with the place they were found in.',
     chat_reading: 'Reading the file...',
     chat_add_file: 'Add a file',
     chat_examples: 'Example questions',
@@ -79,9 +79,9 @@ I18n.extend('en', {
 });
 
 I18n.extend('pl', {
-    chat_page_title: 'Zapytaj dokument - OmniConv',
-    chat_hero_title: 'Zapytaj <span class="hero-heading-accent">dokument</span>',
-    chat_hero_desc: 'Odpowiedzi pochodzą tylko z Twoich plików i pokazują miejsce, z którego są wzięte.',
+    chat_page_title: 'Biblioteka - OmniConv',
+    chat_hero_title: 'Biblioteka',
+    chat_hero_desc: 'Pytaj swoje dokumenty. Odpowiedzi pochodzą tylko z Twoich plików i pokazują miejsce w tekście.',
     chat_reading: 'Czytam plik...',
     chat_add_file: 'Dodaj plik',
     chat_examples: 'Przykładowe pytania',
@@ -165,9 +165,9 @@ I18n.extend('pl', {
 });
 
 I18n.extend('de', {
-    chat_page_title: 'Frag dein Dokument - OmniConv',
-    chat_hero_title: 'Frag dein <span class="hero-heading-accent">Dokument</span>',
-    chat_hero_desc: 'Die Antworten stammen nur aus deinen Dateien und zeigen die gefundene Stelle.',
+    chat_page_title: 'Bibliothek - OmniConv',
+    chat_hero_title: 'Bibliothek',
+    chat_hero_desc: 'Frag deine Dokumente. Die Antworten stammen nur aus deinen Dateien und zeigen die Stelle im Text.',
     chat_reading: 'Datei wird gelesen...',
     chat_add_file: 'Datei hinzufügen',
     chat_examples: 'Beispielfragen',

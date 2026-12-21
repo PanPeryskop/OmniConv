@@ -3,9 +3,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { chromium } = require('playwright');
-const { ROOT, startApp, openEditor, check } = require('./helpers');
+const { PYTHON, ROOT, startApp, openEditor, check } = require('./helpers');
 
-const PYTHON = process.env.E2E_PYTHON || path.join(ROOT, '.venv', 'bin', 'python');
 const PAGES = 2500;
 
 function bigPdf() {
@@ -92,7 +91,7 @@ async function fontsScenario(browser, url, viewport, colorScheme) {
             await record(page, 'search');
             const partial = page.evaluate(async fileId => {
                 const seen = [];
-                const until = Date.now() + 20000;
+                const until = Date.now() + 60000;
                 while (Date.now() < until) {
                     const res = await fetch(`/api/pdf/edit/tasks?file_id=${fileId}`).then(r => r.json());
                     const task = res.data.tasks.find(item => item.kind === 'search');

@@ -25,6 +25,7 @@ const OmniApi = (() => {
     const POLL_MS = 1500;
     const FIRST_POLL_MS = 300;
     const MAX_FAILED_POLLS = 20;
+    const KEEP_MS = 10 * 60 * 1000;
     const TYPE_KEYS = {
         NotFoundError: 'err_file_missing',
         NoFileError: 'err_no_file',
@@ -53,18 +54,20 @@ const OmniApi = (() => {
         });
     }
 
-    async function request(path, { method = 'GET', body, fallbackKey } = {}) {
+    async function request(path, { method = 'GET', body, fallbackKey, signal } = {}) {
         let response;
         let data;
         try {
             response = await fetch(path, {
                 method,
+                signal,
                 cache: 'no-store',
                 headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
                 body: body === undefined ? undefined : JSON.stringify(body)
             });
             data = await response.json();
         } catch (e) {
+            if (signal?.aborted) throw new JobCancelled();
             throw new AppError({ key: 'err_connection' });
         }
         if (!data.success) throw toError(data.error, fallbackKey);
@@ -123,7 +126,7 @@ const OmniApi = (() => {
                     if (data.status === 'failed') {
                         return settle(reject, toError({ code: data.error_code, message: data.error }, 'err_conversion_failed'));
                     }
-                    onProgress?.(data.progress || 0, data.waiting ? 'status_queued' : undefined);
+                    onProgress?.(data.progress || 0, data.waiting ? { key: data.queue_position ? 'status_queue_position' : 'status_queued', vars: { position: data.queue_position } } : undefined);
                 } catch (error) {
                     failures += 1;
                     if (error.key !== 'err_connection' || failures >= MAX_FAILED_POLLS) return settle(reject, error);
@@ -141,9 +144,30 @@ const OmniApi = (() => {
         });
     }
 
+    function keep(fileIds) {
+        setInterval(() => {
+            new Set(fileIds().filter(Boolean)).forEach(id => {
+                request(`/api/files/${encodeURIComponent(id)}/touch`, { method: 'POST' }).catch(() => null);
+            });
+        }, KEEP_MS);
+    }
+
+    async function uploadLink(url, signal) {
+        const requestId = [...crypto.getRandomValues(new Uint32Array(4))].map(number => number.toString(36)).join('');
+        const stop = () => request('/api/upload-url/cancel', { method: 'POST', body: { request_id: requestId } }).catch(() => null);
+        signal.addEventListener('abort', stop);
+        try {
+            return await request('/api/upload-url', { method: 'POST', body: { url, request_id: requestId }, fallbackKey: 'err_url_failed', signal });
+        } finally {
+            signal.removeEventListener('abort', stop);
+        }
+    }
+
     return {
         request,
         upload,
+        uploadLink,
+        keep,
         waitForJob,
         post: (path, body, fallbackKey) => request(path, { method: 'POST', body: body || {}, fallbackKey }),
         cancel: jobId => request(`/api/cancel/${jobId}`, { method: 'POST', body: {} }).catch(() => null)
