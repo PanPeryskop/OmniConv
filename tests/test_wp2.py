@@ -75,11 +75,13 @@ class Wp2Test(unittest.TestCase):
 
     def test_preview_reports_stages_boxes_and_progress(self):
         path = scan_file()
-        with mock.patch.object(pdf_scan, 'ocr_steps', lambda: FakeSteps()):
+        gate = threading.Event()
+        with mock.patch.object(pdf_scan, 'ocr_steps', lambda: FakeSteps(gate=gate)):
             pending = self.preview(path)
             self.assertTrue(pending['ocr_pending'])
             task_id = pending['task_id']
             self.assertEqual(self.preview(path)['task_id'], task_id)
+            gate.set()
             wait_idle()
             layout = self.preview(path)
         self.assertIn('Line 1', ' '.join(s['t'] for b in layout['blocks'] for line in b['lines'] for s in line['spans']))
