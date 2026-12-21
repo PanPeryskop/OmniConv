@@ -63,9 +63,9 @@ function setTab(name) {
 }
 
 async function checkServer() {
-    const ok = await OC.ping();
-    $("offlinePill").hidden = ok;
-    return ok;
+    state.problem = await OC.ping();
+    UI.showServerState($("offlinePill"), state.problem);
+    return !state.problem;
 }
 
 function currentMediaUrl() {
@@ -159,11 +159,19 @@ function setThumb(src) {
     if (img.getAttribute("src") !== src) img.src = src;
 }
 
-function showOffline() {
+function showOffline(problem) {
     $("mediaMain").hidden = true;
     $("mediaEmpty").hidden = true;
     $("mediaOffline").hidden = false;
-    $("offlineUrl").textContent = OC.normalizeServer(state.settings.serverUrl);
+    $("offlineTitle").textContent = OC.t(problem.denied ? "deniedTitle" : "offlineTitle");
+    $("offlineUrl").textContent = problem.denied ? problem.message : OC.normalizeServer(state.settings.serverUrl);
+}
+
+function askBeforeChecking() {
+    $("mediaMain").hidden = true;
+    $("mediaOffline").hidden = true;
+    $("mediaAsk").hidden = false;
+    $("askHost").textContent = hostOf(state.url);
 }
 
 function setupMedia() {
@@ -177,7 +185,8 @@ function setupMedia() {
     if (state.yt && !state.yt.video && state.yt.playlist) state.ytMode = "playlist";
     $("ytSwitch").hidden = !both;
     syncSwitch();
-    loadInfo(false);
+    if (state.sp || state.yt || OC.isMediaSite(state.url)) loadInfo(false);
+    else askBeforeChecking();
 }
 
 function syncSwitch() {
@@ -194,6 +203,7 @@ async function loadInfo(force) {
     state.info = null;
     $("mediaOffline").hidden = true;
     $("mediaEmpty").hidden = true;
+    $("mediaAsk").hidden = true;
     $("mediaMain").hidden = false;
     $("infoError").hidden = true;
     $("infoOpenApp").hidden = true;
@@ -224,7 +234,7 @@ async function loadInfo(force) {
         else renderInfo(info, url);
     } catch (e) {
         if (token !== state.loadToken) return;
-        const nothingHere = !e.offline && !state.sp && !state.yt && !e.platform && (OC.NO_MEDIA_ERRORS.includes(e.category) || !(await pageHasMedia()));
+        const nothingHere = !e.offline && !e.denied && !state.sp && !state.yt && !e.platform && (OC.NO_MEDIA_ERRORS.includes(e.category) || !(await pageHasMedia()));
         if (token !== state.loadToken) return;
         if (nothingHere) {
             $("mediaMain").hidden = true;
@@ -237,7 +247,7 @@ async function loadInfo(force) {
         }
         $("mediaCard").className = "card";
         if (!provisionalThumb) setThumb(null);
-        if (e.offline) return showOffline();
+        if (e.offline || e.denied) return showOffline(e);
         $("mediaTitle").textContent = knownTitle || state.tab.title || url;
         $("mediaSub").textContent = hostOf(url);
         $("infoErrorText").textContent = state.sp && e.category === "auth" ? OC.t("errSharePointAuth") : OC.mediaErrorText(e.category, e.message);
@@ -710,9 +720,10 @@ function bind() {
     $("offlineRetry").addEventListener("click", async () => {
         const ok = await checkServer();
         if (ok) loadInfo(true);
-        else UI.toast(OC.t("statusOffline"), "error");
+        else UI.toast(state.problem.denied ? state.problem.message : OC.t("statusOffline"), "error");
     });
     $("infoRetry").addEventListener("click", () => loadInfo(true));
+    $("checkPage").addEventListener("click", () => loadInfo(false));
     $("downloadBtn").addEventListener("click", startDownload);
     $("convertBtn").addEventListener("click", () => startConvert("convert"));
     $("ocrBtn").addEventListener("click", () => startConvert("ocr"));

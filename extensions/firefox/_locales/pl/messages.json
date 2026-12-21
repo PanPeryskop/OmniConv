@@ -446,9 +446,6 @@
   "pageSharepoint": {
     "message": "SharePoint"
   },
-  "pageBatch": {
-    "message": "Wiele plików"
-  },
   "pageCompress": {
     "message": "Kompresja"
   },
@@ -504,7 +501,7 @@
     "message": "Dostęp z innych urządzeń jest wyłączony. Włącz go w OmniConv pod przyciskiem „Telefon”."
   },
   "errAccessExtension": {
-    "message": "OmniConv nie zna jeszcze tego dodatku. Otwórz OmniConv, wejdź w Ustawienia i zezwól mu tam."
+    "message": "OmniConv nie zna jeszcze tego dodatku. Zezwól mu na komputerze, na którym działa OmniConv: otwórz tam stronę OmniConv i kliknij „Zezwól”. Możesz też wpisać kod dostępu w opcjach dodatku."
   },
   "optAccessCode": {
     "message": "Kod dostępu"
@@ -778,5 +775,14 @@
   },
   "askKind_video": {
     "message": "Film, z napisów"
+  },
+  "deniedTitle": {
+    "message": "Dodatek czeka na zgodę"
+  },
+  "checkPageText": {
+    "message": "OmniConv otworzy tę stronę i poszuka na niej wideo."
+  },
+  "checkPageButton": {
+    "message": "Szukaj wideo"
   }
 }

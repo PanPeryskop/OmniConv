@@ -20,9 +20,10 @@ async function testServer() {
     const url = OC.normalizeServer($("serverUrl").value);
     result.className = "test-result";
     result.textContent = OC.t("statusChecking");
-    const ok = await OC.ping(url);
+    const problem = await OC.ping(url);
+    const ok = !problem;
     result.className = `test-result ${ok ? "ok" : "bad"}`;
-    result.textContent = ok ? OC.t("optTestOk", [url]) : OC.t("optTestFail", [url]);
+    result.textContent = ok ? OC.t("optTestOk", [url]) : problem.denied ? problem.message : OC.t("optTestFail", [url]);
 }
 
 async function renderShortcuts() {

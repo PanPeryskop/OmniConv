@@ -446,9 +446,6 @@
   "pageSharepoint": {
     "message": "SharePoint"
   },
-  "pageBatch": {
-    "message": "Stapel"
-  },
   "pageCompress": {
     "message": "Komprimieren"
   },
@@ -504,7 +501,7 @@
     "message": "Der Zugriff von anderen Geräten ist in OmniConv aus. Schalte ihn dort unter „Handy“ ein."
   },
   "errAccessExtension": {
-    "message": "OmniConv kennt diese Erweiterung noch nicht. Öffne OmniConv, geh in die Einstellungen und erlaube sie dort."
+    "message": "OmniConv kennt dieses Add-on noch nicht. Erlaube es auf dem Computer, auf dem OmniConv läuft: Öffne dort die OmniConv-Seite und klicke auf „Erlauben“. Du kannst auch den Zugangscode in den Add-on-Einstellungen eingeben."
   },
   "optAccessCode": {
     "message": "Zugangscode"
@@ -778,5 +775,14 @@
   },
   "askKind_video": {
     "message": "Video, aus Untertiteln"
+  },
+  "deniedTitle": {
+    "message": "Die Erweiterung wartet auf Erlaubnis"
+  },
+  "checkPageText": {
+    "message": "OmniConv öffnet diese Seite und sucht dort nach Videos."
+  },
+  "checkPageButton": {
+    "message": "Videos suchen"
   }
 }

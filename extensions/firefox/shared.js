@@ -56,7 +56,6 @@ const OC = (() => {
         { path: "/", key: "pageConvert", icon: "home" },
         { path: "/youtube", key: "pageMedia", icon: "web" },
         { path: "/sharepoint", key: "pageSharepoint", icon: "cloud" },
-        { path: "/batch", key: "pageBatch", icon: "grid" },
         { path: "/compress", key: "pageCompress", icon: "shrink" },
         { path: "/pdf", key: "pagePdf", icon: "pdf" },
         { path: "/chat", key: "pageChat", icon: "chat" },
@@ -225,6 +224,7 @@ const OC = (() => {
             const code = err && err.code;
             const message = (typeof err === "string" ? err : err && err.message) || `HTTP ${res.status}`;
             throw codeError({ code, message }, {
+                denied: String(code || "").startsWith("err_access_"),
                 status: res.status,
                 retryable: !(data && data.retry_possible === false),
                 category: data && data.category,
@@ -241,10 +241,10 @@ const OC = (() => {
     async function ping(server) {
         try {
             await api("/api/capabilities", { timeout: 3000, server });
-            return true;
-        } catch {
-            return false;
+        } catch (error) {
+            return error;
         }
+        return api("/api/access", { method: "POST", timeout: 3000, server }).then(() => null, error => (error.denied ? error : null));
     }
 
     function isPrivateChannel(server) {

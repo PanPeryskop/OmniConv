@@ -34,9 +34,16 @@
                 <p data-i18n="emptyNoPageText"></p>
             </div>
 
+            <div class="empty" id="mediaAsk" hidden>
+                <div class="big-icon" data-icon="globe" data-size="22"></div>
+                <h3 id="askHost"></h3>
+                <p data-i18n="checkPageText"></p>
+                <button class="btn primary small" id="checkPage" type="button"><span data-icon="download" data-size="14"></span><span data-i18n="checkPageButton"></span></button>
+            </div>
+
             <div class="empty offline" id="mediaOffline" hidden>
                 <div class="big-icon" data-icon="offline" data-size="22"></div>
-                <h3 data-i18n="offlineTitle"></h3>
+                <h3 id="offlineTitle"></h3>
                 <p><code id="offlineUrl"></code></p>
                 <div class="row">
                     <button class="btn primary small" id="offlineRetry" type="button"><span data-icon="retry" data-size="14"></span><span data-i18n="btnRetry"></span></button>

@@ -403,7 +403,7 @@ async function takeRequest() {
 }
 
 async function checkServer() {
-    $("offlinePill").hidden = await OC.ping();
+    UI.showServerState($("offlinePill"), await OC.ping());
 }
 
 async function restore() {

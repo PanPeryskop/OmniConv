@@ -722,9 +722,7 @@ async function openApp(url, page) {
 }
 
 async function notifyError(message) {
-    const settings = await OC.getSettings();
-    if (!settings.notifications) return;
-    browser.notifications.create({ type: "basic", title: OC.t("ntfErrorTitle"), message });
+    await browser.notifications.create({ type: "basic", title: OC.t("ntfErrorTitle"), message }).catch(() => null);
 }
 
 function mediaUrlFromInfo(info) {

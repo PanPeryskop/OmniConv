@@ -446,9 +446,6 @@
   "pageSharepoint": {
     "message": "SharePoint"
   },
-  "pageBatch": {
-    "message": "Batch"
-  },
   "pageCompress": {
     "message": "Compress"
   },
@@ -504,7 +501,7 @@
     "message": "Access from other devices is turned off in OmniConv. Turn it on there under \"Phone\"."
   },
   "errAccessExtension": {
-    "message": "OmniConv does not know this extension yet. Open OmniConv, go to Settings and allow it there."
+    "message": "OmniConv does not know this add-on yet. Allow it on the computer running OmniConv: open the OmniConv page there and click “Allow”. You can also enter the access code in the add-on options."
   },
   "optAccessCode": {
     "message": "Access code"
@@ -778,5 +775,14 @@
   },
   "askKind_video": {
     "message": "Video, from captions"
+  },
+  "deniedTitle": {
+    "message": "The extension is waiting for permission"
+  },
+  "checkPageText": {
+    "message": "OmniConv will open this page and look for videos on it."
+  },
+  "checkPageButton": {
+    "message": "Find videos"
   }
 }

@@ -106,5 +106,12 @@ const UI = (() => {
         toastTimer = setTimeout(() => { el.className = `toast ${kind}`; }, 2200);
     }
 
-    return { icon, renderIcons, h, toast };
+    function showServerState(pill, problem) {
+        pill.hidden = !problem;
+        if (!problem) return;
+        pill.title = problem.message;
+        pill.querySelector("span:last-child").textContent = OC.t(problem.denied ? "deniedTitle" : "statusOffline");
+    }
+
+    return { icon, renderIcons, h, toast, showServerState };
 })();
