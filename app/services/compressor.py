@@ -32,6 +32,11 @@ class BaseCompressor:
         self.progress_callback = progress_callback
         self.is_cancelled = False
         self.info: Dict[str, Any] = {}
+        self.notes: List[Dict[str, Any]] = []
+
+    def note(self, code: str, count: int):
+        if count > 0:
+            self.notes.append({'code': code, 'count': count})
 
     def report_progress(self, progress: int):
         if self.progress_callback:
@@ -104,6 +109,8 @@ class VideoCompressor(BaseCompressor):
         if os.path.getsize(output_path) >= original:
             return self.keep_original(input_path, output_path, output_path)
         self.info['target_reached'] = os.path.getsize(output_path) <= target * 1.01
+        self.note('note_audio_tracks', len(media['audios']) - 1)
+        self.note('note_subtitles', len(media['subtitles']))
         self.report_progress(100)
         return output_path
 
@@ -212,6 +219,10 @@ class ScaledFrames:
         return getattr(self.frame, name)
 
 
+SCALE_RESERVE = 1.2
+CLOSE_ENOUGH = 0.95
+
+
 class ImageCompressor(BaseCompressor):
     SUPPORTED_FORMATS = {'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'tif', 'webp', 'ico', 'heic', 'heif'}
     FORMATS = {'auto', 'jpg', 'png', 'webp'}
@@ -256,14 +267,18 @@ class ImageCompressor(BaseCompressor):
         base = flatten(image) if fmt == 'jpg' or not transparent else image.convert('RGBA')
         extra = {'icc_profile': profile} if profile else {}
         smallest = None
+        fitting = 1.0
         for step, scale in enumerate(self.SCALES):
             if self.is_cancelled:
                 return None
+            if scale > fitting and scale != self.SCALES[-1]:
+                continue
             picture = base if scale == 1.0 else base.resize(
                 (max(1, int(base.width * scale)), max(1, int(base.height * scale))), Image.Resampling.LANCZOS)
             data = self._best_png(picture, target) if fmt == 'png' else self._best_lossy(picture, fmt, target, extra)
             if smallest is None or len(data) < len(smallest):
                 smallest = data
+            fitting = scale * (target / len(data)) ** 0.5 * SCALE_RESERVE
             self.report_progress(20 + int((step + 1) / len(self.SCALES) * 75))
             if len(smallest) <= target:
                 break
@@ -282,6 +297,8 @@ class ImageCompressor(BaseCompressor):
             data = self._encode(image, fmt, middle, extra)
             if len(data) <= target:
                 fitting, low = data, middle + 1
+                if len(data) >= target * CLOSE_ENOUGH:
+                    break
             else:
                 high = middle - 1
         return fitting or smallest

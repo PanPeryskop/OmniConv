@@ -16,6 +16,7 @@ from typing import Optional, Dict, Any, List, Tuple
 from . import pdf_text
 from .converter import BaseConverter
 from ..utils.exceptions import OCRError
+from ..utils.xml_lock import one_at_a_time
 from .llm import LLMService
 
 logger = logging.getLogger(__name__)
@@ -489,12 +490,9 @@ class OCRService(BaseConverter):
             )
         elif output_format == 'html':
             theme = 'a DARK theme (background #1a1a1a, text #e0e0e0)' if options.get('ocr_theme') == 'dark' else 'a LIGHT theme (white background, dark text)'
-            css_limit = ''
-            if options.get('css_limit_enabled'):
-                css_limit = f" Keep the CSS under about {int(options.get('css_limit_value', 1000))} characters."
             prompt = (
                 "Transcribe the content of this image into clean, semantic HTML5 (h1, h2, p, ul, table...). "
-                f"Add one small <style> block for {theme}.{css_limit} "
+                f"Add one small <style> block for {theme}. "
                 "Do not embed images. Output ONLY the raw HTML."
             )
         try:
@@ -542,7 +540,10 @@ class OCRService(BaseConverter):
             fixed = self.llm.correct_text(text, output_format) if text.strip() else text
             if fixed is None:
                 self.correction_failures += 1
-            corrected.append(text if fixed is None else fixed)
+            if output_format == 'html':
+                corrected.append(self._plain_fragment(text) if fixed is None else self._strip_fences(fixed))
+            else:
+                corrected.append(text if fixed is None else fixed)
             self.report_progress(start + int((i + 1) / len(texts) * (end - start)))
         return corrected
 
@@ -554,8 +555,7 @@ class OCRService(BaseConverter):
 
     def _recognize_document(self, input_path: str, output_format: str, options: Dict[str, Any]) -> List[str]:
         engine, correct = self._resolve_engine(options)
-        correct_pages = correct and output_format != 'html'
-        ocr_end = 60 if correct_pages else 90
+        ocr_end = 60 if correct else 90
         temp_dir = tempfile.mkdtemp(prefix='ocr_')
         texts = []
         try:
@@ -566,12 +566,12 @@ class OCRService(BaseConverter):
                 self.report_progress(5 + int((i + 1) / total * (ocr_end - 5)))
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)
-        if correct_pages and texts:
+        if correct and texts:
             texts = self._correct_pages(texts, output_format, ocr_end, 90)
             if self.is_cancelled:
                 return []
         self.info = {'engine': engine, 'correction': correct, 'pages': len(texts)}
-        self._report_correction(correct_pages, len(texts))
+        self._report_correction(correct, len(texts))
         if engine == 'rapid':
             self.info.update({'quality': self.rapid_quality, 'script': self.rapid_script})
         if not any(t.strip() for t in texts):
@@ -614,6 +614,10 @@ class OCRService(BaseConverter):
             shutil.rmtree(temp_dir, ignore_errors=True)
         return found
 
+    @staticmethod
+    def _plain_fragment(text: str) -> str:
+        return ''.join(f'<p>{html.escape(p).replace(chr(10), "<br>")}</p>' for p in text.split('\n\n') if p.strip())
+
     def _html_document(self, pages: List[str], options: Dict[str, Any], engine_html: bool) -> str:
         dark = options.get('ocr_theme') == 'dark'
         if engine_html:
@@ -623,13 +627,13 @@ class OCRService(BaseConverter):
                 styles.extend(re.findall(r'<style[^>]*>(.*?)</style>', page, flags=re.S | re.I))
                 body = re.search(r'<body[^>]*>(.*?)</body>', page, flags=re.S | re.I)
                 content = body.group(1) if body else re.sub(r'</?(html|head|body)[^>]*>|<!DOCTYPE[^>]*>|<style[^>]*>.*?</style>|<title>.*?</title>|<meta[^>]*>', '', page, flags=re.S | re.I)
+                content = re.sub(r'<script\b.*?</script\s*>', '', content, flags=re.S | re.I)
                 bodies.append(f'<section class="page">{content.strip()}</section>')
             style = styles[0] if styles else ''
         else:
             bodies = []
             for page in pages:
-                paragraphs = ''.join(f'<p>{html.escape(p).replace(chr(10), "<br>")}</p>' for p in page.split('\n\n') if p.strip())
-                bodies.append(f'<section class="page">{paragraphs}</section>')
+                bodies.append(f'<section class="page">{self._plain_fragment(page)}</section>')
             style = ''
         base_style = (
             f"body{{font-family:system-ui,sans-serif;max-width:820px;margin:40px auto;padding:0 20px;line-height:1.6;"
@@ -641,6 +645,7 @@ class OCRService(BaseConverter):
             f'<style>{base_style}{style}</style></head><body>{"".join(bodies)}</body></html>'
         )
 
+    @one_at_a_time
     def _write_docx(self, pages: List[str], output_path: str):
         from docx import Document
         from docx.enum.text import WD_BREAK
@@ -764,18 +769,12 @@ class OCRService(BaseConverter):
         pages = self._recognize_document(input_path, output_format, options)
         if self.is_cancelled:
             return None
-        engine, correct = self.info.get('engine'), self.info.get('correction')
+        engine, requested = self.info.get('engine'), bool(options.get('use_llm'))
 
         if output_format == 'docx':
             self._write_docx(pages, output_path)
         elif output_format == 'html':
-            if engine in ('qwen',):
-                content = self._html_document(pages, options, engine_html=True)
-            elif correct:
-                css_limit = int(options.get('css_limit_value', 1000)) if options.get('css_limit_enabled') else None
-                content = self._strip_fences(self.llm.generate_html('\n\n'.join(pages), options.get('ocr_theme', 'light'), css_limit))
-            else:
-                content = self._html_document(pages, options, engine_html=False)
+            content = self._html_document(pages, options, engine_html=engine == 'qwen' or requested)
             with open(output_path, 'w', encoding='utf-8') as f:
                 f.write(content)
         else:

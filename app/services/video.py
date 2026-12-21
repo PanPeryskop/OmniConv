@@ -21,7 +21,11 @@ COPY_AUDIO = {
     'avi': {'mp3', 'ac3', 'pcm_s16le'},
 }
 MUXERS = {'mp4': 'mp4', 'mov': 'mov', 'mkv': 'matroska', 'webm': 'webm', 'avi': 'avi'}
+PICTURE_SUBTITLES = {'hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle', 'dvb_teletext', 'xsub'}
+SUBTITLE_CODECS = {'mp4': 'mov_text', 'mov': 'mov_text', 'webm': 'webvtt', 'mkv': 'copy'}
 PRESETS = ('ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow')
+GRAPHICS = 'graphics'
+GRAPHICS_FORMATS = ('mp4', 'mov', 'mkv')
 VP9_SPEED = {'ultrafast': 8, 'superfast': 7, 'veryfast': 6, 'faster': 5, 'fast': 5, 'medium': 3, 'slow': 2}
 MAX_DIMENSION = 7680
 MAX_FPS = 120
@@ -57,6 +61,7 @@ class VideoConverter(BaseConverter):
         if output_format in AUDIO_CODECS:
             extractor = AudioConverter(self._progress_callback)
             extractor.cancel_check = lambda: self.is_cancelled
+            extractor.notes = self.notes
             return extractor.convert(input_path, output_path, output_format, options)
         try:
             self.report_progress(3)
@@ -99,42 +104,63 @@ class VideoConverter(BaseConverter):
         fps = number(options, 'fps', 1, MAX_FPS)
         seek, limit, length = self._trim(info, options)
         preset = options.get('preset') or 'auto'
-        if preset != 'auto' and preset not in PRESETS:
+        if preset not in ('auto', GRAPHICS, *PRESETS):
             raise ConversionError('Unknown encoding speed')
 
         untouched = preset == 'auto' and not (width or height or fps or seek or limit)
         copy_video = untouched and info['video']['codec'] in COPY_VIDEO[output_format]
-        copy_audio = untouched and bool(info['audio']) and info['audio']['codec'] in COPY_AUDIO[output_format]
-        speed = 'fast' if preset == 'auto' else preset
+        copied = {track['index'] for track in info['audios'] if untouched and track['codec'] in COPY_AUDIO[output_format]}
+        graphics = preset == GRAPHICS and output_format in GRAPHICS_FORMATS and ffmpeg.has_graphics_encoder()
+        speed = 'fast' if preset in ('auto', GRAPHICS) else preset
+        subtitles = self._subtitles(info, output_format)
 
-        def build(video_copied, audio_copied):
-            args = ['-fflags', '+genpts', *seek, '-i', input_path, *limit,
-                    '-map', '0:V:0', '-map', '0:a:0?', '-map_metadata', '0']
+        def build(video_copied, audio_copied, audios, texts, card=False):
+            args = ['-fflags', '+genpts', *seek, '-i', input_path, *limit, '-map', '0:V:0']
+            for track in [*audios, *texts]:
+                args += ['-map', f"0:{track['index']}"]
+            args += ['-map_metadata', '0']
             if video_copied:
                 args += ['-c:v', 'copy']
                 if info['video']['codec'] == 'hevc' and output_format in ('mp4', 'mov'):
                     args += ['-tag:v', 'hvc1']
             else:
-                args += self._encode_video(output_format, speed, width, height, fps)
-            args += ['-c:a', 'copy'] if audio_copied else self._encode_audio(output_format)
+                args += self._encode_video(output_format, GRAPHICS if card else speed, width, height, fps)
+            for place, track in enumerate(audios):
+                args += [f'-c:a:{place}', 'copy'] if track['index'] in audio_copied else self._encode_audio(output_format, place)
+            for place, track in enumerate(texts):
+                args += [f'-c:s:{place}', 'srt' if output_format == 'mkv' and track['codec'] == 'mov_text' else SUBTITLE_CODECS[output_format]]
             if output_format in ('mp4', 'mov'):
                 args += ['-movflags', '+faststart']
             return [*args, '-f', MUXERS[output_format], output_path]
 
-        if copy_video or copy_audio:
+        attempts = [(False, set(), info['audios'], subtitles), (False, set(), info['audios'][:1], [])]
+        if copy_video or copied:
+            attempts.insert(0, (copy_video, copied, info['audios'], subtitles))
+        if graphics:
+            attempts.insert(0, (False, set(), info['audios'], subtitles, True))
+        for attempt in attempts:
             try:
-                return self._run(build(copy_video, copy_audio), length)
+                done = self._run(build(*attempt), length)
             except ffmpeg.FFmpegError:
                 ffmpeg.remove_partial(output_path)
-        return self._run(build(False, False), length)
+                if attempt is attempts[-1]:
+                    raise
+                continue
+            self.note('note_audio_tracks', len(info['audios']) - len(attempt[2]))
+            self.note('note_subtitles', len(info['subtitles']) - len(attempt[3]))
+            return done
 
     @staticmethod
-    def _encode_audio(output_format) -> List[str]:
-        if output_format == 'webm':
-            return ['-c:a', 'libopus', '-b:a', '160k', '-af', 'aformat=channel_layouts=7.1|5.1|stereo|mono']
-        if output_format == 'avi':
-            return ['-c:a', 'libmp3lame', '-b:a', '192k', '-ac', '2']
-        return ['-c:a', 'aac', '-b:a', '192k']
+    def _subtitles(info, output_format):
+        if output_format not in SUBTITLE_CODECS:
+            return []
+        return [track for track in info['subtitles'] if output_format == 'mkv' or track['codec'] not in PICTURE_SUBTITLES]
+
+    @staticmethod
+    def _encode_audio(output_format, place=0) -> List[str]:
+        codec, rate = {'webm': ('libopus', '160k'), 'avi': ('libmp3lame', '192k')}.get(output_format, ('aac', '192k'))
+        extra = {'webm': [f'-filter:a:{place}', 'aformat=channel_layouts=7.1|5.1|stereo|mono'], 'avi': [f'-ac:a:{place}', '2']}
+        return [f'-c:a:{place}', codec, f'-b:a:{place}', rate, *extra.get(output_format, [])]
 
     @staticmethod
     def _encode_video(output_format, speed, width, height, fps) -> List[str]:
@@ -156,6 +182,8 @@ class VideoConverter(BaseConverter):
                     '-deadline', 'good' if cpu <= 5 else 'realtime', '-cpu-used', str(cpu)]
         if output_format == 'avi':
             return [*args, '-c:v', 'mpeg4', '-q:v', '4']
+        if speed == GRAPHICS:
+            return [*args, '-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '24', '-b:v', '0']
         return [*args, '-c:v', 'libx264', '-preset', speed, '-crf', '22']
 
     def _create_gif(self, input_path, output_path, info, options) -> bool:
@@ -166,6 +194,7 @@ class VideoConverter(BaseConverter):
         if info['duration'] and start >= info['duration']:
             raise ConversionError('The start is after the end of the video')
         length = min(seconds, info['duration'] - start) if info['duration'] else seconds
+        self.note('note_gif_length', int(info['duration'] - start - seconds > 0.5))
         graph = (
             f"[0:V:0]fps={fps:g},scale='min({width},iw)':-2:flags=lanczos,split[a][b];"
             '[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3'

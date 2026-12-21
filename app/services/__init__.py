@@ -8,7 +8,7 @@ from .llm import LLMService
 
 __all__ = [
     'AudioConverter',
-    'VideoConverter', 
+    'VideoConverter',
     'ImageConverter',
     'DocumentConverter',
     'OCRService',

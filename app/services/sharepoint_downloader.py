@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, Optional
 from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlunparse
 
 import requests
+from yt_dlp.utils.networking import std_headers
 
 from . import ffmpeg
 from ..utils.remote import RemoteAddressError, guard_session
@@ -87,7 +88,6 @@ class SharePointDownloaderService(VideoDownloaderService):
 
     def _get_base_opts(self, use_cookies: bool = True) -> dict:
         opts = super()._get_base_opts(use_cookies)
-        opts['http_headers'] = {'User-Agent': opts['http_headers']['User-Agent']}
         opts['concurrent_fragment_downloads'] = 8
         opts['noprogress'] = True
         return opts
@@ -156,7 +156,7 @@ class SharePointDownloaderService(VideoDownloaderService):
 
     def _session(self) -> requests.Session:
         session = guard_session(requests.Session())
-        session.headers['User-Agent'] = self._get_base_opts()['http_headers']['User-Agent']
+        session.headers['User-Agent'] = std_headers['User-Agent']
         session.headers['Accept-Encoding'] = 'identity'
         if self.cookies_file and os.path.exists(self.cookies_file):
             jar = MozillaCookieJar(self.cookies_file)

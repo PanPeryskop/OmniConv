@@ -4,6 +4,7 @@ import re
 import tempfile
 from pathlib import Path
 
+from ..utils.xml_lock import one_at_a_time
 from . import anki_bold, markdown_doc, office, office_text, pdf_chapters
 from .formats import INPUTS
 from .ocr import IMAGE_EXTENSIONS, OCRService
@@ -209,6 +210,7 @@ def read_pdf(path):
         return {'segments': as_segments(pages), 'missing': missing, 'visual': visual, 'bold': bold, 'pages': doc.page_count, 'headings': headings}
 
 
+@one_at_a_time
 def read_docx(path):
     from docx import Document
     from docx.table import Table

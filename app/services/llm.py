@@ -1,4 +1,3 @@
-import html
 import requests
 import json
 import logging
@@ -14,10 +13,38 @@ logger = logging.getLogger(__name__)
 DEFAULT_OCR_MODEL = 'qwen/qwen3-vl-8b'
 DEFAULT_MODEL = 'google/gemma-4-26b-a4b-qat'
 IMAGE_REQUEST_CHARS = 8000
+CONNECT_SECONDS = 5
+ANSWER_SECONDS = 600
+PART_CHARS = 6000
+CORRECTION_PROMPT = 'You are a specialized post-OCR text correction assistant. Fix OCR errors, typos, and formatting inconsistencies.'
+CORRECTION_FORMATS = {
+    'md': (
+        ' Format the output as proper Markdown. Use # for main headings, ## for subheadings, '
+        '- for bullet lists, 1. for numbered lists, **bold** and *italic* for emphasis, '
+        '| table | syntax | for tables. Structure content logically. Do NOT add HTML tags.'
+    ),
+    'html': (
+        ' Return the text as a clean, semantic HTML5 fragment. Use h1, h2, p, ul, ol, li, table, strong and em. '
+        'Do NOT add html, head, body, style or script tags, classes or inline styles. Output ONLY the raw HTML, no code fences.'
+    ),
+    'txt': ' Output ONLY plain text. Maintain original layout and spacing. Do NOT use Markdown or HTML.',
+}
 
 
 def chosen_model(setting=None) -> str:
     return (setting and os.environ.get(setting)) or os.environ.get('LLM_MODEL') or DEFAULT_MODEL
+
+
+def text_parts(text: str, limit: int = PART_CHARS) -> list:
+    parts = ['']
+    for paragraph in text.split('\n\n'):
+        pieces = [paragraph[at:at + limit] for at in range(0, len(paragraph), limit)] or ['']
+        for piece in pieces:
+            if parts[-1] and len(parts[-1]) + len(piece) + 2 > limit:
+                parts.append(piece)
+            else:
+                parts[-1] = f'{parts[-1]}\n\n{piece}' if parts[-1] else piece
+    return [part for part in parts if part.strip()]
 
 
 class LLMService:
@@ -179,45 +206,32 @@ class LLMService:
                     self.api_url,
                     headers={"Content-Type": "application/json"},
                     data=json.dumps(payload),
-                    timeout=1800
+                    timeout=(CONNECT_SECONDS, ANSWER_SECONDS)
                 )
             response.raise_for_status()
             return response.json()
         except Exception as e:
-            print(f"LLM request failed: {str(e)}")
-            raise e
+            logger.warning('Model request failed: %s', e)
+            raise
 
     def correct_text(self, text: str, output_format: str = 'txt') -> Optional[str]:
         if not text or not text.strip():
             return text
-
-        system_prompt = "You are a specialized post-OCR text correction assistant. Fix OCR errors, typos, and formatting inconsistencies."
-        
-        if output_format == 'md':
-            system_prompt += (
-                " Format the output as proper Markdown. Use # for main headings, ## for subheadings, "
-                "- for bullet lists, 1. for numbered lists, **bold** and *italic* for emphasis, "
-                "| table | syntax | for tables. Structure content logically. Do NOT add HTML tags."
-            )
-        elif output_format in ['txt', 'docx', 'pdf']:
-            system_prompt += " Output ONLY plain text. Maintain original layout and spacing. Do NOT use Markdown or HTML."
-        else:
-            system_prompt += " Maintain original meaning and structure. Output ONLY the corrected text."
-
         payload = {
-            "model": self.formatting_model(),
-            "system_prompt": system_prompt,
-            "input": text,
-            "temperature": 0.3,
-            "stream": False,
-            "presence_penalty": 0,
+            'model': self.formatting_model(),
+            'system_prompt': CORRECTION_PROMPT + CORRECTION_FORMATS.get(output_format, CORRECTION_FORMATS['txt']),
+            'temperature': 0.3,
+            'stream': False,
+            'presence_penalty': 0,
         }
-
+        answers = []
         try:
-            return self.reply_text(self._send_request(payload)) or None
+            for part in text_parts(text):
+                answers.append(self.reply_text(self._send_request({**payload, 'input': part})))
         except Exception as e:
             logger.warning('Text correction failed: %s', e)
-        return None
+            return None
+        return '\n\n'.join(answers) if all(answers) else None
 
     def clean_name(self, filename: str) -> str:
         prompt = (
@@ -233,54 +247,6 @@ class LLMService:
             "stream": False
         }
         return self.reply_text(self._send_request(payload)) or filename
-
-    @staticmethod
-    def _plain_html(text: str) -> str:
-        body = html.escape(text).replace('\n', '<br>')
-        return f'<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><p>{body}</p></body></html>'
-
-    def generate_html(self, text: str, theme: str = 'light', css_limit: int = None) -> str:
-        if not text or not text.strip():
-            return "<html><body></body></html>"
-
-        if theme == 'dark':
-             theme_prompt = "Use a DARK THEME (dark background #1a1a1a, light text #e0e0e0)."
-        else:
-             theme_prompt = "Use a LIGHT THEME (white background, dark text)."
-
-        css_limit_instruction = ""
-        if css_limit:
-            css_limit_instruction = f"IMPORTANT: Limit the CSS styles to approximately {css_limit} characters. Prioritize essential layout and typography."
-
-        prompt = (
-            "Convert the provided text into clean, semantically correct HTML5. "
-            "Use appropriate tags (h1, h2, p, ul, li, etc.). "
-            f"CRITICAL: Add a <style> block in the <head> with CSS to make the document look simple, modern, and beautiful. {theme_prompt} "
-            f"{css_limit_instruction} "
-            "(e.g., proper typography, comfortable spacing, clean layout). "
-            "Do NOT use frameworks. Do NOT use extensive styling. "
-            "Format the output as a full HTML document (<!DOCTYPE html>...). "
-            "Output ONLY the raw HTML code. Do NOT wrap in markdown code blocks."
-            "Keep css reasonable length it cannot be too long. too be honest shorter the better"
-        )
-
-        payload = {
-            "model": self.formatting_model(),
-            "system_prompt": prompt,
-            "input": text,
-            "temperature": 0.3,
-            "stream": False
-        }
-
-        try:
-            page = self.reply_text(self._send_request(payload))
-            if not page:
-                return self._plain_html(text)
-
-            return page.removeprefix("```html").removeprefix("```").removesuffix("```").strip()
-
-        except Exception:
-            return self._plain_html(text)
 
     def generate_from_image(self, image_path: str, prompt: str = None) -> str:
         if not prompt:
@@ -316,5 +282,5 @@ class LLMService:
             return self.reply_text(self._send_request(payload))
 
         except Exception as e:
-            print(f"LLM Image generation failed: {str(e)}")
-            raise e
+            logger.warning('Model could not read the image: %s', e)
+            raise

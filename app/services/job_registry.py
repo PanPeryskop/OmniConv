@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     output_size INTEGER,
     created_at REAL NOT NULL,
     finished_at REAL,
-    expires_at REAL
+    expires_at REAL,
+    url TEXT
 );
 CREATE INDEX IF NOT EXISTS jobs_owner_created ON jobs (owner, created_at DESC);
 """
@@ -48,7 +49,10 @@ class JobRegistry:
         self.path = os.path.join(folder, 'omniconv.db')
         self.retention_seconds = float(app.config['RESULT_RETENTION_HOURS']) * 3600
         with self._lock, contextlib.closing(self._connect()) as db, db:
+            db.execute('PRAGMA journal_mode = WAL')
             db.executescript(SCHEMA)
+            if 'url' not in {row['name'] for row in db.execute('PRAGMA table_info(jobs)')}:
+                db.execute('ALTER TABLE jobs ADD COLUMN url TEXT')
             db.execute(
                 "UPDATE jobs SET status = 'failed', error_code = 'err_job_interrupted', finished_at = ?, expires_at = ? "
                 "WHERE status = 'running'",
@@ -80,11 +84,11 @@ class JobRegistry:
         finally:
             db.close()
 
-    def start(self, job_id, owner, kind, title, src='', dst=''):
+    def start(self, job_id, owner, kind, title, src='', dst='', url=None):
         self._write(
-            "INSERT OR REPLACE INTO jobs (id, owner, kind, title, src, dst, status, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, 'running', ?)",
-            (job_id, owner or 'anonymous', kind, title or '', src or '', dst or '', time.time()),
+            "INSERT OR REPLACE INTO jobs (id, owner, kind, title, src, dst, status, created_at, url) "
+            "VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?)",
+            (job_id, owner or 'anonymous', kind, title or '', src or '', dst or '', time.time(), url),
         )
         self._progress[job_id] = 0
 

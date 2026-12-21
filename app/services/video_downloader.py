@@ -16,6 +16,7 @@ import zipfile
 import yt_dlp
 
 from . import captions, ffmpeg
+from ..utils.guarded_proxy import guarded_proxy
 from ..utils.remote import RemoteAddressError, check_free_space, check_remote_url
 
 logger = logging.getLogger(__name__)
@@ -88,6 +89,26 @@ class DownloadError(Exception):
 class DownloadCancelledError(DownloadError):
     def __init__(self):
         super().__init__('Cancelled', category='cancelled')
+
+
+class DownloadProgress:
+    SHARE = 95
+
+    def __init__(self):
+        self.finished = 0
+        self.percent = 0.0
+
+    def update(self, data: dict) -> float:
+        info = data.get('info_dict') or {}
+        videos = max(info.get('n_entries') or info.get('playlist_count') or 1, 1)
+        files = max(videos * max(len(info.get('requested_formats') or ()), 1), self.finished + 1)
+        total = data.get('total_bytes') or data.get('total_bytes_estimate')
+        part = min((data.get('downloaded_bytes') or 0) / total, 1) if total else 0
+        if data.get('status') == 'finished':
+            self.finished += 1
+            part = 0
+        self.percent = max(self.percent, min((self.finished + part) / files, 1) * self.SHARE)
+        return self.percent
 
 
 class GuardedYoutubeDL(yt_dlp.YoutubeDL):
@@ -195,19 +216,7 @@ class VideoDownloaderService:
             'restrictfilenames': False,
             'windowsfilenames': True,
             'merge_output_format': 'mp4',
-            'http_headers': {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-                'Accept-Language': 'en-US,en;q=0.9',
-                'Sec-Ch-Ua': '"Chromium";v="126", "Google Chrome";v="126"',
-                'Sec-Ch-Ua-Mobile': '?0',
-                'Sec-Ch-Ua-Platform': '"Windows"',
-                'Sec-Fetch-Dest': 'document',
-                'Sec-Fetch-Mode': 'navigate',
-                'Sec-Fetch-Site': 'none',
-                'Sec-Fetch-User': '?1',
-                'Upgrade-Insecure-Requests': '1',
-            },
+            'proxy': guarded_proxy.address(),
         }
 
         if use_cookies and self.cookies_file and os.path.exists(self.cookies_file):
@@ -481,6 +490,8 @@ class VideoDownloaderService:
 
     def _download_spotify(self, url: str, folder: str) -> List[str]:
         command = [sys.executable, '-m', 'spotdl', url, '--output', '{title} - {artist}.{ext}', '--format', 'mp3']
+        if proxy := guarded_proxy.address():
+            command += ['--proxy', proxy]
         with contextlib.suppress(ffmpeg.FFmpegError):
             command += ['--ffmpeg', ffmpeg.ffmpeg_path()]
         with tempfile.TemporaryFile() as errors:

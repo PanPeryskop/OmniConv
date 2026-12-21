@@ -58,6 +58,7 @@ class AudioConverter(BaseConverter):
             info = ffmpeg.probe(input_path)
             if not info['audio']:
                 raise ConversionError('This file has no audio track', code='err_no_audio')
+            self.note('note_audio_tracks', len(info['audios']) - 1)
 
             def encode(best_quality=False):
                 return ffmpeg.run(

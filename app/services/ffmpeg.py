@@ -26,6 +26,16 @@ def ffmpeg_path() -> str:
         raise FFmpegError('FFmpeg is not installed')
 
 
+@functools.lru_cache(maxsize=1)
+def has_graphics_encoder() -> bool:
+    try:
+        return _capture([
+            ffmpeg_path(), '-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=256x256:d=0.1', '-c:v', 'h264_nvenc', '-f', 'null', '-',
+        ]).returncode == 0
+    except (FFmpegError, OSError, subprocess.SubprocessError):
+        return False
+
+
 def _number(value, default=0.0) -> float:
     try:
         return float(value)
@@ -58,15 +68,15 @@ def _probe_with_ffprobe(path: str) -> Optional[Dict[str, Any]]:
 def _probe_with_ffmpeg(path: str) -> Dict[str, Any]:
     text = _capture([ffmpeg_path(), '-hide_banner', '-i', path]).stderr
     streams = []
-    for match in re.finditer(r'Stream #\S+: (Video|Audio): (\w+)(.*)', text):
-        stream = {'codec_type': match.group(1).lower(), 'codec_name': match.group(2)}
-        size = re.search(r'\b(\d{2,5})x(\d{2,5})\b', match.group(3))
-        fps = re.search(r'([\d.]+) fps', match.group(3))
+    for match in re.finditer(r'Stream #\d+:(\d+)\S*: (Video|Audio|Subtitle): (\w+)(.*)', text):
+        stream = {'index': int(match.group(1)), 'codec_type': match.group(2).lower(), 'codec_name': match.group(3)}
+        size = re.search(r'\b(\d{2,5})x(\d{2,5})\b', match.group(4))
+        fps = re.search(r'([\d.]+) fps', match.group(4))
         if size:
             stream.update(width=int(size.group(1)), height=int(size.group(2)))
         if fps:
             stream['avg_frame_rate'] = fps.group(1)
-        if 'attached pic' in match.group(3):
+        if 'attached pic' in match.group(4):
             stream['disposition'] = {'attached_pic': 1}
         streams.append(stream)
     if not streams:
@@ -93,6 +103,8 @@ def probe(path: str) -> Dict[str, Any]:
     return {
         'duration': duration,
         'bitrate': _number(container.get('bit_rate')),
+        'audios': tracks(streams, 'audio'),
+        'subtitles': tracks(streams, 'subtitle'),
         'video': video and {
             'codec': video.get('codec_name'),
             'width': int(video.get('width') or 0),
@@ -105,6 +117,13 @@ def probe(path: str) -> Dict[str, Any]:
             'bits': int(_number(audio.get('bits_per_raw_sample')) or _number(audio.get('bits_per_sample'))),
         },
     }
+
+
+def tracks(streams: List[Dict[str, Any]], kind: str) -> List[Dict[str, Any]]:
+    return [
+        {'index': stream['index'], 'codec': stream['codec_name']} for stream in streams
+        if stream.get('codec_type') == kind and stream.get('codec_name') and isinstance(stream.get('index'), int)
+    ]
 
 
 def error_summary(text: str) -> str:

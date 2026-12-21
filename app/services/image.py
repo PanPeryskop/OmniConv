@@ -1,6 +1,7 @@
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterator, Optional
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageSequence
+from PIL.TiffImagePlugin import AppendingTiffWriter
 
 from .converter import BaseConverter
 from .formats import INPUTS, canonical
@@ -10,6 +11,12 @@ MAX_SIDE = 16384
 MAX_PIXELS = 120_000_000
 OPAQUE_FORMATS = {'jpg', 'bmp', 'pdf'}
 PILLOW_NAMES = {'jpg': 'JPEG', 'tiff': 'TIFF'}
+MAX_ANIMATION_PIXELS = 250_000_000
+MAX_PAGES = 2000
+KEPT_TAGS = (270, 271, 272, 305, 306, 315, 33432)
+KEPT_FOLDERS = (0x8769, 0x8825)
+EXIF_FORMATS = {'jpg', 'png', 'webp', 'tiff'}
+PAGED_SOURCES = {'TIFF', 'HEIF'}
 ICO_SIZES = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
 READABLE_FORMATS = ('JPEG', 'PNG', 'WEBP', 'GIF', 'BMP', 'TIFF', 'ICO', 'HEIF', 'AVIF', 'JPEG2000')
 OUTPUT_FORMATS = {'jpg', 'png', 'webp', 'pdf', 'gif', 'bmp', 'tiff', 'ico'}
@@ -34,12 +41,28 @@ def open_picture(source) -> Image.Image:
     return Image.open(source, formats=READABLE_FORMATS)
 
 
+def upright(source: Image.Image) -> Image.Image:
+    if source.width * source.height > MAX_PIXELS:
+        raise ConversionError('The image is too large')
+    source.load()
+    return ImageOps.exif_transpose(source)
+
+
 def open_upright(path: str) -> Image.Image:
     with open_picture(path) as source:
-        if source.width * source.height > MAX_PIXELS:
-            raise ConversionError('The image is too large')
-        source.load()
-        return ImageOps.exif_transpose(source)
+        return upright(source)
+
+
+def kept_exif(source: Image.Image) -> Optional[Image.Exif]:
+    found, kept = source.getexif(), Image.Exif()
+    for tag in KEPT_TAGS:
+        if found.get(tag):
+            kept[tag] = found[tag]
+    for folder in KEPT_FOLDERS:
+        values = {key: value for key, value in found.get_ifd(folder).items() if value not in (None, b'', '')}
+        if values:
+            kept[folder] = values
+    return kept if len(kept) else None
 
 
 def eight_bit(image: Image.Image) -> Image.Image:
@@ -79,23 +102,85 @@ class ImageConverter(BaseConverter):
             raise UnsupportedFormatError(output_format, sorted(OUTPUT_FORMATS))
         try:
             self.report_progress(10)
-            image = open_upright(input_path)
-            self.report_progress(40)
-            if self.is_cancelled:
+            with open_picture(input_path) as source:
+                done = self._save(source, output_path, output_format, options)
+            if not done:
                 return None
-            profile = image.info.get('icc_profile') if image.mode in ('RGB', 'RGBA') else None
-            image = self._prepare(self._apply_options(image, options), output_format)
-            self.report_progress(70)
-            if output_format == 'ico':
-                self._save_ico(image, output_path)
-            else:
-                image.save(output_path, **self._save_options(output_format, options, profile))
             self.report_progress(100)
             return output_path
         except ConversionError:
             raise
         except Exception as e:
             raise ConversionError(f'Image conversion failed: {e}')
+
+    def _save(self, source, output_path, output_format, options) -> bool:
+        frames = min(getattr(source, 'n_frames', 1), MAX_PAGES)
+        paged = source.format in PAGED_SOURCES
+        exif = kept_exif(source)
+        if exif is not None and output_format not in EXIF_FORMATS:
+            self.note('note_metadata')
+        if frames > 1 and paged and output_format in ('pdf', 'tiff'):
+            return self._save_pages(source, frames, output_path, output_format, options)
+        if frames > 1 and not paged and output_format in ('gif', 'webp') and source.width * source.height * frames <= MAX_ANIMATION_PIXELS:
+            return self._save_animation(source, output_path, output_format, options)
+        if frames > 1:
+            self.note('note_pages' if paged else 'note_frames', frames - 1)
+        image = upright(source)
+        self.report_progress(40)
+        if self.is_cancelled:
+            return False
+        image, saving = self._ready(image, output_format, options)
+        self.report_progress(70)
+        if output_format == 'ico':
+            self._save_ico(image, output_path)
+            return True
+        if exif is not None and output_format in EXIF_FORMATS:
+            saving['exif'] = exif
+        image.save(output_path, **saving)
+        return True
+
+    def _ready(self, image, output_format, options):
+        profile = image.info.get('icc_profile') if image.mode in ('RGB', 'RGBA') else None
+        return self._prepare(self._apply_options(image, options), output_format), self._save_options(output_format, options, profile)
+
+    def _frames(self, source, frames) -> Iterator[Image.Image]:
+        for number, frame in enumerate(ImageSequence.Iterator(source)):
+            if number == frames or self.is_cancelled:
+                return
+            yield upright(frame)
+            self.report_progress(10 + int((number + 1) / frames * 85))
+
+    def _save_pages(self, source, frames, output_path, output_format, options) -> bool:
+        if output_format == 'tiff':
+            with open(output_path, 'w+b') as handle:
+                self._write_tiff(handle, self._frames(source, frames), options)
+        else:
+            for number, page in enumerate(self._frames(source, frames)):
+                image, saving = self._ready(page, output_format, options)
+                image.save(output_path, append=number > 0, **saving)
+        return not self.is_cancelled
+
+    def _write_tiff(self, handle, pages, options) -> None:
+        with AppendingTiffWriter(handle) as target:
+            for page in pages:
+                image, saving = self._ready(page, 'tiff', options)
+                image.save(target, **saving)
+                target.newFrame()
+
+    def _save_animation(self, source, output_path, output_format, options) -> bool:
+        images, times, saving = [], [], {}
+        loop = source.info.get('loop', None if output_format == 'gif' else 1)
+        for frame in self._frames(source, source.n_frames):
+            times.append(int(frame.info.get('duration') or 100))
+            image, saving = self._ready(frame.convert('RGBA'), output_format, options)
+            images.append(image)
+        if self.is_cancelled:
+            return False
+        extra = {'loop': loop} if loop is not None else {}
+        if output_format == 'gif':
+            extra['disposal'] = 2
+        images[0].save(output_path, save_all=True, append_images=images[1:], duration=times, **extra, **saving)
+        return True
 
     @staticmethod
     def _side(options: Dict[str, Any], key: str) -> Optional[int]:

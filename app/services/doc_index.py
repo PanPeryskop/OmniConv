@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import logging
 import os
@@ -55,8 +56,11 @@ class DocumentIndex:
         self.word_indexes.clear()
         if not self.healthy():
             logger.warning('The search index was damaged and starts again empty')
-            os.remove(self.path)
+            for suffix in ('', '-wal', '-shm'):
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(self.path + suffix)
         with self.lock, closing(self.connect()) as db, db:
+            db.execute('PRAGMA journal_mode = WAL')
             db.executescript(SCHEMA)
             if db.execute("SELECT value FROM details WHERE name = 'version'").fetchone() != (VERSION,):
                 db.execute('DELETE FROM vectors')

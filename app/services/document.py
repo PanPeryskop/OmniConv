@@ -92,7 +92,7 @@ class DocumentConverter(BaseConverter):
             if not source or self.is_cancelled:
                 return None
             self.report_progress(40)
-            title, body = self._office_html(source, extension, output_format == 'html')
+            title, body = self._office_html(source, extension)
             title = title or os.path.splitext(os.path.basename(output_path))[0]
             if not re.sub(r'<[^>]+>', '', body).strip() and '<img' not in body:
                 raise ConversionError('The document has no text', code='err_document_empty')
@@ -102,16 +102,19 @@ class DocumentConverter(BaseConverter):
             if self.is_cancelled:
                 return None
             if output_format == 'pdf':
-                self.info = {'simple_layout': True}
-            text = office_text.as_markdown(body)
+                self.note('note_simple_layout')
+            images = output_format in ('docx', 'epub', 'pdf')
+            if output_format == 'md':
+                self.note('note_images', body.count('<img'))
+            text = office_text.as_markdown(body, images)
             if output_format == 'md':
                 return self._write(output_path, text)
             return self._markdown_handlers()[output_format](self._write(os.path.join(folder, 'text.md'), text), output_path, options)
 
     @staticmethod
-    def _office_html(source, extension, images):
+    def _office_html(source, extension):
         if extension == 'epub':
-            return office_text.book_html(source, images)
+            return office_text.book_html(source)
         if extension in office.SLIDE_FORMATS:
             return '', office_text.slides_html(source)
         return '', office_text.docx_html(source)
@@ -213,12 +216,15 @@ class DocumentConverter(BaseConverter):
 
     def _pdf_to_md(self, input_path, output_path, options):
         lines: List[str] = []
+        pictures = 0
         with self._open_pdf(input_path, options) as doc:
             for _, page in self._pages(doc):
                 for block in page.get_text('dict')['blocks']:
                     if block['type'] == 0:
                         lines.extend(self._markdown_lines(block))
                         lines.append('')
+                    pictures += block['type'] == 1
+        self.note('note_images', pictures)
         if self.is_cancelled:
             return None
         with open(output_path, 'w', encoding='utf-8') as handle:
@@ -375,7 +381,7 @@ class DocumentConverter(BaseConverter):
         return story_pdf.write_pdf(body, output_path, lambda: self.is_cancelled)
 
     def _md_to_docx(self, input_path, output_path, options):
-        markdown_doc.write_docx(markdown_doc.read_markdown(input_path), output_path)
+        self.note('note_images', markdown_doc.write_docx(markdown_doc.read_markdown(input_path), output_path))
         return output_path
 
     def _md_to_html(self, input_path, output_path, options):

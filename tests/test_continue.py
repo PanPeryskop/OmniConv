@@ -3,7 +3,6 @@ import os
 import time
 
 from app.routes.api_common import conversion_jobs
-from app.services.anki_decks import decks
 from app.services.formats import open_targets
 from app.services.job_registry import registry
 from app.services.scheduler import scheduled_cleanup

@@ -1,4 +1,7 @@
+import base64
+import binascii
 import html
+import io
 import re
 import uuid
 from html.parser import HTMLParser
@@ -6,6 +9,7 @@ from html.parser import HTMLParser
 from markdown_it import MarkdownIt
 
 from ..utils.language import guess_language
+from ..utils.xml_lock import one_at_a_time
 
 FORMULA = re.compile(r'\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$|\$(?=[^\s$])[^$\n]*?[^\s$\\]\$(?!\d)|\$[^\s$]\$(?!\d)', re.S)
 CSS = (
@@ -16,6 +20,8 @@ CSS = (
     'blockquote { color: #555; margin-left: 12pt; }'
 )
 PAGE_CSS = CSS + 'body { max-width: 820px; margin: 40px auto; padding: 0 20px; } pre { padding: 12px; overflow-x: auto; } img { max-width: 100%; }'
+IMAGE_WIDTH = 6 * 914400
+CELL_IMAGE_WIDTH = 2 * 914400
 BLOCKS = {'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'pre', 'tr', 'blockquote', 'ul', 'ol', 'table', 'hr', 'div'}
 
 
@@ -42,6 +48,24 @@ def _formula(state, silent):
 
 PARSER = MarkdownIt('commonmark').enable(['table', 'strikethrough'])
 PARSER.inline.ruler.before('escape', 'formula', _formula)
+
+
+def image_data(source: str) -> bytes:
+    head, _, body = (source or '').partition(',')
+    if not head.lower().startswith('data:image/') or not head.lower().endswith(';base64'):
+        return b''
+    try:
+        return base64.b64decode(html.unescape(body), validate=False)
+    except (binascii.Error, ValueError):
+        return b''
+
+
+def as_png(data: bytes) -> bytes:
+    from .image import eight_bit, open_picture
+    with open_picture(io.BytesIO(data)) as picture:
+        target = io.BytesIO()
+        eight_bit(picture).save(target, 'PNG')
+        return target.getvalue()
 
 
 def render(text: str) -> str:
@@ -129,6 +153,20 @@ def write_epub(text: str, output_path: str, title: str) -> None:
     book.set_title(title)
     book.set_language(guess_language(plain_text(text)))
     chapters = []
+    pictures = {}
+
+    def stored(match):
+        data = image_data(match[1])
+        if not data:
+            return match[0]
+        if data not in pictures:
+            kind = re.match(r'data:image/([\w+.-]+)', match[1])[1].lower()
+            name = f"images/{len(pictures) + 1}.{ {'jpeg': 'jpg', 'svg+xml': 'svg'}.get(kind, kind)}"
+            pictures[data] = name
+            book.add_item(epub.EpubItem(uid=f'image_{len(pictures)}', file_name=name, media_type=f'image/{kind}', content=data))
+        return f'src="{pictures[data]}"'
+
+    parts = [re.sub(r'src="(data:image/[^"]+)"', stored, part) for part in parts]
     for number, part in enumerate(parts, 1):
         heading = re.match(r'<h[12][^>]*>(.*?)</h[12]>', part, re.S)
         name = html.unescape(re.sub(r'<[^>]+>', '', heading[1])).strip() if heading else ''
@@ -166,6 +204,8 @@ class _DocxWriter(HTMLParser):
         self.rows = None
         self.link = None
         self.item_started = False
+        self.cell_images = {}
+        self.skipped_images = 0
 
     def _start(self, style=None):
         self.paragraph = self.document.add_paragraph(style=style)
@@ -192,6 +232,30 @@ class _DocxWriter(HTMLParser):
             properties = self.paragraph._p.get_or_add_pPr().get_or_add_numPr()
             properties.get_or_add_ilvl().val = 0
             properties.get_or_add_numId().val = int(number)
+
+    def _image(self, source):
+        data = image_data(source)
+        if not data:
+            self.skipped_images += 1
+        elif self.rows is not None:
+            if self.rows and self.rows[-1]:
+                self.cell_images.setdefault((id(self.rows[-1]), len(self.rows[-1]) - 1), []).append(data)
+        else:
+            if self.paragraph is None:
+                self._start()
+            self._place(self.paragraph, data, IMAGE_WIDTH)
+
+    def _place(self, paragraph, data, width):
+        from docx.image.exceptions import UnrecognizedImageError
+        for content in (lambda: data, lambda: as_png(data)):
+            try:
+                picture = paragraph.add_run().add_picture(io.BytesIO(content()))
+            except (UnrecognizedImageError, OSError, ValueError, ZeroDivisionError):
+                continue
+            if picture.width > width:
+                picture.height, picture.width = round(picture.height * width / picture.width), width
+            return
+        self.skipped_images += 1
 
     def handle_starttag(self, tag, attrs):
         if re.fullmatch(r'h[1-6]', tag):
@@ -222,6 +286,8 @@ class _DocxWriter(HTMLParser):
             self.paragraph.add_run().add_break()
         elif tag == 'a':
             self.link = dict(attrs).get('href')
+        elif tag == 'img':
+            self._image(dict(attrs).get('src'))
         self._style(tag, 1)
 
     def _style(self, tag, change):
@@ -252,8 +318,10 @@ class _DocxWriter(HTMLParser):
             return
         table = self.document.add_table(rows=len(rows), cols=max(len(row) for row in rows), style='Table Grid')
         for cells, row in zip(table.rows, rows):
-            for cell, value in zip(cells.cells, row):
+            for column, (cell, value) in enumerate(zip(cells.cells, row)):
                 cell.text = value.strip()
+                for data in self.cell_images.pop((id(row), column), []):
+                    self._place(cell.paragraphs[0], data, CELL_IMAGE_WIDTH)
 
     def _write(self, text):
         run = self.paragraph.add_run(text)
@@ -278,8 +346,11 @@ class _DocxWriter(HTMLParser):
         self._write(data.rstrip('\n') if self.preformatted else data)
 
 
-def write_docx(text: str, output_path: str) -> None:
+@one_at_a_time
+def write_docx(text: str, output_path: str) -> int:
     from docx import Document
     document = Document()
-    _DocxWriter(document).feed(render(text))
+    writer = _DocxWriter(document)
+    writer.feed(render(text))
     document.save(output_path)
+    return writer.skipped_images
