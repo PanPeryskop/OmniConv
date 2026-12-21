@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "OmniConv",
-  "version": "1.5.2",
+  "version": "5.3.1",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
   "permissions": [
