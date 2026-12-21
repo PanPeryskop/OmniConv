@@ -1,5 +1,5 @@
 param(
-    [string]$Version = '5.3.1'
+    [string]$Version = '5.4.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,7 +19,7 @@ if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }
 New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 
 $skip = '^(tests|docs|extensions|installer|\.claude|\.github)/|^(autostart\.bat|start\.bat|forfuture\.md|\.gitignore)$'
-$files = git -C $Root ls-files --cached --others --exclude-standard | Where-Object { $_ -notmatch $skip }
+$files = git -C $Root ls-files --cached | Where-Object { $_ -notmatch $skip }
 foreach ($file in $files) {
     $source = Join-Path $Root $file
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { continue }
