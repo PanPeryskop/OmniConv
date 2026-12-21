@@ -134,7 +134,7 @@ Add a recording and its slides to get one note. Every part links to the moment i
   </picture>
 </p>
 
-Below is the finished note. Next to it is batch conversion: drop a mix of files and choose a format for each type.
+Below is the finished note. Next to it is batch conversion: drop a mix of files on the main page and choose a format for each type.
 
 <p align="center">
   <picture>
@@ -232,7 +232,7 @@ tailscale serve --bg 5000
 
 Then open the address from **Settings → OmniConv as an app** on the phone. On Android choose **Install**. On an iPhone use **Share → Add to Home Screen** in Safari.
 
-Devices in your Tailscale network connect without an access code, and they cannot change settings on the computer with OmniConv. You can turn this off in **Settings**. Tailscale Funnel requests are not trusted.
+Devices in your Tailscale network connect without an access code, and they cannot change settings on the computer with OmniConv. The Firefox extension also works through the `https` address without asking for permission. You can turn this off in **Settings**. Tailscale Funnel requests are not trusted.
 
 To use your own domain, put OmniConv behind a reverse proxy with HTTPS and add the domain to `OMNICONV_ALLOWED_HOSTS`. The access code is still required.
 
@@ -331,11 +331,15 @@ Most options are in **Settings**. The rest are environment variables, which you 
 
 ## Development
 
-OmniConv is a Flask app with a plain JavaScript interface. The REST API is described at `http://localhost:5000/docs`.
+OmniConv is a Flask app with a plain JavaScript interface. The REST API is described at `http://localhost:5000/api/docs`.
 
 ```bash
 uv run python -m unittest discover -s tests -t .
+uvx ruff check app run.py scripts tests
+bash tests/e2e/run.sh
 ```
+
+The browser tests need Node.js and Playwright (`npm install -g playwright`, then `playwright install chromium`).
 
 <details>
 <summary><b>Project structure</b></summary>

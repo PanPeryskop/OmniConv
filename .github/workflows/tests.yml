@@ -4,19 +4,37 @@ on:
   push:
     branches: [master]
   pull_request:
+  schedule:
+    - cron: '0 6 * * 1'
 
 permissions:
   contents: read
 
+env:
+  OMNICONV_NO_UPDATE: '1'
+
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: Check Python
+        run: uvx ruff@0.17.8 check app run.py scripts tests
+      - name: Check scripts
+        run: for file in app/static/*.js app/static/js/*.js app/static/js/i18n/*.js extensions/firefox/*.js tests/e2e/*.js; do node --check "$file" || exit 1; done
+      - name: Check dependencies
+        run: |
+          uv export --frozen --no-emit-project --format requirements-txt -q -o requirements.txt
+          uvx pip-audit==2.10.1 -r requirements.txt --disable-pip --require-hashes
+
   tests:
     runs-on: windows-latest
     timeout-minutes: 30
-    env:
-      OMNICONV_NO_UPDATE: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           enable-cache: true
       - name: Install FFmpeg
@@ -25,6 +43,29 @@ jobs:
         run: uv sync --frozen
       - name: Run tests
         run: uv run python -m unittest discover -s tests -t .
-      - name: Check scripts
+
+  browser:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          enable-cache: true
+      - name: Install FFmpeg
+        run: choco install ffmpeg -y --no-progress
+      - name: Install dependencies
+        run: |
+          uv sync --frozen
+          npm install --global playwright@1.66.1
+          playwright install chromium
+      - name: Run browser tests
         shell: bash
-        run: for file in app/static/js/*.js app/static/js/i18n/*.js extensions/firefox/*.js; do node --check "$file" || exit 1; done
+        run: bash tests/e2e/run.sh --part ${{ matrix.part }}/3
