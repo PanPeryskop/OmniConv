@@ -8,7 +8,7 @@ from flask import Blueprint, abort, current_app, redirect, render_template, requ
 from ..services.job_registry import registry
 from ..services.settings import RETENTION_CHOICES, new_access_code, settings
 from ..utils.firefox_extension import MIMETYPE, newest_signed
-from ..utils.network import ACCESS_COOKIE, ACCESS_MAX_AGE, access, extensions, get_local_ip, lan_server, refresh_tailnet_access, tailnet_address, tailnet_sites
+from ..utils.network import ACCESS_COOKIE, ACCESS_MAX_AGE, access, extensions, get_local_ip, is_encrypted, lan_server, refresh_tailnet_access, tailnet_address, tailnet_sites
 from .api_common import api_response, json_body
 
 logger = logging.getLogger(__name__)
@@ -34,18 +34,19 @@ def safe_next(value):
 @system_bp.route('/connect', methods=['GET', 'POST'])
 def connect():
     target = safe_next(request.values.get('next'))
+    address = request.environ.get('omniconv.client') or request.remote_addr
     if is_local_request() or request.environ.get('omniconv.tailnet'):
         return redirect(target)
-    code = request.form.get('code') if request.method == 'POST' else request.args.get('code')
+    code = request.form.get('code')
     if access.check_cookie(request.cookies.get(ACCESS_COOKIE)):
         return redirect(target)
     if not settings.get('lan_access') or not code:
         return render_template('connect.html', target=target, enabled=bool(settings.get('lan_access')), error=None)
-    if access.check_code(code, request.remote_addr):
+    if access.check_code(code, address):
         response = redirect(target)
-        response.set_cookie(ACCESS_COOKIE, access.token(), max_age=ACCESS_MAX_AGE, httponly=True, samesite='Lax')
+        response.set_cookie(ACCESS_COOKIE, access.token(), max_age=ACCESS_MAX_AGE, httponly=True, samesite='Lax', secure=is_encrypted(request.environ))
         return response
-    blocked = access.blocked(request.remote_addr)
+    blocked = access.blocked(address)
     page = render_template('connect.html', target=target, enabled=True, error='connect_blocked' if blocked else 'connect_wrong_code')
     return page, 429 if blocked else 401
 
@@ -58,25 +59,26 @@ def tailnet_state():
     address = tailnet_address.get()
     if not address or not is_local_request():
         return None
-    enabled = bool(settings.get('tailnet_access', True))
+    enabled = bool(settings.get('tailnet_access'))
     return {'enabled': enabled, 'url': f'http://{address}:{server_port()}' if enabled else None}
 
 
 def install_url():
-    return tailnet_sites.get().get(server_port()) if settings.get('tailnet_access', True) else None
+    return tailnet_sites.get().get(server_port()) if settings.get('tailnet_access') else None
 
 
-def network_state():
+def network_state(private=False):
     enabled = bool(settings.get('lan_access'))
     if enabled and is_local_request() and lan_server.address != get_local_ip():
         lan_server.start(current_app._get_current_object(), server_port())
-    url = f'http://{lan_server.address}:{lan_server.port}' if enabled and lan_server.running else None
+    local = is_local_request()
+    url = f'http://{lan_server.address}:{lan_server.port}' if private and enabled and lan_server.running else None
     return {
-        'local': is_local_request(),
+        'local': local,
         'enabled': enabled,
         'running': lan_server.running,
         'url': url,
-        'code': settings.get('access_code') if enabled else None,
+        'code': settings.get('access_code') if private and enabled else None,
         'tailnet': tailnet_state(),
         'install_url': install_url(),
     }
@@ -105,15 +107,15 @@ def update_network():
             settings.update(lan_access=False)
             error = {'type': 'NetworkError', 'code': 'err_network_start', 'message': 'Network access could not be started'}
             return api_response(error=error, success=False), 503
-    return api_response(data=network_state())
+    return api_response(data=network_state(private=True))
+
+
+@system_bp.route('/api/access', methods=['POST'])
+def check_access():
+    return api_response(data={'allowed': True})
 
 
 def settings_state():
-    from ..services.llm import LLMService
-    service = LLMService()
-    models = {}
-    for role, model in service.roles().items():
-        models.setdefault(model, []).append(role)
     return {
         'local': is_local_request(),
         'retention_hours': current_app.config['RESULT_RETENTION_HOURS'],
@@ -121,11 +123,20 @@ def settings_state():
         'results_folder': str(current_app.config['OUTPUT_FOLDER']) if is_local_request() else None,
         'extensions': extensions.state() if is_local_request() else None,
         'extension_version': newest_signed(current_app.config['BASE_DIR'])[0],
-        'lm_studio': {
-            'online': service.available_models(max_age=5) is not None,
-            'models': [{'roles': roles, 'model': model, 'status': service.model_status(model)} for model, roles in models.items()],
-        },
     }
+
+
+@system_bp.route('/api/settings/models', methods=['GET'])
+def get_models():
+    from ..services.llm import LLMService
+    service = LLMService()
+    models = {}
+    for role, model in service.roles().items():
+        models.setdefault(model, []).append(role)
+    return api_response(data={
+        'online': service.available_models(max_age=5) is not None,
+        'models': [{'roles': roles, 'model': model, 'status': service.model_status(model)} for model, roles in models.items()],
+    })
 
 
 @system_bp.route('/api/settings', methods=['GET'])
@@ -148,12 +159,20 @@ def update_settings():
     return api_response(data=settings_state())
 
 
+@system_bp.route('/api/settings/extensions', methods=['GET'])
+def get_extensions():
+    return api_response(data=extensions.state() if is_local_request() else {'allowed': 0, 'waiting': False})
+
+
 @system_bp.route('/api/settings/extensions', methods=['POST'])
 def update_extensions():
-    if not is_local_request() or request.headers.get('Origin', '').startswith('moz-extension:'):
+    if not is_local_request():
         return local_only()
-    if json_body().get('allow') is True:
+    data = json_body()
+    if data.get('allow') is True:
         extensions.allow_waiting()
+    elif data.get('allow') is False:
+        extensions.refuse_waiting()
     else:
         extensions.forget()
     return api_response(data=settings_state())

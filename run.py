@@ -1,4 +1,5 @@
 import ctypes
+import hashlib
 import json
 import logging
 import os
@@ -38,6 +39,8 @@ LOG_DIR = os.path.join(APP_DIR, 'logs')
 LOG_FILE = os.path.join(LOG_DIR, 'omniconv.log')
 YTDLP_UPDATE_FILE = os.path.join(APP_DIR, 'data', 'yt-dlp-update.json')
 YTDLP_WHEELS = os.path.join(APP_DIR, 'data', 'yt-dlp-wheels')
+YTDLP_REQUIREMENTS = os.path.join(APP_DIR, 'data', 'yt-dlp-requirements.txt')
+YTDLP_PUBLISHER = 'yt-dlp/yt-dlp'
 YTDLP_MIN_AGE = timedelta(days=2)
 STARTUP_LNK = os.path.join(
     os.environ.get('APPDATA', ''), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'OmniConv.lnk'
@@ -174,12 +177,8 @@ class TeeStream:
 
 def setup_logging():
     os.makedirs(LOG_DIR, exist_ok=True)
-    if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > 5 * 1024 * 1024:
-        try:
-            os.replace(LOG_FILE, LOG_FILE + '.old')
-        except OSError:
-            pass
-    log_stream = open(LOG_FILE, 'a', encoding='utf-8', buffering=1)
+    from app.utils.logs import LogFile
+    log_stream = LogFile(LOG_FILE)
     sys.stdout = TeeStream(log_stream, sys.stdout)
     sys.stderr = TeeStream(log_stream, sys.stderr)
     logging.basicConfig(
@@ -250,6 +249,27 @@ def newest_release(package, timeout=10):
     return max(ready, key=version_tuple) if ready else None
 
 
+def published_by_project(package, version):
+    with urllib.request.urlopen(f'https://pypi.org/pypi/{package}/{version}/json', timeout=10) as response:
+        wheels = [item['filename'] for item in json.load(response)['urls'] if item['filename'].endswith('.whl')]
+    for name in wheels:
+        with urllib.request.urlopen(f'https://pypi.org/integrity/{package}/{version}/{name}/provenance', timeout=10) as response:
+            bundles = json.load(response)['attestation_bundles']
+        if not any(item['publisher'].get('kind') == 'GitHub' and item['publisher'].get('repository') == YTDLP_PUBLISHER for item in bundles):
+            return False
+    return bool(wheels)
+
+
+def wheel_hashes(folder):
+    lines = []
+    for name in sorted(os.listdir(folder)):
+        if name.endswith('.whl'):
+            package, version = name.split('-')[:2]
+            with open(os.path.join(folder, name), 'rb') as file:
+                lines.append(f'{package}=={version} --hash=sha256:{hashlib.file_digest(file, "sha256").hexdigest()}')
+    return '\n'.join(lines) + '\n'
+
+
 def find_uv():
     local = os.path.join(os.path.expanduser('~'), '.local', 'bin', 'uv.exe' if IS_WINDOWS else 'uv')
     return shutil.which('uv') or (local if os.path.exists(local) else None)
@@ -303,8 +323,9 @@ def pending_update():
 
 def clear_pending_update():
     shutil.rmtree(YTDLP_WHEELS, ignore_errors=True)
-    if os.path.exists(YTDLP_UPDATE_FILE):
-        os.remove(YTDLP_UPDATE_FILE)
+    for path in (YTDLP_UPDATE_FILE, YTDLP_REQUIREMENTS):
+        if os.path.exists(path):
+            os.remove(path)
 
 
 def install_pending_update():
@@ -313,12 +334,12 @@ def install_pending_update():
     version = pending_update()
     if not version:
         return None
-    spec = f'yt-dlp[default]=={version}'
+    checked = ['--require-hashes', '-r', YTDLP_REQUIREMENTS]
     uv = find_uv()
     if uv:
-        command = [uv, 'pip', 'install', '--offline', '--python', sys.executable, '--quiet', spec]
+        command = [uv, 'pip', 'install', '--offline', '--python', sys.executable, '--quiet', *checked]
     else:
-        command = [sys.executable, '-m', 'pip', 'install', '--no-index', '--find-links', YTDLP_WHEELS, '--upgrade', '--quiet', spec]
+        command = [sys.executable, '-m', 'pip', 'install', '--no-index', '--find-links', YTDLP_WHEELS, '--no-deps', '--quiet', *checked]
     try:
         run_quietly(command, 60)
         logging.info('yt-dlp updated to %s', version)
@@ -339,13 +360,22 @@ def download_update():
         if not version or (current and version_tuple(current) >= version_tuple(version)):
             logging.info('yt-dlp %s is up to date', current)
             return None
+        if not published_by_project('yt-dlp', version):
+            logging.warning('yt-dlp %s was skipped, because it was not published by its authors', version)
+            return None
         spec = f'yt-dlp[default]=={version}'
         os.makedirs(YTDLP_WHEELS, exist_ok=True)
         uv = find_uv()
         if uv:
-            run_quietly([uv, 'pip', 'install', '--python', sys.executable, '--target', YTDLP_WHEELS, '--quiet', spec], 300)
+            wanted = os.path.join(YTDLP_WHEELS, 'wanted.in')
+            with open(wanted, 'w', encoding='utf-8') as file:
+                file.write(spec)
+            run_quietly([uv, 'pip', 'compile', wanted, '--generate-hashes', '--no-header', '--python', sys.executable, '--quiet', '-o', YTDLP_REQUIREMENTS], 120)
+            run_quietly([uv, 'pip', 'install', '--python', sys.executable, '--target', YTDLP_WHEELS, '--quiet', '--require-hashes', '-r', YTDLP_REQUIREMENTS], 300)
         else:
-            run_quietly([sys.executable, '-m', 'pip', 'download', '--disable-pip-version-check', '--quiet', '-d', YTDLP_WHEELS, spec], 300)
+            run_quietly([sys.executable, '-m', 'pip', 'download', '--disable-pip-version-check', '--quiet', '--only-binary', ':all:', '-d', YTDLP_WHEELS, spec], 300)
+            with open(YTDLP_REQUIREMENTS, 'w', encoding='utf-8') as file:
+                file.write(wheel_hashes(YTDLP_WHEELS))
         with open(YTDLP_UPDATE_FILE, 'w', encoding='utf-8') as file:
             json.dump({'version': version}, file)
         logging.info('yt-dlp %s is ready for the next start', version)

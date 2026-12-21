@@ -23,9 +23,11 @@ class LauncherTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.update_file = os.path.join(folder.name, 'update.json')
         self.wheels = os.path.join(folder.name, 'wheels')
+        self.requirements = os.path.join(folder.name, 'requirements.txt')
         for patch in (
             mock.patch.object(run, 'YTDLP_UPDATE_FILE', self.update_file),
             mock.patch.object(run, 'YTDLP_WHEELS', self.wheels),
+            mock.patch.object(run, 'YTDLP_REQUIREMENTS', self.requirements),
             mock.patch.object(run, 'updates_disabled', return_value=False),
             mock.patch.object(run, 'installed_version', return_value='2026.1.1'),
         ):
@@ -59,10 +61,32 @@ class LauncherTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.wheels))
 
     def test_download_only_prepares_the_update(self):
-        with mock.patch.object(run, 'newest_release', return_value='2026.2.1'), mock.patch.object(run, 'run_quietly') as command:
+        with mock.patch.object(run, 'newest_release', return_value='2026.2.1'), mock.patch.object(run, 'run_quietly') as command, \
+                mock.patch.object(run, 'published_by_project', return_value=True):
             self.assertEqual(run.download_update(), '2026.2.1')
         self.assertIn(self.wheels, command.call_args.args[0])
+        self.assertIn('--require-hashes', command.call_args.args[0])
         self.assertEqual(run.pending_update(), '2026.2.1')
+
+    def test_release_from_someone_else_is_skipped(self):
+        with mock.patch.object(run, 'newest_release', return_value='2026.2.1'), mock.patch.object(run, 'run_quietly') as command, \
+                mock.patch.object(run, 'published_by_project', return_value=False), self.assertLogs(level='WARNING'):
+            self.assertIsNone(run.download_update())
+        command.assert_not_called()
+
+    def test_publisher_is_read_from_pypi(self):
+        def answers(publisher):
+            pages = ({'urls': [{'filename': 'a.whl'}, {'filename': 'a.tar.gz'}]}, {'attestation_bundles': [{'publisher': publisher}]})
+            return [contextlib.nullcontext(io.BytesIO(json.dumps(page).encode())) for page in pages]
+        for publisher, expected in (({'kind': 'GitHub', 'repository': 'yt-dlp/yt-dlp'}, True), ({'kind': 'GitHub', 'repository': 'evil/yt-dlp'}, False)):
+            with self.subTest(publisher), mock.patch('urllib.request.urlopen', side_effect=answers(publisher)):
+                self.assertEqual(run.published_by_project('yt-dlp', '2026.2.1'), expected)
+
+    def test_wheels_get_their_checksums(self):
+        os.makedirs(self.wheels)
+        with open(os.path.join(self.wheels, 'some_name-1.2-py3-none-any.whl'), 'wb') as file:
+            file.write(b'abc')
+        self.assertEqual(run.wheel_hashes(self.wheels), 'some_name==1.2 --hash=sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n')
 
     def test_server_listens_only_on_this_computer(self):
         app = mock.Mock()

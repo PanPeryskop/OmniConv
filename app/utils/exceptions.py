@@ -83,7 +83,7 @@ def register_error_handlers(app):
             'data': None
         }
         return jsonify(response), error.status_code
-    
+
     @app.errorhandler(413)
     def handle_file_too_large(error):
         response = {
@@ -95,7 +95,7 @@ def register_error_handlers(app):
             'data': None
         }
         return jsonify(response), 413
-    
+
     @app.errorhandler(404)
     def handle_not_found(error):
         response = {
@@ -107,7 +107,7 @@ def register_error_handlers(app):
             'data': None
         }
         return jsonify(response), 404
-    
+
     @app.errorhandler(500)
     def handle_internal_error(error):
         response = {

@@ -21,10 +21,10 @@ PHONE = {'REMOTE_ADDR': '192.168.1.50', 'HTTP_HOST': '192.168.1.10:5000'}
 class AccessTest(AppCase):
     def setUp(self):
         super().setUp()
-        settings.update(lan_access=False, extensions=[])
+        settings.update(lan_access=False, tailnet_access=False, extensions=[])
         extensions.waiting = None
         access._failures.clear()
-        self.addCleanup(settings.update, lan_access=False)
+        self.addCleanup(settings.update, lan_access=False, tailnet_access=False)
         self.addCleanup(access._failures.clear)
         self.phone = self.app.test_client()
 
@@ -46,25 +46,41 @@ class AccessTest(AppCase):
                 response = self.client.post('/api/settings', json={'retention_hours': 1}, headers=headers)
                 self.assertEqual((response.status_code, self.code_of(response)), (403, 'err_access_origin'))
 
-    def test_own_page_and_extension_can_send_requests(self):
-        for origin in ('http://localhost', EXTENSION):
-            response = self.client.post('/api/settings', json={'retention_hours': 24}, headers={'Origin': origin})
-            self.assertEqual(response.status_code, 200, origin)
+    def ask(self, origin, method='get', path='/api/jobs', **options):
+        return getattr(self.client, method)(path, headers={'Origin': origin, **options.pop('headers', {})}, **options)
 
-    def test_second_extension_waits_for_permission(self):
-        send = lambda origin, path='/api/settings', body=None, **headers: self.client.post(
-            path, json=body or {'retention_hours': 24}, headers={'Origin': origin, **headers})
-        self.assertEqual(send(EXTENSION).status_code, 200)
-        response = send(OTHER_EXTENSION)
+    def test_own_page_can_send_requests(self):
+        self.assertEqual(self.ask('http://localhost', 'post', '/api/settings', json={'retention_hours': 24}).status_code, 200)
+
+    def test_every_extension_waits_for_permission(self):
+        state = lambda: self.client.get('/api/settings/extensions').get_json()['data']
+        answer = lambda allow: self.client.post('/api/settings/extensions', json={'allow': allow}).get_json()['data']['extensions']
+        response = self.ask(EXTENSION)
         self.assertEqual((response.status_code, self.code_of(response)), (403, 'err_access_extension'))
-        self.assertEqual(self.client.get('/api/jobs', headers={'Origin': OTHER_EXTENSION}).status_code, 403)
-        self.assertEqual(send(OTHER_EXTENSION, **{'X-OmniConv-Code': settings.get('access_code')}).status_code, 200)
-        self.assertEqual(self.client.get('/api/settings').get_json()['data']['extensions'], {'allowed': 1, 'waiting': True})
-        self.assertEqual(self.code_of(send(EXTENSION, '/api/settings/extensions', {'allow': True})), 'err_access_local_only')
-        allowed = self.client.post('/api/settings/extensions', json={'allow': True}).get_json()['data']['extensions']
-        self.assertEqual(allowed, {'allowed': 2, 'waiting': False})
-        self.assertEqual(send(OTHER_EXTENSION).status_code, 200)
+        self.assertEqual(state(), {'allowed': 0, 'waiting': True})
+        self.assertEqual(answer(False), {'allowed': 0, 'waiting': False})
+        self.assertEqual(self.ask(EXTENSION).status_code, 403)
+        self.assertEqual(answer(True), {'allowed': 1, 'waiting': False})
+        self.assertEqual(self.ask(EXTENSION).status_code, 200)
+        self.assertEqual(self.ask(OTHER_EXTENSION).status_code, 403)
+        with_code = {'X-OmniConv-Code': settings.get('access_code')}
+        self.assertEqual(self.ask(OTHER_EXTENSION, headers=with_code).status_code, 200)
         self.assertEqual(self.client.post('/api/settings/extensions', json={}).get_json()['data']['extensions']['allowed'], 0)
+
+    def test_extension_cannot_reach_settings_or_the_code(self):
+        settings.update(extensions=[EXTENSION])
+        for method, path in (('get', '/api/network'), ('post', '/api/network'), ('get', '/api/settings'), ('post', '/api/settings'),
+                             ('post', '/api/settings/extensions'), ('delete', '/api/data'), ('post', '/connect')):
+            with self.subTest(f'{method} {path}'):
+                self.assertEqual(self.code_of(self.ask(EXTENSION, method, path)), 'err_access_local_only')
+
+    def test_code_is_shown_only_to_the_own_page_on_this_computer(self):
+        settings.update(lan_access=True)
+        self.assertEqual(self.client.post('/api/network', json={}).get_json()['data']['code'], settings.get('access_code'))
+        self.assertIsNone(self.client.get('/api/network').get_json()['data']['code'])
+        self.phone.post('/connect', data={'code': settings.get('access_code')}, environ_overrides=PHONE)
+        self.assertIsNone(self.phone.get('/api/network', environ_overrides=PHONE).get_json()['data']['code'])
+        self.assertEqual(self.phone.post('/api/network', json={}, environ_overrides=PHONE).status_code, 403)
 
     def test_newest_signed_extension_is_offered(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict(self.app.config, BASE_DIR=Path(folder)):
@@ -103,7 +119,42 @@ class AccessTest(AppCase):
         good = self.phone.post('/connect', data={'code': settings.get('access_code').lower(), 'next': '/pdf'}, environ_overrides=PHONE)
         self.assertEqual((good.status_code, good.headers['Location']), (302, '/pdf'))
         self.assertIn('HttpOnly', good.headers['Set-Cookie'])
+        self.assertNotIn('Secure', good.headers['Set-Cookie'])
         self.assertEqual(self.phone.get('/api/jobs', environ_overrides=PHONE).status_code, 200)
+
+    def test_code_in_the_address_is_ignored(self):
+        settings.update(lan_access=True)
+        page = self.phone.get('/connect', query_string={'code': settings.get('access_code')}, environ_overrides=PHONE)
+        self.assertEqual((page.status_code, page.headers.get('Set-Cookie', '').count('oc_access')), (200, 0))
+
+    def test_access_ends_after_thirty_days_without_use(self):
+        now, day = network.time.time(), 24 * 3600
+        issued = lambda days: mock.patch.object(network.time, 'time', return_value=now + days * day)
+        token = access.token()
+        self.assertTrue(access.check_cookie(token))
+        for bad in ('', 'x', '1.x', token[:-1], f'{int(now) + 5}.{token.partition(".")[2]}'):
+            self.assertFalse(access.check_cookie(bad), bad)
+        with issued(29):
+            self.assertTrue(access.check_cookie(token))
+        with issued(31):
+            self.assertFalse(access.check_cookie(token))
+        settings.update(lan_access=True)
+        self.phone.set_cookie('oc_access', token, domain='192.168.1.10')
+        self.assertNotIn('oc_access', self.phone.get('/api/jobs', environ_overrides=PHONE).headers.get('Set-Cookie', ''))
+        with issued(2):
+            self.assertIn('oc_access', self.phone.get('/api/jobs', environ_overrides=PHONE).headers['Set-Cookie'])
+
+    def test_cookie_is_secure_over_https_and_each_visitor_is_counted(self):
+        settings.update(lan_access=True)
+        send = lambda visitor, code: self.phone.post('/connect', data={'code': code}, headers={
+            'Host': 'conv.example', 'X-Forwarded-Proto': 'https', 'X-Forwarded-For': f'9.9.9.9, {visitor}'})
+        with mock.patch.dict(os.environ, {'OMNICONV_ALLOWED_HOSTS': 'conv.example'}):
+            for _ in range(network.MAX_CODE_FAILURES):
+                send('8.8.8.8', 'WRONG')
+            self.assertEqual(send('8.8.8.8', settings.get('access_code')).status_code, 429)
+            good = send('8.8.4.4', settings.get('access_code'))
+        self.assertEqual(good.status_code, 302)
+        self.assertIn('Secure', good.headers['Set-Cookie'])
 
     def test_changing_the_code_signs_devices_out(self):
         settings.update(lan_access=True)
@@ -144,6 +195,7 @@ class AccessTest(AppCase):
         self.client.post('/api/settings', json={'retention_hours': 24})
 
     def test_tailscale_devices_connect_without_the_code(self):
+        settings.update(tailnet_access=True)
         tailnet = {'REMOTE_ADDR': '100.64.0.2', 'HTTP_HOST': '100.64.0.1:5000', 'SERVER_NAME': '100.64.0.1'}
         own = mock.patch.object(network.tailnet_address, 'get', return_value='100.64.0.1')
         own.start()
@@ -188,10 +240,12 @@ class AccessTest(AppCase):
                     self.assertEqual(network.secure_addresses(), expected)
             with mock.patch.object(network, 'run_tailscale', side_effect=FileNotFoundError):
                 self.assertEqual(network.secure_addresses(), {})
+        settings.update(tailnet_access=True)
         with mock.patch.object(network.tailnet_sites, 'get', return_value={80: 'https://pc.example.ts.net'}):
             self.assertEqual(self.client.get('/api/network').get_json()['data']['install_url'], 'https://pc.example.ts.net')
 
     def test_tailscale_serve_connects_without_the_code(self):
+        settings.update(tailnet_access=True)
         with mock.patch('socket.gethostname', return_value='PC'):
             serve = {'Host': 'pc.example.ts.net', 'X-Forwarded-For': '100.64.0.2'}
             self.assertEqual(self.phone.get('/api/jobs', headers=serve).status_code, 200)
@@ -203,6 +257,19 @@ class AccessTest(AppCase):
             ):
                 with self.subTest(headers):
                     self.assertIn(self.phone.get('/api/jobs', headers=headers).status_code, (401, 403))
+
+    def test_extensions_need_no_permission_through_the_tailscale_site(self):
+        settings.update(tailnet_access=True)
+        with mock.patch('socket.gethostname', return_value='PC'), mock.patch.object(network.tailnet_address, 'get', return_value='100.64.0.1'):
+            serve = {'Host': 'pc.example.ts.net', 'X-Forwarded-For': '100.64.0.2', 'X-Forwarded-Proto': 'https', 'Origin': OTHER_EXTENSION}
+            self.assertEqual(self.phone.post('/api/access', headers=serve).status_code, 200)
+            self.assertIsNone(extensions.waiting)
+            self.assertEqual(self.code_of(self.phone.post('/api/settings', json={}, headers=serve)), 'err_access_local_only')
+            self.assertIn(self.phone.post('/api/access', headers={**serve, 'Tailscale-Funnel-Request': '?1'}).status_code, (401, 403))
+            direct = {'REMOTE_ADDR': '100.64.0.2', 'HTTP_HOST': '100.64.0.1:5000', 'SERVER_NAME': '100.64.0.1'}
+            for place in ({'environ_overrides': direct}, {}):
+                response = (self.phone if place else self.client).post('/api/access', headers={'Origin': OTHER_EXTENSION}, **place)
+                self.assertEqual(self.code_of(response), 'err_access_extension')
 
     def test_private_addresses_are_refused(self):
         for url in ('http://127.0.0.1/a', 'http://[::1]/a', 'http://169.254.169.254/', 'http://192.168.0.1/', 'http://2130706433/',

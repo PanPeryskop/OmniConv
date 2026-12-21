@@ -6,7 +6,7 @@ POLICY = {
     'default-src': "'self'",
     'script-src': "'self' 'nonce-{nonce}'",
     'style-src': "'self' 'unsafe-inline'",
-    'img-src': "'self' data: blob: https: http:",
+    'img-src': "'self' data: blob:",
     'media-src': "'self' blob:",
     'font-src': "'self' data:",
     'connect-src': "'self' ws: wss:",

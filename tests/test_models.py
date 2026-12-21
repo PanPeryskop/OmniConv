@@ -66,7 +66,7 @@ class ModelSettingsTest(unittest.TestCase):
 
     def test_settings_page_groups_tasks_by_model(self):
         client = create_app().test_client()
-        models = client.get('/api/settings').get_json()['data']['lm_studio']['models']
+        models = client.get('/api/settings/models').get_json()['data']['models']
         self.assertEqual([(m['roles'], m['model'], m['status']) for m in models], [
             (['text', 'formatting', 'agent', 'anki'], DEFAULT_MODEL, 'ok'),
             (['ocr'], DEFAULT_OCR_MODEL, 'llm_model_missing'),

@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 ACCESS_COOKIE = 'oc_access'
 ACCESS_HEADER = 'HTTP_X_OMNICONV_CODE'
-ACCESS_MAX_AGE = 365 * 24 * 3600
+ACCESS_MAX_AGE = 30 * 24 * 3600
 SAFE_METHODS = {'GET', 'HEAD', 'OPTIONS'}
 PUBLIC_PATHS = ('/connect', '/static/', '/favicon.ico')
 PROXY_HEADERS = ('HTTP_X_FORWARDED_FOR', 'HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP', 'HTTP_FORWARDED')
@@ -30,6 +30,8 @@ EXTENSION_SCHEME = 'moz-extension'
 TAILNET_NETWORKS = (ipaddress.ip_network('100.64.0.0/10'), ipaddress.ip_network('fd7a:115c:a1e0::/48'))
 TAILNET_CHECK_SECONDS = 30
 MAX_EXTENSIONS = 10
+ACCESS_RENEW = 24 * 3600
+EXTENSION_BLOCKED = ('/api/network', '/api/settings', '/api/data', '/connect')
 
 
 def get_local_ip():
@@ -138,7 +140,7 @@ tailnet_sites = TailnetAddress(secure_addresses)
 
 
 def tailnet_wanted():
-    return tailnet_address.get() if settings.get('tailnet_access', True) else None
+    return tailnet_address.get() if settings.get('tailnet_access') else None
 
 
 def host_allowed(host):
@@ -154,10 +156,18 @@ class AccessControl:
         self._lock = threading.Lock()
 
     @staticmethod
-    def token():
-        return hmac.new(
-            settings.get('secret', '').encode(), settings.get('access_code', '').encode(), hashlib.sha256
-        ).hexdigest()
+    def _signature(issued):
+        message = f"{settings.get('access_code', '')}:{issued}"
+        return hmac.new(settings.get('secret', '').encode(), message.encode(), hashlib.sha256).hexdigest()
+
+    def token(self):
+        issued = int(time.time())
+        return f'{issued}.{self._signature(issued)}'
+
+    @staticmethod
+    def token_age(value):
+        issued = (value or '').partition('.')[0]
+        return time.time() - int(issued) if issued.isascii() and issued.isdigit() and len(issued) < 12 else None
 
     def _recent_failures(self, address):
         now = time.time()
@@ -183,7 +193,11 @@ class AccessControl:
         return False
 
     def check_cookie(self, value):
-        return bool(value) and hmac.compare_digest(value.encode(), self.token().encode())
+        age = self.token_age(value)
+        if age is None or not -60 <= age <= ACCESS_MAX_AGE:
+            return False
+        issued, _, signature = value.partition('.')
+        return hmac.compare_digest(signature.encode(), self._signature(issued).encode())
 
 
 access = AccessControl()
@@ -204,11 +218,8 @@ class ExtensionAccess:
             allowed = settings.get('extensions') or []
             if origin in allowed:
                 return True
-            if allowed:
-                self.waiting = origin
-                return False
-            settings.update(extensions=[origin])
-            return True
+            self.waiting = origin
+            return False
 
     def state(self):
         return {'allowed': len(settings.get('extensions') or []), 'waiting': bool(self.waiting)}
@@ -219,6 +230,10 @@ class ExtensionAccess:
                 settings.update(extensions=[*(settings.get('extensions') or []), self.waiting][-MAX_EXTENSIONS:])
                 self.waiting = None
 
+    def refuse_waiting(self):
+        with self._lock:
+            self.waiting = None
+
     def forget(self):
         with self._lock:
             settings.update(extensions=[])
@@ -226,6 +241,31 @@ class ExtensionAccess:
 
 
 extensions = ExtensionAccess()
+
+
+def client_address(environ, host):
+    remote = environ.get('REMOTE_ADDR')
+    ip = parse_ip(remote)
+    if not (ip and ip.is_loopback) or host not in extra_hosts():
+        return remote
+    forwarded = [part.strip() for part in environ.get('HTTP_X_FORWARDED_FOR', '').split(',') if part.strip()]
+    return forwarded[-1] if forwarded else remote
+
+
+def is_encrypted(environ):
+    return environ.get('wsgi.url_scheme') == 'https' or environ.get('HTTP_X_FORWARDED_PROTO', '').lower() == 'https'
+
+
+def from_extension(environ):
+    return (environ.get('HTTP_ORIGIN') or '').startswith(f'{EXTENSION_SCHEME}:')
+
+
+def with_access_cookie(environ, start_response):
+    def respond(status, headers, exc_info=None):
+        secure = '; Secure' if is_encrypted(environ) else ''
+        cookie = f'{ACCESS_COOKIE}={access.token()}; Max-Age={ACCESS_MAX_AGE}; Path=/; HttpOnly; SameSite=Lax{secure}'
+        return start_response(status, [*headers, ('Set-Cookie', cookie)], exc_info)
+    return respond
 
 
 class AccessGuard:
@@ -240,7 +280,7 @@ class AccessGuard:
     @staticmethod
     def is_tailnet(environ, host):
         remote = environ.get('REMOTE_ADDR')
-        if not settings.get('tailnet_access', True):
+        if not settings.get('tailnet_access'):
             return False
         if is_tailnet_ip(remote):
             return environ.get('SERVER_NAME') == tailnet_address.get()
@@ -277,11 +317,16 @@ class AccessGuard:
         if (method not in SAFE_METHODS or path.startswith('/socket.io')) and not self.same_site(environ):
             return self.reject(environ, start_response, '403 Forbidden', 'err_access_origin', 'Requests from other sites are not allowed')
 
+        if from_extension(environ) and method != 'OPTIONS' and path.startswith(EXTENSION_BLOCKED):
+            return self.reject(environ, start_response, '403 Forbidden', 'err_access_local_only', 'Browser extensions cannot use this')
+
+        environ['omniconv.client'] = client_address(environ, host)
         local = self.is_local(environ, host)
         environ['omniconv.local'] = local
         tailnet = not local and self.is_tailnet(environ, host)
         environ['omniconv.tailnet'] = tailnet
-        if (local or tailnet) and not extensions.accepts(environ):
+        through_tailscale_site = tailnet and is_tailnet_host(host)
+        if (local or tailnet) and not through_tailscale_site and not extensions.accepts(environ):
             return self.reject(environ, start_response, '403 Forbidden', 'err_access_extension', 'Open the OmniConv settings and allow this browser extension')
         if local or tailnet or method == 'OPTIONS' or path.startswith(PUBLIC_PATHS):
             return self.wsgi_app(environ, start_response)
@@ -295,13 +340,11 @@ class AccessGuard:
         except Exception:
             cookies = SimpleCookie()
         if ACCESS_COOKIE in cookies and access.check_cookie(cookies[ACCESS_COOKIE].value):
-            return self.wsgi_app(environ, start_response)
+            renew = access.token_age(cookies[ACCESS_COOKIE].value) > ACCESS_RENEW and not path.startswith('/socket.io')
+            return self.wsgi_app(environ, with_access_cookie(environ, start_response) if renew else start_response)
 
-        if environ.get(ACCESS_HEADER) and access.check_code(environ[ACCESS_HEADER], environ.get('REMOTE_ADDR')):
-            def with_cookie(status, headers, exc_info=None):
-                cookie = f'{ACCESS_COOKIE}={access.token()}; Max-Age={ACCESS_MAX_AGE}; Path=/; HttpOnly; SameSite=Lax'
-                return start_response(status, list(headers) + [('Set-Cookie', cookie)], exc_info)
-            return self.wsgi_app(environ, with_cookie)
+        if environ.get(ACCESS_HEADER) and access.check_code(environ[ACCESS_HEADER], environ['omniconv.client']):
+            return self.wsgi_app(environ, with_access_cookie(environ, start_response))
 
         if path.startswith(('/api/', '/socket.io')) or method not in SAFE_METHODS:
             return self.reject(environ, start_response, '401 Unauthorized', 'err_access_code', 'An access code is required')

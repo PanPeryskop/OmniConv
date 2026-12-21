@@ -279,7 +279,7 @@ class OfficeTest(LibraryCase):
                 uploaded = self.client.post('/api/upload', data={'file': (handle, 'text.docx')}).get_json()['data']
             job = self.call('post', '/api/convert', file_id=uploaded['file_id'], output_format='pdf')
             done = self.wait(f'/api/status/{job["job_id"]}')
-        self.assertEqual((done['status'], done['ocr_info']), ('completed', {'simple_layout': True}))
+        self.assertEqual((done['status'], done['notes']), ('completed', [{'code': 'note_simple_layout', 'count': 1}]))
 
 
 if __name__ == '__main__':
