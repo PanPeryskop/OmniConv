@@ -1,8 +1,8 @@
 import functools
 import logging
 import os
-import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -12,6 +12,8 @@ import zipfile
 from pathlib import Path
 
 from ..utils.exceptions import ConversionError
+from .office_links import UnsafeDocument, clean_package, clean_streams
+from .office_session import OfficeSession
 
 logger = logging.getLogger(__name__)
 
@@ -21,19 +23,21 @@ OFFICE_FORMATS = WORD_FORMATS + SLIDE_FORMATS
 MODERN = {'doc': 'docx', 'ppt': 'pptx'}
 SAVE_CODES = {'docx': 16, 'pptx': 24, ('word', 'pdf'): 17, ('powerpoint', 'pdf'): 32}
 PROGRAM_IDS = {'word': 'Word.Application', 'powerpoint': 'PowerPoint.Application'}
-SCRIPT = Path(__file__).with_name('office_export.ps1')
 OLE_HEADER = b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'
 MAX_UNPACKED = 2 * 1024 ** 3
 MAX_TEXT_PART = 100 * 1024 ** 2
 MAX_TEXT = 300 * 1024 ** 2
 TEXT_PARTS = ('.xml', '.rels', '.html', '.xhtml', '.htm', '.opf', '.ncx', '.svg', '.css')
 TIMEOUT = 300
-CLOSE_SECONDS = 8
-PROCESSES = ('WINWORD.EXE', 'POWERPNT.EXE')
+IDLE_SECONDS = 6
+SESSION_FILES = 25
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-LINK_RE = re.compile(rb'<Relationship\b[^>]*?TargetMode\s*=\s*["\']External["\'][^>]*?>', re.S)
-TARGET_RE = re.compile(rb'(\bTarget\s*=\s*)(["\']).*?\2', re.S)
-NOWHERE = rb'\1"http://127.0.0.1:9/"'
+LIBREOFFICE_SETTINGS = '''<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry">
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="BlockUntrustedRefererLinks" oor:op="fuse"><value>true</value></prop></item>
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop></item>
+</oor:items>
+'''
 
 
 class OfficeError(ConversionError):
@@ -96,29 +100,29 @@ def check_package(path):
         raise OfficeError('The file is damaged', code='err_office_damaged') from error
 
 
-def without_remote_parts(rels):
-    def clean(match):
-        link = match[0]
-        return link if re.search(rb'/hyperlink["\']', link) else TARGET_RE.sub(NOWHERE, link, count=1)
-
-    return LINK_RE.sub(clean, rels)
-
-
 def offline_copy(path, folder):
     copy = os.path.join(folder, f'source.{extension(path)}')
-    if extension(path) in MODERN:
-        shutil.copyfile(path, copy)
-        return copy
-    with zipfile.ZipFile(path) as source, zipfile.ZipFile(copy, 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as target:
-        for item in source.infolist():
-            data = source.read(item)
-            target.writestr(item.filename, without_remote_parts(data) if item.filename.endswith('.rels') else data)
+    try:
+        if extension(path) in MODERN:
+            shutil.copyfile(path, copy)
+            if extension(path) == 'doc':
+                clean_streams(copy)
+        else:
+            clean_package(path, copy)
+    except PermissionError as error:
+        raise OfficeError('The file is password protected', code='err_office_password') from error
+    except UnsafeDocument as error:
+        raise OfficeError(str(error), code='err_office_unsafe') from error
+    except (OSError, IndexError, struct.error, zipfile.BadZipFile) as error:
+        raise OfficeError('The file is damaged', code='err_office_damaged') from error
     return copy
 
 
 class OfficeRunner:
     def __init__(self):
         self.lock = threading.Lock()
+        self.session = None
+        self.timer = None
 
     def convert(self, path, target, stopped=None):
         ext, wanted = extension(path), extension(target)
@@ -135,9 +139,11 @@ class OfficeRunner:
                 if engine == 'libreoffice':
                     finished = self.run_libreoffice(source, draft, wanted, folder, stopped)
                 else:
-                    finished = self.run_office(engine, source, draft, SAVE_CODES.get(wanted) or SAVE_CODES[engine, wanted], folder, stopped)
+                    finished = self.run_office(engine, source, draft, SAVE_CODES.get(wanted) or SAVE_CODES[engine, wanted], stopped)
             finally:
                 self.lock.release()
+                if self.session:
+                    self.end_when_idle()
             if not finished:
                 return None
             if not os.path.isfile(draft) or not os.path.getsize(draft):
@@ -145,28 +151,51 @@ class OfficeRunner:
             shutil.copyfile(draft, target)
         return target
 
-    def run_office(self, app, source, draft, code, folder, stopped):
-        command = [
-            'powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', str(SCRIPT),
-            '-App', app, '-Source', source, '-Target', draft, '-Format', str(code),
-        ]
-        finished, output = self.watch(command, folder, stopped)
-        lines = output.splitlines()
-        self.close([int(line[4:]) for line in lines if line.startswith('PID ') and line[4:].isdigit()], CLOSE_SECONDS if finished else 0)
-        if finished is None:
-            return False
-        if not finished:
-            raise OfficeError('The program did not answer in time', code='err_office_timeout')
-        error = next((line[6:] for line in lines if line.startswith('ERROR ')), None)
-        if error or 'DONE' not in lines:
-            logger.warning('%s could not convert a file: %s', app, error)
-            raise OfficeError(error or 'The program reported an error')
-        return True
+    def run_office(self, app, source, draft, code, stopped):
+        if self.session and (self.session.app != app or not self.session.alive or self.session.used >= SESSION_FILES):
+            self.end_session()
+        for attempt in range(2):
+            reused = self.session is not None
+            session = self.session = self.session or OfficeSession(app)
+            session.send(source, draft, code)
+            answer = session.answer(TIMEOUT, stopped)
+            if answer == 'DONE':
+                return True
+            self.end_session(force=not answer)
+            if answer is None:
+                return False
+            if not answer:
+                raise OfficeError('The program did not answer in time', code='err_office_timeout')
+            if not reused:
+                break
+        logger.warning('%s could not convert a file: %s', app, answer[6:])
+        raise OfficeError(answer[6:])
+
+    def end_session(self, force=False):
+        session, self.session = self.session, None
+        if session:
+            session.close(force)
+
+    def end_when_idle(self):
+        if self.timer:
+            self.timer.cancel()
+        self.timer = threading.Timer(IDLE_SECONDS, self.close_idle)
+        self.timer.daemon = True
+        self.timer.start()
+
+    def close_idle(self):
+        if self.lock.acquire(blocking=False):
+            try:
+                self.end_session()
+            finally:
+                self.lock.release()
 
     def run_libreoffice(self, source, draft, wanted, folder, stopped):
-        profile = Path(folder, 'profile').as_uri()
+        profile = Path(folder, 'profile')
+        (profile / 'user').mkdir(parents=True)
+        (profile / 'user' / 'registrymodifications.xcu').write_text(LIBREOFFICE_SETTINGS, 'utf-8')
         finished, output = self.watch([
-            libreoffice_path(), '--headless', '--norestore', f'-env:UserInstallation={profile}',
+            libreoffice_path(), '--headless', '--norestore', f'-env:UserInstallation={profile.as_uri()}',
             '--convert-to', wanted, '--outdir', folder, source,
         ], folder, stopped)
         if finished is None:
@@ -199,21 +228,6 @@ class OfficeRunner:
                     process.kill()
                     process.wait()
         return finished, Path(log).read_text('utf-8', 'replace')
-
-    @staticmethod
-    def still_open(number):
-        listed = subprocess.run(['tasklist', '/FI', f'PID eq {number}', '/NH'], capture_output=True, text=True, errors='replace', creationflags=NO_WINDOW).stdout
-        return any(name in listed.upper() for name in PROCESSES)
-
-    def close(self, numbers, patience):
-        until = time.monotonic() + patience
-        for number in numbers:
-            while self.still_open(number):
-                if time.monotonic() >= until:
-                    logger.warning('Closing an Office process that did not end: %s', number)
-                    subprocess.run(['taskkill', '/PID', str(number), '/F'], capture_output=True, creationflags=NO_WINDOW)
-                    break
-                time.sleep(0.5)
 
 
 OFFICE = OfficeRunner()

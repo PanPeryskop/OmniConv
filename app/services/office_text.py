@@ -3,14 +3,13 @@ import html
 import mimetypes
 import posixpath
 import re
-import threading
 import zipfile
 from urllib.parse import unquote
 
+from ..utils.xml_lock import one_at_a_time
 from .office import OfficeError, check_size
 
-OPENING = threading.Lock()
-
+IMAGE_PLACES = ['p', 'td', 'th', 'a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']
 DATA_IMAGE_RE = re.compile(r'<img\b[^>]*>', re.I)
 CONTAINER = 'META-INF/container.xml'
 LOCKS = ('META-INF/rights.xml', 'META-INF/license.lcpl', 'META-INF/sinf.xml')
@@ -32,13 +31,13 @@ def docx_html(path):
             raise damaged(error) from error
 
 
+@one_at_a_time
 def open_slides(path):
-    with OPENING:
-        from pptx import Presentation
-        try:
-            return Presentation(path)
-        except Exception as error:
-            raise damaged(error) from error
+    from pptx import Presentation
+    try:
+        return Presentation(path)
+    except Exception as error:
+        raise damaged(error) from error
 
 
 def placed(shapes):
@@ -67,7 +66,20 @@ def chart_rows(chart):
     return rows
 
 
-def shape_parts(shape):
+def picture_part(shape):
+    try:
+        picture = shape.image
+        data = picture.blob
+    except (AttributeError, KeyError, ValueError):
+        return []
+    if len(data) > MAX_IMAGE:
+        return []
+    return [('image', f'data:{picture.content_type};base64,{base64.b64encode(data).decode()}')]
+
+
+def shape_parts(shape, pictures=False):
+    if pictures and hasattr(shape, 'image'):
+        return picture_part(shape)
     if getattr(shape, 'has_table', False) and shape.has_table:
         return [('table', table_rows(shape.table))]
     if getattr(shape, 'has_chart', False) and shape.has_chart:
@@ -80,12 +92,13 @@ def shape_parts(shape):
     return [('text', (paragraph.level, ''.join(run.text for run in paragraph.runs).replace('\x0b', ' ').strip())) for paragraph in shape.text_frame.paragraphs if paragraph.text.strip()]
 
 
-def read_slides(path):
+@one_at_a_time
+def read_slides(path, pictures=False):
     slides = []
     for number, slide in enumerate(open_slides(path).slides, 1):
         title = slide.shapes.title
         notes = slide.notes_slide.notes_text_frame if slide.has_notes_slide else None
-        body = [part for shape in flat_shapes(slide.shapes) if title is None or shape.shape_id != title.shape_id for part in shape_parts(shape)]
+        body = [part for shape in flat_shapes(slide.shapes) if title is None or shape.shape_id != title.shape_id for part in shape_parts(shape, pictures)]
         slides.append({
             'number': number, 'title': ' '.join(title.text_frame.text.split()) if title is not None and title.has_text_frame else '',
             'body': body, 'notes': notes.text.strip() if notes else '', 'hidden': slide._element.get('show') == '0',
@@ -120,9 +133,10 @@ def list_html(items):
     return result + '</li></ul>' * (depth + 1)
 
 
+@one_at_a_time
 def slides_html(path):
     parts = []
-    for slide in read_slides(path):
+    for slide in read_slides(path, pictures=True):
         parts.append(f'<h2>{html.escape(slide["title"] or str(slide["number"]))}</h2>')
         items = []
         for kind, value in [*slide['body'], ('end', None)]:
@@ -134,6 +148,8 @@ def slides_html(path):
                 items = []
             if kind == 'table':
                 parts.append(table_html(value))
+            elif kind == 'image':
+                parts.append(f'<p><img src="{value}" alt=""></p>')
         if slide['notes']:
             parts.append(''.join(f'<blockquote><p>{html.escape(line)}</p></blockquote>' for line in slide['notes'].splitlines() if line.strip()))
     return '\n'.join(parts)
@@ -161,6 +177,7 @@ def read_part(book, name):
     return book.read(name)
 
 
+@one_at_a_time
 def book_parts(book):
     from lxml import etree
     parser = etree.XMLParser(resolve_entities=False, no_network=True, recover=True)
@@ -222,7 +239,10 @@ def without_images(body):
     return DATA_IMAGE_RE.sub('', body)
 
 
-def as_markdown(body):
+def as_markdown(body, images=False):
     from markdownify import markdownify
-    text = markdownify(without_images(body), heading_style='ATX', bullets='-', table_infer_header=True, escape_misc=False)
+    text = markdownify(
+        body if images else without_images(body), heading_style='ATX', bullets='-', table_infer_header=True, escape_misc=False,
+        keep_inline_images_in=IMAGE_PLACES,
+    )
     return re.sub(r'\n{3,}', '\n\n', text).strip() + '\n'

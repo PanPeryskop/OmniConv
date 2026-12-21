@@ -1612,6 +1612,15 @@ wheels = [
 ]
 
 [[package]]
+name = "olefile"
+version = "0.47"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/69/1b/077b508e3e500e1629d366249c3ccb32f95e50258b231705c09e3c7a4366/olefile-0.47.zip", hash = "sha256:599383381a0bf3dfbd932ca0ca6515acd174ed48870cbf7fee123d698c192c1c", size = 112240, upload-time = "2023-12-01T16:22:53.025Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/17/d3/b64c356a907242d719fc668b71befd73324e47ab46c8ebbbede252c154b2/olefile-0.47-py2.py3-none-any.whl", hash = "sha256:543c7da2a7adadf21214938bb79c83ea12b473a4b6ee4ad4bf854e7715e13d1f", size = 114565, upload-time = "2023-12-01T16:22:51.518Z" },
+]
+
+[[package]]
 name = "omegaconf"
 version = "2.4.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1625,7 +1634,7 @@ wheels = [
 
 [[package]]
 name = "omniconv"
-version = "1.0.0"
+version = "5.3.1"
 source = { virtual = "." }
 dependencies = [
     { name = "brotli" },
@@ -1643,6 +1652,7 @@ dependencies = [
     { name = "markdown-it-py" },
     { name = "markdownify" },
     { name = "numpy" },
+    { name = "olefile" },
     { name = "onnxruntime" },
     { name = "openpyxl" },
     { name = "pdf2docx" },
@@ -1700,6 +1710,7 @@ requires-dist = [
     { name = "nvidia-curand-cu12", marker = "sys_platform == 'win32' and extra == 'gpu'", specifier = "==10.3.10.19" },
     { name = "nvidia-cusolver-cu12", marker = "sys_platform == 'win32' and extra == 'gpu'", specifier = "==11.7.4.40" },
     { name = "nvidia-cusparse-cu12", marker = "sys_platform == 'win32' and extra == 'gpu'", specifier = "==12.5.9.5" },
+    { name = "olefile", specifier = "==0.47" },
     { name = "onnxruntime", specifier = "==1.24.1" },
     { name = "openpyxl", specifier = "==3.1.5" },
     { name = "paddlepaddle-gpu", marker = "(sys_platform == 'linux' or sys_platform == 'win32') and extra == 'gpu'", specifier = "==3.4.0", index = "https://www.paddlepaddle.org.cn/packages/stable/cu129/" },
