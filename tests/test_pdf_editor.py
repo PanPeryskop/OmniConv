@@ -11,6 +11,7 @@ from fontTools.ttLib import TTFont
 
 from app.services import font_match as fm
 from app.services import pdf_ai
+from app.services import pdf_changes, pdf_page, pdf_typeset
 from app.services import pdf_editor as pe
 from app.services import pdf_scan
 from app.services import pdf_search as ps
@@ -135,7 +136,7 @@ class PdfEditorTest(unittest.TestCase):
         expected = line_fonts(preview['blocks'], 'Edited twice')
         with fitz.open(self.path) as original, saved(self.path, ops) as doc:
             limit = original.xref_length()
-            fonts = {name: xref for name, xref, _subset in pe.page_fonts(original[ANNOT_PAGE])}
+            fonts = {name: xref for name, xref, _subset in pdf_page.page_fonts(original[ANNOT_PAGE])}
             actual = line_fonts(pe.page_layout(doc[ANNOT_PAGE])['blocks'], 'Edited twice')
         self.assertIn(other['lines'][0]['spans'][0]['f'], expected)
         self.assertTrue(all(f < limit for f in expected))
@@ -275,8 +276,8 @@ class PdfEditorTest(unittest.TestCase):
             block = pe.render_preview(self.scan, 0, [{'type': 'ocr', 'page': 0}], 200)['blocks'][0]
             op = text_op(0, block, 'Nowy', align='left')
             with fitz.open(self.scan) as doc:
-                ctx = pe.EditContext(doc)
-                page = pe.apply_page_ops(ctx, doc[0], [{'type': 'ocr', 'page': 0}, op])
+                ctx = pdf_typeset.EditContext(doc)
+                page = pdf_changes.apply_page_ops(ctx, doc[0], [{'type': 'ocr', 'page': 0}, op])
                 pixels = pdf_scan.raster(page, fitz.Rect(block['bbox']))
         right = pixels[:, pixels.shape[1] // 2:]
         self.assertGreater(right.min(), 150)
@@ -507,12 +508,12 @@ class TaggedTextTest(unittest.TestCase):
 
 class ReviewFixesTest(unittest.TestCase):
     def test_field_reference_removal_keeps_similar_numbers(self):
-        self.assertEqual(pe.without_ref('[12 0 R 112 0 R 212 0 R]', 12), '[112 0 R 212 0 R]')
+        self.assertEqual(pdf_changes.without_ref('[12 0 R 112 0 R 212 0 R]', 12), '[112 0 R 212 0 R]')
 
     def test_rtl_line_keeps_embedded_ltr_runs_in_order(self):
         token = lambda text, space=False: {'space': space, 'pieces': [[text]], 't': text}
         line = [token('שלום'), token(' ', True), token('Version'), token(' ', True), token('2.0'), token(' ', True), token('עולם')]
-        self.assertEqual([t['t'] for t in pe.visual_order(line)], ['עולם', ' ', 'Version', ' ', '2.0', ' ', 'שלום'])
+        self.assertEqual([t['t'] for t in pdf_typeset.visual_order(line)], ['עולם', ' ', 'Version', ' ', '2.0', ' ', 'שלום'])
 
     def test_removed_tag_keeps_the_drawing_state_inside(self):
         from app.services import pdf_tags

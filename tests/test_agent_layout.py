@@ -7,6 +7,7 @@ import fitz
 
 from app.services import pdf_agent_tools as tools
 from app.services import pdf_ai
+from app.services import pdf_changes, pdf_typeset
 from app.services import pdf_editor as pe
 from tests.fixtures.build_fixtures import build
 
@@ -87,7 +88,7 @@ class FixtureTest(unittest.TestCase):
 
     def words_in(self, ops, rect):
         with fitz.open(self.path) as doc:
-            page = pe.apply_page_ops(pe.EditContext(doc), doc[0], ops)
+            page = pdf_changes.apply_page_ops(pdf_typeset.EditContext(doc), doc[0], ops)
             return [w[4] for w in page.get_text('words') if fitz.Rect(w[:4]).intersects(fitz.Rect(rect))]
 
     def test_agent_edit_of_the_formula_keeps_sub_and_superscripts(self):
@@ -111,7 +112,7 @@ class FixtureTest(unittest.TestCase):
 
     def test_batches_split_by_group_and_type(self):
         ops = [{'type': 'text', 'g': 1}, {'type': 'text', 'g': 1}, {'type': 'annot', 'g': 1}, {'type': 'text', 'g': 2}, {'type': 'text'}, {'type': 'text'}]
-        self.assertEqual([[i for i, _op in batch] for batch in pe.text_batches(list(enumerate(ops)))], [[0, 1], [2], [3], [4], [5]])
+        self.assertEqual([[i for i, _op in batch] for batch in pdf_changes.text_batches(list(enumerate(ops)))], [[0, 1], [2], [3], [4], [5]])
 
 
 class BlockIdTest(unittest.TestCase):

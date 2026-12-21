@@ -8,7 +8,7 @@ from typing import Callable
 
 import fitz
 
-from . import pdf_ai, pdf_editor, pdf_translate
+from . import pdf_ai, pdf_editor, pdf_page, pdf_translate
 from .doc_search import SearchIndex, build_passages
 from .pdf_search import PATTERNS
 
@@ -319,7 +319,7 @@ def word_changes(before, after, limit=240):
 
 
 def is_bullet(text):
-    return all(c.isspace() or c in pdf_editor.BULLETS or 0xF000 <= ord(c) <= 0xF0FF for c in text)
+    return all(c.isspace() or c in pdf_page.BULLETS or 0xF000 <= ord(c) <= 0xF0FF for c in text)
 
 
 def checkable(text):

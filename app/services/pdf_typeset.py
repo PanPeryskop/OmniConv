@@ -1,0 +1,389 @@
+import hashlib
+import logging
+import re
+
+import fitz
+
+from . import pdf_scan, pdf_text, shaping
+from .font_match import FontLibrary, family_key, pdf_font_profile
+from .pdf_page import GENERIC_FONTS, family_of, glyph_has_ink, page_fonts, rect_of, rgb, style_of, used_chars
+
+logger = logging.getLogger(__name__)
+
+
+class EditContext:
+    def __init__(self, doc, library=None, wait=True):
+        self.doc = doc
+        self.wait = wait
+        self.library = library or FontLibrary.shared()
+        self.original_xrefs = doc.xref_length()
+        self.origins = {}
+        self.chars = {}
+        self.profiles = {}
+        self.matches = {}
+        self.overflow = {}
+        self.current = None
+        self.programs = {}
+        self.scan_fonts = {}
+
+    def scan_font(self, page, pixels=None):
+        if page.number not in self.scan_fonts:
+            try:
+                self.scan_fonts[page.number] = pdf_scan.match_scan_font(page, page.get_text('words'), self.library, pixels)
+            except Exception:
+                self.scan_fonts[page.number] = None
+        return self.scan_fonts[page.number]
+
+    def program(self, xref):
+        if xref not in self.programs:
+            self.programs[xref] = (None, None)
+            try:
+                _name, ext, _type, buffer = self.doc.extract_font(xref)
+                if buffer and ext != 'n/a':
+                    self.programs[xref] = (fitz.Font(fontbuffer=buffer), hashlib.blake2b(buffer, digest_size=16).digest())
+            except Exception:
+                logger.debug('Embedded font could not be read', exc_info=True)
+        return self.programs[xref]
+
+    def profile(self, xref):
+        if xref not in self.profiles:
+            try:
+                self.profiles[xref] = pdf_font_profile(self.doc, xref)
+            except Exception:
+                self.profiles[xref] = None
+        return self.profiles[xref]
+
+    def fonts_ready(self):
+        return self.wait or self.library.ready.is_set()
+
+    def cover(self, char, kind):
+        return self.library.cover(char, kind) if self.fonts_ready() else None
+
+    def match(self, xref, bold, italic, need=''):
+        profile = self.profile(xref)
+        if not profile or not self.fonts_ready():
+            return None, None
+        polish = any(ord(c) > 0xFF for c in need)
+        key = (xref, bold, italic, polish)
+        if key not in self.matches:
+            styled = dict(profile, bold=bold, italic=italic, weight=700 if bold else 400)
+            self.matches[key] = self.library.match(styled, need)
+        return self.matches[key]
+
+    def web_names(self, xref):
+        profile = self.profile(xref)
+        if not profile:
+            return []
+        names = [profile.get('family'), profile.get('name_family')]
+        if self.library.ready.is_set():
+            entry, _quality = self.match(xref, profile['bold'], profile['italic'])
+            if entry:
+                names.append(entry['family'])
+        return [n for n in dict.fromkeys(names) if n]
+
+    def picker(self, page):
+        return FontPicker(self, page)
+
+    def stable_font(self, xref):
+        if not xref:
+            return 0
+        if xref < self.original_xrefs:
+            return xref
+        return self.origins.get(xref, 0)
+
+
+class FontPicker:
+    def __init__(self, ctx, page):
+        self.ctx = ctx
+        self.cache = {}
+        self.digests = {}
+        self.fonts = [f for f in page_fonts(page) if f[1] < ctx.original_xrefs]
+        self.names = {xref: name for name, xref, _subset in self.fonts}
+        self.subset = {xref for _name, xref, subset in self.fonts if subset}
+        chars = ctx.chars.get(page.number)
+        self.chars = used_chars(page) if chars is None else chars
+
+    def load(self, xref):
+        font, digest = self.ctx.program(xref)
+        if font:
+            self.digests[xref] = digest
+        return font
+
+    def candidates(self, xref, bold, italic):
+        family = family_of(self.names.get(xref, ''))
+        same = [x for name, x, _subset in self.fonts if family and family_of(name) == family and style_of(name) == (bold, italic)]
+        if style_of(self.names.get(xref, '')) == (bold, italic):
+            same.insert(0, xref)
+        return list(dict.fromkeys(same))
+
+    def has(self, font, xref, char):
+        if not font.has_glyph(ord(char)):
+            return False
+        return xref not in self.subset or char in self.chars.get(xref, ()) or glyph_has_ink(font, self.digests[xref], char)
+
+    def originals(self, run):
+        if not run.get('f'):
+            return []
+        chars = {c for c in str(run.get('t') or '') if not c.isspace()}
+        found = []
+        for xref in self.candidates(int(run['f']), bool(run.get('b')), bool(run.get('i'))):
+            font = self.load(xref)
+            if font:
+                found.append((sum(1 for c in chars if self.has(font, xref, c)), len(found), font, xref))
+        return [(font, xref) for _hits, _order, font, xref in sorted(found, key=lambda f: (-f[0], f[1]))]
+
+    def substitute(self, run):
+        entry, quality = self.ctx.match(int(run['f']), bool(run.get('b')), bool(run.get('i')), str(run.get('t') or ''))
+        font = self.ctx.library.font(entry) if entry else None
+        return (font, quality) if font else (None, None)
+
+    def sources(self, run):
+        if not run.get('f'):
+            entry = self.ctx.library.styled(family_key(run.get('lib') or ''), bool(run.get('b')), bool(run.get('i'))) if run.get('lib') and self.ctx.fonts_ready() else None
+            font = self.ctx.library.font(entry) if entry else None
+            return [(font, 0, covers(font))] if font else []
+        source = int(run['f'])
+        font, quality = self.substitute(run)
+        if quality == 'exact':
+            return [(font, source, covers(font))]
+        found = [(f, xref, lambda c, f=f, xref=xref: self.has(f, xref, c)) for f, xref in self.originals(run)]
+        if font:
+            found.append((font, source, covers(font)))
+        return found
+
+    def generic(self, kind, bold, italic):
+        code = GENERIC_FONTS[kind if kind in GENERIC_FONTS else 'sans'][int(bold) + 2 * int(italic)]
+        if code not in self.cache:
+            self.cache[code] = fitz.Font(code)
+        return self.cache[code]
+
+
+def covers(font):
+    return lambda char: bool(font.has_glyph(ord(char)))
+
+
+def space_width(font, size, mono):
+    if font.has_glyph(32):
+        return font.text_length(' ', fontsize=size)
+    if mono:
+        return font.glyph_advance(ord('0')) * size
+    return size * 0.25
+
+
+def split_pieces(text, sources, fallback, cover):
+    pieces = []
+    for char in text:
+        font, source = next(((f, xref) for f, xref, has in sources if has(char)), (fallback, 0))
+        if font is fallback and not char.isspace() and not fallback.has_glyph(ord(char)):
+            font = cover(char) or fallback
+        if pieces and pieces[-1][1] is font:
+            pieces[-1][0] += char
+        else:
+            pieces.append([char, font, source])
+    return pieces
+
+
+def shaped(piece):
+    text, font, source = piece
+    return [text, font, source, shaping.SHAPER.shape(font, text)]
+
+
+def piece_width(piece, size, spacing):
+    text, font, _source, glyphs = piece
+    if glyphs is not None:
+        return shaping.advance(glyphs, size, spacing)
+    return font.text_length(text, fontsize=size) + spacing * len(text)
+
+
+def layout_runs(op, picker):
+    family = op.get('family') or 'original'
+    tokens = []
+    for run in op.get('runs') or []:
+        if not run.get('t'):
+            continue
+        bold, italic = bool(run.get('b')), bool(run.get('i'))
+        kind = family if family in GENERIC_FONTS else run.get('k')
+        fallback = picker.generic(kind, bold, italic)
+        sources = picker.sources(run) if family == 'original' else []
+        size = max(1.0, min(400.0, float(run.get('s') or 12)))
+        spacing = max(-size * 0.5, min(size * 2, float(run.get('cs') or 0)))
+        rise = max(-size, min(size, float(run.get('rise') or 0)))
+        for part in re.split(r'(\n| +)', str(run['t'])):
+            if not part:
+                continue
+            if part == '\n':
+                tokens.append(None)
+                continue
+            base = {'run': run, 'size': size, 'cs': spacing, 'rise': rise}
+            if part.isspace():
+                font, source = (sources[0][0], sources[0][1]) if sources else (fallback, 0)
+                width = (space_width(font, size, kind == 'mono') + spacing) * len(part)
+                pieces = [[part, font, source, None]] if font.has_glyph(32) else []
+                tokens.append(dict(base, pieces=pieces, space=True, width=width))
+                continue
+            pieces = [shaped(piece) for piece in split_pieces(part, sources, fallback, lambda c: picker.ctx.cover(c, kind))]
+            width = sum(piece_width(piece, size, spacing) for piece in pieces)
+            tokens.append(dict(base, pieces=pieces, space=False, width=width))
+    return tokens
+
+
+def wrap_tokens(tokens, width):
+    lines, line, used = [], [], 0.0
+    for token in tokens + [None]:
+        if token is None:
+            lines.append((line, True))
+            line, used = [], 0.0
+            continue
+        if token['space'] and not line:
+            continue
+        if not token['space'] and line and used + token['width'] > width + 0.5:
+            while line and line[-1]['space']:
+                line.pop()
+            lines.append((line, False))
+            line, used = [], 0.0
+        line.append(token)
+        used += token['width']
+    if len(lines) > 1 and not lines[-1][0]:
+        lines.pop()
+    return lines
+
+
+def text_rect(page, op):
+    rect = rect_of(op['rect'])
+    if not op.get('grow'):
+        return rect
+    width = page.rect.width
+    align = op.get('align') or 'left'
+    if align == 'right':
+        rect.x0 = min(rect.x0, width - rect.x1)
+    elif align == 'center':
+        half = max(rect.width / 2, min(rect.x0 + rect.width / 2, width - rect.x0 - rect.width / 2))
+        center = rect.x0 + rect.width / 2
+        rect.x0, rect.x1 = center - half, center + half
+    else:
+        rect.x1 = max(rect.x1, width - min(rect.x0, 36))
+    return rect
+
+
+def scaled(tokens, scale):
+    if scale == 1:
+        return tokens
+    return [t and dict(t, size=t['size'] * scale, width=t['width'] * scale, cs=t['cs'] * scale, rise=t['rise'] * scale) for t in tokens]
+
+
+def typeset(page, op, tokens, scale=1.0):
+    rect = text_rect(page, op)
+    tokens = scaled(tokens, scale)
+    lh = max(0.8, min(3.0, float(op.get('lh') or 1.2)))
+    width = max(rect.width, 4)
+    first = next(t for t in tokens if t and not t['space'])
+    if op.get('baseline') is not None:
+        baseline = rect.y0 + (float(op['baseline']) - rect.y0) * scale
+    else:
+        baseline = rect.y0 + first['pieces'][0][1].ascender * first['size']
+    placed = []
+    size = first['size']
+    for index, (line, last) in enumerate(wrap_tokens(tokens, width)):
+        while line and line[-1]['space']:
+            line = line[:-1]
+        size = max((t['size'] for t in line), default=first['size'])
+        if index:
+            baseline += lh * size
+        placed.append((line, last, baseline))
+    return {'rect': rect, 'width': width, 'lines': placed, 'bottom': baseline + size * 0.25, 'size': first['size']}
+
+
+def fitted(page, op, tokens):
+    layout = typeset(page, op, tokens)
+    if not op.get('fit') or layout['bottom'] <= layout['rect'].y1:
+        return layout
+    low, high, best = 0.5, 1.0, typeset(page, op, tokens, 0.5)
+    for _ in range(8):
+        middle = (low + high) / 2
+        candidate = typeset(page, op, tokens, middle)
+        if candidate['bottom'] <= candidate['rect'].y1:
+            low, best = middle, candidate
+        else:
+            high = middle
+    return best
+
+
+def token_direction(token):
+    if token['space']:
+        return 'space'
+    return 'rtl' if any(shaping.is_rtl(piece[0]) for piece in token['pieces']) else 'ltr'
+
+
+def visual_order(line):
+    segments = []
+    for token in line:
+        kind = token_direction(token)
+        if segments and segments[-1][0] == 'ltr' and kind in ('ltr', 'space'):
+            segments[-1][1].append(token)
+        else:
+            segments.append([kind, [token]])
+    ordered = []
+    for kind, tokens in segments:
+        trailing = []
+        while kind == 'ltr' and tokens and tokens[-1]['space']:
+            trailing.insert(0, tokens.pop())
+        ordered.append(tokens)
+        if trailing:
+            ordered.append(trailing)
+    return [token for tokens in reversed(ordered) for token in tokens]
+
+
+def draw_layout(page, layout, align, ctx, rtl=False):
+    rect, width = layout['rect'], layout['width']
+    writers, fonts = {}, {}
+    if rtl and align == 'left':
+        align = 'right'
+    for line, last, baseline in layout['lines']:
+        if rtl:
+            line = visual_order(line)
+        used = sum(t['width'] for t in line)
+        x = rect.x0
+        gap_extra = 0.0
+        if align == 'center':
+            x += (width - used) / 2
+        elif align == 'right':
+            x += width - used
+        elif align == 'justify' and not last:
+            gaps = sum(1 for t in line if t['space'])
+            gap_extra = (width - used) / gaps if gaps else 0.0
+        for token in line:
+            color = token['run'].get('c') or '#000000'
+            y = baseline - token['rise']
+            if token['space']:
+                for text, font, source, _glyphs in token['pieces']:
+                    writer = writers.setdefault((color, source), fitz.TextWriter(page.rect))
+                    fonts.setdefault(writer, set()).add(font)
+                    writer.append((x, y), text, font=font, fontsize=token['size'])
+                x += token['width'] + gap_extra
+                continue
+            pieces = token['pieces'][::-1] if rtl and any(shaping.is_rtl(p[0]) for p in token['pieces']) else token['pieces']
+            for text, font, source, glyphs in pieces:
+                writer = writers.setdefault((color, source), fitz.TextWriter(page.rect))
+                fonts.setdefault(writer, set()).add(font)
+                if glyphs is not None:
+                    x += shaping.append(writer, (x, y), font, token['size'], glyphs, token['cs'])
+                    continue
+                for chunk in (text if token['cs'] else [text]):
+                    writer.append((x, y), chunk, font=font, fontsize=token['size'])
+                    x += font.text_length(chunk, fontsize=token['size']) + token['cs'] * len(chunk)
+    for (color, source), writer in writers.items():
+        added = pdf_text.write(writer, page, *fonts[writer], color=rgb(color))
+        if source:
+            for xref in added:
+                ctx.origins[xref] = ctx.stable_font(source)
+
+
+def write_text(page, op, picker, ctx):
+    tokens = layout_runs(op, picker)
+    if not any(t and not t['space'] for t in tokens):
+        return 0.0
+    layout = fitted(page, op, tokens)
+    text = ''.join(str(run.get('t') or '') for run in op.get('runs') or [])
+    draw_layout(page, layout, op.get('align') or 'left', ctx, shaping.mostly_rtl(text))
+    overflow = layout['bottom'] - layout['rect'].y1
+    return overflow if overflow > layout['size'] * 0.35 else 0.0

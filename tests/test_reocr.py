@@ -7,6 +7,7 @@ from unittest import mock
 import fitz
 from flask import Flask, g
 
+from app.services import pdf_changes
 from app.services import pdf_editor as pe
 from app.services import pdf_scan
 from tests.fixtures.build_fixtures import build, build_scan
@@ -73,8 +74,8 @@ class ReOcrTest(unittest.TestCase):
         with fitz.open(self.layered) as doc:
             before = doc[0].get_pixmap(matrix=fitz.Matrix(0.5, 0.5)).samples
         with fitz.open(self.layered) as doc:
-            page = pe.strip_hidden_text(doc[0])
-            self.assertFalse(pe.hidden_spans(page)[0])
+            page = pdf_changes.strip_hidden_text(doc[0])
+            self.assertFalse(pdf_changes.hidden_spans(page)[0])
             self.assertEqual(page.get_pixmap(matrix=fitz.Matrix(0.5, 0.5)).samples, before)
 
     def test_forced_ocr_is_ignored_on_digital_pages(self):
@@ -100,8 +101,8 @@ class ReOcrTest(unittest.TestCase):
 
     def test_plan_keeps_original_indexes(self):
         ops = [{'type': 'text'}, {'type': 'annot'}, {'type': 'ocr'}, FORCE, {'type': 'whiteout'}]
-        self.assertEqual([i for i, _op in pe.page_plan(ops)], [3, 1, 4])
-        self.assertEqual([i for i, _op in pe.page_plan(ops[:3])], [0, 1, 2])
+        self.assertEqual([i for i, _op in pdf_changes.page_plan(ops)], [3, 1, 4])
+        self.assertEqual([i for i, _op in pdf_changes.page_plan(ops[:3])], [0, 1, 2])
 
 
 if __name__ == '__main__':

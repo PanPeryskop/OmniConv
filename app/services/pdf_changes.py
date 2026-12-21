@@ -1,0 +1,473 @@
+import re
+from collections import Counter
+
+import fitz
+import pymupdf.mupdf as mupdf
+from pymupdf import _make_PdfFilterOptions
+
+from . import pdf_scan, pdf_tags
+from .pdf_page import KEEP_GRAPHICS, MARKUP_KINDS, MOVABLE_ANNOTS, WIDGET_TYPES, prepare_page, rect_of, rgb, used_chars
+from .pdf_typeset import write_text
+
+
+def shrink(rect):
+    r = rect_of(rect)
+    pad = r.height * 0.25
+    return fitz.Rect(r.x0 + 0.3, r.y0 + pad, r.x1 - 0.3, r.y1 - pad)
+
+
+def baked_background(page, area, before):
+    after = page.get_pixmap(clip=area, matrix=fitz.Matrix(2, 2), alpha=False)
+    a, b = after.samples, before.samples
+    if len(a) != len(b) or not a:
+        return None
+    step = max(1, len(a) // 200000)
+    samples = range(0, len(a), step)
+    if sum(abs(a[i] - b[i]) for i in samples) / len(samples) >= 3:
+        return None
+    stride = 3 * max(1, len(a) // 60000)
+    color = Counter(a[i:i + 3] for i in range(0, len(a) - 2, stride)).most_common(1)[0][0]
+    return tuple(c / 255 for c in color)
+
+
+def apply_own_redactions(page, rects, fill, **options):
+    doc = page.parent
+    pending = [xref for xref, kind, _id in page.annot_xrefs() if kind == fitz.PDF_ANNOT_REDACT]
+    if pending:
+        keep = [xref for xref, kind, _id in page.annot_xrefs() if kind != fitz.PDF_ANNOT_REDACT]
+        doc.xref_set_key(page.xref, 'Annots', annots_array(keep))
+        page = doc.reload_page(page)
+    for rect in rects:
+        page.add_redact_annot(rect, fill=fill)
+    page.apply_redactions(**options)
+    if pending:
+        current = [xref for xref, _kind, _id in page.annot_xrefs()]
+        doc.xref_set_key(page.xref, 'Annots', annots_array(current + pending))
+        page = doc.reload_page(page)
+    return page
+
+
+def annots_array(xrefs):
+    return '[' + ' '.join(f'{xref} 0 R' for xref in xrefs) + ']'
+
+
+def remove_text(ctx, page, op):
+    removes = [rect_of(r) for r in op.get('remove') or []]
+    marker = None
+    if removes:
+        before = pdf_tags.text_ids(pdf_tags.contents(page)[1]) if pdf_tags.is_tagged(ctx.doc, page) else {}
+        area = fitz.Rect(removes[0])
+        for r in removes[1:]:
+            area |= r
+        area = (area + (-1, -1, 1, 1)) & page.rect
+        snapshot = page.get_pixmap(clip=area, matrix=fitz.Matrix(2, 2), alpha=False)
+        page = apply_own_redactions(page, [shrink(r) for r in removes], False, **KEEP_GRAPHICS)
+        if before:
+            marker = pdf_tags.detach(page, before)
+            page = ctx.doc.reload_page(page)
+        cover = baked_background(page, area, snapshot)
+        if cover and not pdf_scan.inpaint(page, area, snapshot, removes):
+            page.draw_rect(area, color=None, fill=cover, overlay=True)
+    return page, marker
+
+
+def place_text(ctx, page, op, marker=None):
+    if op.get('runs') and op.get('rect'):
+        previous = set(page.get_contents())
+        overflow = write_text(page, op, ctx.picker(page), ctx)
+        if marker:
+            pdf_tags.attach(page, marker, previous)
+        if overflow:
+            ctx.overflow[ctx.current] = round(overflow, 2)
+    return page
+
+
+def op_text(ctx, page, op):
+    page, marker = remove_text(ctx, page, op)
+    return place_text(ctx, page, op, marker)
+
+
+def rect_distance(a, b):
+    return abs(a.x0 - b.x0) + abs(a.y0 - b.y0) + abs(a.x1 - b.x1) + abs(a.y1 - b.y1)
+
+
+def image_draws(page, drop=None, capture=None):
+    pdfpage = fitz._as_pdf_page(page)
+    page_matrix = mupdf.FzMatrix()
+    mupdf.pdf_page_transform(pdfpage, mupdf.FzRect(), page_matrix)
+    unit = mupdf.FzRect(mupdf.FzRect.Fixed_UNIT)
+    draws = []
+    dropped = []
+
+    class Options(mupdf.PdfSanitizeFilterOptions2):
+        def __init__(self):
+            super().__init__()
+            self.use_virtual_image_filter()
+
+        def image_filter(self, _ctx, ctm, _name, image, _scissor):
+            ctm = mupdf.FzMatrix(ctm)
+            box = mupdf.fz_transform_rect(unit, mupdf.fz_concat(ctm, page_matrix))
+            draws.append({
+                'bbox': fitz.Rect(box.x0, box.y0, box.x1, box.y1),
+                'upright': abs(ctm.b) < 1e-6 and abs(ctm.c) < 1e-6 and ctm.a > 0 and ctm.d > 0,
+                'mask': bool(image.imagemask),
+            })
+            if len(draws) - 1 in (drop, capture):
+                dropped.append(mupdf.FzImage(mupdf.ll_fz_keep_image(image)))
+            if len(draws) - 1 == drop:
+                return None
+            return mupdf.ll_fz_keep_image(image)
+
+    options = Options()
+    filters = _make_PdfFilterOptions(recurse=1, instance_forms=1, no_update=int(drop is None), sanitize=1, sopts=options)
+    mupdf.pdf_filter_page_contents(pdfpage.doc(), pdfpage, filters)
+    return draws, (dropped[0] if dropped else None)
+
+
+def page_images(page):
+    draws, _ = image_draws(page)
+    infos = page.get_image_info(xrefs=True)
+    for draw in draws:
+        match = min(infos, key=lambda info: rect_distance(fitz.Rect(info['bbox']), draw['bbox']), default=None)
+        close = match is not None and rect_distance(fitz.Rect(match['bbox']), draw['bbox']) < 1
+        draw['xref'] = match['xref'] if close else 0
+        draw['movable'] = draw['upright'] and not draw['mask']
+    return draws
+
+
+def find_image(images, xref, bbox):
+    target = rect_of(bbox)
+    scored = [(rect_distance(image['bbox'], target) - (0.5 if xref and image['xref'] == xref else 0), i) for i, image in enumerate(images)]
+    score, index = min(scored, default=(99, -1))
+    return index if score < 4 else -1
+
+
+def decoded_pixmap(image):
+    pix = fitz.Pixmap(mupdf.fz_get_pixmap_from_image(image, mupdf.FzIrect(mupdf.fz_infinite_irect), mupdf.FzMatrix())[0])
+    if pix.colorspace and pix.colorspace.n > 3:
+        pix = fitz.Pixmap(fitz.csRGB, pix)
+    return pix
+
+
+def copy_image(ctx, page, rect, source):
+    xref = int(source.get('xref') or 0)
+    if 0 < xref < ctx.original_xrefs:
+        page.insert_image(rect, xref=xref, keep_proportion=False)
+    elif source.get('bbox'):
+        images = page_images(page)
+        index = find_image(images, xref, source['bbox'])
+        if index >= 0:
+            _draws, decoded = image_draws(page, capture=index)
+            if decoded is not None:
+                page.insert_image(rect, pixmap=decoded_pixmap(decoded), keep_proportion=False)
+    return page
+
+
+def op_image(ctx, page, op):
+    rect = rect_of(op['rect']) if op.get('rect') else None
+    path = op.get('path')
+    if rect and isinstance(op.get('source'), dict) and not path:
+        return copy_image(ctx, page, rect, op['source'])
+    if op.get('remove'):
+        images = page_images(page)
+        index = find_image(images, int(op.get('xref') or 0), op['remove'])
+        if index >= 0:
+            image = images[index]
+            if rect and not path and not image['movable']:
+                return page
+            _draws, decoded = image_draws(page, drop=index)
+            page = ctx.doc.reload_page(page)
+            if rect and not path:
+                if image['xref']:
+                    page.insert_image(rect, xref=image['xref'], keep_proportion=False)
+                elif decoded is not None:
+                    page.insert_image(rect, pixmap=decoded_pixmap(decoded), keep_proportion=False)
+                return page
+        elif rect and not path:
+            return page
+    if rect and path:
+        page.insert_image(rect, filename=path, keep_proportion=False)
+    return page
+
+
+def op_annot(ctx, page, op):
+    kind = op.get('kind')
+    color = rgb(op.get('color'), (1, 0.85, 0) if kind == 'highlight' else (0.9, 0.1, 0.1))
+    fill = rgb(op['fill']) if op.get('fill') else None
+    width = max(0.2, min(30.0, float(op.get('width') or 2)))
+    if kind in MARKUP_KINDS:
+        quads = [rect_of(r).quad for r in op.get('rects') or []]
+        if not quads:
+            return page
+        annot = getattr(page, f'add_{kind}_annot')(quads)
+        annot.set_colors(stroke=color)
+    elif kind == 'ink':
+        strokes = [[(float(x), float(y)) for x, y in stroke] for stroke in op.get('points') or [] if len(stroke) > 1]
+        if not strokes:
+            return page
+        annot = page.add_ink_annot(strokes)
+        annot.set_colors(stroke=color)
+        annot.set_border(width=width)
+    elif kind in ('rect', 'ellipse'):
+        rect = rect_of(op['rect'])
+        annot = page.add_rect_annot(rect) if kind == 'rect' else page.add_circle_annot(rect)
+        annot.set_colors(stroke=color, fill=fill)
+        annot.set_border(width=width)
+    elif kind in ('line', 'arrow'):
+        x0, y0, x1, y1 = [float(v) for v in op['rect'][:4]]
+        annot = page.add_line_annot((x0, y0), (x1, y1))
+        annot.set_colors(stroke=color, fill=color)
+        annot.set_border(width=width)
+        if kind == 'arrow':
+            annot.set_line_ends(fitz.PDF_ANNOT_LE_NONE, fitz.PDF_ANNOT_LE_CLOSED_ARROW)
+    elif kind == 'note':
+        x, y = [float(v) for v in op['rect'][:2]]
+        annot = page.add_text_annot((x, y), str(op.get('text') or ''), icon='Comment')
+        annot.set_colors(stroke=color)
+    else:
+        return page
+    if op.get('opacity') is not None:
+        annot.set_opacity(max(0.05, min(1.0, float(op['opacity']))))
+    annot.update()
+    return page
+
+
+def find_annot(page, rect):
+    target = rect_of(rect)
+    best, score = None, 3.0
+    for annot in page.annots():
+        if annot.type[1] in ('Popup', 'Link', 'Widget'):
+            continue
+        diff = rect_distance(annot.rect, target)
+        if diff < score:
+            best, score = annot, diff
+    return best
+
+
+def shifted(points, dx, dy):
+    return [(x + dx, y + dy) for x, y in points]
+
+
+def clone_annot(page, annot, dx, dy):
+    kind = annot.type[1]
+    colors = annot.colors
+    rect = annot.rect + (dx, dy, dx, dy)
+    vertices = annot.vertices or []
+    if kind in ('Square', 'Circle'):
+        copy = page.add_rect_annot(rect) if kind == 'Square' else page.add_circle_annot(rect)
+    elif kind == 'Ink':
+        copy = page.add_ink_annot([shifted(stroke, dx, dy) for stroke in vertices])
+    elif kind == 'Line' and len(vertices) >= 2:
+        copy = page.add_line_annot(*shifted(vertices[:2], dx, dy))
+        copy.set_line_ends(*annot.line_ends)
+    elif kind in ('Highlight', 'Underline', 'StrikeOut', 'Squiggly') and len(vertices) >= 4:
+        points = shifted(vertices, dx, dy)
+        quads = [fitz.Quad(*points[i:i + 4]) for i in range(0, len(points) - 3, 4)]
+        copy = getattr(page, f'add_{kind.lower()}_annot')(quads)
+    elif kind == 'Text':
+        copy = page.add_text_annot(rect.tl, annot.info.get('content', ''), icon='Comment')
+    else:
+        return
+    copy.set_colors(stroke=colors.get('stroke'), fill=colors.get('fill'))
+    if annot.border.get('width') is not None and kind not in ('Highlight', 'Underline', 'StrikeOut', 'Squiggly', 'Text'):
+        copy.set_border(width=annot.border['width'])
+    copy.set_opacity(annot.opacity if annot.opacity >= 0 else 1)
+    copy.set_info(annot.info)
+    copy.update()
+
+
+def op_annot_edit(ctx, page, op):
+    annot = find_annot(page, op['target'])
+    if not annot:
+        return page
+    if isinstance(op.get('copy'), list):
+        dx, dy = [float(v) for v in op['copy'][:2]]
+        clone_annot(page, annot, dx, dy)
+    elif op.get('delete'):
+        page.delete_annot(annot)
+    elif op.get('rect') and annot.type[1] in MOVABLE_ANNOTS:
+        annot.set_rect(rect_of(op['rect']))
+        annot.update()
+    return page
+
+
+def hidden_spans(page):
+    found, visible = [], False
+    for block in page.get_text('rawdict', flags=fitz.TEXT_MEDIABOX_CLIP)['blocks']:
+        for line in block.get('lines', []):
+            for span in line['spans']:
+                if not ''.join(c['c'] for c in span.get('chars', [])).strip():
+                    continue
+                if span.get('alpha', 255) == 0:
+                    found.append(fitz.Rect(span['bbox']))
+                else:
+                    visible = True
+    return found, visible
+
+
+def image_cover(page):
+    return sum((image['bbox'] & page.rect).get_area() for image in page_images(page))
+
+
+def ocr_able(page):
+    if image_cover(page) < page.rect.get_area() * 0.5:
+        return False
+    return not hidden_spans(page)[1]
+
+
+def strip_hidden_text(page):
+    rects, _visible = hidden_spans(page)
+    if not rects:
+        return page
+    for rect in rects:
+        page.add_redact_annot(rect, fill=False, cross_out=False)
+    page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE, text=fitz.PDF_REDACT_TEXT_REMOVE)
+    return page.parent.reload_page(page)
+
+
+def op_ocr(ctx, page, op):
+    if op.get('force'):
+        if not ocr_able(page):
+            return page
+        page = strip_hidden_text(page)
+    elif page.get_text('words'):
+        return page
+    progress = pdf_scan.recognize(page, ctx.wait, op.get('retry'))
+    if progress:
+        page = ctx.doc.reload_page(page)
+        progress.update('fonts', pdf_scan.MATCHING)
+        ctx.scan_font(page)
+        progress.finish()
+    return page
+
+
+def op_whiteout(ctx, page, op):
+    fill = rgb(op.get('color'), (1, 1, 1))
+    if op.get('erase'):
+        page = ctx.doc.reload_page(op_redact(ctx, page, op, fill))
+    page.draw_rect(rect_of(op['rect']), color=None, fill=fill, overlay=True)
+    return page
+
+
+def without_ref(value, xref):
+    refs = [ref for ref in re.findall(r'(\d+) (\d+) R', value) if int(ref[0]) != xref]
+    return '[' + ' '.join(f'{num} {gen} R' for num, gen in refs) + ']'
+
+
+def detach_field(doc, xref):
+    kind, parent = doc.xref_get_key(xref, 'Parent')
+    if kind == 'xref':
+        owner = int(parent.split()[0])
+        kids = without_ref(doc.xref_get_key(owner, 'Kids')[1], xref)
+        doc.xref_set_key(owner, 'Kids', kids)
+        if kids == '[]':
+            detach_field(doc, owner)
+        return
+    fields = doc.xref_get_key(doc.pdf_catalog(), 'AcroForm/Fields')
+    if fields[0] == 'array':
+        doc.xref_set_key(doc.pdf_catalog(), 'AcroForm/Fields', without_ref(fields[1], xref))
+
+
+def remove_widgets(page, xrefs):
+    doc = page.parent
+    keep = [xref for xref, _kind, _id in page.annot_xrefs() if xref not in xrefs]
+    doc.xref_set_key(page.xref, 'Annots', annots_array(keep))
+    for xref in xrefs:
+        detach_field(doc, xref)
+    return doc.reload_page(page)
+
+
+def op_redact(ctx, page, op, fill=(0, 0, 0)):
+    rects = [rect_of(r) for r in op.get('rects') or [op['rect']]]
+    hits = lambda area: any(area.intersects(r) for r in rects)
+    covered = [w.xref for w in page.widgets() if hits(w.rect)]
+    if covered:
+        page = remove_widgets(page, set(covered))
+    for xref in [a.xref for a in page.annots() if a.type[1] not in ('Popup', 'Redact') and hits(a.rect)]:
+        annot = page.load_annot(xref)
+        if annot:
+            page.delete_annot(annot)
+    for link in [link for link in page.get_links() if hits(fitz.Rect(link['from']))]:
+        page.delete_link(link)
+    return apply_own_redactions(page, rects, fill)
+
+
+def op_form(ctx, page, op):
+    target = rect_of(op['rect']) if op.get('rect') else None
+    for widget in page.widgets():
+        if widget.field_name != op.get('name'):
+            continue
+        if target and abs(widget.rect.x0 - target.x0) + abs(widget.rect.y0 - target.y0) > 2:
+            continue
+        kind = WIDGET_TYPES.get(widget.field_type)
+        value = op.get('value')
+        if kind == 'radio':
+            if not value:
+                continue
+            widget.field_value = True
+        elif kind == 'checkbox':
+            widget.field_value = widget.on_state() if value else 'Off'
+        else:
+            widget.field_value = '' if value is None else str(value)
+        widget.update()
+        ctx.doc.xref_set_key(ctx.doc.pdf_catalog(), 'AcroForm/NeedAppearances', 'true')
+    return page
+
+
+OPS = {
+    'text': op_text, 'image': op_image, 'annot': op_annot, 'annot_edit': op_annot_edit,
+    'whiteout': op_whiteout, 'redact': op_redact, 'form': op_form, 'ocr': op_ocr,
+}
+RELOAD_AFTER = {'text', 'image', 'redact', 'ocr'}
+SUPERSEDED_BY_OCR = {'text', 'ocr'}
+
+
+def page_plan(ops):
+    plan = list(enumerate(ops))
+    last = next((i for i in range(len(ops) - 1, -1, -1) if ops[i].get('type') == 'ocr' and ops[i].get('force')), None)
+    if last is None:
+        return plan
+    kept = [(i, op) for i, op in plan[:last] if op.get('type') not in SUPERSEDED_BY_OCR]
+    return [plan[last]] + kept + plan[last + 1:]
+
+
+def text_batches(plan):
+    batches = []
+    for index, op in plan:
+        head = batches[-1][0][1] if batches else None
+        if op.get('type') == 'text' and op.get('g') is not None and head and head.get('type') == 'text' and head.get('g') == op.get('g'):
+            batches[-1].append((index, op))
+        else:
+            batches.append([(index, op)])
+    return batches
+
+
+def apply_text_batch(ctx, page, batch):
+    markers = []
+    for index, op in batch:
+        ctx.current = (page.number, index)
+        page, marker = remove_text(ctx, page, op)
+        page = ctx.doc.reload_page(page)
+        markers.append(marker)
+    for (index, op), marker in zip(batch, markers, strict=True):
+        ctx.current = (page.number, index)
+        page = ctx.doc.reload_page(place_text(ctx, page, op, marker))
+    return page
+
+
+def apply_page_ops(ctx, page, ops):
+    prepare_page(page)
+    ctx.chars[page.number] = used_chars(page)
+    for batch in text_batches(page_plan(ops)):
+        if len(batch) > 1:
+            page = apply_text_batch(ctx, page, batch)
+            continue
+        index, op = batch[0]
+        handler = OPS.get(op.get('type'))
+        if not handler:
+            continue
+        ctx.current = (page.number, index)
+        page = handler(ctx, page, op)
+        if op.get('type') in RELOAD_AFTER:
+            page = ctx.doc.reload_page(page)
+    return page
