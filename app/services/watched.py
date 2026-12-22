@@ -189,11 +189,16 @@ class WatchedFolders:
                 handle.read(1)
         except OSError:
             return
-        job_id = step_jobs.launch(LOCAL_OWNER, steps, [(source, name)], folder['language'], label=label_of(folder['action'], steps), on_done=lambda made: self.deliver(folder, made), on_fail=lambda: step_jobs.announce('failed', name))
-        self.running.setdefault(folder['id'], []).append(job_id)
         with self.lock:
             self.known.setdefault(folder['id'], {})[name] = [*stamp, False]
             self.save()
+        try:
+            job_id = step_jobs.launch(LOCAL_OWNER, steps, [(source, name)], folder['language'], label=label_of(folder['action'], steps), on_done=lambda made: self.deliver(folder, made), on_fail=lambda: step_jobs.announce('failed', name))
+        except OSError:
+            logger.exception('A file from a watched folder could not be copied')
+            step_jobs.announce('failed', name)
+            return
+        self.running.setdefault(folder['id'], []).append(job_id)
 
     def deliver(self, folder, made):
         def remember(name):

@@ -91,11 +91,15 @@ class StepJobs:
         folder = os.path.join(self.folder, job_id, 'in')
         os.makedirs(folder)
         items = []
-        for number, (path, name) in enumerate(files):
-            name = clean_filename(name)
-            target = os.path.join(folder, f'{number}_{name}')
-            keep_copy(path, target)
-            items.append({'path': target, 'name': name})
+        try:
+            for number, (path, name) in enumerate(files):
+                name = clean_filename(name)
+                target = os.path.join(folder, f'{number}_{name}')
+                keep_copy(path, target)
+                items.append({'path': target, 'name': name})
+        except OSError:
+            shutil.rmtree(os.path.dirname(folder), ignore_errors=True)
+            raise
         title = title or (files[0][1] if len(files) == 1 else f'{files[0][1]} +{len(files) - 1}')
         job = self.new_job(job_id, owner, title, items)
         job.update(on_done=on_done, on_fail=on_fail)

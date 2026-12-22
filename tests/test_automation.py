@@ -66,6 +66,14 @@ class WatchedTest(FolderCase):
             self.look(folder)
             start.assert_called_once()
 
+    def test_a_full_disk_leaves_nothing_behind_and_is_told_once(self):
+        folder = {'id': 'c', 'path': str(self.place), 'action': 'step:compress', 'language': 'en'}
+        (self.place / 'umowa.pdf').write_bytes(pdf_bytes(FACTS))
+        with mock.patch('app.services.step_jobs.keep_copy', side_effect=OSError('No space left')), mock.patch.object(step_jobs, 'announce') as announce:
+            self.look(folder, 5)
+        announce.assert_called_once_with('failed', 'umowa.pdf')
+        self.assertEqual(os.listdir(step_jobs.folder), [])
+
     def test_own_results_and_other_types_are_left_alone(self):
         folder = {'id': 'b', 'path': str(self.place), 'action': 'step:compress', 'language': 'en'}
         result = self.place / 'made.tmp'
