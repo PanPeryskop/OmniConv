@@ -6,6 +6,18 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '../..');
 const PYTHON = process.env.E2E_PYTHON || (process.platform === 'win32' ? path.join(ROOT, '.venv', 'Scripts', 'python.exe') : path.join(ROOT, '.venv', 'bin', 'python'));
 const FIXTURES = path.join(ROOT, 'tests', 'fixtures');
+const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'omniconv-e2e-'));
+const children = [];
+
+Object.assign(process.env, { TMP: SCRATCH, TEMP: SCRATCH, TMPDIR: SCRATCH });
+process.on('exit', () => {
+    children.forEach(child => child.kill());
+    try {
+        fs.rmSync(SCRATCH, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (err) {
+        console.error(`Could not remove ${SCRATCH}: ${err.message}`);
+    }
+});
 
 function answerDialogs(page, answer = 'yes') {
     return page.addInitScript(choice => {
@@ -32,7 +44,7 @@ function launch(args, env) {
     let errors = '';
     child.stderr.on('data', chunk => { errors = (errors + chunk).slice(-4000); });
     child.logs = () => errors;
-    process.on('exit', () => child.kill());
+    children.push(child);
     return child;
 }
 
