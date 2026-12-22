@@ -148,6 +148,8 @@
 .anki-card-fields textarea.text-input { resize: none; overflow: hidden; }
 .anki-card-footer { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
 .anki-card-source { flex: 1; min-width: 0; padding-top: var(--space-2); font-size: var(--text-xs); color: var(--text-tertiary); overflow-wrap: anywhere; }
+.anki-card-source a { color: inherit; }
+.anki-card-source a:hover { color: var(--text-primary); }
 .anki-card-source summary { cursor: pointer; width: fit-content; max-width: 100%; }
 .anki-card-source blockquote { margin-top: var(--space-2); padding-left: var(--space-3); border-left: 2px solid var(--border-strong); color: var(--text-secondary); line-height: 1.5; }
 .anki-card-error { font-size: var(--text-xs); color: var(--color-error); }

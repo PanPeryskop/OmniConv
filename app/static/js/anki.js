@@ -160,7 +160,7 @@ document.addEventListener('DOMContentLoaded', () => {
         await saveDeck();
         let deck;
         try { deck = await api(deckUrl(id)); } catch (e) { return showAlert(e.code, e.details); }
-        Object.assign(state, blank(), deck.state);
+        Object.assign(state, blank(), deck.state, { deckId: id, cards: deck.state.cards.map(card => (card.id ? card : { ...card, id: newId() })) });
         changes = [];
         previewIndex = 0;
         savedDeck = null;
@@ -892,6 +892,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if (expired) showAlert('err_file_missing');
     }
 
+    const collectsClips = () => state.view === 'review' && !state.job && Boolean(state.deckId?.startsWith('clips-'));
+
+    async function takeClips() {
+        if (document.hidden || !collectsClips()) return;
+        const { decks } = await api('/api/anki/decks').catch(() => ({ decks: [] }));
+        const saved = decks.find(deck => deck.id === state.deckId);
+        if (saved && collectsClips() && saved.cards > state.cards.length) await openDeck(state.deckId);
+    }
+
     async function resumeJob(job) {
         try {
             if (job.kind === 'speech_model') {
@@ -940,7 +949,9 @@ document.addEventListener('DOMContentLoaded', () => {
         await refreshSources();
         if (job) return resumeJob(job);
         show(state.view === 'review' && state.cards.length ? 'review' : 'setup');
+        takeClips();
     }
 
+    document.addEventListener('visibilitychange', takeClips);
     start();
 });
