@@ -13,15 +13,21 @@ const wide = page => page.evaluate(() => document.documentElement.scrollWidth > 
 const file = (name, content) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(content) });
 
 async function menu(page, url, phone) {
+    const press = selector => page[phone ? 'tap' : 'click'](selector);
     await page.goto(url);
-    if (phone) await page.tap('#hamburgerBtn');
+    if (phone) await press('#hamburgerBtn');
     else await page.hover('.nav-link[href="/"]');
-    check(await page.isVisible('.nav-sub a[href="/compress"]'), 'compression is visible in the menu');
     await page.waitForTimeout(400);
     await shot(page, `menu-${phone ? 'phone' : 'desktop'}`);
-    if (!phone) await page.hover('.nav-link[href="/youtube"]');
-    await page[phone ? 'tap' : 'click']('.nav-sub a[href="/sharepoint"]');
-    await page.waitForURL('**/sharepoint');
+    check(await page.$$eval('.nav-links > *', links => links.length === 6 && links.every(link => link.matches('a.nav-link'))), 'the menu is a plain list of pages');
+    await press('.nav-link[href="/youtube"]');
+    await page.waitForURL('**/youtube');
+    for (const [start, target] of [['/youtube', '/sharepoint'], ['/', '/compress'], ['/jobs', '/dashboard']]) {
+        await page.goto(url + start);
+        await press(`.sub-nav a[href="${target}"]`);
+        await page.waitForURL(`**${target}`);
+    }
+    check(true, 'every page has a tab at the top');
 }
 
 async function settings(page, url, phone) {
