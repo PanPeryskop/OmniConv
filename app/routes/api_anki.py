@@ -20,6 +20,7 @@ from ..services.llm import LLMService
 from ..services.search_models import search_models
 from ..utils.client import client_id
 from ..utils.file_handler import generate_file_id, get_file_extension
+from ..utils.slots import heavy_slots
 from .api_common import api_response, conversion_jobs, json_body, output_name, touch_file, unique_output_base
 
 logger = logging.getLogger(__name__)
@@ -161,7 +162,7 @@ def get_source(file_id):
     return api_response(data=public_source(file_id))
 
 
-def start_job(stage, worker, target, *args, input_path=None, deck=None, details=None):
+def start_job(stage, worker, target, *args, input_path=None, deck=None, details=None, slots=None):
     job_id = generate_file_id()
     job = {'status': 'processing', 'job_id': job_id, 'stage': stage, 'progress': 0, 'anki_result': {}, '_worker': worker}
     if input_path:
@@ -173,7 +174,13 @@ def start_job(stage, worker, target, *args, input_path=None, deck=None, details=
         registry.start(job_id, owner, 'anki', deck['title'], src=deck['id'], dst='cards')
 
     def run():
+        entered = False
         try:
+            if slots:
+                entered = slots.enter(lambda: job.get('cancel_requested'), lambda position: job.update(queued=True))
+                job.pop('queued', None)
+                if not entered:
+                    raise AnkiError('err_cancelled', 'Cancelled')
             result = target(job, *args)
             if job.get('cancel_requested') or result is None:
                 raise AnkiError('err_cancelled', 'Cancelled')
@@ -194,6 +201,8 @@ def start_job(stage, worker, target, *args, input_path=None, deck=None, details=
             if deck:
                 registry.fail(job_id, error_code=code, cancelled=code == 'err_cancelled')
         finally:
+            if entered:
+                slots.leave()
             job.pop('_worker', None)
 
     threading.Thread(target=run, name=f'anki-{stage}', daemon=True).start()
@@ -225,7 +234,7 @@ def ocr_source(file_id):
         keep_change(file_id, source)
         return {'source': public_source(file_id) if file_id in conversion_jobs else None}
 
-    return start_job('ocr', service, recognize, input_path=source['input_path'])
+    return start_job('ocr', service, recognize, input_path=source['input_path'], slots=heavy_slots)
 
 
 def recognized_job(file_id):
@@ -259,7 +268,7 @@ def transcribe_source(file_id):
         keep_change(file_id, source)
         return {'source': public_source(file_id) if file_id in conversion_jobs else None}
 
-    return start_job('speech', service, listen, input_path=source['input_path'])
+    return start_job('speech', service, listen, input_path=source['input_path'], slots=heavy_slots)
 
 
 @anki_bp.route('/anki/sources/<file_id>/sound', methods=['GET'])

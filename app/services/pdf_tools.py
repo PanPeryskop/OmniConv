@@ -141,6 +141,7 @@ class PdfTools:
         self.cancelled = False
         self.info_result = None
         self.notes = []
+        self.helper = None
 
     def note(self, code: str, count: int = 1):
         if count > 0:
@@ -148,6 +149,8 @@ class PdfTools:
 
     def cancel(self):
         self.cancelled = True
+        if self.helper:
+            self.helper.cancel()
 
     def report_progress(self, progress: float):
         if self.cancelled:
@@ -374,7 +377,7 @@ class PdfTools:
 
     def tool_compress(self, paths, out_base, options):
         from .compressor import PdfCompressor
-        compressor = PdfCompressor(lambda p: self.report_progress(5 + p * 0.9))
+        compressor = self.helper = PdfCompressor(lambda p: self.report_progress(5 + p * 0.9))
         mode = options.get('mode', 'balanced')
         if mode not in PdfCompressor.PRESETS and mode != 'target':
             mode = 'balanced'
@@ -385,11 +388,13 @@ class PdfTools:
         if mode == 'target' and target_mb <= 0:
             raise PdfToolError('err_pdf_target_size', "Target size must be greater than 0")
         out_path = out_base + '.pdf'
-        compressor.compress(paths[0], out_path, target_mb, {
+        done = compressor.compress(paths[0], out_path, target_mb, {
             'mode': mode,
             'grayscale': bool(options.get('grayscale')),
             'strip_metadata': bool(options.get('strip_metadata')),
         })
+        if not done:
+            raise PdfToolError('err_cancelled', "Cancelled")
         self.info_result = compressor.info
         return out_path
 

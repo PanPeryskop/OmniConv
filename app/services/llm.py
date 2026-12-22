@@ -6,7 +6,7 @@ import base64
 import threading
 from typing import Optional
 
-from .llm_queue import MODEL_QUEUE
+from .llm_queue import MODEL_QUEUE, TurnCancelled
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +66,8 @@ class LLMService:
     _models_lock = threading.Lock()
     _swap_lock = threading.Lock()
 
-    def __init__(self, api_url=None):
+    def __init__(self, api_url=None, stopped=None):
+        self.stopped = stopped
         url = api_url or os.environ.get('LMSTUDIO_API_URL', 'http://127.0.0.1:1234/api/v1/chat')
         self.api_url = url.replace('//localhost', '//127.0.0.1', 1)
 
@@ -212,8 +213,10 @@ class LLMService:
         try:
             given = payload.get('input')
             size = len(given) if isinstance(given, str) else IMAGE_REQUEST_CHARS
-            with MODEL_QUEUE.turn(payload.get('model'), size=size, slots=self.parallel_requests(payload.get('model'))):
+            with MODEL_QUEUE.turn(payload.get('model'), size=size, slots=self.parallel_requests(payload.get('model')), stopped=self.stopped):
                 self.ensure_model_ready(payload.get('model'))
+                if self.stopped:
+                    return self._streamed(payload)
                 response = requests.post(
                     self.api_url,
                     headers={"Content-Type": "application/json"},
@@ -222,9 +225,28 @@ class LLMService:
                 )
             response.raise_for_status()
             return response.json()
+        except TurnCancelled:
+            raise
         except Exception as e:
             logger.warning('Model request failed: %s', e)
             raise
+
+    def _streamed(self, payload):
+        with requests.post(self.api_url, json={**payload, 'stream': True}, stream=True, timeout=(CONNECT_SECONDS, ANSWER_SECONDS)) as response:
+            response.raise_for_status()
+            if 'text/event-stream' not in response.headers.get('Content-Type', ''):
+                return response.json()
+            for line in response.iter_lines():
+                if self.stopped():
+                    raise TurnCancelled()
+                if not line.startswith(b'data:'):
+                    continue
+                event = json.loads(line[5:])
+                if event.get('type') == 'chat.end':
+                    return event['result']
+                if event.get('type') == 'error':
+                    raise requests.RequestException(str(event.get('error'))[:300])
+        raise requests.ConnectionError('The answer ended too early')
 
     def correct_text(self, text: str, output_format: str = 'txt') -> Optional[str]:
         if not text or not text.strip():
@@ -240,6 +262,8 @@ class LLMService:
         try:
             for glue, part in text_parts(text):
                 answers.append((glue, self.reply_text(self._send_request({**payload, 'input': part}))))
+        except TurnCancelled:
+            return None
         except Exception as e:
             logger.warning('Text correction failed: %s', e)
             return None

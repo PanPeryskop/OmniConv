@@ -261,7 +261,7 @@ class OCRService(BaseConverter):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.llm = LLMService()
+        self.llm = LLMService(stopped=lambda: self.is_cancelled)
         self.info: Dict[str, Any] = {}
         self.correction_failures = 0
         self.rapid_quality = DEFAULT_RAPID_QUALITY
