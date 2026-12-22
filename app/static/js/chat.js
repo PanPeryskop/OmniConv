@@ -248,6 +248,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${section.check.length ? `<p class="chat-note is-warning">${escapeHtml(t('note_check', { numbers: section.check.join(', ') }))}</p>` : ''}
             </section>`).join('');
         const stressed = note.stressed.map(item => `<li>${inline(item.text)} ${placesHtml(item.places)}</li>`).join('');
+        const marks = (note.marks || []).map(item => `<li>${inline(item.text)} ${placesHtml(item.places)}</li>`).join('');
         const terms = note.terms.map(item => `<div><dt>${inline(item.term)}</dt><dd>${inline(item.meaning)}</dd></div>`).join('');
         els.noteBody.innerHTML = `
             <div class="note-head"><h2>${inline(note.title)}</h2>
@@ -255,6 +256,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
             <div class="note-summary"><h3>${escapeHtml(t('note_summary'))}</h3><div class="chat-answer">${richText(note.summary)}</div></div>
             ${stressed && `<div class="note-stressed"><h3>${escapeHtml(t('note_stressed'))}</h3><ul>${stressed}</ul></div>`}
+            ${marks && `<div class="note-stressed"><h3>${escapeHtml(t('note_marks'))}</h3><ul>${marks}</ul></div>`}
             ${sections}
             ${terms && `<div class="note-terms"><h3>${escapeHtml(t('note_terms'))}</h3><dl>${terms}</dl></div>`}`;
         AnkiMath.paint(els.noteBody);
@@ -811,8 +813,15 @@ document.addEventListener('DOMContentLoaded', () => {
         try { saved = JSON.parse(sessionStorage.getItem(SESSION_KEY)) || {}; } catch (e) {}
         const query = new URLSearchParams(location.search);
         const handoffs = query.get('job') ? [{ job_id: query.get('job') }] : (query.get('file') || '').split(',').filter(Boolean).map(id => ({ file_id: id }));
+        const library = query.get('library');
+        const opened = { tab: query.get('tab') === 'note' ? 'note' : 'talk', note: query.get('note') || undefined, talk: query.get('talk') || undefined };
         if (location.search) history.replaceState(null, '', location.pathname);
         if (handoffs.length) return openHandoff(handoffs);
+        if (library) {
+            await openLibrary(library, opened);
+            if (query.get('problem') in translations.en) showAlert({ code: query.get('problem'), details: { model: query.get('model') || '' } });
+            return;
+        }
         if (saved.library) return openLibrary(saved.library, saved);
         goHome();
     }

@@ -218,10 +218,10 @@ class LectureNote(DocumentChat):
 
 
 LABELS = {
-    'pl': ('W skrócie', 'Na to zwrócić uwagę', 'Najważniejsze pojęcia', 'slajd/strona'),
-    'de': ('Kurz gesagt', 'Besonders wichtig', 'Wichtige Begriffe', 'Folie/Seite'),
-    'es': ('En resumen', 'Presta atención a esto', 'Términos clave', 'diapositiva/página'),
-    'en': ('In short', 'Pay attention to this', 'Key terms', 'slide/page'),
+    'pl': ('W skrócie', 'Na to zwrócić uwagę', 'Najważniejsze pojęcia', 'slajd/strona', 'Zaznaczone na zajęciach'),
+    'de': ('Kurz gesagt', 'Besonders wichtig', 'Wichtige Begriffe', 'Folie/Seite', 'In der Stunde markiert'),
+    'es': ('En resumen', 'Presta atención a esto', 'Términos clave', 'diapositiva/página', 'Marcado en clase'),
+    'en': ('In short', 'Pay attention to this', 'Key terms', 'slide/page', 'Marked in class'),
 }
 
 
@@ -230,10 +230,12 @@ def place_text(place, page_label):
 
 
 def as_markdown(note, language='en'):
-    summary, stressed, terms, page_label = LABELS.get(language, LABELS['en'])
+    summary, stressed, terms, page_label, marked = LABELS.get(language, LABELS['en'])
     lines = [f'# {note["title"]}', f'## {summary}', note['summary']]
     if note['stressed']:
         lines += [f'## {stressed}', '\n'.join(f'- {item["text"]}' for item in note['stressed'])]
+    if note.get('marks'):
+        lines += [f'## {marked}', '\n'.join(f'- *{place_text(item["places"][0], page_label)}* {item["text"]}' for item in note['marks'])]
     for section in note['sections']:
         where = ', '.join(dict.fromkeys(text for text in (place_text(place, page_label) for place in section['places']) if text))
         lines += [f'## {section["title"]}', *([f'*{where}*'] if where else []), section['text']]

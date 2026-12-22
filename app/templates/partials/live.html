@@ -1,0 +1,38 @@
+<div class="hidden" id="livePanel" data-worklet="{{ url_for('static', filename='js/live-worklet.js') }}">
+    <div class="live-idle">
+        <ul class="steps-files live-old hidden" id="liveOld"></ul>
+        <div class="step-form">
+            <div class="settings-row">
+                <label for="liveLanguage"><strong data-i18n="live_language">Language of the lecture</strong></label>
+                <select class="settings-select" id="liveLanguage" data-languages="{{ speech_languages|join(',') }}"></select>
+            </div>
+        </div>
+        <div class="steps-actions">
+            <button type="button" class="btn btn-primary" id="liveStart"><i class="live-dot" aria-hidden="true"></i><span data-i18n="live_start">Start recording</span></button>
+        </div>
+        <p class="live-hint" id="liveIdleState" aria-live="polite"></p>
+        <p class="live-hint" data-i18n="live_hint"></p>
+    </div>
+    <div class="live-running hidden">
+        <div class="live-head">
+            <i class="live-dot is-on" aria-hidden="true"></i>
+            <span class="live-time" id="liveTime" role="timer">0:00</span>
+            <div class="live-level" aria-hidden="true"><i id="liveLevel"></i></div>
+            <button type="button" class="btn btn-ghost btn-sm" id="livePause" data-i18n="live_pause">Pause</button>
+        </div>
+        <button type="button" class="btn btn-secondary live-mark" id="liveMark" title="W" data-i18n-title="live_important_hint">★ <span data-i18n="live_important">Important</span></button>
+        <div class="live-marks" id="liveMarks"></div>
+        <p class="chat-note" id="liveState" aria-live="polite"></p>
+        <div class="live-text" id="liveText" tabindex="0"><p class="live-draft" id="liveDraft"></p></div>
+        <div class="step-form live-name"><input type="text" class="text-input" id="liveName" maxlength="120" data-i18n="live_name" data-i18n-aria="live_name"></div>
+        <div class="steps-actions"><button type="button" class="btn btn-primary" id="liveEnd" data-i18n="live_end">Finish and write a note</button></div>
+    </div>
+    <div class="live-finishing hidden">
+        <div class="panel conversion-status">
+            <div class="status-header"><h3 class="status-title" data-i18n="steps_working">Working</h3><span class="status-percent" id="livePercent">0%</span></div>
+            <div class="progress-track large"><div class="progress-bar" id="liveBar"></div></div>
+            <p class="status-message" id="liveFinishState" aria-live="polite"></p>
+            <button type="button" class="btn btn-ghost cancel-btn" id="liveStop" data-i18n="cancel">Cancel</button>
+        </div>
+    </div>
+</div>

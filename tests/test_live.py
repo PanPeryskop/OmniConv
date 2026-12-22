@@ -1,0 +1,115 @@
+import os
+import time
+import unittest
+from unittest import mock
+
+import numpy
+
+from app.services import live_lecture
+from app.services.lecture_note import LectureNote, as_markdown
+from app.services.library import library
+from app.services.live_lecture import live_lectures, settled
+from app.services.llm import LLMService
+from app.services.speech import SpeechError, SpeechService, speech_models
+from tests import other_browser
+from tests.test_anki import AppCase
+
+FAKE_WORKER = '''
+import json, sys
+print(json.dumps({'event': 'loaded'}), flush=True)
+sys.stdin.readline()
+for line in sys.stdin:
+    task = json.loads(line)
+    begin, end = task['begin'], task['end']
+    segments = [{'start': begin + 0.2, 'end': begin + 1.5, 'text': f'Zdanie {begin:.0f}.', 'silence': 0}, {'start': begin + 2, 'end': end, 'text': 'niedoko', 'silence': 0}]
+    print(json.dumps({'event': 'heard', 'segments': segments, 'language': 'pl'}), flush=True)
+'''
+HEARD = {'language': 'pl', 'duration': 60.0, 'cues': [{'start': 2.0, 'end': 9.0, 'text': 'Entropia mierzy nieporządek układu.'}, {'start': 40.0, 'end': 50.0, 'text': 'To będzie na kolokwium.'}]}
+NOTE = {'title': 'Entropia', 'summary': 'Krótko.', 'sections': [{'title': 'A', 'text': 'B', 'places': [], 'check': []}], 'stressed': [], 'terms': [], 'files': []}
+
+
+def sound(seconds):
+    return (numpy.sin(numpy.arange(int(seconds * 16000)) / 9) * 9000).astype(numpy.int16).tobytes()
+
+
+class SettledTest(unittest.TestCase):
+    def test_only_finished_sentences_are_kept(self):
+        first, last = {'start': 1, 'end': 3, 'text': 'A.'}, {'start': 3.5, 'end': 5.8, 'text': 'nie'}
+        self.assertEqual(settled([first, last], 0, 6), ([first], 'nie', 3.5))
+        self.assertEqual(settled([first], 0, 6), ([first], '', 3))
+        self.assertEqual(settled([first, last], 0, 26), ([first, last], '', 5.8))
+        self.assertEqual(settled([], 0, 5), ([], '', 0))
+        self.assertEqual(settled([], 0, 9), ([], '', 8))
+
+
+class LiveTest(AppCase):
+    def setUp(self):
+        super().setUp()
+        worker = self.folder / 'fake_live.py'
+        worker.write_text(FAKE_WORKER, encoding='utf-8')
+        for patch in (mock.patch.object(live_lecture, 'WORKER', worker), mock.patch.object(speech_models, 'usable', return_value='large-v3-turbo')):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def call(self, method, url, status=200, **data):
+        response = getattr(self.client, method)(url, json=data)
+        self.assertEqual(response.status_code, status, response.get_json())
+        return response.get_json()['data'] if status == 200 else response.get_json()['error']
+
+    def send(self, lecture_id, at, data):
+        return self.client.post(f'/api/live/{lecture_id}/sound?at={at}', data=data).get_json()['data']['have']
+
+    def finish(self, lecture_id, **data):
+        return self.wait(f'/api/anki/jobs/{self.call("post", f"/api/live/{lecture_id}/finish", **data)["job_id"]}')
+
+    def test_sound_sent_again_is_not_doubled_and_text_appears(self):
+        lecture_id = self.call('post', '/api/live', language='pl')['id']
+        data = sound(6)
+        self.assertEqual(self.send(lecture_id, 0, data[:64000]), 64000)
+        self.assertEqual(self.send(lecture_id, 0, data[:96000]), 96000)
+        self.assertEqual(self.send(lecture_id, 128000, data[128000:]), 96000)
+        self.assertEqual(self.send(lecture_id, 96000, data[96000:]), len(data))
+        with open(live_lectures.sound(lecture_id), 'rb') as handle:
+            self.assertEqual(handle.read(), data)
+        end = time.time() + 15
+        while time.time() < end and not (state := self.call('get', f'/api/live/{lecture_id}'))['cues']:
+            time.sleep(0.1)
+        self.assertEqual((state['cues'][0]['text'], state['draft'], state['state']), ('Zdanie 0.', 'niedoko', 'listening'))
+        self.assertEqual(self.call('get', f'/api/live/{lecture_id}?since=50')['cues'], [])
+        self.assertEqual(self.call('put', f'/api/live/{lecture_id}/marks', marks=[5, 5, 900, 'x', True])['marks'], [5.0])
+        self.assertEqual(other_browser(self.app).get(f'/api/live/{lecture_id}').status_code, 404)
+        self.assertEqual([item['id'] for item in self.call('get', '/api/live')['items']], [lecture_id])
+        self.call('delete', f'/api/live/{lecture_id}')
+        self.assertFalse(os.path.exists(live_lectures.sound(lecture_id)))
+
+    def test_a_finished_lecture_is_in_the_library_with_a_note_and_marks(self):
+        lecture_id = self.call('post', '/api/live')['id']
+        self.send(lecture_id, 0, sound(60))
+        self.call('put', f'/api/live/{lecture_id}/marks', marks=[45])
+        with mock.patch.object(SpeechService, 'transcribe', return_value=HEARD), mock.patch.object(LLMService, 'model_status', return_value='ok'), mock.patch.object(LectureNote, 'write', return_value=dict(NOTE)):
+            job = self.finish(lecture_id, title='Termodynamika / 3')
+        self.assertEqual(job['status'], 'completed', job)
+        opened = self.call('get', f'/api/library/{job["result"]["library_id"]}')
+        self.assertEqual((opened['title'], opened['files'][0]['filename'], opened['files'][0]['status']), ('Termodynamika 3', 'Termodynamika 3.m4a', 'ready'))
+        note = self.call('get', f'/api/library/notes/{job["result"]["note_id"]}')['body']
+        self.assertEqual((note['marks'][0]['text'], note['marks'][0]['places'][0]['time']), ('To będzie na kolokwium.', 45))
+        self.assertIn('## Zaznaczone na zajęciach\n\n- *0:45* To będzie na kolokwium.', as_markdown(note, 'pl'))
+        self.assertEqual(self.client.get(f'/api/anki/sources/{opened["files"][0]["file_id"]}/sound').status_code, 200)
+        self.assertEqual(self.call('get', '/api/live')['items'], [])
+
+    def test_nothing_is_lost_when_the_end_fails(self):
+        lecture_id = self.call('post', '/api/live')['id']
+        self.send(lecture_id, 0, sound(1))
+        self.assertEqual(self.call('post', f'/api/live/{lecture_id}/finish', 400)['code'], 'err_live_short')
+        self.send(lecture_id, 32000, sound(2))
+        with mock.patch.object(SpeechService, 'transcribe', side_effect=SpeechError('x', code='err_speech_none')), mock.patch.object(live_lectures, 'stop', return_value=[]):
+            self.assertEqual(self.finish(lecture_id, note=False)['error']['code'], 'err_speech_none')
+        self.assertEqual(len(self.call('get', '/api/live')['items']), 1)
+        with mock.patch.object(SpeechService, 'transcribe', side_effect=SpeechError('x')), mock.patch.object(live_lectures, 'stop', return_value=HEARD['cues']):
+            job = self.finish(lecture_id, note=False)
+        self.assertEqual((job['status'], job['result']['note_id']), ('completed', None))
+        self.assertEqual(len(library.file_ids(job['result']['library_id'])), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

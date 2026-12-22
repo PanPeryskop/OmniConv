@@ -59,4 +59,5 @@ def main():
             send('retry', message=f'{type(error).__name__}: {error}'[:300])
 
 
-main()
+if __name__ == '__main__':
+    main()

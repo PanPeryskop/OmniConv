@@ -68,7 +68,9 @@ def create_app(config_class=Config):
     for pack in SOUND_PACKS.values():
         pack.init_app(app)
 
+    from .services.live_lecture import live_lectures
     from .services.recipes import recipes
+    live_lectures.init_app(app)
     from .services.step_jobs import step_jobs
     recipes.init_app(app)
     step_jobs.init_app(app)
