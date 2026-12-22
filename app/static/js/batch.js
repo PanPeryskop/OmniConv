@@ -142,6 +142,16 @@ const OmniBatch = (() => {
         return field;
     }
 
+    function listEngines(control, value) {
+        control.replaceChildren(...['rapid', 'qwen'].map(id => {
+            const available = Boolean(state.engines[id]?.available);
+            const option = new Option(t(`ocr_engine_${id}`) + (available ? '' : ` (${t('ocr_unavailable')})`), id);
+            option.disabled = !available;
+            return option;
+        }));
+        control.value = value;
+    }
+
     function renderOptions(group, format) {
         const values = chosen(group);
         const box = element('div', 'file-group-options');
@@ -165,16 +175,13 @@ const OmniBatch = (() => {
             values.ocr_engine ??= 'rapid';
             if (!state.engines) {
                 state.engines = { rapid: { available: true } };
-                OmniApi.request('/api/ocr/engines').then(found => { state.engines = found; render(); }).catch(() => null);
+                OmniApi.request('/api/ocr/engines').then(found => {
+                    state.engines = found;
+                    document.querySelectorAll('.file-group-engine').forEach(select => listEngines(select, select.value));
+                }).catch(() => null);
             }
-            const control = element('select', 'file-group-control');
-            control.append(...['rapid', 'qwen'].map(id => {
-                const available = Boolean(state.engines[id]?.available);
-                const option = new Option(t(`ocr_engine_${id}`) + (available ? '' : ` (${t('ocr_unavailable')})`), id);
-                option.disabled = !available;
-                return option;
-            }));
-            control.value = values.ocr_engine;
+            const control = element('select', 'file-group-control file-group-engine');
+            listEngines(control, values.ocr_engine);
             box.append(optionField('ocr_engine', control, values, 'ocr_engine', () => control.value));
         } else return null;
         return box;
