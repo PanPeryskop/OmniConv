@@ -39,6 +39,16 @@ CREATE TABLE IF NOT EXISTS library_notes (
     updated_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS library_notes_parent ON library_notes (library_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS library_studies (
+    id TEXT PRIMARY KEY,
+    library_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS library_studies_parent ON library_studies (library_id, kind, updated_at DESC);
 """
 MAX_TITLE = 200
 MAX_TALK_TITLE = 90
@@ -110,6 +120,45 @@ class LibraryStore(SavedStore):
         found = self.child('library_notes', note_id, owner)
         return found and {**found, 'body': json.loads(found['body'])}
 
+    def studies(self, library_id):
+        rows = self.read('SELECT id, kind, title, body, created_at, updated_at FROM library_studies WHERE library_id = ? ORDER BY updated_at DESC', library_id)
+        for row in rows:
+            result = json.loads(row.pop('body')).get('result')
+            row['score'] = result and {'got': result['got'], 'max': result['max']}
+        return rows
+
+    def study(self, study_id, owner):
+        found = self.child('library_studies', study_id, owner)
+        return found and {**found, 'body': json.loads(found['body'])}
+
+    def latest_study(self, library_id, kind):
+        rows = self.read('SELECT id, body FROM library_studies WHERE library_id = ? AND kind = ? ORDER BY updated_at DESC LIMIT 1', library_id, kind)
+        return {**rows[0], 'body': json.loads(rows[0]['body'])} if rows else None
+
+    def save_study(self, library_id, kind, title, body, study_id=None):
+        now, text = time.time(), json.dumps(body, ensure_ascii=False)
+        with self.lock:
+            if not self.read('SELECT id FROM library WHERE id = ?', library_id):
+                return None
+            if study_id and self.write('UPDATE library_studies SET title = ?, body = ?, updated_at = ? WHERE id = ?', title[:MAX_TITLE], text, now, study_id):
+                return study_id
+            study_id = new_id()
+            self.write('INSERT INTO library_studies (id, library_id, kind, title, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)', study_id, library_id, kind, title[:MAX_TITLE], text, now, now)
+            self.touch(library_id)
+        return study_id
+
+    def change_study(self, study_id, change):
+        with self.lock:
+            rows = self.read('SELECT body FROM library_studies WHERE id = ?', study_id)
+            if not rows:
+                return None
+            body = change(json.loads(rows[0]['body']))
+            self.write('UPDATE library_studies SET body = ?, updated_at = ? WHERE id = ?', json.dumps(body, ensure_ascii=False), time.time(), study_id)
+        return body
+
+    def delete_study(self, study_id):
+        self.write('DELETE FROM library_studies WHERE id = ?', study_id)
+
     def start_talk(self, library_id, question):
         talk_id, now = new_id(), time.time()
         self.write(
@@ -152,7 +201,7 @@ class LibraryStore(SavedStore):
         self.write('DELETE FROM library_notes WHERE id = ?', note_id)
 
     def delete_rows(self, library_id):
-        for table in ('library_talks', 'library_notes'):
+        for table in ('library_talks', 'library_notes', 'library_studies'):
             self.write(f'DELETE FROM {table} WHERE library_id = ?', library_id)
         super().delete_rows(library_id)
 

@@ -45,7 +45,7 @@ def described(library_id):
             continue
         touch_file(file_id)
         files.append(public_source(file_id))
-    return {**owned_library(library_id), 'files': files, 'talks': library.talks(library_id), 'notes': library.notes(library_id)}
+    return {**owned_library(library_id), 'files': files, 'talks': library.talks(library_id), 'notes': library.notes(library_id), 'studies': library.studies(library_id)}
 
 
 def set_files(library_id, file_ids):

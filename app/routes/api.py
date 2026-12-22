@@ -14,6 +14,7 @@ from .api_documents import documents_bp
 from .api_live import live_bp
 from .api_local import local_bp
 from .api_steps import steps_bp
+from .api_study import study_bp
 
 api_bp = Blueprint('api', __name__)
 
@@ -27,6 +28,7 @@ api_bp.register_blueprint(anki_bp)
 api_bp.register_blueprint(chat_bp)
 api_bp.register_blueprint(library_bp)
 api_bp.register_blueprint(steps_bp)
+api_bp.register_blueprint(study_bp)
 api_bp.register_blueprint(live_bp)
 api_bp.register_blueprint(local_bp)
 api_bp.register_blueprint(documents_bp)
