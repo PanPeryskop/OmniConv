@@ -66,6 +66,13 @@ async function main() {
         await page.waitForURL('**/settings');
         check(true, 'Enter opens a page');
 
+        await page.keyboard.press('Control+k');
+        await page.waitForSelector('.find-dialog[open] .find-option');
+        await page.keyboard.type('przepisy');
+        await page.keyboard.press('Enter');
+        await page.waitForURL('**/recipes');
+        check(true, 'Enter pressed at once waits for the right results');
+
         await page.setViewportSize({ width: 390, height: 780 });
         await page.click('#hamburgerBtn');
         await page.click('#findOpen');

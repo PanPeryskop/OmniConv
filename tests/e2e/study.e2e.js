@@ -53,9 +53,11 @@ async function main() {
         await page.waitForSelector('#libraryTabs [data-tab="study"]');
         await page.click('[data-tab="study"]');
         await shot('study-setup');
-        await page.click('#examStart');
+        await page.dblclick('#examStart');
         await page.waitForSelector('.study-question textarea');
         check(await page.locator('.study-question').count() === 2, 'the test has both questions');
+        const jobs = (await (await page.request.get(`${app.url}/api/jobs`)).json()).data;
+        check(await page.locator('#studyList').isHidden() && !JSON.stringify(jobs).includes('"running"'), 'a double click makes one test');
         check(!/Żeby usunąć/.test(await page.innerText('#studyBody')), 'the right answer is not on the page before checking');
         await page.fill('.study-question textarea', 'Usuwa gałęzie');
         await page.click('.study-option:has-text("jeden")');

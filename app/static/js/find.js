@@ -17,6 +17,7 @@ const OmniFind = (() => {
     let timer = null;
     let request = null;
     let chosen = 0;
+    let shown = null;
 
     const fold = text => text.toLowerCase().replace(/ł/g, 'l').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
     const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -89,15 +90,24 @@ const OmniFind = (() => {
 
     async function search() {
         const question = dialog.querySelector('input').value;
+        clearTimeout(timer);
         request?.abort();
         request = new AbortController();
         const mine = request;
         try {
             const found = await OmniApi.request(`/api/find?q=${encodeURIComponent(question)}`, { signal: mine.signal });
-            if (mine === request) render(question, found);
+            if (mine !== request) return;
+            shown = question;
+            render(question, found);
         } catch (error) {
             if (mine === request && !mine.signal.aborted) dialog.querySelector('.find-status').textContent = error.message;
         }
+    }
+
+    async function enter(input) {
+        const question = input.value;
+        if (question !== shown) await search();
+        if (dialog.open && question === shown && question === input.value) options()[chosen]?.click();
     }
 
     function build() {
@@ -121,7 +131,7 @@ const OmniFind = (() => {
                 select(chosen + (event.key === 'ArrowDown' ? 1 : -1));
             } else if (event.key === 'Enter' && event.target === input) {
                 event.preventDefault();
-                options()[chosen]?.click();
+                enter(input);
             } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
                 event.preventDefault();
                 dialog.close();
@@ -146,6 +156,7 @@ const OmniFind = (() => {
         dialog.setAttribute('aria-label', t('find_title'));
         dialog.querySelector('button').setAttribute('aria-label', t('close'));
         input.value = '';
+        shown = null;
         toggleNav(false);
         render('', { items: [], jobs: [] });
         dialog.showModal();

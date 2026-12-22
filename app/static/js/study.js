@@ -15,6 +15,7 @@ const LibraryStudy = tools => {
     let answerTimer = null;
     let pickConcept = null;
     let reading = false;
+    let starting = false;
 
     const studyUrl = (id, action = '') => `/api/library/studies/${encodeURIComponent(id)}${action}`;
     const ofKind = kind => state.items.filter(item => item.kind === kind);
@@ -264,11 +265,12 @@ const LibraryStudy = tools => {
     }
 
     async function begin(kind, url, json) {
-        if (state.job) return;
+        if (state.job || starting) return;
         hideAlert();
         const here = state.library;
         let started;
-        try { started = await api(url, { json }); } catch (e) { return showAlert(e); }
+        starting = true;
+        try { started = await api(url, { json }); } catch (e) { return showAlert(e); } finally { starting = false; }
         if (here === state.library) await track({ id: started.job_id, kind });
     }
 
