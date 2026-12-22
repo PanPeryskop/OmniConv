@@ -335,7 +335,7 @@ To add it, open OmniConv in Firefox on the same computer, go to **Settings** and
 
 Your files, questions and transcripts stay on your computer. OmniConv has no account, no ads and no tracking. It uses the internet only for things you ask for, such as downloading a video or a model, and to keep [yt-dlp](https://github.com/yt-dlp/yt-dlp) up to date, which you can turn off.
 
-Results are deleted after 24 hours, or after the time you pick in **Settings**. Flashcard decks, the library and conversations stay until you delete them.
+Converted and compressed files are deleted after 24 hours, or after the time you pick in **Settings**. Everything else stays until you delete it: downloaded videos, PDF files, notes, flashcard decks, the library and conversations.
 
 ## Configuration
 
@@ -403,7 +403,7 @@ run.py                 entry point with the tray icon
 Install Inno Setup 6 with `winget install JRSoftware.InnoSetup`, then run:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Version 5.4.1
+powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Version 5.5.0
 ```
 
 The result is in `installer\dist`.
