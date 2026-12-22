@@ -29,7 +29,7 @@
   <a href="#features">Features</a> ·
   <a href="#install">Install</a> ·
   <a href="#use-it-on-your-phone">Phone</a> ·
-  <a href="#firefox-extension">Firefox extension</a> ·
+  <a href="#browser-extension">Browser extension</a> ·
   <a href="#supported-formats">Formats</a> ·
   <a href="#configuration">Configuration</a>
 </p>
@@ -182,6 +182,24 @@ Click a time in the note and the recording starts there, with the words that wer
   </picture>
 </p>
 
+### Get ready for a test
+
+Open a set of files in the library. OmniConv makes a practice test from them, checks your answers and shows the page behind each one. You can also explain a topic in your own words and see what is wrong or missing, add old tests to find topics that keep coming back, and open a map of the main ideas. What went badly becomes flashcards for Anki.
+
+### More tools
+
+| | |
+|:--|:--|
+| **Search everything** | <kbd>Ctrl</kbd> + <kbd>K</kbd> finds a word or an idea in files, recordings, notes, cards and conversations, and opens the exact page or minute |
+| **Recordings** | Record a lecture with live text, cut out silence, tell speakers apart, make a PDF from the slides in a video, translate subtitles |
+| **Paper** | Turn photos into a clean scan, read handwriting together with formulas |
+| **Listen** | Make an MP3 with chapters from a document, read by a voice on your computer |
+| **Compare** | See what changed between two PDFs, side by side |
+| **Table from files** | Name the columns, drop thirty invoices and get an Excel file. Every value shows where it came from |
+| **Personal data** | Find ID numbers, addresses, phones and accounts in a PDF and remove them for good |
+| **Recipes** | Save a few steps as one button, or write what you want and let the model plan the steps. Heavy jobs can wait for the night |
+| **Without opening the app** | A watched folder, the Windows right-click menu, and **Share** on an Android phone |
+
 ## Install
 
 1. Download `OmniConv_Setup_<version>.exe` from the [latest release](https://github.com/PanPeryskop/OmniConv/releases/latest).
@@ -269,15 +287,17 @@ Then open the address from **Settings → OmniConv as an app** on the phone. On 
 
 Devices in your Tailscale network connect without an access code. You can turn this off in **Settings**. The settings of the computer itself (network, results folder, models, start page) are shown and work only at `http://localhost:5000`, and Tailscale Funnel requests are not trusted.
 
-The Firefox extension works through the same `https` address and does not ask for permission there.
+The extension works through the same `https` address and does not ask for permission there.
 
 To use your own domain, put OmniConv behind a reverse proxy with HTTPS and add the domain to `OMNICONV_ALLOWED_HOSTS`. The access code is still required.
 
 </details>
 
-## Firefox extension
+## Browser extension
 
 Ask about the page, PDF or video you have open. A click on a quote jumps to the sentence on the page or to the moment in the video. You can also download media, convert a linked file, save an article as PDF, DOCX, EPUB or Markdown, and collect files from a page.
+
+Select a sentence and it becomes a flashcard with a link back to the page. If a video has no subtitles, click **Listen to the video** in the side panel: OmniConv writes down what it hears, then you can ask about it.
 
 <p align="center">
   <picture>
@@ -286,15 +306,16 @@ Ask about the page, PDF or video you have open. A click on a quote jumps to the 
   </picture>
 </p>
 
-To add it, open OmniConv in Firefox on the same computer, go to **Settings** and click **Add to Firefox**.
+To add it, open OmniConv in Firefox on the same computer, go to **Settings → Browser** and click **Add to Firefox**. In Chrome and Edge the same place shows three short steps, because the extension is not in their stores.
 
-| Shortcut | What it does |
-|:--|:--|
-| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>A</kbd> | Ask about this page |
-| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>O</kbd> | Open the menu |
-| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> | Copy text from a part of the screen |
-| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> | Download the video from this page |
-| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd> | Download it as MP3 |
+| Shortcut in Firefox | In Chrome and Edge | What it does |
+|:--|:--|:--|
+| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>A</kbd> | <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Q</kbd> | Ask about this page |
+| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>O</kbd> | the same | Open the menu |
+| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> | the same | Copy text from a part of the screen |
+| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> | <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> | Make a flashcard from the selected text |
+| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> | not set | Download the video from this page |
+| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd> | not set | Download it as MP3 |
 
 ## Supported formats
 
@@ -373,6 +394,7 @@ OmniConv is a Flask app with a plain JavaScript interface. The REST API is descr
 ```bash
 uv run python -m unittest discover -s tests -t .
 uvx ruff check app run.py scripts tests
+uv run python scripts/build_extension.py
 bash tests/e2e/run.sh
 ```
 
@@ -388,7 +410,7 @@ app/
 ├── workers/           separate processes for speech and search models
 ├── static/            CSS, JavaScript, texts in js/i18n/
 └── templates/
-extensions/firefox/    browser extension
+extensions/            browser extension, Chrome files are built from the Firefox ones
 installer/             Windows installer
 tests/                 Python tests and browser tests in e2e/
 run.py                 entry point with the tray icon
@@ -403,7 +425,7 @@ run.py                 entry point with the tray icon
 Install Inno Setup 6 with `winget install JRSoftware.InnoSetup`, then run:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Version 5.5.1
+powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Version 6.0.0
 ```
 
 The result is in `installer\dist`.

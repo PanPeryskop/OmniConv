@@ -1,5 +1,5 @@
 ﻿#ifndef AppVersion
-  #define AppVersion "5.5.1"
+  #define AppVersion "6.0.0"
 #endif
 #ifndef Stage
   #define Stage "build\stage"
