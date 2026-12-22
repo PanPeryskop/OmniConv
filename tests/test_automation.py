@@ -83,7 +83,8 @@ class WatchedTest(FolderCase):
                 conversion_jobs['lost'] = {'status': 'processing'}
                 self.look(folder, 4)
                 self.assertEqual(launch.call_count, wanted)
-                watched_folders.known, watched_folders.running, watched_folders.seen = watched_folders.load(), {}, {}
+                with mock.patch.object(watched_folders, 'watch'):
+                    watched_folders.init_app(self.app)
         conversion_jobs.pop('lost', None)
 
     def test_finished_and_cancelled_work_is_not_repeated(self):
@@ -94,7 +95,8 @@ class WatchedTest(FolderCase):
             self.look(folder, 3)
             conversion_jobs['done']['status'] = 'cancelled'
             self.look(folder)
-            watched_folders.known, watched_folders.running, watched_folders.seen = watched_folders.load(), {}, {}
+            with mock.patch.object(watched_folders, 'watch'):
+                watched_folders.init_app(self.app)
             self.look(folder, 4)
             self.assertEqual(launch.call_count, 1)
         conversion_jobs.pop('done', None)

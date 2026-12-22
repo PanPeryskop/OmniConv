@@ -59,7 +59,8 @@ class WatchedFolders:
     def init_app(self, app):
         self.path = os.path.join(str(app.config['DATA_FOLDER']), 'watched.json')
         self.own_folders = [os.path.normcase(os.path.realpath(str(app.config[name]))) for name in ('DATA_FOLDER', 'UPLOAD_FOLDER', 'OUTPUT_FOLDER')]
-        self.known, self.again = self.load(), set()
+        self.again = set()
+        self.known = self.load()
         self.seen, self.states, self.running = {}, {}, {}
         self.generation += 1
         threading.Thread(target=self.watch, args=(app, self.generation), daemon=True, name='watched-folders').start()
