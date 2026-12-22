@@ -20,11 +20,12 @@ CLOZE_MODEL_ID = 1607392812
 OCCLUSION_MODEL_ID = 1607392813
 OCCLUSION_KIND = 6
 OCCLUSION_FIELDS = ('Occlusion', 'Image', 'Header', 'Back Extra', 'Comments')
-PAGE_LABELS = {'en': 'p.', 'pl': 's.', 'de': 'S.'}
+PAGE_LABELS = {'en': 'p.', 'pl': 's.', 'de': 'S.', 'es': 'pág.'}
 TAG_LABELS = {
     'en': {'chapter': 'chapter', 'page': 'page', 'weight': 'weight', 'visual': 'from_image'},
     'pl': {'chapter': 'rozdział', 'page': 'strona', 'weight': 'waga', 'visual': 'z_obrazka'},
     'de': {'chapter': 'Kapitel', 'page': 'Seite', 'weight': 'Gewicht', 'visual': 'aus_Bild'},
+    'es': {'chapter': 'capítulo', 'page': 'página', 'weight': 'peso', 'visual': 'de_imagen'},
 }
 UID_RE = re.compile(r'[0-9A-Za-z_-]{1,64}')
 SOURCE_HTML = '{{#Source}}<div class="source">{{Source}}</div>{{/Source}}'

@@ -24,6 +24,15 @@ document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark
             trusted: 'Verbinde dich nur in einem vertrauten Netzwerk, zum Beispiel zu Hause. Die Verbindung ist nicht verschlüsselt.',
             connect_wrong_code: 'Falscher Code. Sieh auf dem Computer nach und versuche es erneut.',
             connect_blocked: 'Zu viele falsche Codes. Versuche es in 10 Minuten erneut.'
+        },
+        es: {
+            enter: 'Escribe el código de acceso',
+            open: 'Abrir OmniConv',
+            where: 'Encontrarás el código en el ordenador donde funciona OmniConv, en "Teléfono".',
+            off: 'El acceso desde otros dispositivos está desactivado. Actívalo en OmniConv en el ordenador, en "Teléfono".',
+            trusted: 'Conéctate solo en una red de confianza, por ejemplo en casa. La conexión no está cifrada.',
+            connect_wrong_code: 'Código incorrecto. Compruébalo en el ordenador e inténtalo de nuevo.',
+            connect_blocked: 'Demasiados códigos incorrectos. Inténtalo de nuevo dentro de 10 minutos.'
         }
     };
     const language = (navigator.language || 'en').slice(0, 2);

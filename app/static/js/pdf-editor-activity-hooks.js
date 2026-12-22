@@ -52,6 +52,20 @@ const PdfActivityHooks = (() => {
             pe_act_stage_glossary: 'Schlüsselbegriffe werden gesammelt',
             pe_act_stage_translate: 'Übersetzung',
             pe_act_stage_ops: 'Text wird eingesetzt'
+        },
+        es: {
+            pe_act_translate: 'Traduciendo el documento',
+            pe_act_translate_count: 'Traduciendo el documento… {done}/{total}',
+            pe_act_translate_page: 'Traduciendo la página {page}',
+            pe_act_search: 'Buscando en el documento',
+            pe_act_search_count: 'Buscando en el documento… {done}/{total}',
+            pe_act_ai: 'Reescritura con IA',
+            pe_act_fonts: 'Preparando las fuentes del sistema…',
+            pe_act_fonts_count: 'Preparando las fuentes del sistema… {done}/{total}',
+            pe_act_stage_layout: 'Leyendo la página',
+            pe_act_stage_glossary: 'Reuniendo los términos clave',
+            pe_act_stage_translate: 'Traduciendo',
+            pe_act_stage_ops: 'Colocando el texto'
         }
     });
 

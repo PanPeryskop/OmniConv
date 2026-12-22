@@ -21,7 +21,7 @@ from ..utils.exceptions import (
 
 logger = logging.getLogger(__name__)
 
-PAGE_NAMES = {'pl': 'Strona', 'en': 'Page', 'de': 'Seite'}
+PAGE_NAMES = {'pl': 'Strona', 'en': 'Page', 'de': 'Seite', 'es': 'Página'}
 FORMULA_START = ('=', '+', '-', '@', '\t', '\r')
 DAMAGED_PDF = {'FileDataError', 'EmptyFileError'}
 PICTURE_DPI = 200

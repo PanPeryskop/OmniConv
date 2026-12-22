@@ -7,7 +7,7 @@ from app import create_app
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / 'app' / 'static'
 TEMPLATES = ROOT / 'app' / 'templates'
-LANGUAGES = ('en', 'pl', 'de')
+LANGUAGES = ('en', 'pl', 'de', 'es')
 SERVER_ONLY_CODES = {'err_access_code', 'err_access_host', 'err_access_origin', 'err_access_lan_off'}
 PLURAL = re.compile(r'_(one|few|many|other)$')
 PAGES = ('/', '/compress', '/youtube', '/sharepoint', '/pdf', '/chat', '/anki', '/jobs', '/dashboard', '/settings', '/about', '/api/docs')
@@ -32,11 +32,17 @@ class TranslationTest(unittest.TestCase):
 
     def test_every_language_has_the_same_keys(self):
         bases = {language: {PLURAL.sub('', key) for key in texts} for language, texts in self.texts.items()}
-        for language in ('pl', 'de'):
+        for language in LANGUAGES[1:]:
             self.assertEqual(bases['en'] ^ bases[language], set(), language)
 
+    def test_every_script_dictionary_has_all_languages(self):
+        for path in own_scripts():
+            found = set(re.findall(r"I18n\.extend\('(\w\w)'", read(path))) | set(re.findall(r'^\s+(en|pl|de|es): \{', read(path), re.M))
+            if found:
+                self.assertEqual(found, set(LANGUAGES), path.name)
+
     def test_placeholders_match(self):
-        for language in ('pl', 'de'):
+        for language in LANGUAGES[1:]:
             for key, text in self.texts[language].items():
                 source = self.texts['en'].get(key)
                 if source is None or PLURAL.search(key):

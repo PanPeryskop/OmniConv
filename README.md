@@ -95,7 +95,7 @@
   </tr>
 </table>
 
-The interface is in English, Polish and German. The theme follows your system, or you can pick dark or light.
+The interface is in English, Polish, German and Spanish. The theme follows your system, or you can pick dark or light.
 
 ### Convert one file or twenty
 

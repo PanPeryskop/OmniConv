@@ -79,6 +79,28 @@ const PdfOcrView = (() => {
             pe_ocr_all_other: 'Dieses Dokument hat {count} gescannte Seiten.',
             pe_ocr_all_action: 'Alle erkennen',
             pe_ocr_all_label: 'Gescannte Seiten erkennen'
+        },
+        es: {
+            pe_ocr_queued: 'Esperando en la cola…',
+            pe_ocr_render: 'Preparando la página…',
+            pe_ocr_orientation: 'Comprobando la orientación…',
+            pe_ocr_detect_one: 'Se ha encontrado 1 línea',
+            pe_ocr_detect_other: 'Se han encontrado {count} líneas',
+            pe_ocr_recognize: 'Reconocidas {done}/{total} líneas',
+            pe_ocr_layout: 'Creando la capa de texto…',
+            pe_ocr_fonts: 'Buscando las fuentes…',
+            pe_ocr_done: 'Texto reconocido',
+            pe_ocr_eta: 'unos {time}',
+            pe_ocr_seconds: '{count} s',
+            pe_ocr_minutes: '{count} min',
+            pe_ocr_cancel: 'Cancelar',
+            pe_ocr_cancelled: 'Reconocimiento cancelado',
+            pe_ocr_failed: 'El reconocimiento ha fallado',
+            pe_ocr_retry: 'Intentar de nuevo',
+            pe_ocr_all_one: 'Este documento tiene 1 página escaneada.',
+            pe_ocr_all_other: 'Este documento tiene {count} páginas escaneadas.',
+            pe_ocr_all_action: 'Reconocer todas',
+            pe_ocr_all_label: 'Reconocer las páginas escaneadas'
         }
     });
 

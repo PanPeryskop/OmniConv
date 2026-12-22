@@ -220,6 +220,7 @@ class LectureNote(DocumentChat):
 LABELS = {
     'pl': ('W skrócie', 'Na to zwrócić uwagę', 'Najważniejsze pojęcia', 'slajd/strona'),
     'de': ('Kurz gesagt', 'Besonders wichtig', 'Wichtige Begriffe', 'Folie/Seite'),
+    'es': ('En resumen', 'Presta atención a esto', 'Términos clave', 'diapositiva/página'),
     'en': ('In short', 'Pay attention to this', 'Key terms', 'slide/page'),
 }
 

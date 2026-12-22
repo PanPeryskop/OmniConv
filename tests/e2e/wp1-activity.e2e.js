@@ -129,7 +129,7 @@ async function desktop(browser, app) {
     check(await page.evaluate(() => window.__local.stopped() && window.__local.handle.cancelled()), 'cancelling a local task calls its cancel callback');
     await page.click('[data-activity="close"]');
 
-    for (const lang of ['pl', 'de']) {
+    for (const lang of ['pl', 'de', 'es']) {
         await page.evaluate(code => i18n.setLanguage(code), lang);
         await page.click('#peActivityBtn');
         const title = await page.textContent(`.pe-task[data-task="${second.id}"] .pe-task-title`);
