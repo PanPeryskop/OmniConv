@@ -4,9 +4,11 @@ import re
 import tempfile
 from pathlib import Path
 
-from .anki_cards import CARD_TYPES, CLOZE_RE, letters, plain_cloze
+from .anki_prompts import CARD_TYPES
+from .anki_source import letters
+from .anki_text import CLOZE_RE, plain_cloze
 from .anki_occlusion import checked_boxes, occlusion_text
-from .anki_source import AnkiError
+from ..utils.exceptions import CodedError
 from .card_text import card_html, plain_html, safe_gaps, with_mathjax
 from .speech import short_clock
 
@@ -97,13 +99,13 @@ def checked_card(card):
 
 def checked_cards(cards, without_images=False):
     if not isinstance(cards, list) or not cards:
-        raise AnkiError('err_anki_nothing_to_export', 'There are no cards to export')
+        raise CodedError('err_anki_nothing_to_export', 'There are no cards to export')
     if len(cards) > MAX_CARDS:
-        raise AnkiError('err_anki_too_many', 'Too many cards', max=MAX_CARDS)
+        raise CodedError('err_anki_too_many', 'Too many cards', max=MAX_CARDS)
     checked = [checked_card(card) for card in cards]
     invalid = [index for index, card in enumerate(checked) if card is None or (card['type'] == 'occlusion' and not card['image'] and not without_images)]
     if invalid:
-        raise AnkiError('err_anki_card_invalid', 'Some cards are incomplete', count=len(invalid), indexes=invalid)
+        raise CodedError('err_anki_card_invalid', 'Some cards are incomplete', count=len(invalid), indexes=invalid)
     return checked
 
 
@@ -216,9 +218,9 @@ def write_package(path, title, cards, language, by_chapter, folder):
 
 def write_csv(path, title, cards, language='en', by_chapter=False):
     if any(card['type'] == 'occlusion' for card in cards):
-        raise AnkiError('err_anki_occlusion_csv', 'CSV cannot hold cards with covered labels')
+        raise CodedError('err_anki_occlusion_csv', 'CSV cannot hold cards with covered labels')
     if len({card['type'] for card in cards}) > 1:
-        raise AnkiError('err_anki_mixed_csv', 'CSV needs cards of one type')
+        raise CodedError('err_anki_mixed_csv', 'CSV needs cards of one type')
     columns = ['Text', 'Source', 'Tags'] if cards[0]['type'] == 'cloze' else ['Front', 'Back', 'Source', 'Tags']
     rows = [([with_mathjax(value) for value in card_values(card)], source_label(card['source'], language), ' '.join(card_tags(card, language))) for card in cards]
     styled = any(card_html(value) != plain_html(value) for values, _, _ in rows for value in values)

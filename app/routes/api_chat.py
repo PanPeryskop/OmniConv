@@ -1,6 +1,6 @@
 from flask import Blueprint
 
-from ..services.anki_source import AnkiError
+from ..utils.exceptions import CodedError
 from ..services.doc_chat import MAX_HISTORY, MAX_QUESTION, DocumentChat
 from ..services.library import library, new_id
 from ..utils.client import client_id
@@ -8,7 +8,7 @@ from .api_anki import generation_sources, handle_anki_error, json_body, require_
 from .api_common import conversion_jobs
 
 chat_bp = Blueprint('chat', __name__)
-chat_bp.register_error_handler(AnkiError, handle_anki_error)
+chat_bp.register_error_handler(CodedError, handle_anki_error)
 
 
 def past_turns(turns):
@@ -24,10 +24,10 @@ def open_talk(data):
     if not isinstance(data.get('library_id'), str):
         return None
     if not library.owned(data['library_id'], client_id()):
-        raise AnkiError('err_library_missing', 'This collection no longer exists')
+        raise CodedError('err_library_missing', 'This collection no longer exists')
     talk = library.talk(data['talk_id'], client_id()) if isinstance(data.get('talk_id'), str) else {'id': None, 'turns': []}
     if not talk or talk.get('library_id', data['library_id']) != data['library_id']:
-        raise AnkiError('err_library_missing', 'This conversation no longer exists')
+        raise CodedError('err_library_missing', 'This conversation no longer exists')
     return talk
 
 
@@ -36,9 +36,9 @@ def ask_document():
     data = json_body()
     question = data['question'].strip() if isinstance(data.get('question'), str) else ''
     if not question:
-        raise AnkiError('err_chat_question', 'Write a question')
+        raise CodedError('err_chat_question', 'Write a question')
     if len(question) > MAX_QUESTION:
-        raise AnkiError('err_chat_question_long', 'The question is too long', max=MAX_QUESTION)
+        raise CodedError('err_chat_question_long', 'The question is too long', max=MAX_QUESTION)
     talk = open_talk(data)
     file_ids = data.get('file_ids') or (library.file_ids(data['library_id']) if talk else None)
     sources = generation_sources({'file_ids': file_ids, 'chapters': data.get('chapters')})

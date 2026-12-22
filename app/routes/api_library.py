@@ -3,7 +3,7 @@ import os
 from flask import Blueprint, current_app
 
 from ..services import lecture_note
-from ..services.anki_source import AnkiError
+from ..utils.exceptions import CodedError
 from ..services.document import DocumentConverter
 from ..services.job_registry import registry
 from ..services.library import library, new_id
@@ -14,7 +14,7 @@ from .api_anki import MAX_LIBRARY_FILES, generation_sources, handle_anki_error, 
 from .api_common import api_response, conversion_jobs, json_body, text_field, touch_file, unique_output_base
 
 library_bp = Blueprint('library', __name__)
-library_bp.register_error_handler(AnkiError, handle_anki_error)
+library_bp.register_error_handler(CodedError, handle_anki_error)
 
 NOTE_FORMATS = ('md', 'docx', 'pdf')
 NOTE_LANGUAGES = tuple(lecture_note.LABELS)
@@ -24,14 +24,14 @@ MAX_TITLE = 200
 def owned_library(library_id):
     found = library.owned(library_id, client_id())
     if not found:
-        raise AnkiError('err_library_missing', 'This collection no longer exists')
+        raise CodedError('err_library_missing', 'This collection no longer exists')
     return found
 
 
 def owned_child(kind, child_id):
     found = getattr(library, kind)(child_id, client_id())
     if not found:
-        raise AnkiError('err_library_missing', 'This item no longer exists')
+        raise CodedError('err_library_missing', 'This item no longer exists')
     return found
 
 
@@ -40,7 +40,7 @@ def described(library_id):
     for file_id in library.file_ids(library_id):
         try:
             owned_source(file_id)
-        except AnkiError:
+        except CodedError:
             continue
         touch_file(file_id)
         files.append(public_source(file_id))
@@ -50,7 +50,7 @@ def described(library_id):
 def set_files(library_id, file_ids):
     wanted = list(dict.fromkeys(file_id for file_id in file_ids if isinstance(file_id, str))) if isinstance(file_ids, list) else []
     if len(wanted) > MAX_LIBRARY_FILES:
-        raise AnkiError('err_anki_too_many_files', 'Too many files', max=MAX_LIBRARY_FILES)
+        raise CodedError('err_anki_too_many_files', 'Too many files', max=MAX_LIBRARY_FILES)
     sources = {file_id: owned_source(file_id) for file_id in wanted}
     library.set_files(library_id, wanted, sources.get)
 
@@ -158,7 +158,7 @@ def export_note(note_id):
     note, data = owned_child('note', note_id), json_body()
     file_format = data.get('format')
     if file_format not in NOTE_FORMATS:
-        raise AnkiError('err_anki_options', 'Unknown export format')
+        raise CodedError('err_anki_options', 'Unknown export format')
     title = safe_name(note['title']) or 'note'
     target = unique_output_base(str(current_app.config['OUTPUT_FOLDER']), title, 'note', tuple(f'.{name}' for name in NOTE_FORMATS)) + f'.{file_format}'
     text_path = target if file_format == 'md' else os.path.join(str(current_app.config['UPLOAD_FOLDER']), f'{generate_file_id()}.md')

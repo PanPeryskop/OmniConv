@@ -98,6 +98,7 @@ def chat():
 
 @views_bp.route('/anki')
 def anki():
-    from ..services.anki_cards import LANGUAGES, MAX_COUNT
+    from ..services.anki_cards import MAX_COUNT
+    from ..services.anki_prompts import LANGUAGES
     from ..services.anki_source import IMAGE_FORMATS, SUPPORTED_FORMATS
     return render_template('anki.html', languages=list(LANGUAGES), max_count=MAX_COUNT, formats=SUPPORTED_FORMATS, image_formats=IMAGE_FORMATS)

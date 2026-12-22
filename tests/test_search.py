@@ -274,7 +274,7 @@ class ChatSearchTest(AppCase):
     def test_cancelled_second_look_stays_cancelled(self):
         chat = doc_chat.DocumentChat()
         first = json.loads(careful('Not here.', found=False))
-        with mock.patch.object(chat, 'ask_about', side_effect=[first, doc_chat.AnkiError('err_cancelled')]), self.assertRaises(doc_chat.AnkiError):
+        with mock.patch.object(chat, 'ask_about', side_effect=[first, doc_chat.CodedError('err_cancelled')]), self.assertRaises(doc_chat.CodedError):
             chat.careful_answer([], 'What?', [])
 
     def test_earlier_question_without_an_answer_is_not_left_empty(self):

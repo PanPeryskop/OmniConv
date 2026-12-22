@@ -2,9 +2,10 @@ import json
 import logging
 import re
 
-from .anki_cards import TAG_RE, CardGenerator, locate, place_of, restore_math
+from .anki_cards import CardGenerator
+from .anki_text import TAG_RE, locate, place_of, restore_math
 from .anki_scope import parse_reply
-from .anki_source import AnkiError
+from ..utils.exceptions import CodedError
 from .doc_index import document_index
 from .doc_search import NEIGHBOURS_OF, PASSAGE_CHARS, build_passages, search_passages, stem, within, words
 from .llm import LLMService
@@ -216,7 +217,7 @@ class DocumentChat(CardGenerator):
             data = parse_reply(content, shape)
             if data:
                 return data
-        raise AnkiError('err_chat_failed', 'The model gave no usable answer')
+        raise CodedError('err_chat_failed', 'The model gave no usable answer')
 
     def plan(self, sources, question, history, with_terms=True):
         self.on_progress(phase='search')
@@ -280,7 +281,7 @@ class DocumentChat(CardGenerator):
         try:
             again = self.ask_about(shown, question, history, ANSWER_PROMPT, QUOTES_FIRST_FORMAT, QUOTES_FIRST_SCHEMA, quiet=True)
             return again if again['found'] and self.confirmed(question, again, shown) else data
-        except AnkiError as error:
+        except CodedError as error:
             if error.code == 'err_cancelled':
                 raise
             logger.warning('The second look was not finished: %s', error)
@@ -293,7 +294,7 @@ class DocumentChat(CardGenerator):
         user = f'{material(proofs)}\n\n<question>\n{question}\n</question>\n\n<answer>\n{MARK_RE.sub("", data["answer"])}\n</answer>'
         try:
             return self.reply(CHECK_FORMAT, CHECK_SCHEMA, CHECK_PROMPT, user, 400)['answers']
-        except AnkiError as error:
+        except CodedError as error:
             if error.code != 'err_chat_failed':
                 raise
             return False

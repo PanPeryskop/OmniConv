@@ -4,8 +4,8 @@ from collections import Counter
 
 import numpy as np
 
-from .anki_cards import TAG_RE, place_of, restore_math
-from .anki_source import AnkiError
+from .anki_text import TAG_RE, place_of, restore_math
+from ..utils.exceptions import CodedError
 from .doc_chat import MARK_RE, DocumentChat, context_room, material, schema
 from .doc_search import build_passages, stem, words
 from .speech import short_clock
@@ -176,7 +176,7 @@ class LectureNote(DocumentChat):
     def write(self, sources):
         blocks = lecture_blocks(sources, context_room())
         if not blocks:
-            raise AnkiError('err_anki_no_material', 'There is no text to work with')
+            raise CodedError('err_anki_no_material', 'There is no text to work with')
         self.on_progress(phase='notes', parts_seen=0, parts_total=len(blocks), progress=1)
         done = {}
 
@@ -189,7 +189,7 @@ class LectureNote(DocumentChat):
         parts = [done[index] for index in range(len(blocks))]
         sections = [section for part in parts for section in part['sections']]
         if not sections:
-            raise AnkiError('err_note_failed', 'The model gave no usable note')
+            raise CodedError('err_note_failed', 'The model gave no usable note')
         self.on_progress(phase='answer')
         share = max(200, SUMMARY_CHARS // len(sections))
         outline = material([{'file': section['title'], 'page': None, 'chapter': '', 'text': section['text'][:share]} for section in sections])

@@ -21,10 +21,13 @@ from PIL import Image, ImageDraw, ImageFont
 
 from app.config import Config
 from app.services import anki_export
-from app.services.anki_cards import CardGenerator, build_chunks, build_cloze, card_key, is_duplicate, locate, make_card, parse_cards, plan, previous_text
+from app.services.anki_card import build_cloze, card_key, is_duplicate, make_card, parse_cards
+from app.services.anki_cards import CardGenerator, plan
+from app.services.anki_text import build_chunks, locate, previous_text
 from app.services.anki_scope import apply_scope, outline
 from app.services.anki_similar import grouped, likely_pairs
-from app.services.anki_source import AnkiError, can_split, from_text
+from app.services.anki_source import can_split, from_text
+from app.utils.exceptions import CodedError
 from app.services.job_registry import registry
 from app.services.llm import DEFAULT_MODEL, LLMService
 from tests import other_browser
@@ -595,7 +598,7 @@ class CardRulesTest(unittest.TestCase):
 
         def request(*_args):
             if not replies:
-                raise AnkiError('err_anki_llm_offline')
+                raise CodedError('err_anki_llm_offline')
             return replies.pop()
 
         with mock.patch.object(generator, 'request', request):

@@ -9,6 +9,13 @@ def public_message(error) -> str:
     return PATH_PREFIX.sub('', str(error))[:500]
 
 
+class CodedError(Exception):
+    def __init__(self, code, message='', **details):
+        super().__init__(message or code)
+        self.code = code
+        self.details = details
+
+
 class ConversionError(Exception):
     code = None
 

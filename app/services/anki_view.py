@@ -4,7 +4,7 @@ import fitz
 from PIL import Image, ImageChops, ImageDraw
 
 from ..utils.doc_cache import previews
-from .anki_source import AnkiError
+from ..utils.exceptions import CodedError
 
 CONTEXT_CHARS = 700
 HIGHLIGHT = (255, 226, 92)
@@ -16,7 +16,7 @@ def open_document(path):
     try:
         return fitz.open(path)
     except Exception as e:
-        raise AnkiError('err_anki_damaged', 'The file could not be opened') from e
+        raise CodedError('err_anki_damaged', 'The file could not be opened') from e
 
 
 def quote_areas(page, quote):
@@ -38,7 +38,7 @@ def render_page(path, index, width, quote='', crop=None):
     with previews.lock:
         document = previews.get(path, open_document)
         if not 0 <= index < document.page_count:
-            raise AnkiError('err_file_missing', 'Page not found')
+            raise CodedError('err_file_missing', 'Page not found')
         page = document[index]
         clip = crop_rect(page.rect, crop) if crop else page.rect
         zoom = max(0.05, min(6.0, width / max(1.0, clip.width)))
@@ -73,7 +73,7 @@ def checked_crop(value):
 def excerpt(segments, unit, quote):
     text = next((segment['text'] for segment in segments if segment['unit'] == unit), None)
     if text is None:
-        raise AnkiError('err_file_missing', 'Page not found')
+        raise CodedError('err_file_missing', 'Page not found')
     at = text.find(quote) if quote else -1
     if at < 0:
         return {'before': text[:CONTEXT_CHARS * 2], 'quote': '', 'after': ''}

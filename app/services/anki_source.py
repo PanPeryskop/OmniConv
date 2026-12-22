@@ -4,6 +4,7 @@ import re
 import tempfile
 from pathlib import Path
 
+from ..utils.exceptions import CodedError
 from ..utils.xml_lock import one_at_a_time
 from . import anki_bold, markdown_doc, office, office_text, pdf_chapters
 from .formats import INPUTS
@@ -33,13 +34,6 @@ HEADING_RE = re.compile(
 logger = logging.getLogger(__name__)
 
 
-class AnkiError(Exception):
-    def __init__(self, code, message='', **details):
-        super().__init__(message or code)
-        self.code = code
-        self.details = details
-
-
 def source_kind(filename):
     ext = Path(filename or '').suffix.lower().lstrip('.')
     if ext in IMAGE_FORMATS:
@@ -48,7 +42,7 @@ def source_kind(filename):
         return 'speech'
     if ext in SUPPORTED_FORMATS:
         return KIND_OF.get(ext, ext)
-    raise AnkiError('err_anki_format', f'Unsupported format: {ext or filename}', name=filename or '', format=ext.upper() or '?')
+    raise CodedError('err_anki_format', f'Unsupported format: {ext or filename}', name=filename or '', format=ext.upper() or '?')
 
 
 def clean_text(text):
@@ -192,10 +186,10 @@ def read_pdf(path):
     try:
         doc = fitz.open(path)
     except Exception as e:
-        raise AnkiError('err_anki_damaged', 'The PDF could not be opened') from e
+        raise CodedError('err_anki_damaged', 'The PDF could not be opened') from e
     with doc:
         if doc.needs_pass:
-            raise AnkiError('err_pdf_password', 'PDF is password protected')
+            raise CodedError('err_pdf_password', 'PDF is password protected')
         pages, missing, visual, bold = [], [], [], {}
         flags = (fitz.TEXTFLAGS_TEXT | fitz.TEXT_DEHYPHENATE) & ~fitz.TEXT_PRESERVE_LIGATURES
         headings = [{'page': page, 'title': clean_text(title), 'top': depth == 1} for depth, title, page in doc.get_toc(simple=True)]
@@ -228,7 +222,7 @@ def read_docx(path):
                 if block.text.strip() and style.startswith('Heading'):
                     headings.append({'page': None, 'title': block.text.strip(), 'top': style == 'Heading 1'})
     except Exception as e:
-        raise AnkiError('err_anki_damaged', 'The DOCX could not be opened') from e
+        raise CodedError('err_anki_damaged', 'The DOCX could not be opened') from e
     return {'segments': as_segments([(None, clean_text('\n'.join(blocks)))]), 'headings': headings, 'bold': {None: bold}}
 
 
@@ -237,7 +231,7 @@ def read_text(path):
     if data.startswith((b'\xff\xfe', b'\xfe\xff')):
         return data.decode('utf-16', 'replace')
     if b'\x00' in data:
-        raise AnkiError('err_anki_damaged', 'This is not a text file')
+        raise CodedError('err_anki_damaged', 'This is not a text file')
     try:
         return data.decode('utf-8-sig')
     except UnicodeDecodeError:
@@ -281,7 +275,7 @@ def read_image(path):
         with open_picture(path) as image:
             image.verify()
     except Exception as e:
-        raise AnkiError('err_anki_damaged', 'The image could not be opened') from e
+        raise CodedError('err_anki_damaged', 'The image could not be opened') from e
     return {'missing': [None]}
 
 
@@ -290,9 +284,9 @@ def read_media(path):
     try:
         info = probe(path)
     except FFmpegError as e:
-        raise AnkiError('err_anki_damaged', 'The recording could not be opened') from e
+        raise CodedError('err_anki_damaged', 'The recording could not be opened') from e
     if not info['audio']:
-        raise AnkiError('err_speech_no_audio', 'This file has no sound')
+        raise CodedError('err_speech_no_audio', 'This file has no sound')
     return {'seconds': round(info['duration'])}
 
 
@@ -361,7 +355,7 @@ def open_source(path, kind):
                 return path, extract(office.modern_copy(path, folder), kind)
         return path, extract(path, kind)
     except office.OfficeError as error:
-        raise AnkiError(error.code, str(error)) from error
+        raise CodedError(error.code, str(error)) from error
 
 
 def from_text(text):
@@ -378,7 +372,7 @@ def apply_ocr(material, path, service, options):
     done = {segment['page'] for segment in recognized}
     segments = [segment for segment in material['segments'] if segment['page'] not in done] + recognized
     if not segments:
-        raise AnkiError('err_ocr_no_text', 'No text was recognized')
+        raise CodedError('err_ocr_no_text', 'No text was recognized')
     segments.sort(key=lambda segment: segment['page'] or 0)
     updated = add_units({**material, 'segments': segments, 'missing': []})
     return {**updated, 'chapters': material['chapters'] or chapter_list(text_chapters(updated))}

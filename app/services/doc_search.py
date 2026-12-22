@@ -3,7 +3,8 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 
-from .anki_cards import TAG_RE, chapter_at, letters, split_text
+from .anki_source import letters
+from .anki_text import TAG_RE, chapter_at, split_text
 
 PASSAGE_CHARS = 1200
 SEARCH_CHARS = 1000

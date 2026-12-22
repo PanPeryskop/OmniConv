@@ -10,8 +10,11 @@ from unittest import mock
 import fitz
 
 from app.services import anki_bold, anki_cards, anki_gaps, anki_visual, anki_words
-from app.services.anki_cards import CardGenerator, fair_shares, locate, make_card, restore_math, wrap_math
-from app.services.anki_source import AnkiError, extract
+from app.services.anki_card import make_card
+from app.services.anki_cards import CardGenerator, fair_shares
+from app.services.anki_text import locate, restore_math, wrap_math
+from app.services.anki_source import extract
+from app.utils.exceptions import CodedError
 from app.services.card_text import card_html, safe_gaps
 from tests import other_browser
 from tests.test_anki import FACTS, AppCase, basic, paged_source
@@ -109,7 +112,7 @@ class GapTest(unittest.TestCase):
 
 class PlainMathTest(unittest.TestCase):
     def test_ordinary_words_are_not_formulas(self):
-        self.assertEqual(anki_cards.restore_math(r'Zweiwertige \(\text{Eisenionen}\) und \( \text{H}_2\text{O} \)'), r'Zweiwertige Eisenionen und \( \text{H}_2\text{O} \)')
+        self.assertEqual(restore_math(r'Zweiwertige \(\text{Eisenionen}\) und \( \text{H}_2\text{O} \)'), r'Zweiwertige Eisenionen und \( \text{H}_2\text{O} \)')
 
 
 class WordTest(unittest.TestCase):
@@ -202,7 +205,7 @@ class AutoTest(unittest.TestCase):
 
         def request(output, _system, user, *_args):
             if output['json_schema']['name'] == 'choice':
-                raise AnkiError('err_anki_llm_offline')
+                raise CodedError('err_anki_llm_offline')
             return json.dumps(self.reply(output['json_schema']['name'], user) or {'cards': []})
 
         with mock.patch.object(generator, 'request', request), mock.patch.object(generator, 'parallel', lambda: 1), self.long_material():
@@ -274,7 +277,7 @@ class ReviseTest(unittest.TestCase):
         self.assertEqual(len(self.revise('improve', [basic('Which element is alpha?')])), 1)
         self.assertEqual(len(self.revise('split', [basic('Which element is alpha?'), basic('What is beta?', 'b', FACTS[1])])), 2)
         for action, cards in (('split', [basic('Which element is alpha?')]), ('similar', [basic()]), ('improve', [basic(quote='This is nowhere in the text')])):
-            with self.assertRaises(AnkiError, msg=action):
+            with self.assertRaises(CodedError, msg=action):
                 self.revise(action, cards)
 
 

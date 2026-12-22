@@ -3,7 +3,8 @@ import re
 
 from . import pdf_chapters
 from .agent_providers import FENCE_RE, check_schema
-from .anki_source import AnkiError, chapter_list, is_heading, unit_count
+from .anki_source import chapter_list, is_heading, unit_count
+from ..utils.exceptions import CodedError
 
 OUTLINE_CHARS = 14000
 MAX_SNIPPET = 160
@@ -129,7 +130,7 @@ def apply_scope(sources, scope):
             if any(low <= segment['unit'] <= high for segment in segments):
                 used.append({'file': source['name'], 'from': max(1, low), 'to': min(last, high), 'last': last, 'paged': source['paged']})
     if not kept:
-        raise AnkiError('err_anki_scope_empty', 'The requested part is not in the material')
+        raise CodedError('err_anki_scope_empty', 'The requested part is not in the material')
     return kept, used
 
 

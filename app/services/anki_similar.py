@@ -1,9 +1,11 @@
 import math
 from collections import Counter, defaultdict
 
-from .anki_cards import TAG_RE, CardGenerator, card_front
+from .anki_card import card_front
+from .anki_cards import CardGenerator
+from .anki_text import TAG_RE
 from .anki_scope import parse_reply
-from .anki_source import AnkiError
+from ..utils.exceptions import CodedError
 from .doc_search import stem, words
 from .llm import LLMService
 
@@ -90,4 +92,4 @@ class RepeatFinder(CardGenerator):
             data = parse_reply(content, SCHEMA)
             if data:
                 return [part[item['pair'] - 1] for item in data['pairs'] if item['repeated'] and 1 <= item['pair'] <= len(part)]
-        raise AnkiError('err_anki_model_failed', 'The model gave no usable answer', model=LLMService.anki_model())
+        raise CodedError('err_anki_model_failed', 'The model gave no usable answer', model=LLMService.anki_model())
