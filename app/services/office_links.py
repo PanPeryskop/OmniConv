@@ -27,6 +27,9 @@ FIELD_START, FIELD_SEPARATOR, FIELD_END = '\x13', '\x14', '\x15'
 FLAGS_OFFSET, CLX_OFFSET = 0x0A, 0x01A2
 ENCRYPTED, SECOND_TABLE = 0x0100, 0x0200
 MAX_DEPTH = 3
+SLIDES = 'PowerPoint Document'
+RECORD_HEAD = 8
+DOCUMENT_RECORD, OBJECT_LIST, TEXT_RECORD, WEB_LINK = 0x03E8, 0x0409, 0x0FBA, 0x0FD7
 
 
 class UnsafeDocument(ValueError):
@@ -219,6 +222,63 @@ def clean_fields(document, table):
     return bytes(changed)
 
 
+def quiet(data):
+    for pattern, replacement in SCHEME_BYTES:
+        data = pattern.sub(replacement, data)
+    return data
+
+
+def quiet_links(data, start, end, depth=0):
+    pieces, at = [], start
+    while at + RECORD_HEAD <= end:
+        head, kind, size = struct.unpack_from('<HHI', data, at)
+        stop = at + RECORD_HEAD + size
+        if stop > end:
+            break
+        body = data[at + RECORD_HEAD:stop]
+        if kind == TEXT_RECORD:
+            body = quiet(body)
+        elif head & 0xF == 0xF and kind != WEB_LINK and depth < 8:
+            body = quiet_links(data, at + RECORD_HEAD, stop, depth + 1)
+        pieces.append(data[at:at + RECORD_HEAD] + body)
+        at = stop
+    return b''.join(pieces) + data[at:end]
+
+
+def clean_slides(path):
+    with olefile.OleFileIO(path, write_mode=True) as package:
+        if not package.exists(SLIDES):
+            raise UnsafeDocument('The file has no slides')
+        data = package.openstream(SLIDES).read()
+        pieces, at = [], 0
+        while at + RECORD_HEAD <= len(data):
+            _head, kind, size = struct.unpack_from('<HHI', data, at)
+            stop = at + RECORD_HEAD + size
+            if stop > len(data):
+                break
+            if kind == DOCUMENT_RECORD:
+                pieces.append(data[at:at + RECORD_HEAD] + quiet_objects(data, at + RECORD_HEAD, stop))
+            else:
+                pieces.append(data[at:stop])
+            at = stop
+        cleaned = b''.join(pieces) + data[at:]
+        if cleaned != data:
+            package.write_stream(SLIDES, cleaned)
+
+
+def quiet_objects(data, start, end):
+    pieces, at = [], start
+    while at + RECORD_HEAD <= end:
+        _head, kind, size = struct.unpack_from('<HHI', data, at)
+        stop = at + RECORD_HEAD + size
+        if stop > end:
+            break
+        body = data[at + RECORD_HEAD:stop]
+        pieces.append(data[at:at + RECORD_HEAD] + (quiet_links(data, at + RECORD_HEAD, stop) if kind == OBJECT_LIST else body))
+        at = stop
+    return b''.join(pieces) + data[at:end]
+
+
 def clean_streams(path):
     with olefile.OleFileIO(path, write_mode=True) as package:
         if not package.exists('WordDocument'):
@@ -232,8 +292,7 @@ def clean_streams(path):
         for name in package.listdir(streams=True, storages=False):
             if name == ['WordDocument']:
                 continue
-            data = cleaned = package.openstream(name).read()
-            for pattern, replacement in SCHEME_BYTES:
-                cleaned = pattern.sub(replacement, cleaned)
+            data = package.openstream(name).read()
+            cleaned = quiet(data)
             if cleaned != data:
                 package.write_stream(name, cleaned)

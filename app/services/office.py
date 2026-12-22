@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path
 
 from ..utils.exceptions import ConversionError
-from .office_links import UnsafeDocument, clean_package, clean_streams
+from .office_links import UnsafeDocument, clean_package, clean_streams, clean_slides
 from .office_session import OfficeSession
 
 logger = logging.getLogger(__name__)
@@ -105,8 +105,7 @@ def offline_copy(path, folder):
     try:
         if extension(path) in MODERN:
             shutil.copyfile(path, copy)
-            if extension(path) == 'doc':
-                clean_streams(copy)
+            (clean_streams if extension(path) == 'doc' else clean_slides)(copy)
         else:
             clean_package(path, copy)
     except PermissionError as error:
