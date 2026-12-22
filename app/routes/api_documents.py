@@ -159,9 +159,10 @@ def export_table():
     data = json_body()
     columns = file_table.checked_columns(data.get('columns'))
     rows = file_table.checked_rows(data.get('rows'), len(columns))
-    title = safe_name(text_field(data, 'title', 120)) or 'Tabela'
+    language = text_field(data, 'ui_language', 8)
+    title = safe_name(text_field(data, 'title', 120)) or file_table.SHEETS.get(language, file_table.SHEETS['en'])[0]
     path = unique_output_base(str(current_app.config['OUTPUT_FOLDER']), title, '', ('.xlsx',)) + '.xlsx'
-    file_table.write_table(path, columns, rows, text_field(data, 'ui_language', 8))
+    file_table.write_table(path, columns, rows, language)
     job_id = generate_file_id()
     registry.start(job_id, client_id(), 'steps', title, src='xlsx', dst='table')
     registry.complete(job_id, path)

@@ -42,7 +42,8 @@ PROMPT = (
     'one is meant when several fit: a plain "amount" of an invoice is the total to pay, a plain "date" is the date of issue, "seller" '
     'is the one who issued it. Reply only with JSON.'
 )
-NUMBER_RE = re.compile(r'-?\d+(?:\.\d+)?')
+NUMBER_RE = re.compile(r'-?(?:0|[1-9]\d*)(?:\.\d+)?')
+MAX_DIGITS = 15
 WARNING = PatternFill('solid', fgColor='FFF4CC')
 HEAD = PatternFill('solid', fgColor='EDEDED')
 SHEETS = {'en': ('Table', 'Sources'), 'pl': ('Tabela', 'Źródła'), 'de': ('Tabelle', 'Quellen'), 'es': ('Tabla', 'Fuentes')}
@@ -68,7 +69,7 @@ def number_of(value):
     text = re.sub(r'[\s\u00a0\u202f]', '', value)
     if ',' in text:
         text = text.replace('.', '').replace(',', '.') if text.rfind(',') > text.rfind('.') else text.replace(',', '')
-    return float(text) if NUMBER_RE.fullmatch(text) else None
+    return float(text) if NUMBER_RE.fullmatch(text) and len(digits(text)) <= MAX_DIGITS else None
 
 
 def date_of(value):
@@ -84,12 +85,13 @@ def digits(text):
 
 def confirmed(value, kind, quote):
     if kind == 'number':
-        whole = digits(value.split('.')[0]).lstrip('0')
-        return whole in digits(quote)
+        return (digits(value).lstrip('0') or '0') in digits(quote)
     if kind == 'date':
         found = date_of(value)
         shown = {number.lstrip('0') for number in re.findall(r'\d+', quote)}
         return bool(found) and str(found.day) in shown and bool({str(found.year), str(found.year)[2:].lstrip('0')} & shown)
+    if value.isdigit():
+        return value in digits(quote)
     said, written = {stem(word) for word in words(value)}, {stem(word) for word in words(quote)}
     return normalized(value) in normalized(quote) or bool(said) and len(said & written) * 2 >= len(said)
 
@@ -100,7 +102,7 @@ def checked_cell(cell, shown):
         return {'value': '', 'kind': 'text', 'unit': '', 'quote': '', 'place': None, 'unsure': False}
     if kind == 'number':
         number = number_of(value)
-        kind, value = ('text', value) if number is None else ('number', format(number, '.10g') if abs(number) < 1e10 else str(int(number)))
+        kind, value = ('text', value) if number is None else ('number', format(number, f'.{MAX_DIGITS}g'))
     elif kind == 'date' and not date_of(value):
         kind = 'text'
     passage = locate(quote, shown, cell['passage']) if quote else None
