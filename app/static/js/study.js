@@ -339,6 +339,7 @@ const LibraryStudy = tools => {
     }
 
     async function checkTest() {
+        if (state.job) return Toast.info(t('intake_busy'));
         clearTimeout(answerTimer);
         answerTimer = null;
         const item = state.open.test;
