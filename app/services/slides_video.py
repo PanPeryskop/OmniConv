@@ -19,6 +19,7 @@ CALM_SECONDS = 2
 ADDED_SHARE = 0.9
 MAX_SLIDES = 400
 PAGE_WIDTH, MARGIN = 595, 36
+MAX_PICTURE = 520
 CSS = 'body { font-family: sans-serif; font-size: 10.5pt; line-height: 1.45; } p { margin: 0 0 8pt 0; } .t { color: #777; font-size: 8.5pt; }'
 FULL_WIDTH = 1600
 
@@ -100,18 +101,19 @@ def write_slides(path, slides, cues, pictures, stopped):
     import fitz
     with fitz.open() as doc:
         outline = []
-        for number, (slide, picture) in enumerate(zip(slides, pictures), 1):
+        for number, (slide, picture) in enumerate(zip(slides, pictures, strict=True), 1):
             if stopped():
                 return False
             with fitz.open(picture) as image:
                 shape = image[0].rect
-            width = PAGE_WIDTH - 2 * MARGIN
+            width = min(PAGE_WIDTH - 2 * MARGIN, MAX_PICTURE * shape.width / shape.height)
             height = width * shape.height / shape.width
+            left = (PAGE_WIDTH - width) / 2
             spoken = paragraphs(said_between(cues, slide['start'], slide['end']))
             body = f'<p class="t">{number}. {short_clock(slide["start"])} - {short_clock(slide["end"])}</p>' + ''.join(f'<p>{html.escape(block["text"])}</p>' for block in spoken)
             page_height = 842 if spoken else height + 2 * MARGIN + 24
             page = doc.new_page(width=PAGE_WIDTH, height=page_height)
-            page.insert_image(fitz.Rect(MARGIN, MARGIN, MARGIN + width, MARGIN + height), filename=picture)
+            page.insert_image(fitz.Rect(left, MARGIN, left + width, MARGIN + height), filename=picture)
             outline.append([1, f'{number}. {short_clock(slide["start"])}', page.number + 1])
             write_text(doc, page, body, fitz.Rect(MARGIN, MARGIN + height + 10, PAGE_WIDTH - MARGIN, page_height - MARGIN + (20 if not spoken else 0)))
         doc.set_toc(outline)
@@ -127,7 +129,8 @@ def write_text(doc, page, body, box):
         with fitz.open() as part:
             more, _ = story.place(fitz.Rect(0, 0, box.width, box.height))
             made = story_page(story, box.width, box.height)
-            part.insert_pdf(fitz.open('pdf', made))
+            with fitz.open('pdf', made) as written:
+                part.insert_pdf(written)
             target = page if first else doc.new_page(width=PAGE_WIDTH, height=842)
             target.show_pdf_page(box, part, 0)
         first, box = False, fitz.Rect(MARGIN, MARGIN, PAGE_WIDTH - MARGIN, 842 - MARGIN)

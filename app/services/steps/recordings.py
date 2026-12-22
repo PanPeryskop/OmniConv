@@ -47,15 +47,21 @@ def slides(item, options, context):
             except speech.SpeechError as error:
                 if error.code != 'err_speech_none':
                     raise
-    pictures = []
+    pictures, shown = [], []
     for number, slide in enumerate(found):
         context.check()
         path = context.target(f'slide_{number}.jpg')
         if slides_video.picture_at(item.path, slide['picture'], path):
             pictures.append(path)
+            shown.append(slide)
+        elif shown:
+            shown[-1]['end'] = slide['end']
         context.report(0.85 + 0.1 * (number + 1) / len(found))
+    if not shown:
+        raise CodedError('err_slides_none', 'No slides were found', name=item.name)
+    shown[0]['start'] = found[0]['start']
     made = context.product(item, 'pdf', 'slides')
-    slides_video.write_slides(made.path, found, cues, pictures, context.stopped)
+    slides_video.write_slides(made.path, shown, cues, pictures, context.stopped)
     context.check()
     return [made]
 

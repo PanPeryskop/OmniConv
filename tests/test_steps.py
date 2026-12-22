@@ -190,6 +190,14 @@ class SoundTest(StepsCase):
         self.assertEqual(silence.kept_parts([(1, 2), (2.4, 3), (6, 7)], 10, 0.6), [[0.7, 3.3], [5.7, 7.3]])
         self.assertEqual(silence.in_frames([[0, 0.5], [0.5, 1]], 10, 1), [[0, 10]])
 
+    def test_a_film_can_be_cut_in_thousands_of_places(self):
+        path, rule = film(self.folder / 'long.mp4', 400), self.folder / 'rule.txt'
+        frames = [[start, start + 1] for start in range(0, 10000, 1)][::2] + [[number, number + 1] for number in range(10000, 40000, 2)]
+        rule.write_text(f"select='{silence.frame_rule(frames)}',setpts=N/25/TB", encoding='ascii')
+        made = self.folder / 'cut.mp4'
+        self.assertTrue(ffmpeg.run(['-i', str(path), silence.filter_file_option(), str(rule), '-an', '-fps_mode', 'passthrough', '-preset', 'ultrafast', str(made)]))
+        self.assertAlmostEqual(ffmpeg.probe(str(made))['duration'], 200, delta=0.2)
+
     def test_words_get_their_speaker(self):
         cues = speakers.cues_with_speakers(WORDS, [[0, 3.1, 1], [3.3, 7, 0]])
         names = speakers.names_for(cues, 'Anna', 'pl')
@@ -256,6 +264,32 @@ class SlidesTest(StepsCase):
         self.assertEqual(len(texts), 2)
         self.assertIn('Pusta tablica.', texts[0])
         self.assertIn('Kolorowe pasy.', texts[1])
+
+
+    def test_a_missing_picture_does_not_move_the_words(self):
+        path = film(self.folder / 'tall.mp4', 9)
+        found = [{'start': 0, 'picture': 1}, {'start': 3, 'picture': 4}, {'start': 6, 'picture': 7}]
+        said = {**HEARD, 'cues': [{'start': at, 'end': at + 1, 'text': text} for at, text in ((1, 'Pierwszy.'), (4, 'Drugi.'), (7, 'Trzeci.'))]}
+        taken = slides_video.picture_at
+
+        def picture(source, second, target):
+            return second != 4 and taken(source, second, target)
+        with mock.patch.object(SpeechService, 'transcribe', return_value=said), mock.patch.object(slides_video, 'find_slides', return_value=found), mock.patch.object(slides_video, 'picture_at', picture):
+            made = run_steps(checked_steps([{'id': 'slides'}]), [Item(str(path), 'tall.mp4')], self.context())[0]
+        with fitz.open(made.path) as doc:
+            texts = [page.get_text() for page in doc]
+        self.assertEqual(len(texts), 2)
+        self.assertTrue('Pierwszy.' in texts[0] and 'Drugi.' in texts[0] and 'Trzeci.' in texts[1], texts)
+
+    def test_a_phone_film_fits_the_page_with_its_words(self):
+        picture = self.folder / 'tall.jpg'
+        cv2.imwrite(str(picture), numpy.full((1600, 900, 3), 120, numpy.uint8))
+        target = self.folder / 'tall.pdf'
+        slides_video.write_slides(str(target), [{'start': 0, 'end': 5, 'picture': 1}], [{'start': 1, 'end': 2, 'text': 'Pionowy obraz.'}], [str(picture)], lambda: False)
+        with fitz.open(target) as doc:
+            self.assertEqual(len(doc), 1)
+            self.assertIn('Pionowy obraz.', doc[0].get_text())
+            self.assertTrue(doc[0].rect.contains(fitz.Rect(doc[0].get_image_info()[0]['bbox'])))
 
 
 class ReadingTest(StepsCase):
