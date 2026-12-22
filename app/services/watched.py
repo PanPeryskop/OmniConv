@@ -20,6 +20,7 @@ CHECK_SECONDS = 4
 SETTLE_SECONDS = 60
 MAX_FOLDERS = 10
 MAX_AT_ONCE = 3
+STARTED = 'started'
 SINGLE_STEPS = ('searchable', 'scan', 'compress', 'handwriting', 'transcript', 'subtitles', 'listen')
 
 
@@ -51,13 +52,14 @@ class WatchedFolders:
         self.seen = {}
         self.states = {}
         self.running = {}
+        self.again = set()
         self.lock = threading.RLock()
         self.generation = 0
 
     def init_app(self, app):
         self.path = os.path.join(str(app.config['DATA_FOLDER']), 'watched.json')
         self.own_folders = [os.path.normcase(os.path.realpath(str(app.config[name]))) for name in ('DATA_FOLDER', 'UPLOAD_FOLDER', 'OUTPUT_FOLDER')]
-        self.known = self.load()
+        self.known, self.again = self.load(), set()
         self.seen, self.states, self.running = {}, {}, {}
         self.generation += 1
         threading.Thread(target=self.watch, args=(app, self.generation), daemon=True, name='watched-folders').start()
@@ -66,9 +68,15 @@ class WatchedFolders:
         try:
             with open(self.path, encoding='utf-8') as handle:
                 data = json.load(handle)
-            return data if isinstance(data, dict) else {}
         except (OSError, ValueError):
             return {}
+        if not isinstance(data, dict):
+            return {}
+        for folder_id, files in data.items():
+            for name in [name for name, stamp in files.items() if len(stamp) > 3]:
+                self.again.add((folder_id, name))
+                del files[name]
+        return data
 
     def save(self):
         draft = f'{self.path}.tmp'
@@ -150,6 +158,7 @@ class WatchedFolders:
             steps = steps_of(folder['action'])
         except CodedError:
             return 'no_action'
+        self.busy(folder_id)
         accepted = engine.STEPS[steps[0]['id']].accepts
         with self.lock:
             known = self.known.setdefault(folder_id, {})
@@ -173,9 +182,20 @@ class WatchedFolders:
 
     def busy(self, folder_id):
         from ..routes.api_common import conversion_jobs
-        waiting = [job_id for job_id in self.running.get(folder_id, []) if (conversion_jobs.get(job_id) or {}).get('status') == 'processing']
+        jobs = self.running.get(folder_id, {})
+        waiting = {job_id: name for job_id, name in jobs.items() if (conversion_jobs.get(job_id) or {}).get('status') == 'processing'}
+        self.settle(folder_id, set(jobs.values()) - set(waiting.values()))
         self.running[folder_id] = waiting
         return waiting
+
+    def settle(self, folder_id, names):
+        with self.lock:
+            known = self.known.get(folder_id, {})
+            started = [name for name in names if len(known.get(name, ())) > 3]
+            for name in started:
+                known[name] = known[name][:3]
+            if started:
+                self.save()
 
     @staticmethod
     def parts_ready(steps):
@@ -190,22 +210,26 @@ class WatchedFolders:
         except OSError:
             return
         with self.lock:
-            self.known.setdefault(folder['id'], {})[name] = [*stamp, False]
+            tried = (folder['id'], name) in self.again
+            self.again.discard((folder['id'], name))
+            self.known.setdefault(folder['id'], {})[name] = [*stamp, False, *([] if tried else [STARTED])]
             self.save()
         try:
-            job_id = step_jobs.launch(LOCAL_OWNER, steps, [(source, name)], folder['language'], label=label_of(folder['action'], steps), on_done=lambda made: self.deliver(folder, made), on_fail=lambda: step_jobs.announce('failed', name))
+            job_id = step_jobs.launch(LOCAL_OWNER, steps, [(source, name)], folder['language'], label=label_of(folder['action'], steps), on_done=lambda made: self.deliver(folder, made, name), on_fail=lambda: step_jobs.announce('failed', name))
         except OSError:
             logger.exception('A file from a watched folder could not be copied')
+            self.settle(folder['id'], [name])
             step_jobs.announce('failed', name)
             return
-        self.running.setdefault(folder['id'], []).append(job_id)
+        self.running.setdefault(folder['id'], {})[job_id] = name
 
-    def deliver(self, folder, made):
+    def deliver(self, folder, made, source=None):
         def remember(name):
             with self.lock:
                 self.known.setdefault(folder['id'], {})[name] = [time.time(), 0, True]
                 self.save()
         put_beside(made, folder['path'], remember)
+        self.settle(folder['id'], [source])
 
 
 watched_folders = WatchedFolders()

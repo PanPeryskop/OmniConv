@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from app.routes.api_common import conversion_jobs
 from app.services import watched, windows_menu
 from app.services.beside import put_beside
 from app.services.settings import settings
@@ -73,6 +74,30 @@ class WatchedTest(FolderCase):
             self.look(folder, 5)
         announce.assert_called_once_with('failed', 'umowa.pdf')
         self.assertEqual(os.listdir(step_jobs.folder), [])
+
+    def test_work_cut_by_closing_the_program_is_done_once_more(self):
+        folder = {'id': 'e', 'path': str(self.place), 'action': 'step:compress', 'language': 'en'}
+        (self.place / 'umowa.pdf').write_bytes(pdf_bytes(FACTS))
+        with mock.patch.object(step_jobs, 'launch', return_value='lost') as launch:
+            for wanted in (1, 2, 2):
+                conversion_jobs['lost'] = {'status': 'processing'}
+                self.look(folder, 4)
+                self.assertEqual(launch.call_count, wanted)
+                watched_folders.known, watched_folders.running, watched_folders.seen = watched_folders.load(), {}, {}
+        conversion_jobs.pop('lost', None)
+
+    def test_finished_and_cancelled_work_is_not_repeated(self):
+        folder = {'id': 'f', 'path': str(self.place), 'action': 'step:compress', 'language': 'en'}
+        (self.place / 'umowa.pdf').write_bytes(pdf_bytes(FACTS))
+        with mock.patch.object(step_jobs, 'launch', return_value='done') as launch:
+            conversion_jobs['done'] = {'status': 'processing'}
+            self.look(folder, 3)
+            conversion_jobs['done']['status'] = 'cancelled'
+            self.look(folder)
+            watched_folders.known, watched_folders.running, watched_folders.seen = watched_folders.load(), {}, {}
+            self.look(folder, 4)
+            self.assertEqual(launch.call_count, 1)
+        conversion_jobs.pop('done', None)
 
     def test_own_results_and_other_types_are_left_alone(self):
         folder = {'id': 'b', 'path': str(self.place), 'action': 'step:compress', 'language': 'en'}
