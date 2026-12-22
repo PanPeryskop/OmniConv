@@ -721,7 +721,7 @@ class PdfToolsHandoffTest(AppCase):
         page = self.client.get('/pdf').get_data(as_text=True)
         self.assertIn('id="pdfResultCards"', page)
         self.assertIn('id="chaptersCards"', page)
-        script = (ROOT / 'app/static/js/pdf-tools.js').read_text(encoding='utf-8')
+        script = (ROOT / 'app/static/js/pdf-tools-view.js').read_text(encoding='utf-8')
         self.assertIn('/anki?job=${encodeURIComponent(', script)
         self.assertIn("'flashcards'", script)
 
