@@ -165,7 +165,7 @@ async function popup(fx, page) {
         await article.activate();
         await panel.click('#openInApp');
         const chat = await fx.findTab(url => url.startsWith(`${app.url}/chat`));
-        check(await chat.until(() => [...document.querySelectorAll('.anki-source-name')].map(item => item.textContent).join() === 'Latarnia morska.md,Materiały do zajęć.md'), 'conversation sources open in the app');
+        check(await chat.until(() => [...document.querySelectorAll('#chatSources .anki-source-name')].map(item => item.textContent).join() === 'Latarnia morska.md,Materiały do zajęć.md'), 'conversation sources open in the app');
         await chat.close();
 
         const slide = await fx.open(`${site.url}/slajd`);
