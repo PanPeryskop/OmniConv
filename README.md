@@ -51,17 +51,17 @@
   <tr>
     <td width="48" align="center"><img src="docs/images/icons/convert.svg" width="24" height="24" alt=""></td>
     <td nowrap><b>Convert</b></td>
-    <td>Audio, video, images, PDF, Word, PowerPoint, EPUB and Markdown. One file, up to 20 at once, or a whole ZIP</td>
+    <td>Audio, video, images, PDF, Word, PowerPoint, EPUB and Markdown. One file, 20 different ones at once, or a whole ZIP</td>
   </tr>
   <tr>
     <td width="48" align="center"><img src="docs/images/icons/compress.svg" width="24" height="24" alt=""></td>
     <td nowrap><b>Compress</b></td>
-    <td>Video, audio, images and PDF. Pick a quality level or the size you need</td>
+    <td>Video, audio, images and PDF. Pick small, medium or large, or set the size you need</td>
   </tr>
   <tr>
     <td width="48" align="center"><img src="docs/images/icons/edit.svg" width="24" height="24" alt=""></td>
     <td nowrap><b>Edit PDFs</b></td>
-    <td>Change text and images, fill in forms, sign, highlight, redact, translate</td>
+    <td>Change text and images, fill in forms, sign, highlight, comment, redact, translate</td>
   </tr>
   <tr>
     <td width="48" align="center"><img src="docs/images/icons/pages.svg" width="24" height="24" alt=""></td>
@@ -95,11 +95,48 @@
   </tr>
 </table>
 
-The interface is in English, Polish and German, with a dark and a light theme.
+The interface is in English, Polish and German. The theme follows your system, or you can pick dark or light.
+
+### Convert one file or twenty
+
+Drop files of different kinds on the main page. OmniConv sorts them by type and each type gets its own format. Download the results one by one or as a ZIP.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/convert-dark.webp">
+    <img src="docs/images/convert-light.webp" alt="Seven files are dropped on the page, sorted by type, given new formats, converted together and offered as one ZIP">
+  </picture>
+</p>
+
+If a new format cannot hold everything from the old file, such as subtitles, extra sound tracks or more pages, the result tells you what was left out. With an NVIDIA card you can encode MP4, MOV and MKV videos on the card.
+
+### Make files smaller
+
+You see the expected size before you start. A PDF can also be made smaller without any loss of quality.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/compress-dark.webp">
+    <img src="docs/images/compress-light.webp" width="620" alt="A video is dropped, the Small level is picked and the file goes from 3.9 MB to under 1 MB">
+  </picture>
+</p>
 
 ### Edit a PDF, or let the assistant do it
 
-Click any text on the page and type. You can also tell the assistant what to change, for example to translate a page, fix typos or find personal data to redact. It shows every change first, and nothing happens until you press **Apply**.
+Click any text on the page and type. Highlight, comment, sign and fill in forms. Redaction removes the text under it from the file, so nobody can copy it. White-out can do the same and asks about it when you save. Pages can be dragged to a new place, rotated, copied and removed.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/edit-dark.webp">
+    <img src="docs/images/edit-light.webp" width="49%" alt="A heading in a PDF is changed by typing and a line of text is highlighted">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/organize-dark.webp">
+    <img src="docs/images/organize-light.webp" width="49%" alt="A page of a PDF is dragged to a new place, another one is rotated and one is removed">
+  </picture>
+</p>
+
+You can also tell the assistant what to change, for example to translate a page, fix typos or find personal data to redact. It shows every change first, and nothing happens until you press **Apply**.
 
 <p align="center">
   <picture>
@@ -110,12 +147,12 @@ Click any text on the page and type. You can also tell the assistant what to cha
 
 ### Flashcards that you can check
 
-Each card shows the page it was made from. Pick chapters or describe what you need, then edit the cards, find repeats and export a deck to Anki. Formulas work, and you can cover the labels on a diagram to learn them one by one in Anki.
+Drop your material and the cards appear while it is being read. Open a card and OmniConv shows the sentence it was made from, highlighted on its page. Pick chapters or describe what you need, then edit the cards, find repeats and export a deck to Anki.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/cards-dark.webp">
-    <img src="docs/images/cards-light.webp" width="49%" alt="List of flashcards with page numbers and a formula">
+    <img src="docs/images/cards-light.webp" width="49%" alt="Flashcards are made from a PDF, then one card is opened and its source sentence is shown on the page">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/occlusion-dark.svg">
@@ -123,7 +160,9 @@ Each card shows the page it was made from. Pick chapters or describe what you ne
   </picture>
 </p>
 
-### Lecture notes and batch conversion
+Formulas work, and you can cover the labels on a diagram to learn them one by one in Anki.
+
+### Lecture notes with a way back
 
 Add a recording and its slides to get one note. Every part links to the moment in the recording and to the page.
 
@@ -134,16 +173,12 @@ Add a recording and its slides to get one note. Every part links to the moment i
   </picture>
 </p>
 
-Below is the finished note. Next to it is batch conversion: drop a mix of files on the main page and choose a format for each type.
+Click a time in the note and the recording starts there, with the words that were said.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/note-dark.webp">
-    <img src="docs/images/note-light.webp" width="49%" alt="Lecture note with a summary, recording times and page numbers">
-  </picture>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/batch-dark.webp">
-    <img src="docs/images/batch-light.webp" width="49%" alt="Seven files grouped by type, each group with its own output format">
+    <img src="docs/images/note-light.webp" alt="A lecture recording and a PDF are dropped, a note is written, and a click on 0:27 plays that moment with its transcript">
   </picture>
 </p>
 
@@ -211,7 +246,7 @@ The search models are [mmlw-retrieval-roberta-large-v2](https://huggingface.co/s
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.webp">
-    <img src="docs/images/phone-light.webp" alt="OmniConv on a phone: conversion, a question about a document and PDF tools">
+    <img src="docs/images/phone-light.webp" alt="Three phones: a picture is converted, a question about a document is answered with a quote, and pages of a PDF are rotated and removed">
   </picture>
 </p>
 
@@ -232,7 +267,9 @@ tailscale serve --bg 5000
 
 Then open the address from **Settings → OmniConv as an app** on the phone. On Android choose **Install**. On an iPhone use **Share → Add to Home Screen** in Safari.
 
-Devices in your Tailscale network connect without an access code, and they cannot change settings on the computer with OmniConv. The Firefox extension also works through the `https` address without asking for permission. You can turn this off in **Settings**. Tailscale Funnel requests are not trusted.
+Devices in your Tailscale network connect without an access code. You can turn this off in **Settings**. They cannot change settings on the computer with OmniConv, and Tailscale Funnel requests are not trusted.
+
+The Firefox extension works through the same `https` address and does not ask for permission there.
 
 To use your own domain, put OmniConv behind a reverse proxy with HTTPS and add the domain to `OMNICONV_ALLOWED_HOSTS`. The access code is still required.
 
@@ -245,7 +282,7 @@ Ask about the page, PDF or video you have open. A click on a quote jumps to the 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/firefox-dark.webp">
-    <img src="docs/images/firefox-light.webp" alt="The side panel answers a question about an article, and the quoted sentence is highlighted on the page">
+    <img src="docs/images/firefox-light.webp" alt="A question about an article is asked in the side panel, and a click on the quote highlights the sentence on the page">
   </picture>
 </p>
 
