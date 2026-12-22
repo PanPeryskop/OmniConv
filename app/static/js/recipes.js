@@ -92,13 +92,16 @@
 
     async function plan() {
         if (state.planning) return OmniApi.cancel(state.planning);
+        if ($('recipePlan').disabled) return;
         const wish = $('recipeWish').value.trim();
         const note = $('recipeWishNote');
         note.classList.remove('is-error');
         i18n.set(note, 'recipes_wish_working');
+        $('recipePlan').disabled = true;
         try {
             const { job_id: id } = await OmniApi.post('/api/steps/plan', { wish, file_ids: runner.files().map(file => file.id).filter(Boolean) });
             state.planning = id;
+            $('recipePlan').disabled = false;
             i18n.set($('recipePlan'), 'cancel');
             let job;
             do {
@@ -116,6 +119,7 @@
             error.show(note);
         } finally {
             state.planning = null;
+            $('recipePlan').disabled = false;
             i18n.set($('recipePlan'), 'recipes_wish_button');
         }
     }
