@@ -1,11 +1,15 @@
 import secrets
 
-from flask import g
+from flask import g, request
+
+INLINE_STYLE_PAGES = ('/anki', '/chat', '/api/docs')
 
 POLICY = {
     'default-src': "'self'",
     'script-src': "'self' 'nonce-{nonce}'",
     'style-src': "'self' 'unsafe-inline'",
+    'style-src-elem': "'self' {styles}",
+    'style-src-attr': "'unsafe-inline'",
     'img-src': "'self' data: blob:",
     'media-src': "'self' blob:",
     'font-src': "'self' data:",
@@ -30,7 +34,7 @@ def add_headers(response):
     response.headers.setdefault('Referrer-Policy', 'same-origin')
     if response.mimetype in ('text/html', 'image/svg+xml'):
         policy = '; '.join(f'{name} {value}' for name, value in POLICY.items())
-        response.headers.setdefault('Content-Security-Policy', policy.format(nonce=script_nonce()))
+        response.headers.setdefault('Content-Security-Policy', policy.format(nonce=script_nonce(), styles="'unsafe-inline'" if request.path in INLINE_STYLE_PAGES else f"'nonce-{script_nonce()}'"))
     return response
 
 

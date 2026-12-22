@@ -1,6 +1,6 @@
-const CACHE_NAME = 'omniconv-v5';
+const CACHE_NAME = 'omniconv-v6';
 const OFFLINE_PAGE = '/static/offline.html';
-const OFFLINE_FILES = [OFFLINE_PAGE, '/static/js/offline.js'];
+const OFFLINE_FILES = [OFFLINE_PAGE, '/static/js/offline.js', '/static/css/offline.css'];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

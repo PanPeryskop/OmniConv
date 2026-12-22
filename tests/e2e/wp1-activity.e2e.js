@@ -43,7 +43,8 @@ async function desktop(browser, app) {
     const page = await context.newPage();
     await page.addInitScript(keepSocket);
     const errors = await openEditor(page, app.url);
-    check(await page.evaluate(() => typeof io !== 'undefined'), 'socket.io client is loaded');
+    await page.waitForFunction(() => typeof io !== 'undefined');
+    check(true, 'socket.io client is loaded');
     await page.waitForFunction(() => window.__socket?.connected);
     check(await page.isVisible('#peActivityBtn'), 'activity button is shown');
     check(await page.isHidden('#peActivityBtn .pe-badge'), 'badge is hidden without tasks');

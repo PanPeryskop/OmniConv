@@ -1851,3 +1851,4 @@ button.cselect-trigger.is-open .cselect-chevron { transform: rotate(180deg); }
 .url-zone { padding: var(--space-8); text-align: center; }
 .ocr-theme { margin-top: var(--space-2); }
 .lang-switch button { padding: 0 var(--space-3); letter-spacing: 0; }
+.ring-progress { transition: stroke-dashoffset 0.3s; }

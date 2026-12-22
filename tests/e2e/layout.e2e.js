@@ -84,6 +84,21 @@ async function batch(page, url) {
     await page.unrouteAll();
 }
 
+async function rules(page, url, problems) {
+    await page.addInitScript(() => document.addEventListener('securitypolicyviolation', event => console.log(`blocked ${event.violatedDirective} ${event.blockedURI} ${event.sourceFile}`)));
+    page.on('console', message => { if (/^blocked /.test(message.text())) problems.push(message.text()); });
+    for (const name of ['', 'compress', 'youtube', 'sharepoint', 'pdf', 'chat', 'anki', 'jobs', 'dashboard', 'settings', 'about', 'api/docs']) {
+        await page.goto(`${url}/${name}`);
+        await page.waitForTimeout(150);
+        if (name === 'youtube' || name === 'api/docs') await shot(page, name.replace('/', '-'));
+    }
+    await page.goto(url);
+    const early = await page.evaluate(() => [typeof io, typeof QRCode]);
+    check(early.every(type => type === 'undefined'), 'the QR code and the live connection are loaded only when needed');
+    await page.evaluate(() => loadScript('qr'));
+    check(await page.evaluate(() => typeof QRCode) === 'function', 'the QR code loads on demand');
+}
+
 async function main() {
     const app = await startApp();
     let browser = null;
@@ -101,6 +116,7 @@ async function main() {
             await settings(page, app.url, phone);
             await pdf(page, app.url, phone);
             if (!phone) await batch(page, app.url);
+            if (!phone) await rules(page, app.url, problems);
             await openEditor(page, app.url);
             const outside = await page.$$eval('.pe-tool', tools => tools.filter(tool => {
                 const box = tool.getBoundingClientRect();

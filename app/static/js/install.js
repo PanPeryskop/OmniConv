@@ -42,7 +42,7 @@
         const box = document.getElementById('installQr');
         box.classList.toggle('hidden');
         if (box.childElementCount) return;
-        new QRCode(box, { text: network.install_url, width: 180, height: 180 });
+        loadScript('qr').then(() => new QRCode(box, { text: network.install_url, width: 180, height: 180 })).catch(() => Toast.error(t('err_connection')));
     }
 
     window.addEventListener('beforeinstallprompt', event => {

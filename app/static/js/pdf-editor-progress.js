@@ -184,10 +184,10 @@ const PdfProgress = (() => {
         });
     }
 
-    function connect() {
-        if (socket) return;
-        socket = typeof io !== 'undefined' ? io() : null;
-        if (!socket) return;
+    async function connect() {
+        await loadScript('socket').catch(() => null);
+        if (socket || typeof io === 'undefined') return;
+        socket = io();
         socket.on('connect', join);
         socket.on('disconnect', () => {
             live = false;

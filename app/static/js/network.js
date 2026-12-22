@@ -34,7 +34,9 @@ const OmniNetwork = (() => {
         el('off').classList.toggle('hidden', Boolean(url));
         el('qr').replaceChildren();
         if (!url) return;
-        new QRCode(el('qr'), { text: url, width: 180, height: 180 });
+        const box = document.createElement('div');
+        el('qr').append(box);
+        loadScript('qr').then(() => new QRCode(box, { text: url, width: 180, height: 180 })).catch(() => Toast.error(t('err_connection')));
         el('url').textContent = state.url;
         el('code').textContent = state.code;
     }

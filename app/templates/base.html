@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="light" data-socket="{{ url_for('static', filename='vendor/socket.io.min.js') }}" data-qr="{{ url_for('static', filename='vendor/qrcode.min.js') }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -15,8 +15,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="OmniConv">
     <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-    <script src="{{ url_for('static', filename='vendor/socket.io.min.js') }}" defer></script>
-    <style>html.i18n-pending body { visibility: hidden; }</style>
+    <style nonce="{{ script_nonce() }}">html.i18n-pending body { visibility: hidden; }</style>
     <script nonce="{{ script_nonce() }}">
         (function() {
             var root = document.documentElement;
@@ -218,7 +217,6 @@
     <script src="{{ url_for('static', filename='js/ocr-options.js') }}"></script>
     <script src="{{ url_for('static', filename='js/size-slider.js') }}"></script>
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
-    <script src="{{ url_for('static', filename='vendor/qrcode.min.js') }}"></script>
     <script src="{{ url_for('static', filename='js/network.js') }}"></script>
     <script src="{{ url_for('static', filename='js/install.js') }}"></script>
     <script src="{{ url_for('static', filename='js/extension-access.js') }}"></script>

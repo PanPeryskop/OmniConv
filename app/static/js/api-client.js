@@ -1,3 +1,23 @@
+const loadScript = (() => {
+    const loading = new Map();
+    return name => {
+        if (!loading.has(name)) {
+            loading.set(name, new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = document.documentElement.dataset[name];
+                script.onload = () => resolve();
+                script.onerror = () => {
+                    loading.delete(name);
+                    script.remove();
+                    reject(new Error(name));
+                };
+                document.head.append(script);
+            }));
+        }
+        return loading.get(name);
+    };
+})();
+
 class AppError extends Error {
     constructor({ key = null, vars = null, message = null } = {}) {
         super(message || (key ? t(key, vars) : t('err_generic')));
@@ -43,8 +63,9 @@ const OmniApi = (() => {
         return new AppError({ key: fallbackKey });
     }
 
-    function connect() {
-        if (socket || typeof io === 'undefined') return;
+    async function connect() {
+        await loadScript('socket');
+        if (socket) return;
         socket = io();
         ['conversion_progress', 'conversion_complete', 'conversion_error'].forEach(name => {
             socket.on(name, data => {
@@ -100,7 +121,7 @@ const OmniApi = (() => {
     }
 
     function waitForJob(jobId, onProgress) {
-        connect();
+        connect().catch(() => null);
         return new Promise((resolve, reject) => {
             let timer = null;
             let failures = 0;
