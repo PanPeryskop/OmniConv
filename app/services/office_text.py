@@ -7,10 +7,14 @@ import zipfile
 from urllib.parse import unquote
 
 from ..utils.xml_lock import one_at_a_time
+from .markdown_doc import as_png, image_data
 from .office import OfficeError, check_size
 
 IMAGE_PLACES = ['p', 'td', 'th', 'a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']
 DATA_IMAGE_RE = re.compile(r'<img\b[^>]*>', re.I)
+DATA_SOURCE_RE = re.compile(r'(<img\b[^>]*?\bsrc=")data:image/([\w.+-]+);base64,[^"]*', re.I)
+WEB_IMAGES = ('png', 'jpeg', 'jpg', 'gif', 'webp')
+UNREADABLE = 'omniconv-unreadable'
 CONTAINER = 'META-INF/container.xml'
 LOCKS = ('META-INF/rights.xml', 'META-INF/license.lcpl', 'META-INF/sinf.xml')
 MAX_IMAGE = 8 * 1024 * 1024
@@ -233,6 +237,23 @@ def book_html(path, images=True):
         except Exception as error:
             raise damaged(error) from error
     return title, '\n'.join(part for part in parts if part)
+
+
+def readable_images(body):
+    skipped = 0
+
+    def converted(match):
+        nonlocal skipped
+        if match[2].lower() in WEB_IMAGES:
+            return match[0]
+        try:
+            return f'{match[1]}data:image/png;base64,{base64.b64encode(as_png(image_data(match[0][len(match[1]):]))).decode()}'
+        except (OSError, ValueError, SyntaxError):
+            skipped += 1
+            return f'{match[1]}{UNREADABLE}'
+
+    body = DATA_SOURCE_RE.sub(converted, body)
+    return re.sub(rf'<img\b[^>]*{UNREADABLE}[^>]*>', '', body), skipped
 
 
 def without_images(body):

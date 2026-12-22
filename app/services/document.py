@@ -97,13 +97,16 @@ class DocumentConverter(BaseConverter):
             if not re.sub(r'<[^>]+>', '', body).strip() and '<img' not in body:
                 raise ConversionError('The document has no text', code='err_document_empty')
             self.report_progress(70)
+            images = output_format in ('html', 'docx', 'epub', 'pdf')
+            if images:
+                body, skipped = office_text.readable_images(body)
+                self.note('note_images_unreadable', skipped)
             if output_format == 'html':
                 return self._write(output_path, markdown_doc.page_of(body, title))
             if self.is_cancelled:
                 return None
             if output_format == 'pdf':
                 self.note('note_simple_layout')
-            images = output_format in ('docx', 'epub', 'pdf')
             if output_format == 'md':
                 self.note('note_images', body.count('<img'))
             text = office_text.as_markdown(body, images)

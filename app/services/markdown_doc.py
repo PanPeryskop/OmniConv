@@ -61,8 +61,10 @@ def image_data(source: str) -> bytes:
 
 
 def as_png(data: bytes) -> bytes:
-    from .image import eight_bit, open_picture
+    from .image import MAX_PIXELS, eight_bit, open_picture
     with open_picture(io.BytesIO(data)) as picture:
+        if picture.width * picture.height > MAX_PIXELS:
+            raise ValueError('The image is too large')
         target = io.BytesIO()
         eight_bit(picture).save(target, 'PNG')
         return target.getvalue()

@@ -917,6 +917,7 @@ translations.pl = Object.assign({
         "note_pages": "To tylko pierwsza strona, pominięte: {count}. Wszystkie zachowa PDF albo TIFF.",
         "note_metadata": "Ten format nie przechowuje daty zdjęcia ani danych aparatu.",
         "note_images": "Pominięte obrazy: {count}. Zachowa je HTML.",
+        "note_images_unreadable": "Pominięte obrazy: {count}. Nie da się odczytać ich formatu.",
         "note_gif_length": "GIF zawiera tylko wybrany fragment filmu.",
         "intake_busy": "Poczekaj, aż skończy się bieżąca praca.",
         "next_file": "Kolejny plik",

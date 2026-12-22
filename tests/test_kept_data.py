@@ -19,6 +19,7 @@ from app.services.document import DocumentConverter
 from app.services.ffmpeg import probe
 from app.services.image import ImageConverter
 from app.services.llm import PART_CHARS, LLMService, text_parts
+from app.services.office_text import readable_images
 from app.services.ocr import OCRService
 from app.services.pdf_editor import apply_ops
 from app.services.video import VideoConverter
@@ -118,6 +119,25 @@ class DocumentPicturesTest(FolderCase):
         output, _notes = self.convert(DocumentConverter(), 's.pptx', 'docx')
         self.assertEqual(len(docx.Document(output).inline_shapes), 1)
 
+    def test_pictures_browsers_cannot_show_become_png(self):
+        for kind in ('bmp', 'tiff'):
+            with Image.open(self.folder / 'i.png') as picture:
+                picture.convert('RGB').save(self.folder / f'i.{kind}')
+            document = docx.Document()
+            document.add_paragraph('Text')
+            document.add_picture(str(self.folder / f'i.{kind}'), width=2000000)
+            document.save(self.folder / 'b.docx')
+            with self.subTest(kind):
+                output, notes = self.convert(DocumentConverter(), 'b.docx', 'epub')
+                with zipfile.ZipFile(output) as book:
+                    self.assertTrue([name for name in book.namelist() if name.endswith('images/1.png')])
+                    self.assertFalse(any(b'data:image' in book.read(name) for name in book.namelist()))
+                self.assertFalse(notes)
+
+    def test_unreadable_pictures_are_left_out_and_counted(self):
+        body, skipped = readable_images('<p>A<img alt="" src="data:image/x-emf;base64,AAAA"/>B</p><img src="data:image/png;base64,AAAA">')
+        self.assertEqual((body, skipped), ('<p>AB</p><img src="data:image/png;base64,AAAA">', 1))
+
 
 class CoveredTextTest(unittest.TestCase):
     def covered(self, **extra):
@@ -136,16 +156,30 @@ class CoveredTextTest(unittest.TestCase):
 class ModelTextTest(unittest.TestCase):
     def test_long_text_goes_in_parts(self):
         text = '\n\n'.join(f'{number} ' + 'word ' * 300 for number in range(12))
-        parts = text_parts(text)
+        parts = [part for _, part in text_parts(text)]
         self.assertGreater(len(parts), 2)
         self.assertTrue(all(len(part) <= PART_CHARS for part in parts))
         self.assertEqual('\n\n'.join(parts), text)
-        self.assertEqual(''.join(text_parts('x' * (PART_CHARS * 2 + 5))), 'x' * (PART_CHARS * 2 + 5))
+        self.assertEqual(''.join(part for _, part in text_parts('x' * (PART_CHARS * 2 + 5))), 'x' * (PART_CHARS * 2 + 5))
+
+    def test_a_long_page_is_not_cut_inside_a_word(self):
+        for gap in ('\n', ' '):
+            text = gap.join(f'word{number}' for number in range(2500))
+            service = LLMService()
+            with mock.patch.object(service, '_send_request', side_effect=lambda payload: {'output': [{'type': 'message', 'content': payload['input']}]}) as sent:
+                self.assertEqual(service.correct_text(text), text)
+            self.assertGreater(sent.call_count, 2)
 
     def test_failed_part_leaves_the_original(self):
         service = LLMService()
         with mock.patch.object(service, '_send_request', side_effect=[{'output': [{'type': 'message', 'content': 'a'}]}, OSError('off')]):
             self.assertIsNone(service.correct_text('x' * (PART_CHARS + 5)))
+
+    def test_html_from_the_model_cannot_run_code(self):
+        page = '<h1 onclick="a()">T</h1><img src=x onerror="a()"><a href="javascript:a()">l</a><a href="https://example.com">k</a><script>a()'
+        safe = OCRService._safe_fragment(page)
+        self.assertNotIn('a()', safe)
+        self.assertIn('<a href="https://example.com">k</a>', safe)
 
     def test_html_without_the_model_is_plain_and_reported(self):
         service = OCRService()
@@ -155,6 +189,13 @@ class ModelTextTest(unittest.TestCase):
 
 
 class QueueTest(unittest.TestCase):
+    def test_a_failed_check_frees_its_place(self):
+        slots = JobSlots(1)
+        with self.assertRaises(ZeroDivisionError):
+            slots.enter(lambda: 1 / 0)
+        self.assertTrue(slots.enter())
+        self.assertFalse(slots.queue)
+
     def test_places_move_up_in_order(self):
         slots, order, places = JobSlots(1), [], {'b': [], 'c': []}
         slots.enter()

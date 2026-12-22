@@ -35,16 +35,28 @@ def chosen_model(setting=None) -> str:
     return (setting and os.environ.get(setting)) or os.environ.get('LLM_MODEL') or DEFAULT_MODEL
 
 
+def cut_text(text: str, limit: int) -> tuple:
+    if len(text) <= limit:
+        return text, '', ''
+    line, word = text.rfind('\n', limit // 2, limit), text.rfind(' ', 1, limit)
+    at = line if line > 0 else word
+    return (text[:at], text[at], text[at + 1:]) if at > 0 else (text[:limit], '', text[limit:])
+
+
 def text_parts(text: str, limit: int = PART_CHARS) -> list:
-    parts = ['']
+    parts = []
     for paragraph in text.split('\n\n'):
-        pieces = [paragraph[at:at + limit] for at in range(0, len(paragraph), limit)] or ['']
-        for piece in pieces:
-            if parts[-1] and len(parts[-1]) + len(piece) + 2 > limit:
-                parts.append(piece)
+        glue, rest = '\n\n', paragraph
+        while True:
+            piece, gap, rest = cut_text(rest, limit)
+            if parts and len(parts[-1][1]) + len(glue) + len(piece) <= limit:
+                parts[-1][1] += glue + piece
             else:
-                parts[-1] = f'{parts[-1]}\n\n{piece}' if parts[-1] else piece
-    return [part for part in parts if part.strip()]
+                parts.append([glue, piece])
+            if not rest:
+                break
+            glue = gap
+    return [(glue, part) for glue, part in parts if part.strip()]
 
 
 class LLMService:
@@ -226,12 +238,14 @@ class LLMService:
         }
         answers = []
         try:
-            for part in text_parts(text):
-                answers.append(self.reply_text(self._send_request({**payload, 'input': part})))
+            for glue, part in text_parts(text):
+                answers.append((glue, self.reply_text(self._send_request({**payload, 'input': part}))))
         except Exception as e:
             logger.warning('Text correction failed: %s', e)
             return None
-        return '\n\n'.join(answers) if all(answers) else None
+        if not all(answer for _, answer in answers):
+            return None
+        return ''.join(answer if number == 0 else glue + answer for number, (glue, answer) in enumerate(answers))
 
     def clean_name(self, filename: str) -> str:
         prompt = (

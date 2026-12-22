@@ -876,6 +876,7 @@ const translations = {
         "note_pages": "This is only the first page, left out: {count}. PDF or TIFF keeps them all.",
         "note_metadata": "This format does not keep the photo date or camera details.",
         "note_images": "Pictures left out: {count}. HTML keeps them.",
+        "note_images_unreadable": "Pictures left out: {count}. Their format cannot be read.",
         "note_gif_length": "The GIF holds only the chosen part of the video.",
         "intake_busy": "Wait until the current work is done.",
         "next_file": "Next file",

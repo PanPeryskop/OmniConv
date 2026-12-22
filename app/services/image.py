@@ -15,6 +15,7 @@ MAX_ANIMATION_PIXELS = 250_000_000
 MAX_PAGES = 2000
 KEPT_TAGS = (270, 271, 272, 305, 306, 315, 33432)
 KEPT_FOLDERS = (0x8769, 0x8825)
+SIZE_TAGS = (0xA002, 0xA003)
 EXIF_FORMATS = {'jpg', 'png', 'webp', 'tiff'}
 PAGED_SOURCES = {'TIFF', 'HEIF'}
 ICO_SIZES = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
@@ -59,7 +60,7 @@ def kept_exif(source: Image.Image) -> Optional[Image.Exif]:
         if found.get(tag):
             kept[tag] = found[tag]
     for folder in KEPT_FOLDERS:
-        values = {key: value for key, value in found.get_ifd(folder).items() if value not in (None, b'', '')}
+        values = {key: value for key, value in found.get_ifd(folder).items() if value not in (None, b'', '') and key not in SIZE_TAGS}
         if values:
             kept[folder] = values
     return kept if len(kept) else None

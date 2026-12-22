@@ -875,6 +875,7 @@ translations.de = Object.assign({
         "note_pages": "Das ist nur die erste Seite, ausgelassen: {count}. PDF oder TIFF behält alle.",
         "note_metadata": "Dieses Format speichert weder Aufnahmedatum noch Kameradaten.",
         "note_images": "Ausgelassene Bilder: {count}. HTML behält sie.",
+        "note_images_unreadable": "Ausgelassene Bilder: {count}. Ihr Format kann nicht gelesen werden.",
         "note_gif_length": "Das GIF enthält nur den gewählten Teil des Videos.",
         "intake_busy": "Warte, bis die aktuelle Arbeit fertig ist.",
         "next_file": "Nächste Datei",

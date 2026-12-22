@@ -615,6 +615,18 @@ class OCRService(BaseConverter):
         return found
 
     @staticmethod
+    def _safe_fragment(content: str) -> str:
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(content, 'html.parser')
+        for tag in soup.find_all(['script', 'iframe', 'object', 'embed', 'link', 'meta', 'base', 'form', 'svg']):
+            tag.decompose()
+        for tag in soup.find_all(True):
+            for name, value in list(tag.attrs.items()):
+                if name.lower().startswith('on') or name.lower() in ('src', 'srcset', 'href', 'background') and not re.match(r'(https?:|mailto:|#)', str(value).strip(), re.I):
+                    del tag[name]
+        return str(soup)
+
+    @staticmethod
     def _plain_fragment(text: str) -> str:
         return ''.join(f'<p>{html.escape(p).replace(chr(10), "<br>")}</p>' for p in text.split('\n\n') if p.strip())
 
@@ -627,7 +639,7 @@ class OCRService(BaseConverter):
                 styles.extend(re.findall(r'<style[^>]*>(.*?)</style>', page, flags=re.S | re.I))
                 body = re.search(r'<body[^>]*>(.*?)</body>', page, flags=re.S | re.I)
                 content = body.group(1) if body else re.sub(r'</?(html|head|body)[^>]*>|<!DOCTYPE[^>]*>|<style[^>]*>.*?</style>|<title>.*?</title>|<meta[^>]*>', '', page, flags=re.S | re.I)
-                content = re.sub(r'<script\b.*?</script\s*>', '', content, flags=re.S | re.I)
+                content = self._safe_fragment(content)
                 bodies.append(f'<section class="page">{content.strip()}</section>')
             style = styles[0] if styles else ''
         else:
