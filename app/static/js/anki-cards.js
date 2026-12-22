@@ -82,7 +82,8 @@ const AnkiCards = host => {
     }
 
     function quoteHtml(card) {
-        const source = escapeHtml(sourceText(card));
+        const page = /^https?:\/\//i.test(card.source?.url || '') ? card.source.url : '';
+        const source = page ? `<a href="${escapeHtml(page)}" target="_blank" rel="noopener noreferrer">${escapeHtml(sourceText(card))}</a>` : escapeHtml(sourceText(card));
         const open = sourceOf(card.source?.file_id) ? `<button type="button" class="anki-link" data-place>${escapeHtml(t('anki_show_place'))}</button>` : '';
         return `<div class="anki-card-source"><p>${source} ${open}</p>${card.quote ? `<blockquote ${open ? 'data-place' : ''}>${escapeHtml(card.quote)}</blockquote>` : ''}${card.visual ? `<p class="anki-warning">${escapeHtml(t('anki_visual_warning'))}</p>` : ''}</div>`;
     }

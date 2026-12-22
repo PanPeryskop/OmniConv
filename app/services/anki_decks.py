@@ -1,5 +1,6 @@
 import json
 import re
+import secrets
 import time
 
 from .saved_files import SavedStore
@@ -27,7 +28,14 @@ CREATE TABLE IF NOT EXISTS anki_deck_results (
     job_id TEXT NOT NULL,
     result TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS anki_deck_clips (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    deck_id TEXT NOT NULL,
+    card TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS anki_deck_clips_deck ON anki_deck_clips (deck_id);
 """
+CLIPS = 'clips-'
 DECK_ID = re.compile(r'[A-Za-z0-9_-]{8,64}')
 MAX_STATE = 20_000_000
 MAX_TITLE = 200
@@ -50,7 +58,44 @@ class DeckStore(SavedStore):
     key = 'deck_id'
 
     def list(self, owner):
-        return self.read('SELECT id, title, cards, created_at, updated_at FROM anki_decks WHERE owner = ? ORDER BY updated_at DESC', owner)
+        return self.read(
+            'SELECT id, title, cards + (SELECT COUNT(*) FROM anki_deck_clips c WHERE c.deck_id = d.id) AS cards, created_at, updated_at '
+            'FROM anki_decks d WHERE owner = ? ORDER BY updated_at DESC', owner)
+
+    def open(self, deck_id, owner):
+        with self.lock:
+            deck = self.owned(deck_id, owner)
+            if not deck:
+                return None
+            state = json.loads(deck['state'])
+            waiting = self.read('SELECT id, card FROM anki_deck_clips WHERE deck_id = ? ORDER BY id', deck_id)
+            if waiting:
+                state['cards'] = [*state['cards'], *(json.loads(row['card']) for row in waiting)]
+                self.write('UPDATE anki_decks SET cards = ?, state = ? WHERE id = ?', len(state['cards']), json.dumps(state, ensure_ascii=False), deck_id)
+                self.write('DELETE FROM anki_deck_clips WHERE deck_id = ? AND id <= ?', deck_id, waiting[-1]['id'])
+            return state
+
+    def clips_deck(self, owner):
+        found = self.read('SELECT id, state FROM anki_decks WHERE owner = ? AND id LIKE ? ORDER BY updated_at DESC LIMIT 1', owner, f'{CLIPS}%')
+        return found[0] if found else None
+
+    def clipped(self, owner, url, quote):
+        deck = self.clips_deck(owner)
+        if not deck:
+            return []
+        cards = [*json.loads(deck['state'])['cards'], *(json.loads(row['card']) for row in self.read('SELECT card FROM anki_deck_clips WHERE deck_id = ?', deck['id']))]
+        return [card for card in cards if card.get('clip') == quote and (card.get('source') or {}).get('url', '') == url]
+
+    def add_clips(self, owner, title, cards):
+        with self.lock:
+            deck = self.clips_deck(owner)
+            deck_id = deck['id'] if deck else CLIPS + secrets.token_hex(12)
+            if not deck:
+                self.save(deck_id, owner, title, {'cards': [], 'sources': [], 'view': 'review', 'deck': title}, lambda _file_id: None)
+            for card in cards:
+                self.write('INSERT INTO anki_deck_clips (deck_id, card) VALUES (?, ?)', deck_id, json.dumps(card, ensure_ascii=False))
+            self.write('UPDATE anki_decks SET updated_at = ? WHERE id = ?', time.time(), deck_id)
+        return deck_id
 
     def save(self, deck_id, owner, title, state, sources):
         text = json.dumps(state, ensure_ascii=False)
@@ -82,6 +127,7 @@ class DeckStore(SavedStore):
 
     def delete_rows(self, deck_id):
         self.write('DELETE FROM anki_deck_results WHERE deck_id = ?', deck_id)
+        self.write('DELETE FROM anki_deck_clips WHERE deck_id = ?', deck_id)
         super().delete_rows(deck_id)
 
 

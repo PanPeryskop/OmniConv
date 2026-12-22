@@ -1,9 +1,9 @@
 import io
-import json
 import logging
 import os
 import re
 import threading
+from urllib.parse import urlsplit
 
 from flask import Blueprint, current_app, request, send_file
 from werkzeug.utils import secure_filename
@@ -25,7 +25,7 @@ from ..utils.client import client_id
 from ..utils.file_handler import generate_file_id, get_file_extension
 from ..utils.local import is_local_request, local_only
 from ..utils.slots import heavy_slots
-from .api_common import api_response, conversion_jobs, json_body, output_name, touch_file, unique_output_base
+from .api_common import api_response, conversion_jobs, json_body, output_name, text_field, touch_file, unique_output_base
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +39,10 @@ MAX_INSTRUCTIONS = 1000
 PROGRESS_FIELDS = ('phase', 'cards_ready', 'cards_wanted', 'parts_seen', 'parts_total', 'parts_done', 'answer', 'queued', 'heard')
 FAILURES = {'ocr': 'err_ocr_failed', 'chat': 'err_chat_failed', 'speech': 'err_speech_failed', 'speech_model': 'err_speech_download', 'search_model': 'err_search_model_download', 'note': 'err_note_failed', 'plan': 'err_plan_failed', 'study': 'err_study_failed', 'live': 'err_live_failed', 'compare': 'err_compare_failed', 'table': 'err_table_failed', 'private': 'err_private_failed', 'sound_model': 'err_sound_model_download'}
 MAX_PARTS = 5000
+MAX_CLIP = 4000
+SHORTEST_CLIP = 12
+CLIP_CHARS = 200
+MAX_CLIP_CARDS = 5
 OCR_OPTIONS = ('ocr_engine', 'ocr_quality', 'ocr_script')
 STATUS_ERRORS = {'llm_offline': 'err_anki_llm_offline', 'llm_model_missing': 'err_anki_model_missing'}
 ERROR_STATUS = {'err_anki_llm_offline': 503, 'err_anki_model_missing': 503, 'err_file_missing': 404, 'err_library_missing': 404, 'err_live_missing': 404, 'err_pdf_password': 423}
@@ -447,6 +451,29 @@ def revise_card():
     return start_job('card', generator, lambda job: {'cards': generator.revise(card, action, language, passages)})
 
 
+@anki_bp.route('/anki/clips', methods=['POST'])
+def clip_card():
+    data, owner = json_body(), client_id()
+    text, title, deck = text_field(data, 'text', MAX_CLIP), text_field(data, 'title', 200), text_field(data, 'deck', 100) or 'OmniConv'
+    url = anki_export.web_address(data.get('page_url'))
+    if len(text) < SHORTEST_CLIP:
+        raise CodedError('err_anki_clip_short', 'Select at least a few words')
+    known = decks.clipped(owner, url, text)
+    if known:
+        return api_response(data={'cards': known, 'known': True})
+    require_model()
+    generator, name = CardGenerator(), title or urlsplit(url).netloc or deck
+    sources = [{**anki_source.from_text(text), 'name': name}]
+
+    def make(_job):
+        made = generator.generate(sources, 'basic', 'auto', min(MAX_CLIP_CARDS, 1 + len(text) // CLIP_CHARS))['cards']
+        cards = [{**card, 'clip': text, 'source': {'file': name, 'page': None, 'chapter': '', **({'url': url} if url else {})}} for card in made]
+        generator.check_cancelled()
+        return {'cards': cards, 'deck_id': decks.add_clips(owner, deck, cards)}
+
+    return start_job('clip', generator, make)
+
+
 @anki_bp.route('/anki/similar', methods=['POST'])
 def find_similar():
     given = json_body().get('cards')
@@ -599,8 +626,8 @@ def missing_deck():
 
 @anki_bp.route('/anki/decks/<deck_id>', methods=['GET'])
 def open_deck(deck_id):
-    deck = decks.owned(deck_id, client_id())
-    return api_response(data={'id': deck_id, 'state': json.loads(deck['state'])}) if deck else missing_deck()
+    state = decks.open(deck_id, client_id())
+    return api_response(data={'id': deck_id, 'state': state}) if state else missing_deck()
 
 
 @anki_bp.route('/anki/decks/<deck_id>', methods=['PUT'])

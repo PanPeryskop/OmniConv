@@ -1,5 +1,6 @@
 import csv
 import hashlib
+import html
 import itertools
 import json
 import re
@@ -22,6 +23,8 @@ FORMATS = ('apkg', 'csv')
 MAX_CARDS = 3000
 MAX_FIELD = 10000
 MAX_NAME = 100
+MAX_ADDRESS = 2000
+ADDRESS_RE = re.compile(r'https?://[^\s"<>]+', re.IGNORECASE)
 DEFAULT_DECK = 'OmniConv'
 BASIC_MODEL_ID = 1607392811
 CLOZE_MODEL_ID = 1607392812
@@ -58,6 +61,11 @@ OCCLUSION_FRONT = (
 def deck_title(name):
     name = re.sub(r'[\x00-\x1f\x7f]+', ' ', name if isinstance(name, str) else '').strip()
     return name[:MAX_NAME].strip() or DEFAULT_DECK
+
+
+def web_address(value):
+    address = value.strip() if isinstance(value, str) else ''
+    return address if len(address) <= MAX_ADDRESS and ADDRESS_RE.fullmatch(address) else ''
 
 
 def valid_cloze(text):
@@ -99,6 +107,7 @@ def checked_card(card):
             'chapter': str(source.get('chapter') or '').strip()[:MAX_NAME],
             'page': page if isinstance(page, int) and not isinstance(page, bool) and page > 0 else None,
             **({'time': time} if isinstance(time, int) and not isinstance(time, bool) and time >= 0 else {}),
+            'url': web_address(source.get('url')),
         },
     }
 
@@ -121,6 +130,15 @@ def source_label(source, language='en'):
     if source['file'] and 'time' in source:
         return f'{source["file"]}, {short_clock(source["time"])}'
     return source['file']
+
+
+def source_html(source, language):
+    label = plain_html(source_label(source, language))
+    return f'<a href="{html.escape(source["url"])}">{label or html.escape(source["url"])}</a>' if source['url'] else label
+
+
+def source_text(source, language):
+    return ' '.join(part for part in (source_label(source, language), source['url']) if part)
 
 
 def card_tags(card, language='en'):
@@ -201,7 +219,7 @@ def write_package(path, title, cards, language, by_chapter, folder):
     decks, media = {}, []
     for card, guid in zip(cards, note_ids(title, cards), strict=True):
         values, name = [card_html(value) for value in card_values(card)], chapter_deck(title, card, by_chapter)
-        source, picture = plain_html(source_label(card['source'], language)), write_media(folder, card)
+        source, picture = source_html(card['source'], language), write_media(folder, card)
         if picture:
             media.append(str(Path(folder, picture)))
             tag = f'<img src="{picture}">'
@@ -240,7 +258,7 @@ def write_csv(path, title, cards, language='en', by_chapter=False):
     if len({card['type'] for card in cards}) > 1:
         raise CodedError('err_anki_mixed_csv', 'CSV needs cards of one type')
     columns = ['Text', 'Source', 'Tags'] if cards[0]['type'] == 'cloze' else ['Front', 'Back', 'Source', 'Tags']
-    rows = [([with_mathjax(value) for value in card_values(card)], source_label(card['source'], language), ' '.join(card_tags(card, language))) for card in cards]
+    rows = [([with_mathjax(value) for value in card_values(card)], source_text(card['source'], language), ' '.join(card_tags(card, language))) for card in cards]
     styled = any(card_html(value) != plain_html(value) for values, _, _ in rows for value in values)
     with open(path, 'w', encoding='utf-8', newline='') as handle:
         handle.write(f'#separator:Comma\n#html:{str(styled).lower()}\n#columns:{",".join(columns)}\n#tags column:{len(columns)}\n')
