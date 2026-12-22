@@ -71,9 +71,9 @@ def valid_id_card(value):
 
 CAPITAL = r'[A-ZĄĆĘŁŃÓŚŹŻÄÖÜÁÉÍÑÚ]'
 HOUSE = r'\d{1,4}[a-zA-Z]?(?:\s?(?:/|m\.|lok\.)\s?\d{1,4}[a-zA-Z]?)?'
-STREET = rf'(?:\b(?:ul|al|pl|os)\.|\b(?:ulica|aleja|aleje|plac|osiedle|Ulica|Aleja|Aleje|Plac|Osiedle|Calle|Avenida|C/))\s*(?:[\w.-]+\s+){{0,4}}?[\w.-]+,?\s+{HOUSE}'
+STREET = rf'(?:\b(?i:ul|al|pl|os)\.|\b(?i:ulic[aąęy]|alej[aąeęi]|alei|plac(?:u|em)?|osiedl[aeu]|calle|avenida)\b|\bC/)\s*(?:[\w.-]+\s+){{0,4}}?[\w.-]+,?\s+{HOUSE}'
 TOWN = rf'\b\d{{2}}-\d{{3}}\s+{CAPITAL}[\w-]+(?:[ -]{CAPITAL}[\w-]+){{0,2}}'
-ADDRESS_RE = re.compile(rf'{STREET}(?:,?\s+{TOWN})?|{TOWN}(?:,\s+{STREET})?|\b{CAPITAL}[\w-]*(?:stra(?:ß|ss)e|str\.)\s+\d{{1,4}}[a-z]?(?:,?\s+\d{{5}}\s+{CAPITAL}[\w-]+)?')
+ADDRESS_RE = re.compile(rf'{STREET}(?:,?\s+{TOWN})?|{TOWN}(?:,\s+{STREET})?|\b{CAPITAL}[\w-]{{0,40}}(?:stra(?:ß|ss)e|str\.)\s+\d{{1,4}}[a-z]?(?:,?\s+\d{{5}}\s+{CAPITAL}[\w-]+)?')
 
 PATTERNS = {
     'pesel': (re.compile(r'(?<!\d)\d{11}(?!\d)'), valid_pesel),

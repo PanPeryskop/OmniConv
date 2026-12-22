@@ -90,6 +90,21 @@ class TableTest(unittest.TestCase):
         self.assertTrue(cell(value='2026-04-06', kind='date', quote='Data wystawienia: 5.03.2026')['unsure'])
         self.assertTrue(cell(value='Firma', kind='text', quote='Czegoś takiego tu nie ma')['unsure'])
 
+    def test_no_digit_is_lost_or_trusted_blindly(self):
+        def seen(value, quote):
+            shown = [{'text': quote, 'file': 'a', 'file_id': 'a', 'unit': 1, 'page': 1, 'chapter': '', 'parts': None}]
+            cell = file_table.checked_cell({'value': value, 'kind': 'number', 'unit': '', 'quote': quote, 'passage': 1}, shown)
+            return cell['value'], cell['kind'], cell['unsure']
+        self.assertEqual(seen('123456789.12', 'Razem 123 456 789,12 PLN'), ('123456789.12', 'number', False))
+        self.assertEqual(seen('12345678901.5', '12 345 678 901,50'), ('12345678901.5', 'number', False))
+        self.assertEqual(seen('1500.00', '1 500,00 zl'), ('1500', 'number', False))
+        self.assertEqual(seen('0.5', 'stawka 0,50'), ('0.5', 'number', False))
+        self.assertEqual(seen('0', 'zostalo 0'), ('0', 'number', False))
+        self.assertEqual(seen('12.99', 'cena 12,50'), ('12.99', 'number', True))
+        self.assertEqual(seen('0.75', 'stawka 0,25'), ('0.75', 'number', True))
+        self.assertEqual(seen('0012345', 'nr 0012345'), ('0012345', 'text', False))
+        self.assertEqual(seen('12105000861000009078801234', '12 1050 0086 1000 0090 7880 1234'), ('12105000861000009078801234', 'text', False))
+
     def test_excel_has_values_places_and_no_formulas(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, 't.xlsx')
@@ -112,6 +127,20 @@ class PersonalDataTest(unittest.TestCase):
             self.assertEqual(pattern.search(f'Adres: {text}.').group(0), text)
         for text in ('Art. 12 ustawy', 'strona 12-345', 'w dniach 10-120'):
             self.assertIsNone(pattern.search(text))
+
+
+class AddressTest(unittest.TestCase):
+    def test_capitals_and_other_forms(self):
+        for text in ('Ul. Długa 5, 00-238 Warszawa', 'UL. DŁUGA 5/7', 'Al. Jerozolimskie 100', 'przy ulicy Długiej 5', 'na placu Zbawiciela 2', 'Os. Tysiąclecia 14 m. 3'):
+            found = personal_data.PATTERNS['address'][0].search(text)
+            self.assertTrue(found and found[0][-1].isalnum() and ('00-238' not in text or found[0] == text), (text, found))
+        self.assertIsNone(personal_data.PATTERNS['address'][0].search('Umowa nr 5 z dnia 3 maja'))
+
+    def test_strange_text_does_not_stop_the_search(self):
+        begun = time.time()
+        for text in ('A-' * 20000, 'ul. ' + 'a ' * 20000, 'A' * 40000):
+            personal_data.PATTERNS['address'][0].findall(text)
+        self.assertLess(time.time() - begun, 1)
 
 
 class DocumentRoutesTest(unittest.TestCase):
