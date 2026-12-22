@@ -168,12 +168,18 @@ const OmniJobs = (() => {
         box.classList.remove('hidden');
     }
 
-    async function takeHandoff() {
-        const jobId = new URLSearchParams(location.search).get('job');
-        if (!jobId) return null;
-        history.replaceState(null, '', location.pathname);
-        return OmniApi.post(`/api/jobs/${encodeURIComponent(jobId)}/open`);
+    async function takeHandoffs() {
+        const query = new URLSearchParams(location.search);
+        const jobId = query.get('job'), files = (query.get('file') || '').split(',').filter(Boolean);
+        if (!jobId && !files.length) return [];
+        query.delete('job');
+        query.delete('file');
+        history.replaceState(null, '', `${location.pathname}${query.size ? `?${query}` : ''}`);
+        if (jobId) return [await OmniApi.post(`/api/jobs/${encodeURIComponent(jobId)}/open`)];
+        return Promise.all(files.map(id => OmniApi.request(`/api/files/${encodeURIComponent(id)}`)));
     }
+
+    const takeHandoff = async () => (await takeHandoffs())[0] || null;
 
     function relative(targetSeconds) {
         const diff = targetSeconds * 1000 - (Date.now() + state.serverOffset);
@@ -353,5 +359,5 @@ const OmniJobs = (() => {
         refresh();
     });
 
-    return { alerts, notes, refresh, subscribe, remove, zipUrl, showNextSteps, takeHandoff };
+    return { alerts, notes, refresh, subscribe, remove, zipUrl, showNextSteps, takeHandoff, takeHandoffs };
 })();

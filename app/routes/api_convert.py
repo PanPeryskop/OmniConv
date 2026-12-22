@@ -2,7 +2,7 @@ import logging
 import os
 from flask import Blueprint, request, send_file, current_app
 
-from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, file_expiry, register_result_file, register_upload, json_body, output_name, unique_output_base
+from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, file_expiry, register_result_file, register_upload, uploaded_file, json_body, output_name, unique_output_base
 from ..utils.file_handler import clean_filename, get_file_extension, get_file_type, save_uploaded_file, generate_file_id, download_file_from_url, DownloadStopped
 from ..utils.requested import link_downloads
 from ..utils.exceptions import ConversionError, UnsupportedFormatError, public_message
@@ -318,6 +318,14 @@ def download_uploaded_file(file_id):
     if os.path.splitext(name)[1].lower() != kept:
         name = f'{os.path.splitext(name)[0]}{kept}'
     return send_file(job['input_path'], as_attachment=True, download_name=name)
+
+@convert_bp.route('/files/<file_id>', methods=['GET'])
+def get_uploaded_file(file_id):
+    job = conversion_jobs.owned(file_id)
+    if not job or not os.path.exists(job.get('input_path', '')):
+        return api_response(error={'type': 'NotFoundError', 'message': 'File not found'}, success=False), 404
+    touch_file(file_id)
+    return api_response(data=uploaded_file(file_id, job))
 
 @convert_bp.route('/files/<file_id>/touch', methods=['POST'])
 def touch_uploaded_file(file_id):

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block title %}Shared files - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="share_page_title"{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/compress.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
+<section class="hero-section">
+    <h1 class="hero-heading" data-i18n="share_title">What to do with it?</h1>
+    <p class="hero-description" id="shareAbout" data-i18n="share_reading">Reading...</p>
+</section>
+
+<section class="converter-area" id="shareArea">
+    <ul class="steps-files hidden" id="shareFiles"></ul>
+    <nav class="mode-grid share-choices hidden" id="shareChoices" aria-label="What to do with it?" data-i18n-aria="share_title"></nav>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/share-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/share.js') }}"></script>
+{% endblock %}

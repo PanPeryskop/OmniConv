@@ -111,6 +111,11 @@ def listen():
     return render_template('tools.html', page='listen', drop='steps_drop_document', tools=('listen',))
 
 
+@views_bp.route('/share')
+def share():
+    return render_template('share.html')
+
+
 @views_bp.route('/compare')
 def compare():
     from ..services.formats import INPUTS, outputs_for

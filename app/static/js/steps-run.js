@@ -195,7 +195,11 @@ const OmniStepsRun = (() => {
         $('stepsBack').addEventListener('click', () => show('setup'));
         document.querySelectorAll('[data-steps-reset]').forEach(button => button.addEventListener('click', reset));
         if (!job) OmniSteps.offerNight($('stepsTonight'), () => run(true));
-        OmniJobs.takeHandoff().then(data => { if (data) accept(data); }).catch(error => Toast.error(error.message));
+        OmniJobs.takeHandoffs().then(async files => {
+            if (!files.length) return;
+            await OmniSteps.load();
+            setTimeout(() => files.forEach(accept));
+        }).catch(error => Toast.error(error.message));
         show('source');
 
         return { show, refresh, add, accept, reset, update, files: () => state.files, view: () => state.view };

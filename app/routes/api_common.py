@@ -107,12 +107,15 @@ def register_upload(file_id, path, filename, owner=None):
     if owner:
         job['owner'] = owner
     conversion_jobs[file_id] = job
+    return uploaded_file(file_id, job)
+
+def uploaded_file(file_id, job):
     return {
         'file_id': file_id,
-        'filename': filename,
+        'filename': job['original_filename'],
         'file_type': job['file_type'],
-        'size': os.path.getsize(path),
-        **details,
+        'size': os.path.getsize(job['input_path']),
+        **describe_file(job['original_filename']),
     }
 
 def register_result_file(path, filename=None, owner=None):

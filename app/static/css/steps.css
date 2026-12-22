@@ -1,5 +1,8 @@
 .tool-choice { margin: 0 0 var(--space-5); grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 .tool-choice.hidden { display: none; }
+.share-choices { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: var(--space-5); }
+.share-choices.hidden { display: none; }
+.share-choices a { text-decoration: none; }
 #stepsSetup > .btn { margin-top: var(--space-2); }
 .steps-files { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); max-height: 320px; overflow-y: auto; }
 .steps-file { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); }
