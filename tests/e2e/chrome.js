@@ -23,8 +23,12 @@ async function startChrome(settings) {
     context.on('page', watch);
     context.pages().forEach(watch);
     await worker.evaluate(async values => chrome.storage.local.set({ settings: values }), settings);
-    const control = await context.newPage();
-    await control.goto(`${ORIGIN}/options.html`);
+    const isOptions = page => page.url() === `${ORIGIN}/options.html`;
+    for (let wait = 0; wait < 100 && !context.pages().some(isOptions); wait += 1) await new Promise(done => setTimeout(done, 100));
+    const control = context.pages().find(isOptions);
+    if (!control) throw new Error('The extension did not open its options after the installation');
+    await control.waitForLoadState();
+    await control.reload();
     async function stop() {
         await context.close();
         fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
