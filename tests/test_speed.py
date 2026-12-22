@@ -9,7 +9,7 @@ import numpy
 from PIL import Image
 
 from app import create_app
-from app.services import ffmpeg, office
+from app.services import ffmpeg, office, office_session
 from app.services.compressor import ImageCompressor
 from app.services.video import GRAPHICS, VideoConverter
 
@@ -102,6 +102,16 @@ class FakeSession:
     def close(self, force=False):
         self.alive = False
         self.ends.append(force)
+
+
+class CloseProgramsTest(unittest.TestCase):
+    def test_a_program_someone_uses_is_never_closed(self):
+        with mock.patch.object(office_session, 'still_open', return_value=True), mock.patch.object(office_session, 'shown_programs', return_value={7}), \
+                mock.patch.object(office_session.subprocess, 'run') as run:
+            office_session.close_programs([7], 0)
+            run.assert_not_called()
+            office_session.close_programs([7, 8], 0)
+        self.assertEqual([call.args[0] for call in run.call_args_list], [['taskkill', '/PID', '8', '/F']])
 
 
 class OfficeSessionTest(unittest.TestCase):

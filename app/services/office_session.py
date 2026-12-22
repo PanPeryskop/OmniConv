@@ -1,8 +1,10 @@
 import base64
+import ctypes
 import json
 import logging
 import queue
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -13,6 +15,7 @@ SCRIPT = Path(__file__).with_name('office_export.ps1')
 PROCESSES = ('WINWORD.EXE', 'POWERPNT.EXE')
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 CLOSE_SECONDS = 8
+MAIN_WINDOWS = ('OpusApp', 'PPTFrameClass')
 
 
 def still_open(number):
@@ -20,10 +23,31 @@ def still_open(number):
     return any(name in listed.upper() for name in PROCESSES)
 
 
+def shown_programs():
+    if sys.platform != 'win32':
+        return set()
+    from ctypes import wintypes
+    user32, found = ctypes.WinDLL('user32'), set()
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def look(window, _):
+        name, number = ctypes.create_unicode_buffer(64), wintypes.DWORD()
+        if user32.IsWindowVisible(window) and user32.GetClassNameW(window, name, 64) and name.value in MAIN_WINDOWS:
+            user32.GetWindowThreadProcessId(window, ctypes.byref(number))
+            found.add(number.value)
+        return True
+
+    user32.EnumWindows(look, 0)
+    return found
+
+
 def close_programs(numbers, patience):
     until = time.monotonic() + patience
     for number in numbers:
         while still_open(number):
+            if number in shown_programs():
+                logger.info('An Office program was left open, because someone is using it')
+                break
             if time.monotonic() >= until:
                 logger.warning('Closing an Office process that did not end: %s', number)
                 subprocess.run(['taskkill', '/PID', str(number), '/F'], capture_output=True, creationflags=NO_WINDOW)
