@@ -9,6 +9,8 @@ from ..utils.exceptions import ConversionError, UnsupportedFormatError, public_m
 from ..utils.remote import check_free_space
 from ..services.formats import canonical, split_target
 from ..services.speech_convert import SpeechConverter
+from ..services.step_jobs import step_jobs
+from ..services.steps import checked_steps
 from ..services import AudioConverter, VideoConverter, ImageConverter, DocumentConverter, OCRService
 from ..utils.slots import heavy_slots, light_slots
 from .websocket import emit_progress, emit_complete, emit_error
@@ -165,6 +167,12 @@ def start_conversion():
 
     if not os.path.exists(source['input_path']):
         return api_response(error={'type': 'NotFoundError', 'message': 'File not found'}, success=False), 404
+
+    if data.get('tonight') is True:
+        touch_file(file_id)
+        steps = checked_steps([{'id': 'convert_fully', 'options': {'format': output_format, 'settings': options}}])
+        job_id = step_jobs.launch(client_id(), steps, [(source['input_path'], source['original_filename'])], label=f'convert:{output_format}', tonight=True)
+        return api_response(data={'job_id': job_id, 'status': 'converting', 'starts_at': conversion_jobs[job_id].get('starts_at')})
 
     output_folder = current_app.config['OUTPUT_FOLDER']
 
@@ -346,11 +354,15 @@ def get_status(job_id):
         response_data['queue_position'] = job['waiting']
     if job.get('error_code'):
         response_data['error_code'] = job['error_code']
+        response_data['error_details'] = job.get('error_details') or {}
+    for key in ('phase', 'starts_at'):
+        if job.get(key):
+            response_data[key] = job[key]
 
     if job['status'] == 'completed':
         response_data['download_ready'] = True
         response_data['filename'] = output_name(job['output_path'], 'convert' if 'output_format' in job else '', job['original_filename'])
-        for key in ('input_size', 'output_size', 'compression_info', 'result_file_id', 'tool', 'ocr_info', 'notes'):
+        for key in ('input_size', 'output_size', 'compression_info', 'result_file_id', 'tool', 'ocr_info', 'notes', 'result_names'):
             if key in job:
                 response_data[key] = job[key]
     elif job['status'] == 'failed':

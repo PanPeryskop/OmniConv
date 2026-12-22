@@ -6,6 +6,8 @@ from ..utils.exceptions import ConversionError, public_message
 from ..utils.file_handler import generate_file_id
 from ..services import VideoCompressor, AudioCompressor, ImageCompressor, PdfCompressor
 from ..services.compressor import CompressionError
+from ..services.step_jobs import step_jobs
+from ..services.steps import checked_steps
 from ..utils.slots import heavy_slots, light_slots
 from .websocket import emit_progress, emit_complete, emit_error
 from ..services.job_registry import registry
@@ -89,6 +91,12 @@ def start_compression():
         if image_format not in ImageCompressor.FORMATS:
             return api_response(error={'type': 'InvalidRequestError', 'message': f"image_format must be one of: {', '.join(sorted(ImageCompressor.FORMATS))}"}, success=False), 400
         options = {'image_format': image_format}
+
+    if data.get('tonight') is True:
+        touch_file(file_id)
+        steps = checked_steps([{'id': 'compress_fully', 'options': {'settings': {**options, 'megabytes': target_size_mb}}}])
+        job_id = step_jobs.launch(client_id(), steps, [(source['input_path'], source['original_filename'])], label='compress', tonight=True)
+        return api_response(data={'job_id': job_id, 'status': 'compressing', 'starts_at': conversion_jobs[job_id].get('starts_at')})
 
     output_folder = current_app.config['OUTPUT_FOLDER']
     base_name, original_ext = os.path.splitext(source['original_filename'])

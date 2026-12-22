@@ -1,12 +1,14 @@
 from .anki_decks import decks
 from .job_registry import registry
 from .library import library
+from .recipes import recipes
 
 
 def adopt(owner, target):
     registry.move_owner(owner, target)
     decks.move_owner(owner, target)
     library.move_owner(owner, target)
+    recipes.move_owner(owner, target)
 
 
 def other_owners(target):

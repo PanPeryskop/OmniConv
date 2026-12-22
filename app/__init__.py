@@ -64,6 +64,15 @@ def create_app(config_class=Config):
     from .services.speech import speech_models
     speech_models.init_app(app)
 
+    from .services.sound_models import SOUND_PACKS
+    for pack in SOUND_PACKS.values():
+        pack.init_app(app)
+
+    from .services.recipes import recipes
+    from .services.step_jobs import step_jobs
+    recipes.init_app(app)
+    step_jobs.init_app(app)
+
     from .services.doc_index import document_index
     from .services.search_models import search_models
     search_models.init_app(app)

@@ -1,0 +1,236 @@
+import ctypes
+import json
+import logging
+import os
+import shutil
+import sqlite3
+import sys
+import threading
+import time
+import zipfile
+from contextlib import closing
+from datetime import datetime, timedelta
+
+from ..utils.exceptions import public_message
+from ..utils.file_handler import clean_filename, generate_file_id
+from ..utils.slots import JobSlots, heavy_slots
+from . import steps as engine
+from .job_registry import registry
+from .saved_files import keep_copy
+from .settings import settings
+
+logger = logging.getLogger(__name__)
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS night_jobs (
+    id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    title TEXT NOT NULL,
+    label TEXT NOT NULL,
+    steps TEXT NOT NULL,
+    files TEXT NOT NULL,
+    language TEXT NOT NULL,
+    starts_at REAL NOT NULL
+);
+"""
+NIGHT_HOUR = 23
+NIGHT_LENGTH = 7
+CHECK_SECONDS = 20
+STAY_AWAKE = 0x80000000 | 0x00000001
+LET_SLEEP = 0x80000000
+
+
+def night_start(now=None, hour=None):
+    now = now or datetime.now()
+    hour = settings.get('night_hour', NIGHT_HOUR) if hour is None else hour
+    begin = now.replace(hour=hour, minute=0, second=0, microsecond=0)
+    if begin > now:
+        begin -= timedelta(days=1)
+    return now.timestamp() if now < begin + timedelta(hours=NIGHT_LENGTH) else (begin + timedelta(days=1)).timestamp()
+
+
+def keep_awake(wanted):
+    if sys.platform == 'win32':
+        ctypes.windll.kernel32.SetThreadExecutionState(STAY_AWAKE if wanted else LET_SLEEP)
+
+
+class StepJobs:
+    def __init__(self):
+        self.path = None
+        self.folder = None
+        self.outputs = None
+        self.night_slots = JobSlots(1)
+        self.generation = 0
+
+    def init_app(self, app):
+        data = str(app.config['DATA_FOLDER'])
+        self.path = os.path.join(data, 'omniconv.db')
+        self.folder = os.path.join(data, 'steps')
+        self.outputs = str(app.config['OUTPUT_FOLDER'])
+        os.makedirs(self.folder, exist_ok=True)
+        self.query(SCHEMA)
+        self.generation += 1
+        waiting = self.query('SELECT * FROM night_jobs')
+        known = {row['id'] for row in waiting}
+        for name in os.listdir(self.folder):
+            if name not in known:
+                shutil.rmtree(os.path.join(self.folder, name), ignore_errors=True)
+        for row in waiting:
+            self.restore(row)
+        threading.Thread(target=self.watch_night, args=(self.generation,), daemon=True, name='night-queue').start()
+
+    def query(self, sql, *params):
+        with closing(sqlite3.connect(self.path, timeout=10)) as db, db:
+            db.row_factory = sqlite3.Row
+            return [dict(row) for row in db.execute(sql, params).fetchall()]
+
+    def launch(self, owner, steps, files, language='en', title=None, label='', tonight=False, on_done=None):
+        from ..routes.api_common import conversion_jobs
+        job_id = generate_file_id()
+        folder = os.path.join(self.folder, job_id, 'in')
+        os.makedirs(folder)
+        items = []
+        for number, (path, name) in enumerate(files):
+            name = clean_filename(name)
+            target = os.path.join(folder, f'{number}_{name}')
+            keep_copy(path, target)
+            items.append({'path': target, 'name': name})
+        title = title or (files[0][1] if len(files) == 1 else f'{files[0][1]} +{len(files) - 1}')
+        job = self.new_job(job_id, owner, title, items)
+        job['on_done'] = on_done
+        conversion_jobs[job_id] = job
+        starts_at = night_start() if tonight else None
+        registry.start(job_id, owner, 'steps', title, src=items[0]['name'].rsplit('.', 1)[-1].lower(), dst=label or steps[0]['id'])
+        if tonight:
+            job['starts_at'] = starts_at
+            self.query('INSERT INTO night_jobs (id, owner, title, label, steps, files, language, starts_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                       job_id, owner, title, label, json.dumps(steps), json.dumps(items), language, starts_at)
+        self.start(job, steps, language)
+        return job_id
+
+    @staticmethod
+    def new_job(job_id, owner, title, items):
+        return {
+            'status': 'processing', 'job_id': job_id, 'owner': owner, 'progress': 0, 'original_filename': title, 'file_type': 'steps',
+            'items': items, 'input_path': items[0]['path'],
+        }
+
+    def restore(self, row):
+        from ..routes.api_common import conversion_jobs
+        items = json.loads(row['files'])
+        if not all(os.path.isfile(item['path']) for item in items):
+            self.forget(row['id'])
+            return
+        job = self.new_job(row['id'], row['owner'], row['title'], items)
+        job['starts_at'] = row['starts_at']
+        conversion_jobs[row['id']] = job
+        steps = json.loads(row['steps'])
+        registry.start(row['id'], row['owner'], 'steps', row['title'], src=items[0]['name'].rsplit('.', 1)[-1].lower(), dst=row['label'] or steps[0]['id'])
+        self.start(job, steps, row['language'])
+
+    def forget(self, job_id):
+        self.query('DELETE FROM night_jobs WHERE id = ?', job_id)
+        shutil.rmtree(os.path.join(self.folder, job_id), ignore_errors=True)
+
+    def start(self, job, steps, language):
+        threading.Thread(target=self.work, args=(job, steps, language), daemon=True, name='steps').start()
+
+    @staticmethod
+    def wait_for_night(job):
+        while job.get('starts_at') and time.time() < job['starts_at']:
+            if job.get('cancel_requested'):
+                return False
+            time.sleep(min(1, max(0.05, job['starts_at'] - time.time())))
+        return not job.get('cancel_requested')
+
+    def work(self, job, steps, language):
+        nightly, entered = bool(job.get('starts_at')), []
+        try:
+            ready = self.wait_for_night(job)
+            job.pop('starts_at', None)
+            for slots in ((self.night_slots, heavy_slots) if nightly else (heavy_slots,)):
+                if not ready or not slots.enter(lambda: bool(job.get('cancel_requested')), lambda position: job.update(waiting=position)):
+                    ready = False
+                    break
+                entered.append(slots)
+            job.pop('waiting', None)
+            if not ready:
+                raise engine.StepsStopped()
+            self.run(job, steps, language)
+        except engine.StepsStopped:
+            self.finish(job, 'cancelled', 'err_cancelled')
+        except Exception as error:
+            code = 'err_cancelled' if job.get('cancel_requested') else getattr(error, 'code', None)
+            if not code:
+                logger.exception('Steps failed')
+            self.finish(job, 'cancelled' if code == 'err_cancelled' else 'failed', code or 'err_steps_failed', public_message(error), getattr(error, 'details', {}))
+        finally:
+            for slots in reversed(entered):
+                slots.leave()
+            job.pop('_worker', None)
+            self.forget(job['job_id'])
+
+    @staticmethod
+    def finish(job, status, code, message=None, details=None):
+        from ..routes.websocket import emit_error
+        job.update(status=status, error=message or 'Cancelled', error_code=code, error_details=details or {})
+        registry.fail(job['job_id'], message, code, cancelled=status == 'cancelled')
+        emit_error(job['job_id'], job['error'])
+
+    def run(self, job, steps, language):
+        from ..routes.websocket import emit_complete, emit_progress
+
+        def report(progress, phase=None):
+            job['progress'] = min(99, progress)
+            if phase:
+                job['phase'] = phase
+            registry.progress(job['job_id'], job['progress'])
+            emit_progress(job['job_id'], job['progress'], status='processing')
+
+        folder = os.path.join(self.folder, job['job_id'], 'work')
+        os.makedirs(folder, exist_ok=True)
+        context = engine.Context(folder, language, job['owner'], report)
+        job['_worker'] = context
+        if job.get('cancel_requested'):
+            context.cancel()
+        items = [engine.Item(item['path'], item['name']) for item in job['items']]
+        if any(not os.path.getsize(item.path) for item in items):
+            from ..utils.exceptions import ConversionError
+            raise ConversionError('The file is empty', code='err_file_empty')
+        made = engine.run_steps(steps, items, context)
+        path = self.keep(made, items[0].stem)
+        if job.get('on_done'):
+            job['on_done']([(item.path, item.name) for item in made])
+        job.update(
+            output_path=path, result_names=[item.name for item in made], notes=[note for note in context.notes if note['count']],
+            input_size=sum(os.path.getsize(item.path) for item in items), output_size=os.path.getsize(path),
+        )
+        registry.complete(job['job_id'], path, job['input_size'], job['output_size'])
+        job.update(progress=100, status='completed')
+        emit_complete(job['job_id'], os.path.basename(path))
+
+    def keep(self, made, stem):
+        from ..routes.api_common import unique_output_base
+        if len(made) == 1:
+            base, extension = os.path.splitext(clean_filename(made[0].name))
+            target = unique_output_base(self.outputs, base, '', (extension,)) + extension
+            shutil.move(made[0].path, target)
+            made[0].path = target
+            return target
+        target = unique_output_base(self.outputs, clean_filename(stem), 'OmniConv', ('.zip',)) + '.zip'
+        with zipfile.ZipFile(target, 'w', zipfile.ZIP_STORED) as archive:
+            for item in made:
+                archive.write(item.path, item.name)
+        return target
+
+    def watch_night(self, generation):
+        awake = False
+        while generation == self.generation:
+            waiting = bool(self.query('SELECT id FROM night_jobs LIMIT 1')) if os.path.exists(self.path) else False
+            if waiting or awake:
+                keep_awake(waiting)
+            awake = waiting
+            time.sleep(CHECK_SECONDS)
+
+
+step_jobs = StepJobs()
