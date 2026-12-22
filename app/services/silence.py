@@ -56,6 +56,14 @@ def in_frames(parts, fps, total):
     return frames
 
 
+def frame_rule(frames):
+    if len(frames) == 1:
+        first, after = frames[0]
+        return f'between(n\\,{first}\\,{after - 1})'
+    middle = len(frames) // 2
+    return f'if(lt(n\\,{frames[middle][0]})\\,{frame_rule(frames[:middle])}\\,{frame_rule(frames[middle:])})'
+
+
 def cut_sound(source, target, frames, fps, channels):
     sound = numpy.memmap(source, dtype=numpy.int16, mode='r')
     count = len(sound) // channels
@@ -114,9 +122,8 @@ def cut_silence(item, options, context, script):
     sound = ['-f', 's16le', '-ar', str(SOUND_RATE), '-ac', str(channels), '-i', cut]
     if video:
         rule = os.path.join(folder, 'filter.txt')
-        wanted = '+'.join(f'between(n\\,{first}\\,{after - 1})' for first, after in frames)
         with open(rule, 'w', encoding='ascii') as handle:
-            handle.write(f"fps=fps={fps.numerator}/{fps.denominator}:start_time=0,select='{wanted}',setpts=N/({fps.numerator}/{fps.denominator})/TB")
+            handle.write(f"fps=fps={fps.numerator}/{fps.denominator}:start_time=0,select='{frame_rule(frames)}',setpts=N/({fps.numerator}/{fps.denominator})/TB")
         arguments = ['-i', item.path, *sound, filter_file_option(), rule, '-map', '0:v:0', '-map', '1:a:0', '-fps_mode', 'passthrough', *video_encoder(), '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-shortest', made.path]
     else:
         arguments = [*sound, *KEPT_SOUND.get(made.extension, KEPT_SOUND['mp3']), made.path]
