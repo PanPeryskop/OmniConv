@@ -441,6 +441,8 @@ def run_pdf_tool(job, tools, tool, input_paths, out_base, options):
         job['output_path'] = result_path
         job['input_size'] = sum(os.path.getsize(p) for p in input_paths[:1 if tool != 'merge' else None])
         job['output_size'] = os.path.getsize(result_path)
+        if tools.notes:
+            job['notes'] = tools.notes
         if tools.info_result:
             job['compression_info'] = tools.info_result
         if result_path.lower().endswith('.pdf'):

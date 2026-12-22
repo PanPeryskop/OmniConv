@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import io
 import os
@@ -35,6 +36,9 @@ WATERMARK_COLORS = {
     'blue': (0.1, 0.3, 0.8),
 }
 
+KEPT_METADATA = {'title', 'author', 'subject', 'keywords', 'creator', 'creationDate'}
+RESULT_EXTENSIONS = ('.pdf', '.zip', '.png', '.jpg')
+
 MARGINS = {'small': 18.0, 'normal': 30.0, 'large': 48.0}
 
 LEGACY_NUMBER_FORMATS = {'n': '{n}', 'n_of_total': '{n} / {total}', 'dash': '- {n} -'}
@@ -43,6 +47,39 @@ LEGACY_NUMBER_FORMATS = {'n': '{n}', 'n_of_total': '{n} / {total}', 'dash': '- {
 def bookmarks_for(doc, title, offset):
     nested = [[level + 1, name, page + offset if page > 0 else -1] for level, name, page in doc.get_toc(simple=True)]
     return [[1, title, offset + 1], *nested]
+
+
+def page_runs(indices):
+    runs = []
+    for index in indices:
+        if runs and index == runs[-1][1] + 1:
+            runs[-1][1] = index
+        else:
+            runs.append([index, index])
+    return runs
+
+
+def moved_outline(outline, positions):
+    entries, depth = [], 0
+    for level, title, page in outline:
+        if page - 1 in positions:
+            depth = min(level, depth + 1)
+            entries.append([depth, title, positions[page - 1] + 1])
+    return entries
+
+
+def pages_copy(doc, indices):
+    part = fitz.open()
+    for start, end in page_runs(indices):
+        part.insert_pdf(doc, from_page=start, to_page=end)
+    positions = {}
+    for position, index in enumerate(indices):
+        positions.setdefault(index, position)
+    outline = moved_outline(doc.get_toc(simple=True), positions)
+    if outline:
+        part.set_toc(outline)
+    part.set_metadata({key: value for key, value in (doc.metadata or {}).items() if key in KEPT_METADATA and value})
+    return part
 
 
 def image_with_mask(doc, data, mask_xref):
@@ -103,6 +140,11 @@ class PdfTools:
         self.progress_callback = progress_callback
         self.cancelled = False
         self.info_result = None
+        self.notes = []
+
+    def note(self, code: str, count: int = 1):
+        if count > 0:
+            self.notes.append({'code': code, 'count': count})
 
     def cancel(self):
         self.cancelled = True
@@ -181,8 +223,15 @@ class PdfTools:
         if not handler:
             raise PdfToolError('err_generic', f"Unknown tool: {tool}")
         self.report_progress(5)
-        result = handler(input_paths, out_base, options or {})
-        self.report_progress(100)
+        existing = {extension for extension in RESULT_EXTENSIONS if os.path.exists(out_base + extension)}
+        try:
+            result = handler(input_paths, out_base, options or {})
+            self.report_progress(100)
+        except BaseException:
+            for extension in set(RESULT_EXTENSIONS) - existing:
+                with contextlib.suppress(OSError):
+                    os.remove(out_base + extension)
+            raise
         return result
 
     def tool_organize(self, paths, out_base, options):
@@ -192,48 +241,61 @@ class PdfTools:
         docs = [self.open(p) for p in paths]
         try:
             main = docs[0]
-            simple = all(not item.get('blank') and int(item.get('src', 0)) == 0 for item in pages)
+            counts = [doc.page_count for doc in docs]
+            chosen = [None if item.get('blank') else self._page_of(item, counts) for item in pages]
+            outlines = [doc.get_toc(simple=True) for doc in docs]
+            offsets = [0]
+            for doc in docs[1:]:
+                offsets.append(main.page_count)
+                main.insert_pdf(doc)
+                self.report_progress(5 + len(offsets) / len(docs) * 30)
+            order = []
+            last_rect = main[0].rect if main.page_count else fitz.paper_rect('a4')
+            for item, place in zip(pages, chosen):
+                if place is None:
+                    main.new_page(width=last_rect.width, height=last_rect.height)
+                    order.append(main.page_count - 1)
+                    continue
+                order.append(offsets[place[0]] + place[1])
+                last_rect = main[order[-1]].rect
+                if int(item.get('rotate', 0)) % 180:
+                    last_rect = fitz.Rect(0, 0, last_rect.height, last_rect.width)
+            main.select(order)
+            for page, item in zip(main, pages):
+                rotate = 0 if item.get('blank') else int(item.get('rotate', 0)) % 360
+                if rotate:
+                    page.set_rotation((page.rotation + rotate) % 360)
+            self.report_progress(80)
+            if any(outlines[1:]):
+                main.set_toc(self._joined_outline(outlines, chosen))
             out_path = out_base + '.pdf'
-            if simple:
-                indices, rotations = [], []
-                for item in pages:
-                    index = int(item.get('index', -1))
-                    if index < 0 or index >= main.page_count:
-                        raise PdfToolError('err_pdf_ranges', "Page out of range")
-                    indices.append(index)
-                    rotations.append(int(item.get('rotate', 0)) % 360)
-                main.select(indices)
-                for page, rotate in zip(main, rotations):
-                    if rotate:
-                        page.set_rotation((page.rotation + rotate) % 360)
-                self.save(main, out_path)
-                return out_path
-
-            with fitz.open() as out:
-                last_rect = main[0].rect if main.page_count else fitz.paper_rect('a4')
-                for n, item in enumerate(pages):
-                    if item.get('blank'):
-                        out.new_page(width=last_rect.width, height=last_rect.height)
-                    else:
-                        src = int(item.get('src', 0))
-                        if src < 0 or src >= len(docs):
-                            raise PdfToolError('err_pdf_ranges', "Unknown source document")
-                        source = docs[src]
-                        index = int(item.get('index', -1))
-                        if index < 0 or index >= source.page_count:
-                            raise PdfToolError('err_pdf_ranges', "Page out of range")
-                        out.insert_pdf(source, from_page=index, to_page=index)
-                        page = out[-1]
-                        rotate = int(item.get('rotate', 0)) % 360
-                        if rotate:
-                            page.set_rotation((page.rotation + rotate) % 360)
-                        last_rect = page.rect
-                    self.report_progress(5 + (n + 1) / len(pages) * 90)
-                self.save(out, out_path)
+            self.save(main, out_path)
             return out_path
         finally:
             for doc in docs:
                 doc.close()
+
+    @staticmethod
+    def _page_of(item, counts):
+        source, index = int(item.get('src', 0)), int(item.get('index', -1))
+        if not 0 <= source < len(counts):
+            raise PdfToolError('err_pdf_ranges', "Unknown source document")
+        if not 0 <= index < counts[source]:
+            raise PdfToolError('err_pdf_ranges', "Page out of range")
+        return source, index
+
+    @staticmethod
+    def _joined_outline(outlines, chosen):
+        joined = []
+        for source, outline in enumerate(outlines):
+            positions = {}
+            for position, place in enumerate(chosen):
+                if place and place[0] == source:
+                    positions.setdefault(place[1], position)
+            entries = moved_outline(outline, positions)
+            starts = [number for number, entry in enumerate(entries) if entry[0] == 1] + [len(entries)]
+            joined += [entries[start:end] for start, end in zip(starts, starts[1:])]
+        return [entry for group in sorted(joined, key=lambda group: group[0][2]) for entry in group]
 
     def tool_split(self, paths, out_base, options):
         mode = options.get('mode', 'every')
@@ -271,9 +333,7 @@ class PdfTools:
 
             if len(groups) == 1:
                 out_path = out_base + '.pdf'
-                with fitz.open() as part:
-                    for i in groups[0]:
-                        part.insert_pdf(doc, from_page=i, to_page=i)
+                with pages_copy(doc, groups[0]) as part:
                     self.save(part, out_path)
                 return out_path
 
@@ -281,9 +341,7 @@ class PdfTools:
             used = set()
             with zipfile.ZipFile(out_path, 'w', zipfile.ZIP_DEFLATED) as zf:
                 for n, group in enumerate(groups, start=1):
-                    with fitz.open() as part:
-                        for i in group:
-                            part.insert_pdf(doc, from_page=i, to_page=i)
+                    with pages_copy(doc, group) as part:
                         label = labels[n - 1] if labels else (f"{group[0] + 1}" if len(group) == 1 else f"{group[0] + 1}-{group[-1] + 1}")
                         filename = f"{name}_{n:02d}_{label}.pdf" if labels else f"{name}_{label}.pdf"
                         while filename in used:
@@ -509,6 +567,8 @@ class PdfTools:
         with self.open(paths[0]) as doc:
             self.report_progress(20)
             info = apply_ops(doc, options.get('ops') or [], lambda done, total: self.report_progress(20 + done / total * 50))
+            for code, count in info['cleaned'].items():
+                self.note(f'note_redact_{code}', count)
             self.report_progress(70)
             if info['fonts_added']:
                 try:

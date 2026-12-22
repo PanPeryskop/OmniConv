@@ -7,7 +7,7 @@ import zipfile
 import fitz
 from PIL import Image
 
-from app.services.pdf_tools import PdfTools
+from app.services.pdf_tools import PdfToolError, PdfTools
 from app.utils.doc_cache import DocumentCache
 
 
@@ -56,6 +56,55 @@ class PdfToolsTest(unittest.TestCase):
         second = make_pdf(self.path('b.pdf'), 3, [[1, 'Summary', 3]])
         with fitz.open(self.run_tool('merge', [first, second], names=['Raport.pdf', 'Dodatek.pdf'])) as doc:
             self.assertEqual(doc.get_toc(), [[1, 'Raport', 1], [2, 'Intro', 1], [3, 'Detail', 2], [1, 'Dodatek', 3], [2, 'Summary', 5]])
+
+    def test_organize_with_a_blank_page_keeps_bookmarks_and_title(self):
+        first = make_pdf(self.path('a.pdf'), 3, [[1, 'Intro', 1], [1, 'Middle', 2], [1, 'End', 3]], title='Raport')
+        pages = [{'src': 0, 'index': 2}, {'blank': True}, {'src': 0, 'index': 0}]
+        with fitz.open(self.run_tool('organize', [first], pages=pages)) as doc:
+            self.assertEqual(doc.page_count, 3)
+            self.assertEqual(sorted(doc.get_toc()), [[1, 'End', 1], [1, 'Intro', 3]])
+            self.assertEqual(doc.metadata['title'], 'Raport')
+
+    def test_organize_joins_bookmarks_of_both_files(self):
+        first = make_pdf(self.path('a.pdf'), 2, [[1, 'A1', 1], [1, 'A2', 2]])
+        second = make_pdf(self.path('b.pdf'), 2, [[1, 'B1', 1], [2, 'B2', 2]])
+        pages = [{'src': 1, 'index': 0}, {'src': 0, 'index': 1}, {'src': 1, 'index': 1}]
+        with fitz.open(self.run_tool('organize', [first, second], pages=pages)) as doc:
+            self.assertEqual({(title, page) for _, title, page in doc.get_toc()}, {('B1', 1), ('A2', 2), ('B2', 3)})
+
+    def test_split_keeps_bookmarks_and_title(self):
+        source = make_pdf(self.path('a.pdf'), 4, [[1, 'Intro', 1], [2, 'Detail', 3], [1, 'End', 4]], title='Raport')
+        with fitz.open(self.run_tool('split', [source], mode='extract', ranges='3-4')) as doc:
+            self.assertEqual(doc.get_toc(), [[1, 'Detail', 1], [1, 'End', 2]])
+            self.assertEqual(doc.metadata['title'], 'Raport')
+
+    def test_cancelled_tool_leaves_no_file(self):
+        tools = PdfTools()
+        source = make_pdf(self.path('a.pdf'), 4)
+        tools.progress_callback = lambda value: tools.cancel() if value > 40 else None
+        with self.assertRaises(PdfToolError):
+            tools.run('split', [source], self.path('cut'), {'mode': 'every'})
+        self.assertEqual([name for name in os.listdir(self.folder) if name.startswith('cut')], [])
+
+    def test_redaction_reaches_everything_that_repeats_the_secret(self):
+        path = self.path('secret.pdf')
+        with fitz.open() as doc:
+            page = doc.new_page()
+            page.insert_text((72, 100), 'Pacjent: Zenon Kowalczyk')
+            page.insert_text((72, 200), 'Zalecenia ogolne')
+            doc.set_toc([[1, 'Karta Zenon Kowalczyk', 1], [1, 'Zalecenia ogolne', 1]])
+            doc.set_metadata({'title': 'Zenon Kowalczyk', 'author': 'Zenon Kowalczyk'})
+            doc.embfile_add('dane.txt', b'Zenon Kowalczyk')
+            doc.save(path)
+        tools = PdfTools()
+        result = tools.run('edit', [path], self.path('clean'), {'ops': [{'type': 'redact', 'page': 0, 'rect': [120, 85, 300, 105]}]})
+        with fitz.open(result) as doc:
+            self.assertNotIn('Kowalczyk', doc[0].get_text())
+            self.assertIn('Zalecenia', doc[0].get_text())
+            self.assertEqual([title for _, title, _ in doc.get_toc()], ['\u2588\u2588\u2588', 'Zalecenia ogolne'])
+            self.assertFalse(doc.metadata['title'] or doc.metadata['author'])
+            self.assertEqual(doc.embfile_count(), 0)
+        self.assertEqual({note['code'] for note in tools.notes}, {'note_redact_metadata', 'note_redact_attachments', 'note_redact_bookmarks'})
 
     def test_changed_metadata_removes_old_xmp(self):
         source = make_pdf(self.path('a.pdf'), title='Old', xmp=True)
