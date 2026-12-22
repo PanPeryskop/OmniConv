@@ -54,7 +54,6 @@ document.addEventListener('DOMContentLoaded', () => {
     let previewIndex = 0;
     let flipped = false;
     let summaryTimer = null;
-    let poll = null;
     let saveTimer = null;
     let deckTimer = null;
     let savedDeck = null;
@@ -320,7 +319,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (data.phase === 'writing') job.startedAt ||= Date.now();
                         collect(data);
                         renderProgress(job, data);
-                        poll = setTimeout(tick, POLL_MS);
+                        setTimeout(tick, POLL_MS);
                         return;
                     }
                     if (data.status === 'completed') resolve(data.result);

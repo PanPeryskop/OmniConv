@@ -13,7 +13,6 @@
 
     function renderDefaults() {
         if (!capabilities) return;
-        const saved = OmniFormats.saved();
         $('defaultFormats').replaceChildren(...OmniFormats.GROUPS.map(group => {
             const row = document.createElement('label');
             row.className = 'settings-row';
