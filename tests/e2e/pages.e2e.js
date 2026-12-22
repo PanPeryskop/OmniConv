@@ -1,5 +1,6 @@
 const { chromium } = require('playwright');
-const { startApp, check } = require('./helpers');
+const path = require('path');
+const { startApp, check, FIXTURES } = require('./helpers');
 
 async function main() {
     const app = await startApp({ port: Number(process.env.E2E_PORT || 5071) });
@@ -88,6 +89,20 @@ async function main() {
         await page.waitForSelector('#errorMessage:not(.hidden)');
         check(/damaged/.test(await page.textContent('#errorText')), 'a damaged PDF is named');
         check(!(await page.isVisible('#tryAgain')) && await page.evaluate(() => document.activeElement.id) === 'errorAnother', 'another file is suggested instead of a retry');
+
+        const phone = await browser.newContext({ locale: 'en-US', viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+        const small = await phone.newPage();
+        await small.goto(`${app.url}/pdf`);
+        await small.setInputFiles('#pdfInput', path.join(FIXTURES, 'pe_test.pdf'));
+        await small.tap('.tool-card[data-tool="organize"]');
+        await small.waitForSelector('#organizeGrid .page-thumb');
+        const outside = await small.$$eval('#organizeGrid .page-thumb', cards => cards.filter(card => {
+            const edge = card.getBoundingClientRect().right;
+            return [...card.querySelectorAll('button')].some(button => button.getBoundingClientRect().right > edge);
+        }).length);
+        check(outside === 0, 'page buttons fit in their tile on a phone');
+        check(await small.isHidden('[data-tool="organize"] .keys-hint'), 'a phone does not show keyboard shortcuts');
+        await phone.close();
 
         const send = () => fetch(`${app.url}/api/capabilities`, { headers: { Origin: 'moz-extension://aaaa' } }).then(answer => answer.status);
         check(await send() === 403, 'an extension waits for permission');

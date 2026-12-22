@@ -216,6 +216,7 @@
 .option-hint { font-size: var(--text-xs); color: var(--text-muted); line-height: 1.5; }
 .option-hint:empty { display: none; }
 .keys-hint { color: var(--text-tertiary); }
+@media (hover: none) { .keys-hint { display: none; } }
 .check-row { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; }
 .check-row input { width: 16px; height: 16px; accent-color: var(--accent-primary); cursor: pointer; }
 .check-row input:disabled + span { opacity: 0.45; }
@@ -484,7 +485,8 @@ body.drag-over::after {
     .tool-panel { padding: var(--space-4); }
     .watermark-layout { grid-template-columns: 1fr; }
     .watermark-preview { position: relative; top: 0; max-width: 200px; margin: 0 auto; width: 100%; }
-    .page-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+    .page-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+    .page-thumb-actions .icon-btn { width: 32px; height: 36px; }
     .pages-input-row { flex-wrap: wrap; }
     .chapter-list { max-height: none; overflow: visible; }
     .chapter-main .text-input, #chapterAddPage { font-size: 16px; }
