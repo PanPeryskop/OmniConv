@@ -224,6 +224,17 @@ class RunTurnTest(DummyTools, unittest.TestCase):
         self.assertIn('proposal_limit', result)
         self.assertEqual(result['proposals'], [p['id'] for p in proposals])
 
+    def test_later_blank_page_depends_on_the_earlier_one(self):
+        def add(ctx, args):
+            page = 5 + len(ctx.working_ops)
+            op = {'type': 'page', 'action': 'insert', 'page': page, 'to': 0}
+            return tools.ToolResult({}, [tools.make_proposal('page', page, 'Insert', [op], {'count': 0, 'last_g': None})])
+
+        tools.register(tools.ToolSpec('add', 'Adds a page.', EMPTY_SCHEMA, add))
+        self.turn([{'tool_calls': [call('add')]}, {'tool_calls': [call('add')]}, {'text': 'Gotowe.'}])
+        first, second = [data for kind, data in self.events if kind == 'proposal']
+        self.assertEqual((first['page'], first['depends_on'], second['page'], second['depends_on']), (5, [], 6, [first['id']]))
+
     def test_tool_error_returns_to_model(self):
         turn, provider = self.turn([{'tool_calls': [call('boom'), call('read_page', page='x'), call('nope'), call('read_page', page='3')]}, {'text': 'Nie udało się.'}])
         statuses = [(d['name'], d['status']) for e, d in self.events if e == 'tool' and d['status'] != 'start']

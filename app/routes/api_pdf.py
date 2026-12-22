@@ -223,7 +223,8 @@ def pdf_edit_ai():
     task = TASKS.create(client_id(), 'ai', file_id)
     TASKS.update(task.id, status='running')
     try:
-        text = pdf_ai.rewrite(str(data.get('text') or ''), data.get('mode'), str(data.get('language') or '')[:40])
+        with pdf_ai.stoppable(lambda: task.cancelled):
+            text = pdf_ai.rewrite(str(data.get('text') or ''), data.get('mode'), str(data.get('language') or '')[:40])
     except pdf_ai.AiError as e:
         task_failed(task, e.code, str(e))
         return ai_error_response(e)
@@ -261,10 +262,12 @@ def pdf_edit_translate():
         cancel_point(task)
         if not pdf_translate.has_glossary(job['input_path'], language):
             TASKS.update(task.id, stage='glossary', progress=0.1)
-        context = pdf_translate.page_context(job['input_path'], page, language)
+        with pdf_ai.stoppable(lambda: task.cancelled):
+            context = pdf_translate.page_context(job['input_path'], page, language)
         cancel_point(task)
         TASKS.update(task.id, stage='translate', progress=0.2, detail={'blocks': len(layout.get('blocks') or []), 'terms': len(context.glossary)})
-        result = pdf_ai.translate_page(layout, page, language, context=context)
+        with pdf_ai.stoppable(lambda: task.cancelled):
+            result = pdf_ai.translate_page(layout, page, language, context=context)
         cancel_point(task)
         TASKS.update(task.id, stage='ops', progress=0.9, detail={'blocks': len(layout.get('blocks') or []), 'ops': len(result)})
     except (TypeError, ValueError):

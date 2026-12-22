@@ -292,6 +292,24 @@ class Wp5Test(unittest.TestCase):
         self.assertNotIn('PL61109010140000071219812874', text)
         self.assertEqual(self.call(ctx, 'redact', query='nothing like this').content['matches'], 0)
 
+    def test_match_limit_counts_only_chosen_pages(self):
+        ctx = self.ctx()
+        with mock.patch.object(pe, 'MAX_MATCHES', 2):
+            found = self.call(ctx, 'search', query='e', pages=[ANNOT_PAGE + 1]).content['matches']
+            partial = self.call(ctx, 'redact', query='e', pages=[ANNOT_PAGE + 1]).content
+        self.assertEqual([match['page'] for match in found], [ANNOT_PAGE + 1] * 2)
+        self.assertTrue(partial['truncated'])
+        self.assertIn('Call redact again', partial['message'])
+
+    def test_stop_ends_model_work_inside_a_tool(self):
+        ctx = self.ctx()
+        with pdf_ai.stoppable(lambda: True), mock.patch.object(pdf_ai, 'status', return_value='ok') as status:
+            result = self.call(ctx, 'translate', pages=[ANNOT_PAGE + 1], language='English')
+            fixed = self.call(ctx, 'proofread', pages=[ANNOT_PAGE + 1])
+        self.assertEqual((result.content['error'], fixed.content['error'], fixed.content['checked']), ('err_cancelled', 'err_cancelled', 0))
+        status.assert_not_called()
+        self.assertIsNone(pdf_ai.STOPPED.get())
+
     def test_translate(self):
         ctx = self.ctx()
         with mock.patch.object(pdf_ai, 'ask', side_effect=fake_translate):

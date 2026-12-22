@@ -173,13 +173,14 @@ def apply_ops(doc, ops, progress=None):
     return {'signature': placement, 'cleaned': cleaned, 'fonts_added': bool(ctx.origins) or any(op.get('type') == 'text' and op.get('runs') for op in ops or [])}
 
 
-def search_document(path, ops, query, kinds, whole_word=False, progress=None):
+def search_document(path, ops, query, kinds, whole_word=False, progress=None, pages=None):
     with fitz.open(path) as doc:
         if doc.needs_pass:
             return [], False
         ctx = EditContext(doc, wait=False)
         order, _rotation, blanks = page_structure(ops, doc.page_count)
         add_blanks(doc, blanks)
+        order = [index for index in order if pages is None or index in pages]
         grouped = group_ops(ops, doc.page_count)
         results = []
         if progress:

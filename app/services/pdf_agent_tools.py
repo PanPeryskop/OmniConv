@@ -340,9 +340,7 @@ def search_matches(ctx, args):
     if not query and not kinds:
         raise ToolError('bad_args', 'Give "query" or "patterns".')
     pages = as_pages(ctx, args.get('pages'))
-    found, _truncated = pdf_editor.search_document(ctx.path, ctx.working_ops, query, kinds)
-    wanted = set(pages)
-    return [m for m in found if m['page'] in wanted]
+    return pdf_editor.search_document(ctx.path, ctx.working_ops, query, kinds, pages=set(pages))
 
 
 def block_at(layout, page, rect):
@@ -434,7 +432,7 @@ def read_page(ctx, args):
     {'query': QUERY, 'patterns': PATTERN_LIST, 'pages': PAGES},
 )
 def search(ctx, args):
-    found = search_matches(ctx, args)
+    found, _truncated = search_matches(ctx, args)
     layouts = {}
     matches = []
     for match in found[:MAX_MATCHES]:
@@ -693,7 +691,7 @@ def highlight(ctx, args):
     else:
         page = as_page(args)
         query = as_text(args, 'query', 200)
-        found = search_matches(ctx, {'query': query, 'pages': [page + 1]})
+        found, _truncated = search_matches(ctx, {'query': query, 'pages': [page + 1]})
         rects = [r for m in found for r in m['rects']]
         text = query
         if not rects:
@@ -736,7 +734,7 @@ def add_note(ctx, args):
     {'query': QUERY, 'patterns': PATTERN_LIST, 'pages': PAGES},
 )
 def redact(ctx, args):
-    found = search_matches(ctx, args)
+    found, truncated = search_matches(ctx, args)
     by_page = {}
     for match in found:
         by_page.setdefault(match['page'], []).append(match)
@@ -753,6 +751,8 @@ def redact(ctx, args):
     content = {'matches': len(found), 'pages': [page + 1 for page in by_page]}
     if not found:
         content['message'] = 'Nothing to redact was found.'
+    elif truncated:
+        content.update(truncated=True, message='There are more matches. Call redact again with the same arguments to cover the rest.')
     return proposed(proposals, **content)
 
 

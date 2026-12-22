@@ -6,6 +6,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from . import pdf_ai
 from .agent_providers import ProviderError, StepStopped, validate_args
 from .editor_tasks import TASKS
 from .pdf_agent_tools import ToolResult, ToolSpec, block_page, tool_specs
@@ -176,6 +177,10 @@ def user_message(text, scope, selection):
             lines.append(f'Selected text: "{trim(selection["text"], SELECTION_CHARS)}"')
     lines.append('The first page is page 1, in this message and in every tool.')
     return '\n'.join(lines)
+
+
+def adds_page(proposal):
+    return any(op.get('type') == 'page' and op.get('action') == 'insert' for op in proposal.get('ops') or [])
 
 
 def message_chars(message):
@@ -363,9 +368,9 @@ class AgentTurn:
             inside = sorted(page + 1 for page in allowed)
             return {'error': 'out_of_scope', 'message': f'Work only on the pages in scope: {", ".join(map(str, inside))}.', 'pages': outside, 'allowed_pages': inside}, []
         tool_ctx = dataclasses.replace(self.ctx, working_ops=list(self.working_ops), emit=self.tool_emitter(call))
-        tool_ctx.should_stop = self.stopped
         try:
-            result = spec.handler(tool_ctx, args)
+            with pdf_ai.stoppable(self.stopped):
+                result = spec.handler(tool_ctx, args)
         except Exception as e:
             return {'error': getattr(e, 'code', None) or 'tool_failed', 'message': str(e) or type(e).__name__}, []
         content = result.content if isinstance(result, ToolResult) else result
@@ -386,7 +391,7 @@ class AgentTurn:
         accepted = []
         for proposal in list(proposals or [])[:room]:
             proposal = dict(proposal)
-            earlier = [p['id'] for p in self.proposals if p.get('page') == proposal.get('page')]
+            earlier = [p['id'] for p in self.proposals if p.get('page') == proposal.get('page') or (adds_page(p) and adds_page(proposal))]
             proposal['depends_on'] = earlier + [d for d in proposal.get('depends_on') or [] if d not in earlier]
             self.proposals.append(proposal)
             self.working_ops.extend(proposal.get('ops') or [])

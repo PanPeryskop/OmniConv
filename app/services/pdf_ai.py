@@ -1,9 +1,12 @@
 import re
 from collections import Counter
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
 from .llm import LLMService
+from .llm_queue import TurnCancelled
 
 MODES = {
     'shorter': 'Rewrite the text so it is noticeably shorter but keeps the meaning.',
@@ -25,6 +28,7 @@ MAX_GLOSSARY_SOURCE = 8000
 MAX_GLOSSARY_TERMS = 40
 MAX_TERM = 80
 RESTYLE_RATIO = 0.5
+STOPPED = ContextVar('stopped', default=None)
 
 
 @dataclass
@@ -49,13 +53,27 @@ def status():
     return service.model_status(LLMService.text_model())
 
 
+@contextmanager
+def stoppable(stopped):
+    token = STOPPED.set(stopped)
+    try:
+        yield
+    finally:
+        STOPPED.reset(token)
+
+
 def ask(system_prompt, text):
+    stopped = STOPPED.get()
+    if stopped and stopped():
+        raise AiError('err_cancelled', 'Cancelled')
     reason = status()
     if reason != 'ok':
         raise AiError(f'err_ai_{reason}', 'The language model is not available')
     payload = {'model': LLMService.text_model(), 'system_prompt': system_prompt, 'input': text, 'temperature': 0.3, 'stream': False}
     try:
-        result = LLMService()._send_request(payload)
+        result = LLMService(stopped=stopped)._send_request(payload)
+    except TurnCancelled as e:
+        raise AiError('err_cancelled', 'Cancelled') from e
     except Exception as e:
         raise AiError('err_ai_failed', str(e)) from e
     content = re.sub(r'^```\w*\n?|\n?```$', '', LLMService.reply_text(result)).strip()
