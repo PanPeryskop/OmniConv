@@ -1,0 +1,197 @@
+import json
+import os
+import tempfile
+import time
+import unittest
+from datetime import datetime
+
+import fitz
+import openpyxl
+
+from app import create_app
+from app.services import file_table, pdf_compare, personal_data
+from tests import other_browser
+from tests.test_anki import FakeModel
+
+LINES = [f'To jest akapit numer {number} opisujący warunki współpracy stron umowy w szczególe {number * 7}.' for number in range(1, 60)]
+
+
+def pdf(folder, name, lines, header=None, per_page=30):
+    path = os.path.join(folder, name)
+    with fitz.open() as doc:
+        for start in range(0, len(lines), per_page):
+            page = doc.new_page()
+            if header:
+                page.insert_text((60, 30), header, fontsize=9)
+            page.insert_text((300, 820), str(start // per_page + 1), fontsize=9)
+            for row, line in enumerate(lines[start:start + per_page]):
+                page.insert_text((60, 90 + row * 22), line, fontsize=10)
+        doc.save(path)
+    return path
+
+
+class CompareTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True))
+
+    def compare(self, before, after, **options):
+        return pdf_compare.compare(pdf(self.folder, 'a.pdf', before, **options), pdf(self.folder, 'b.pdf', after, **options))
+
+    def test_same_files_have_no_changes(self):
+        result = self.compare(LINES, LINES)
+        self.assertEqual((result['changes'], result['same']), ([], 1.0))
+
+    def test_changes_are_named_and_placed(self):
+        after = list(LINES)
+        after[4] = after[4].replace('strony', 'x').replace('numer', 'nr')
+        after.insert(10, 'Termin wynosi 14 dni.')
+        del after[40]
+        result = self.compare(LINES, after)
+        self.assertEqual(result['counts'], {'changed': 1, 'added': 1, 'removed': 1})
+        changed, added, removed = result['changes']
+        self.assertEqual((changed['before'], changed['after']), ('numer', 'nr'))
+        self.assertEqual((added['after'], added['left']), ('Termin wynosi 14 dni.', []))
+        self.assertEqual([place['page'] for place in removed['left']], [1])
+        self.assertTrue(all(0 <= edge <= 1 for edge in added['right'][0]['box']))
+
+    def test_moved_text_is_one_change(self):
+        after = list(LINES)
+        after.insert(50, after.pop(3))
+        self.assertEqual(self.compare(LINES, after)['counts'], {'moved': 1})
+
+    def test_page_numbers_and_running_headers_do_not_count(self):
+        lines = LINES * 3
+        self.assertEqual(self.compare(lines, ['Nowy wstep do umowy.', *lines], header='Umowa 12/2026')['counts'], {'added': 1})
+
+    def test_changed_header_is_shown_once(self):
+        first = pdf(self.folder, 'a.pdf', LINES * 3, header='Umowa 12/2026')
+        second = pdf(self.folder, 'b.pdf', LINES * 3, header='Umowa 15/2026')
+        changes = pdf_compare.compare(first, second)['changes']
+        self.assertEqual([(item['before'], item['after']) for item in changes], [('12/2026', '15/2026')])
+
+    def test_new_picture_is_found(self):
+        paths = [pdf(self.folder, name, LINES[:20]) for name in ('a.pdf', 'b.pdf')]
+        picture = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 80, 80), False)
+        picture.clear_with(40)
+        with fitz.open(paths[1]) as doc:
+            doc[0].insert_image(fitz.Rect(100, 600, 300, 800), pixmap=picture)
+            doc.saveIncr()
+        self.assertEqual(pdf_compare.compare(*paths)['counts'], {'picture_added': 1})
+
+
+class TableTest(unittest.TestCase):
+    def test_numbers_and_dates_are_checked_against_the_file(self):
+        shown = [{'file': 'f.pdf', 'file_id': 'x', 'page': 2, 'unit': 2, 'chapter': '', 'text': 'Do zapłaty: 1 234,50 zł. Data wystawienia: 5.03.2026 r.', 'time': None}]
+        cell = lambda **values: file_table.checked_cell({'value': '', 'kind': 'number', 'unit': '', 'quote': '', 'passage': 1, **values}, shown)
+        good = cell(value='1234.50', unit='PLN', quote='Do zapłaty: 1 234,50 zł')
+        self.assertEqual((good['value'], good['kind'], good['unsure'], good['place']['page']), ('1234.5', 'number', False, 2))
+        self.assertTrue(cell(value='9999', quote='Do zapłaty: 1 234,50 zł')['unsure'])
+        self.assertFalse(cell(value='2026-03-05', kind='date', quote='Data wystawienia: 5.03.2026')['unsure'])
+        self.assertTrue(cell(value='2026-04-06', kind='date', quote='Data wystawienia: 5.03.2026')['unsure'])
+        self.assertTrue(cell(value='Firma', kind='text', quote='Czegoś takiego tu nie ma')['unsure'])
+
+    def test_excel_has_values_places_and_no_formulas(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 't.xlsx')
+            cell = lambda value, kind='text', unit='': {'value': value, 'kind': kind, 'unit': unit, 'quote': f'Cytat {value}', 'place': {'page': 3}, 'unsure': kind == 'text'}
+            rows = [{'file': '=evil.pdf', 'cells': [cell('2026-03-05', 'date'), cell('1234.5', 'number', 'PLN'), cell('=HYPERLINK("http://x")')]}]
+            file_table.write_table(path, ['Data', 'Kwota', '=Sprzedawca'], rows, 'pl')
+            book = openpyxl.load_workbook(path)
+            sheet, sources = book['Tabela'], book['Źródła']
+            self.assertEqual((sheet['B2'].value, sheet['C2'].value), (datetime(2026, 3, 5), 1234.5))
+            self.assertEqual({sheet[name].data_type for name in ('A2', 'D1', 'D2')}, {'s'})
+            self.assertIn('Źródła', sheet['C2'].hyperlink.location or sheet['C2'].hyperlink.target)
+            self.assertEqual([item.value for item in sources[3]], ['=evil.pdf', 2, 'Kwota', 'strona 3', 'Cytat 1234.5'])
+            book.close()
+
+
+class PersonalDataTest(unittest.TestCase):
+    def test_addresses_are_found(self):
+        pattern = personal_data.PATTERNS['address'][0]
+        for text in ('ul. Długa 12/4', 'ul. Jana Pawła II 5a, 00-950 Warszawa', 'al. Niepodległości 124 m. 3', '30-059 Kraków', 'Hauptstraße 12, 10115 Berlin'):
+            self.assertEqual(pattern.search(f'Adres: {text}.').group(0), text)
+        for text in ('Art. 12 ustawy', 'strona 12-345', 'w dniach 10-120'):
+            self.assertIsNone(pattern.search(text))
+
+
+class DocumentRoutesTest(unittest.TestCase):
+    def setUp(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory(prefix='documents_', ignore_cleanup_errors=True))
+        self.folder = folder
+        self.client = create_app().test_client()
+
+    def upload(self, path):
+        with open(path, 'rb') as handle:
+            return self.client.post('/api/upload', data={'file': (handle, os.path.basename(path))}).get_json()['data']['file_id']
+
+    def result(self, answer):
+        body = answer.get_json()
+        self.assertTrue(body['success'], body)
+        for _ in range(600):
+            job = self.client.get(f'/api/anki/jobs/{body["data"]["job_id"]}').get_json()['data']
+            if job['status'] != 'processing':
+                self.assertEqual(job['status'], 'completed', job)
+                return job['result']
+            time.sleep(0.05)
+        self.fail('The job did not finish')
+
+    def test_two_files_are_compared(self):
+        left, right = (self.upload(pdf(self.folder, name, lines)) for name, lines in (('stara.pdf', LINES), ('nowa.pdf', LINES[:-1])))
+        result = self.result(self.client.post('/api/compare', json={'left': left, 'right': right}))
+        self.assertEqual((result['counts'], result['left']['name'], result['right']['file_id']), ({'removed': 1}, 'stara.pdf', right))
+
+    def test_foreign_files_stay_closed(self):
+        file_id = self.upload(pdf(self.folder, 'a.pdf', LINES[:3]))
+        other = other_browser(self.client.application)
+        for path, body in (('/api/compare', {'left': file_id, 'right': file_id}), ('/api/table', {'file_ids': [file_id], 'columns': ['data']}), ('/api/pdf/private', {'file_id': file_id, 'kinds': ['pesel']})):
+            self.assertEqual(other.post(path, json=body).status_code, 404)
+
+    def test_a_table_is_made_from_files(self):
+        files = [self.upload(pdf(self.folder, f'faktura{number}.pdf', ['Sprzedawca: Biuro Nowak', f'Do zaplaty: {number}00,50 zl'])) for number in (1, 2)]
+        answer = lambda number: json.dumps({'rows': [{
+            'c1': {'value': 'Biuro Nowak', 'kind': 'text', 'unit': '', 'quote': 'Sprzedawca: Biuro Nowak', 'passage': 1},
+            'c2': {'value': f'{number}00.50', 'kind': 'number', 'unit': 'PLN', 'quote': f'Do zaplaty: {number}00,50 zl', 'passage': 1},
+        }]})
+        with FakeModel([answer(1), answer(2)]):
+            result = self.result(self.client.post('/api/table', json={'file_ids': files, 'columns': ['sprzedawca', 'kwota']}))
+        self.assertEqual([row['cells'][1]['value'] for row in result['rows']], ['100.5', '200.5'])
+        self.assertEqual({cell['unsure'] for row in result['rows'] for cell in row['cells']}, {False})
+        place = result['rows'][1]['cells'][1]['place']
+        self.assertEqual(self.client.get(f'/api/anki/sources/{place["file_id"]}/place?unit={place["unit"]}&quote=Do zaplaty').status_code, 200)
+        made = self.client.post('/api/table/export', json={'columns': result['columns'], 'rows': result['rows'], 'title': 'Faktury', 'ui_language': 'pl'}).get_json()['data']
+        file = self.client.get(made['download_url'])
+        self.assertEqual(file.status_code, 200)
+        file.close()
+
+    def test_a_table_needs_columns_and_a_model(self):
+        file_id = self.upload(pdf(self.folder, 'a.pdf', LINES[:3]))
+        code = lambda body: self.client.post('/api/table', json=body).get_json()['error']['code']
+        self.assertEqual(code({'file_ids': [file_id], 'columns': []}), 'err_table_columns')
+        self.assertEqual(code({'file_ids': [file_id], 'columns': ['data']}), 'err_anki_llm_offline')
+
+    def test_personal_data_is_found_and_removed_for_good(self):
+        file_id = self.upload(pdf(self.folder, 'umowa.pdf', ['Jan Kowalski, PESEL 44051401359', 'tel. 601 202 303', 'Podpis: Jana Kowalskiego', 'Tajny Projekt']))
+        names = json.dumps({'items': [{'text': 'Jan Kowalski', 'kind': 'person'}, {'text': 'Jana Kowalskiego', 'kind': 'person'}, {'text': 'Wymyslony Czlowiek', 'kind': 'person'}]})
+        with FakeModel([names]):
+            result = self.result(self.client.post('/api/pdf/private', json={'file_id': file_id, 'kinds': ['pesel', 'phone'], 'words': ['tajny projekt'], 'names': True}))
+        self.assertEqual(sorted(match['kind'] for match in result['matches']), ['person', 'person', 'pesel', 'phone', 'word'])
+        ops = [{'type': 'redact', 'page': match['page'], 'rects': match['rects']} for match in result['matches']]
+        started = self.client.post('/api/pdf/process', json={'tool': 'edit', 'file_id': result['file_id'], 'options': {'ops': ops}}).get_json()['data']
+        for _ in range(200):
+            state = self.client.get(f'/api/status/{started["job_id"]}').get_json()['data']
+            if state['status'] != 'processing':
+                break
+            time.sleep(0.05)
+        answer = self.client.get(f'/api/jobs/{started["job_id"]}/download')
+        with fitz.open(stream=answer.data, filetype='pdf') as doc:
+            text = doc[0].get_text()
+        answer.close()
+        for secret in ('Kowalsk', '44051401359', '601', 'Tajny'):
+            self.assertNotIn(secret, text)
+        self.assertIn('Podpis', text)
+
+    def test_missing_model_still_finds_numbers(self):
+        file_id = self.upload(pdf(self.folder, 'umowa.pdf', ['PESEL 44051401359']))
+        result = self.result(self.client.post('/api/pdf/private', json={'file_id': file_id, 'kinds': ['pesel'], 'names': True}))
+        self.assertEqual((len(result['matches']), result['problem']), (1, 'err_anki_llm_offline'))
+        self.assertEqual(self.client.post('/api/pdf/private', json={'file_id': file_id}).get_json()['error']['code'], 'err_private_nothing')

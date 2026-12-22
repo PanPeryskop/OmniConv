@@ -3,6 +3,8 @@ import re
 import fitz
 
 MAX_MATCHES = 2000
+AROUND = 40
+PLAIN_SIGNS = str.maketrans({'\u00a0': ' ', '\u202f': ' ', '\u2009': ' ', '\u2007': ' ', '\u00ad': '-', '\u2010': '-', '\u2011': '-', '\u2013': '-'})
 
 
 def digits(value):
@@ -67,6 +69,12 @@ def valid_id_card(value):
     return sum(a * b for a, b in zip(values, weights, strict=True)) % 10 == 0
 
 
+CAPITAL = r'[A-ZĄĆĘŁŃÓŚŹŻÄÖÜÁÉÍÑÚ]'
+HOUSE = r'\d{1,4}[a-zA-Z]?(?:\s?(?:/|m\.|lok\.)\s?\d{1,4}[a-zA-Z]?)?'
+STREET = rf'(?:\b(?:ul|al|pl|os)\.|\b(?:ulica|aleja|aleje|plac|osiedle|Ulica|Aleja|Aleje|Plac|Osiedle|Calle|Avenida|C/))\s*(?:[\w.-]+\s+){{0,4}}?[\w.-]+,?\s+{HOUSE}'
+TOWN = rf'\b\d{{2}}-\d{{3}}\s+{CAPITAL}[\w-]+(?:[ -]{CAPITAL}[\w-]+){{0,2}}'
+ADDRESS_RE = re.compile(rf'{STREET}(?:,?\s+{TOWN})?|{TOWN}(?:,\s+{STREET})?|\b{CAPITAL}[\w-]*(?:stra(?:ß|ss)e|str\.)\s+\d{{1,4}}[a-z]?(?:,?\s+\d{{5}}\s+{CAPITAL}[\w-]+)?')
+
 PATTERNS = {
     'pesel': (re.compile(r'(?<!\d)\d{11}(?!\d)'), valid_pesel),
     'nip': (re.compile(r'(?<![\d-])(?:PL ?)?\d{3}[- ]?\d{3}[- ]?\d{2}[- ]?\d{2}(?![\d-])'), valid_nip),
@@ -74,6 +82,7 @@ PATTERNS = {
     'iban': (re.compile(r'\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b'), valid_iban),
     'card': (re.compile(r'(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)'), valid_card),
     'id_card': (re.compile(r'\b[A-Z]{3} ?\d{6}\b'), valid_id_card),
+    'address': (ADDRESS_RE, None),
     'email': (re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+'), None),
     'date': (re.compile(r'\b(?:\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2})|\d{4}-\d{2}-\d{2})\b'), None),
     'phone': (re.compile(r'(?<![\w+])(?:\+\d{1,3}[ .-]?)?(?:\(?\d{2,4}\)?[ .-]?){2,4}\d{2,4}(?!\w)'), lambda v: 9 <= len(digits(v)) <= 15),
@@ -94,7 +103,7 @@ def page_chars(page):
             boxes.append(None)
         text.append('\n')
         boxes.append(None)
-    return ''.join(text), boxes
+    return ''.join(text).translate(PLAIN_SIGNS), boxes
 
 
 def match_rects(boxes, start, end):
@@ -112,17 +121,18 @@ def match_rects(boxes, start, end):
 
 
 def query_pattern(query, whole_word):
-    escaped = re.escape(query.strip())
+    escaped = re.escape(query.strip().translate(PLAIN_SIGNS))
     escaped = re.sub(r'(\\ )+', r'\\s+', escaped)
     return re.compile(rf'(?<!\w){escaped}(?!\w)' if whole_word else escaped, re.IGNORECASE)
 
 
-def search_page(page, query='', kinds=(), whole_word=False):
+def search_page(page, query='', kinds=(), whole_word=False, phrases=()):
     text, boxes = page_chars(page)
     searches = []
     if query and query.strip():
         searches.append(('text', query_pattern(query, whole_word), None))
     searches += [(kind, *PATTERNS[kind]) for kind in PATTERNS if kind in kinds]
+    searches += [(kind, query_pattern(phrase, True), None) for kind, phrase in phrases]
     found, taken = [], []
     for kind, pattern, check in searches:
         for match in pattern.finditer(text):
@@ -135,5 +145,5 @@ def search_page(page, query='', kinds=(), whole_word=False):
             rects = match_rects(boxes, *span)
             if rects:
                 taken.append(span)
-                found.append({'kind': kind, 'text': value, 'rects': rects})
+                found.append({'kind': kind, 'text': value, 'rects': rects, 'around': [text[max(0, span[0] - AROUND):span[0]], text[span[1]:span[1] + AROUND]]})
     return found
