@@ -1,5 +1,6 @@
 import ctypes
 import hashlib
+import http.client
 import json
 import logging
 import os
@@ -72,6 +73,8 @@ TEXTS = {
         'wait': 'OmniConv jeszcze się uruchamia. Otworzę przeglądarkę, gdy będzie gotowy.',
         'autostart_failed': 'Nie udało się zmienić autostartu.',
         'server_failed': 'Serwer nie wystartował. Szczegóły w logach.',
+        'jobs_running': 'Trwające zadania: {count}. Jeśli teraz zamkniesz OmniConv, zostaną przerwane. Zamknąć?',
+        'port_taken': 'Port {port} zajmuje inny program, więc OmniConv nie może wystartować. Zamknij ten program albo ustaw inny port w pliku .env, na przykład OMNICONV_PORT=5050.',
     },
     'en': {
         'starting': 'starting…',
@@ -98,6 +101,8 @@ TEXTS = {
         'wait': 'OmniConv is still starting. The browser will open when it is ready.',
         'autostart_failed': 'Could not change the autostart setting.',
         'server_failed': 'The server did not start. See the logs for details.',
+        'jobs_running': 'Jobs in progress: {count}. Closing OmniConv now will stop them. Close it?',
+        'port_taken': 'Another program uses port {port}, so OmniConv cannot start. Close that program or set another port in the .env file, for example OMNICONV_PORT=5050.',
     },
     'de': {
         'starting': 'wird gestartet…',
@@ -124,6 +129,8 @@ TEXTS = {
         'wait': 'OmniConv startet noch. Der Browser öffnet sich, sobald es bereit ist.',
         'autostart_failed': 'Der Autostart konnte nicht geändert werden.',
         'server_failed': 'Der Server ist nicht gestartet. Einzelheiten stehen im Protokoll.',
+        'jobs_running': 'Laufende Aufgaben: {count}. Wenn du OmniConv jetzt schließt, werden sie abgebrochen. Schließen?',
+        'port_taken': 'Port {port} wird von einem anderen Programm benutzt, deshalb kann OmniConv nicht starten. Schließe das Programm oder stelle in der Datei .env einen anderen Port ein, zum Beispiel OMNICONV_PORT=5050.',
     },
 }
 
@@ -214,6 +221,22 @@ def port_in_use(port=PORT):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.settimeout(0.5)
         return s.connect_ex(('127.0.0.1', port)) == 0
+
+
+def is_omniconv(port=PORT):
+    try:
+        with urllib.request.urlopen(f'http://127.0.0.1:{port}/static/manifest.json', timeout=5) as response:
+            return json.load(response).get('name') == 'OmniConv'
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        return False
+
+
+def show_message(text, question=False):
+    if not IS_WINDOWS:
+        print(text, flush=True)
+        return True
+    kind = 0x4 | 0x20 | 0x100 if question else 0x30
+    return ctypes.windll.user32.MessageBoxW(None, text, 'OmniConv', kind | 0x10000 | 0x40000) in (1, 6)
 
 
 def wait_until(predicate, timeout, interval=0.3):
@@ -593,15 +616,31 @@ class TrayApp:
             self.notify(tr('autostart_failed'))
         self.icon.update_menu()
 
+    def may_close(self):
+        if not self.app:
+            return True
+        from app.services.shutdown import active_jobs, stop_jobs
+        count = len(active_jobs())
+        if count and not show_message(tr('jobs_running', count=count), question=True):
+            return False
+        stop_jobs()
+        return True
+
     def restart(self):
+        if not self.may_close():
+            return
         if FROZEN:
             cmd = [sys.executable, '--wait-port', '--no-browser']
         else:
             cmd = [sys.executable, os.path.abspath(__file__), '--wait-port', '--no-browser']
         subprocess.Popen(cmd, cwd=APP_DIR, env=START_ENV, creationflags=CREATE_NO_WINDOW if IS_WINDOWS else 0, close_fds=True)
-        self.quit()
+        self.close()
 
     def quit(self):
+        if self.may_close():
+            self.close()
+
+    def close(self):
         try:
             self.icon.visible = False
             self.icon.stop()
@@ -682,6 +721,10 @@ def main():
         if '--wait-port' in ARGS:
             wait_until(lambda: not port_in_use(), timeout=20)
         if port_in_use():
+            if not is_omniconv():
+                logging.error('Port %s is used by another program', PORT)
+                show_message(tr('port_taken', port=PORT))
+                sys.exit(1)
             logging.info('OmniConv is already running on port %s', PORT)
             if OPEN_BROWSER:
                 open_url()
