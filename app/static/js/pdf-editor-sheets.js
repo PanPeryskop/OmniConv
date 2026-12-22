@@ -99,19 +99,29 @@ const PdfEditorSheets = host => {
 
     async function translateDocument() {
         if (host.s.translation) return;
+        host.finishText(true);
         const session = host.s;
         const language = languageName(host.s.ai.language, 'en');
         const pages = host.s.translateScope === 'page' ? [host.s.current] : host.s.order.slice();
         const page = pages.length === 1 ? pageNumber(pages[0]) : null;
-        const run = host.s.translation = { done: 0, total: pages.length, stopped: false, page };
-        const task = coreTask('translate', pages.length, () => { run.stopped = true; }, { pages, page });
+        const run = host.s.translation = {
+            done: 0, total: pages.length, stopped: false, page,
+            stop() {
+                run.stopped = true;
+                task.stop();
+            }
+        };
+        const task = coreTask('translate', pages.length, () => run.stop(), { pages, page });
+        const seen = new Map();
         const result = [];
         let failed = false;
         renderSheet();
         for (const id of pages) {
             if (run.stopped || host.s !== session) break;
+            seen.set(id, host.s.pages[id].rev);
             const { body } = await postJson('/api/pdf/edit/translate', { file_id: host.s.fileId, ops: host.s.ops, page: id, language }).catch(() => ({ body: {} }));
             if (host.s !== session) return task.end('cancelled');
+            if (!body.success && run.stopped) break;
             if (!body.success) {
                 Toast.error(errorText(body, 'err_ai_failed'));
                 failed = true;
@@ -125,10 +135,13 @@ const PdfEditorSheets = host => {
         if (host.s !== session) return task.end('cancelled');
         task.end(failed ? 'failed' : run.stopped ? 'cancelled' : 'done');
         host.s.translation = null;
-        if (result.length) {
-            pushOps(result);
+        const ready = result.filter(op => host.s.pages[op.page].rev === seen.get(op.page));
+        const changed = [...new Set(result.filter(op => !ready.includes(op)).map(op => op.page))];
+        if (ready.length) {
+            pushOps(ready);
             Toast.success(page ? t('pe_translate_done_page', { page }) : t('pe_translate_done'));
         }
+        if (changed.length) Toast.info(t('pe_translate_skipped', { pages: changed.map(pageNumber).join(', ') }));
         if (host.s.sheet === 'translate') closeSheet();
     }
 
@@ -238,7 +251,7 @@ const PdfEditorSheets = host => {
         }
         if (action !== 'use') return;
         const url = signatureResult();
-        if (!url) return;
+        if (!url) return Toast.info(t('pe_sig_missing'));
         const item = g.keep ? PdfSign.add(url) : null;
         host.s.place = { key: item ? `sig:${item.id}` : 'sig:once', url };
         g.image = null;
@@ -296,6 +309,7 @@ const PdfEditorSheets = host => {
         if (input) f.query = input.value;
         if (!f.query.trim() && !f.kinds.size) return;
         const session = host.s;
+        const version = f.version;
         f.busy = true;
         renderSheet();
         const task = coreTask('search', null);
@@ -306,6 +320,7 @@ const PdfEditorSheets = host => {
         task.end(body.success ? 'done' : cancelled ? 'cancelled' : 'failed');
         if (host.s !== session) return;
         f.busy = false;
+        if (version !== f.version) return runSearch();
         if (!body.success) {
             f.matches = null;
             if (!cancelled) Toast.error(errorText(body, 'err_connection'));
@@ -401,7 +416,7 @@ const PdfEditorSheets = host => {
         const translateAction = e.target.closest('button[data-translate]')?.dataset.translate;
         if (translateAction === 'run') return translateDocument();
         if (translateAction === 'stop' && host.s.translation) {
-            host.s.translation.stopped = true;
+            host.s.translation.stop();
             return;
         }
         const signAction = e.target.closest('[data-sign]');

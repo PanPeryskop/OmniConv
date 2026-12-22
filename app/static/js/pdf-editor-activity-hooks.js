@@ -102,12 +102,18 @@ const PdfActivityHooks = (() => {
     function cancel(entry) {
         entry.stopping = true;
         if (entry.cancellable) bridge.cancelTask(entry.coreId);
-        if (entry.kind === 'search' && entry.server) postCancel(entry.server);
+        stopServer(entry);
+    }
+
+    function stopServer(entry) {
+        if (!entry.stopping || !entry.server || entry.stopped === entry.server) return;
+        entry.stopped = entry.server;
+        postCancel(entry.server);
     }
 
     function start(event) {
         const entry = {
-            kind: event.kind, coreId: event.id, started: Date.now(), cancellable: !!event.cancellable, server: null, stopping: false,
+            kind: event.kind, coreId: event.id, started: Date.now(), cancellable: !!event.cancellable, server: null, stopped: null, stopping: false,
             pages: Array.isArray(event.pages) ? event.pages : null, page: event.kind === 'translate' && event.page ? event.page : null
         };
         const options = { titleKey: entry.page ? 'pe_act_translate_page' : TITLES[event.kind], title: entryTitle(entry, {}), total: event.total ?? null };
@@ -129,6 +135,10 @@ const PdfActivityHooks = (() => {
         const entry = entries.get(event.id) || (event.status === 'running' ? start(event) : null);
         if (!entry) return;
         if (event.status !== 'running') return finish(entry, event.status);
+        if (event.stopping) {
+            entry.stopping = true;
+            stopServer(entry);
+        }
         if (entry.handle.cancelled() && !entry.stopping) cancel(entry);
         entry.handle.update(coreFields(entry, event));
     }
@@ -143,6 +153,7 @@ const PdfActivityHooks = (() => {
         const entry = linked(task);
         if (!entry) return;
         entry.server = task.id;
+        stopServer(entry);
         const fields = { server_id: task.id, stage: task.stage || null, stageLabel: stageLabel(task.stage) };
         if (entry.kind === 'search' && task.detail?.total) {
             Object.assign(fields, { progress: task.progress, detail: { ...task.detail }, title: title('search', task.detail) });

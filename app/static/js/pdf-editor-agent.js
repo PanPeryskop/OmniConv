@@ -228,9 +228,27 @@ const PdfAgent = (() => {
         return chain;
     }
 
+    function addsPage(p) {
+        return p.ops.some(op => op.type === 'page' && op.action === 'insert');
+    }
+
+    function addedPages() {
+        if (!pageCache.has('added')) pageCache.set('added', bridge.ops().filter(op => op.type === 'page' && op.action === 'insert').length);
+        return pageCache.get('added');
+    }
+
+    function hasPage(p, session, before) {
+        if (addsPage(p)) {
+            const earlier = new Set([...openDependencies(p), ...before].filter(q => q !== p && addsPage(q)));
+            return p.page === session.base + addedPages() + earlier.size;
+        }
+        const source = openDependencies(p).find(q => addsPage(q) && q.page === p.page);
+        return source ? hasPage(source, session, before.filter(q => q.seq < source.seq)) : session.order.includes(p.page);
+    }
+
     function fresh(p, before = []) {
         const session = bridge.session();
-        if (!session || !p.ops.length || !session.order.includes(p.page)) return false;
+        if (!session || !p.ops.length || !hasPage(p, session, before)) return false;
         const chain = chainOf(p);
         if (before.some(q => q.page === p.page && !chain.has(q.id))) return false;
         if (!p.base || typeof p.base.count !== 'number') return true;
@@ -822,7 +840,7 @@ const PdfAgent = (() => {
             if (typeof PdfProgress !== 'undefined' && data.task_id) PdfProgress.track(data.task_id);
         } else if (type === 'queue') {
             run.queued = Boolean(data.waiting);
-            const typing = el.log.querySelector('[data-key="typing"]');
+            const typing = el?.log.querySelector('[data-key="typing"]');
             if (typing) typing.outerHTML = typingHtml();
         } else if (type === 'delta') {
             if (!data.text) return;

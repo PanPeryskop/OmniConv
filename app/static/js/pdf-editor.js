@@ -47,6 +47,8 @@ const PdfEditor = (() => {
         mono: "Consolas, 'Courier New', monospace"
     };
     const KEEPALIVE_MS = 4 * 60 * 1000;
+    const RETRY_MS = 5000;
+    const MOVES_TEXT = ['text', 'ocr', 'page'];
     const PATTERN_KINDS = ['pesel', 'nip', 'regon', 'iban', 'card', 'id_card', 'email', 'phone', 'date'];
     const SANITIZE_KEYS = ['metadata', 'attachments', 'javascript', 'comments', 'links', 'hidden_text', 'fields'];
     const SANITIZE_DEFAULTS = ['metadata', 'attachments', 'javascript'];
@@ -113,7 +115,8 @@ const PdfEditor = (() => {
 
     function postJson(url, body) {
         return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-            .then(async res => ({ status: res.status, body: await res.json().catch(() => ({})) }));
+            .then(async res => ({ status: res.status, body: await res.json().catch(() => ({})) }))
+            .catch(() => ({ status: 0, body: { error: { code: 'err_connection' } } }));
     }
 
     function markHiddenTools() {
@@ -220,7 +223,7 @@ const PdfEditor = (() => {
             drag: null, gesture: null, reselect: null, imageTarget: null, note: null, fonts: {}, onSave,
             banner: null, dismissed: new WeakSet(), digest: null, draftTimer: 0, keepalive: 0, restoring: false,
             group: 0, nudge: null, clipboard: null, pasteCount: 0, current: 0, suppressClick: false, sheet: null,
-            find: { query: '', whole: false, kinds: new Set(), matches: null, off: new Set(), truncated: false, busy: false },
+            find: { query: '', whole: false, kinds: new Set(), matches: null, off: new Set(), truncated: false, busy: false, version: 0 }, loadError: null,
             scans: new Set(), scansDismissed: new Set(), translateScope: 'document', ai: { status: null, busy: false, result: null, language: defaultLanguage() },
             translation: null, place: null, sign: { tab: 'draw', color: INK[0], font: 0, name: '', image: null, keep: true, pad: null },
             opts: { ink: INK[1], mark: MARKS[0], width: WIDTHS[1], markup: 'highlight', shape: 'rect', textColor: INK[0], textSize: 12 }
@@ -236,8 +239,8 @@ const PdfEditor = (() => {
         const session = s;
         try {
             const { body } = await postJson('/api/pdf/edit/pages', { file_id: s.fileId });
-            if (!body.success) throw new Error(errorText(body, 'pdf_err_failed'));
             if (s !== session) return;
+            if (!body.success) throw new Error(errorText(body, 'pdf_err_failed'));
             s.digest = body.data.digest;
             s.scans = new Set(body.data.scans || []);
             buildPages(body.data.pages);
@@ -294,10 +297,12 @@ const PdfEditor = (() => {
             else missing++;
         }
         if (s !== session) return;
+        const last = Math.max(0, ...ops.map(op => op.g || 0));
+        s.ops.forEach(op => { op.g += last; });
         s.restoring = false;
-        s.ops = ops;
+        s.ops = [...ops, ...s.ops];
         s.redo = [];
-        s.group = Math.max(0, ...ops.map(op => op.g || 0));
+        s.group += last;
         applyStructure();
         contentPages(ops).forEach(touch);
         updateHistory();
@@ -413,7 +418,7 @@ const PdfEditor = (() => {
 
     async function signAndSave(button) {
         const file = els.sheet.querySelector('[data-cert="file"]').files[0];
-        if (!file) return;
+        if (!file) return Toast.info(t('pe_cert_missing'));
         const form = new FormData();
         form.append('file', file);
         form.append('password', els.sheet.querySelector('[data-cert="password"]').value);
@@ -424,6 +429,7 @@ const PdfEditor = (() => {
         button.disabled = false;
         if (!body.success) return Toast.error(errorText(body, 'err_cert_invalid'));
         const op = digitalOp();
+        if (!op) return closeSheet();
         op.reason = els.sheet.querySelector('[data-cert="reason"]').value.trim();
         op.location = els.sheet.querySelector('[data-cert="location"]').value.trim();
         closeSheet();
@@ -436,7 +442,7 @@ const PdfEditor = (() => {
         el.dataset.page = i;
         el.innerHTML = `<img class="pe-img" alt=""><div class="pe-layer"></div><svg class="pe-live" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"></svg><span class="pe-spinner"></span>`;
         els.pages.appendChild(el);
-        return { i, w, h, el, img: el.querySelector('.pe-img'), layer: el.querySelector('.pe-layer'), svg: el.querySelector('.pe-live'), data: null, rev: 0, loadedRev: -1, loadedWidth: 0, token: 0, visible: false };
+        return { i, w, h, failed: null, el, img: el.querySelector('.pe-img'), layer: el.querySelector('.pe-layer'), svg: el.querySelector('.pe-live'), data: null, rev: 0, loadedRev: -1, loadedWidth: 0, token: 0, visible: false };
     }
 
     function syncReOcr(page) {
@@ -553,8 +559,9 @@ const PdfEditor = (() => {
         const fresh = page.data && page.loadedRev === page.rev && 'ocr_able' in page.data;
         const layout = fresh ? page.data : await pageLayout(id);
         if (s !== session) return;
-        if (layout?.ocr_pending) return Toast.info(t('pe_scan_wait'));
-        if (!layout?.ocr_able) {
+        if (!layout) return Toast.error(t('err_connection'));
+        if (layout.ocr_pending) return Toast.info(t('pe_scan_wait'));
+        if (!layout.ocr_able) {
             Toast.info(t('pe_reocr_unavailable'));
             renderThumbs();
             return;
@@ -615,6 +622,7 @@ const PdfEditor = (() => {
         page.img.removeAttribute('src');
         page.el.classList.remove('loading');
         page.inflight = null;
+        page.failed = null;
         page.token++;
         page.loadedWidth = 0;
         page.loadedRev = -1;
@@ -659,6 +667,7 @@ const PdfEditor = (() => {
     }
 
     function ensure(page) {
+        if (page.failed === page.rev) return;
         const need = neededWidth(page) * 0.85;
         if (page.inflight && page.inflight.rev === page.rev && page.inflight.width >= need) return;
         if (page.loadedRev !== page.rev || page.loadedWidth < need) request(page);
@@ -671,21 +680,11 @@ const PdfEditor = (() => {
         const sent = opsFor(page.i);
         page.inflight = { rev, width };
         page.el.classList.add('loading');
-        let result;
-        try {
-            result = await postJson('/api/pdf/edit/page', { file_id: s.fileId, page: page.i, ops: sent, width });
-        } catch (err) {
-            result = { status: 0, body: {} };
-        }
+        const { status, body } = await postJson('/api/pdf/edit/page', { file_id: s.fileId, page: page.i, ops: sent, width });
         if (!s || token !== page.token) return;
         page.inflight = null;
-        const { status, body } = result;
-        if (!body.success) {
-            page.el.classList.remove('loading');
-            if (status === 404) Toast.error(t('pdf_expired'));
-            else Toast.error(errorText(body, 'err_connection'));
-            return;
-        }
+        if (!body.success) return onPageError(page, status, body);
+        s.loadError = null;
         const data = body.data;
         if (data.ocr_pending) {
             setTimeout(() => {
@@ -716,6 +715,22 @@ const PdfEditor = (() => {
             const op = sent[Number(i)];
             if (op && !op.fit && !s.dismissed.has(op) && s.ops.includes(op)) offerFit(op);
         });
+    }
+
+    function onPageError(page, status, body) {
+        const session = s;
+        const rev = page.rev;
+        const message = status === 404 ? t('pdf_expired') : errorText(body, 'err_connection');
+        page.el.classList.remove('loading');
+        page.failed = rev;
+        if (s.loadError !== message) Toast.error(message);
+        s.loadError = message;
+        if (status && status < 500) return;
+        setTimeout(() => {
+            if (s !== session || page.failed !== rev) return;
+            page.failed = null;
+            if (page.visible) ensure(page);
+        }, RETRY_MS);
     }
 
     function offerOcr(page) {
@@ -783,6 +798,17 @@ const PdfEditor = (() => {
         if (page.visible) ensure(page);
     }
 
+    function forgetMatches(ops) {
+        const f = s.find;
+        if (!ops.some(op => MOVES_TEXT.includes(op.type))) return;
+        f.version++;
+        if (!f.matches) return;
+        f.query = els.sheet.querySelector('[data-find="query"]')?.value ?? f.query;
+        f.matches = null;
+        s.pages.forEach(renderHits);
+        renderSheet();
+    }
+
     function pushOps(ops) {
         if (!ops.length) return;
         const g = ++s.group;
@@ -791,6 +817,7 @@ const PdfEditor = (() => {
             s.ops.push(op);
         });
         s.redo = [];
+        forgetMatches(ops);
         if (ops.some(op => op.type === 'page')) applyStructure();
         contentPages(ops).forEach(touch);
         updateHistory();
@@ -814,6 +841,7 @@ const PdfEditor = (() => {
         const group = takeGroup(s.ops);
         if (!group.length) return;
         s.redo.push(group);
+        forgetMatches(group);
         clearSelection();
         if (group.some(op => op.type === 'page')) applyStructure();
         contentPages(group).forEach(touch);
@@ -826,6 +854,7 @@ const PdfEditor = (() => {
         const group = s.redo.pop();
         if (!group) return;
         s.ops.push(...group);
+        forgetMatches(group);
         clearSelection();
         if (group.some(op => op.type === 'page')) applyStructure();
         contentPages(group).forEach(touch);
@@ -1061,7 +1090,7 @@ const PdfEditor = (() => {
             case 'done': finishText(true); return;
             case 'replace-image': {
                 const { page, items } = s.selection;
-                s.imageTarget = { replace: { page, index: items[0].index } };
+                s.imageTarget = { replace: { page, image: page.data.images[items[0].index] } };
                 els.imageInput.click();
                 return;
             }
@@ -1092,7 +1121,7 @@ const PdfEditor = (() => {
 
     function closeSheet() {
         if (!s) return;
-        if (s.translation) s.translation.stopped = true;
+        s.translation?.stop();
         s.ai.result = null;
         const wasFind = s.sheet === 'find';
         s.sheet = null;
@@ -1199,15 +1228,15 @@ const PdfEditor = (() => {
     async function onImagePicked() {
         const file = els.imageInput.files[0];
         els.imageInput.value = '';
+        const session = s;
         const target = s?.imageTarget;
         s && (s.imageTarget = null);
         if (!file || !target) return;
         try {
             const [fileId, size] = await Promise.all([uploadImage(file), imageSize(file)]);
-            if (!s) return;
+            if (s !== session) return;
             if (target.replace) {
-                const { page, index } = target.replace;
-                const image = page.data.images[index];
+                const { page, image } = target.replace;
                 const rect = fitInto(image.bbox, size);
                 s.reselect = { page: page.i, items: [{ kind: 'image', rect }] };
                 clearSelection();
@@ -1240,9 +1269,8 @@ const PdfEditor = (() => {
     async function uploadImage(file) {
         const form = new FormData();
         form.append('file', file);
-        const res = await fetch('/api/upload', { method: 'POST', body: form });
-        const body = await res.json().catch(() => ({}));
-        if (!body.success) throw new Error(body.error?.message || t('err_upload_failed'));
+        const body = await fetch('/api/upload', { method: 'POST', body: form }).then(res => res.json()).catch(() => ({}));
+        if (!body.success) throw new Error(errorText(body, 'err_upload_failed'));
         PdfDrafts.putImage(body.data.file_id, file);
         return body.data.file_id;
     }
@@ -1375,6 +1403,9 @@ const PdfEditor = (() => {
             step(done) {
                 task.done = done;
                 emit('task', { ...task, cancellable: !!cancel });
+            },
+            stop() {
+                if (task.status === 'running') emit('task', { ...task, cancellable: !!cancel, stopping: true });
             },
             end(status = 'done') {
                 if (task.status !== 'running') return;
