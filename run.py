@@ -132,18 +132,46 @@ TEXTS = {
         'jobs_running': 'Laufende Aufgaben: {count}. Wenn du OmniConv jetzt schließt, werden sie abgebrochen. Schließen?',
         'port_taken': 'Port {port} wird von einem anderen Programm benutzt, deshalb kann OmniConv nicht starten. Schließe das Programm oder stelle in der Datei .env einen anderen Port ein, zum Beispiel OMNICONV_PORT=5050.',
     },
+    'es': {
+        'starting': 'iniciando…',
+        'updating': 'actualizando yt-dlp…',
+        'running': 'en marcha',
+        'ytdlp': 'yt-dlp {version}',
+        'ytdlp_updated': 'yt-dlp se ha actualizado a {version}.',
+        'ytdlp_ready': 'yt-dlp {version} está descargado y se instalará en el próximo inicio.',
+        'error': 'error del servidor',
+        'status': 'OmniConv: {state}',
+        'open': 'Abrir OmniConv',
+        'youtube': 'Descargar vídeo',
+        'pdf': 'Herramientas PDF',
+        'outputs': 'Carpeta de resultados',
+        'copy_lan': 'Copiar la dirección para el teléfono (código: {code})',
+        'autostart': 'Iniciar con Windows',
+        'logs': 'Mostrar los registros',
+        'restart': 'Reiniciar',
+        'quit': 'Salir',
+        'tip_starting': 'OmniConv: iniciando…',
+        'tip_running': 'OmniConv está en marcha: {url}\nHaz clic para abrirlo',
+        'tip_error': 'OmniConv: error del servidor, consulta los registros',
+        'copied': 'Se ha copiado {url}',
+        'wait': 'OmniConv todavía se está iniciando. El navegador se abrirá cuando esté listo.',
+        'autostart_failed': 'No se ha podido cambiar el inicio automático.',
+        'server_failed': 'El servidor no se ha iniciado. Los detalles están en los registros.',
+        'jobs_running': 'Tareas en curso: {count}. Si cierras OmniConv ahora, se detendrán. ¿Cerrarlo?',
+        'port_taken': 'Otro programa usa el puerto {port}, así que OmniConv no puede iniciarse. Cierra ese programa o indica otro puerto en el archivo .env, por ejemplo OMNICONV_PORT=5050.',
+    },
 }
 
 
 def detect_language():
     if IS_WINDOWS:
         try:
-            return {0x15: 'pl', 0x07: 'de'}.get(ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF, 'en')
+            return {0x15: 'pl', 0x07: 'de', 0x0A: 'es'}.get(ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF, 'en')
         except Exception:
             return 'en'
     import locale
     name = (locale.getlocale()[0] or '').lower()
-    return next((language for language in ('pl', 'de') if name.startswith(language)), 'en')
+    return next((language for language in ('pl', 'de', 'es') if name.startswith(language)), 'en')
 
 
 LANG = detect_language()

@@ -48,6 +48,7 @@ ShowLanguageDialog=auto
 Name: "pl"; MessagesFile: "compiler:Languages\Polish.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [CustomMessages]
 pl.GroupApp=Aplikacja:
@@ -164,6 +165,44 @@ de.SetupWarn=OmniConv ist bereit, aber das hat nicht geklappt: %1.%n%nEinzelheit
 de.RepairShortcut=OmniConv reparieren
 de.RunFirefox=OmniConv-Erweiterung in Firefox installieren
 de.AskDeleteData=Auch deine OmniConv-Daten löschen (Verlauf, Ergebnisse und Einstellungen)?%n%nLM Studio und die geladenen Modelle bleiben.
+es.GroupApp=Aplicación:
+es.GroupAi=IA en LM Studio:
+es.TaskGpu=OCR rápido con la tarjeta NVIDIA (unos 3 GB más)
+es.TaskFfmpeg=FFmpeg para audio y vídeo
+es.TaskLmStudio=Instalar LM Studio
+es.TaskModels=Modelos de IA elegidos para este equipo (se descargan en segundo plano)
+es.TaskAutostart=Iniciar OmniConv con Windows
+es.MachineTitle=Tu ordenador
+es.MachineSubtitle=El instalador ha comprobado el equipo y ha elegido los ajustes.
+es.MachineIntro=En la página siguiente puedes desmarcar lo que no quieras.
+es.LineGpu=Tarjeta gráfica:  %1
+es.LineGpuVram=%1 (%2 GB)
+es.LineNoGpu=sin tarjeta NVIDIA, el OCR y la IA usan el procesador
+es.LineRam=Memoria:  %1 GB
+es.LineHave=Ya instalado:  %1
+es.LineNeed=Se instalará:  %1
+es.LineNone=nada
+es.LineModels=Modelos de IA en LM Studio:
+es.RoleOcr=OCR de fotos y escaneos
+es.RoleMain=Texto, editor de PDF, corrección del OCR, tarjetas de Anki
+es.StateHave=ya descargado
+es.StateGet=por descargar
+es.StateEnv=elegido por ti en .env
+es.StateNone=equipo demasiado limitado, omitido
+es.LineDownload=Descarga: unos %1 GB, en segundo plano después de la instalación. OmniConv funciona enseguida y las funciones de IA, cuando termine la descarga.
+es.LineNoDownload=Todos los modelos están ya descargados.
+es.Step_uv=Preparando uv…
+es.Step_python=Instalando Python y las bibliotecas (puede tardar unos minutos)…
+es.Step_ffmpeg=Instalando FFmpeg…
+es.Step_lmstudio=Instalando LM Studio…
+es.Step_server=Iniciando el servidor de LM Studio…
+es.Step_models=Preparando los modelos de IA…
+es.StepCount=Paso %1 de %2
+es.SetupFailed=No se ha podido preparar OmniConv (paso: %1).%n%nDetalles: %2%n%nCuando resuelvas el problema, ejecuta "Reparar OmniConv" desde el menú Inicio.
+es.SetupWarn=OmniConv está listo, pero esto no ha funcionado: %1.%n%nDetalles: %2%n%nPuedes repetirlo con "Reparar OmniConv" en el menú Inicio.
+es.RepairShortcut=Reparar OmniConv
+es.RunFirefox=Instalar la extensión de OmniConv en Firefox
+es.AskDeleteData=¿Eliminar también tus datos de OmniConv (historial, resultados y ajustes)?%n%nLM Studio y los modelos descargados se quedan.
 
 [Tasks]
 Name: "gpu"; Description: "{cm:TaskGpu}"; GroupDescription: "{cm:GroupApp}"; Check: HasNvidia
