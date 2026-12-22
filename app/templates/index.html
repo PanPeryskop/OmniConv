@@ -138,6 +138,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
             <span id="convertLabel"></span>
         </button>
+        <button type="button" class="btn btn-ghost night-btn hidden" id="convertTonight"><span></span></button>
     </div>
 
     <div class="panel conversion-status hidden" id="conversionProgress">
@@ -202,6 +203,8 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
 <script src="{{ url_for('static', filename='js/batch.js') }}"></script>
 <script src="{{ url_for('static', filename='js/converter.js') }}"></script>
 {% endblock %}

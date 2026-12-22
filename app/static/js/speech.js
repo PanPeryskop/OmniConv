@@ -17,7 +17,7 @@ const OmniSpeech = (() => {
         return body.data;
     }
 
-    const size = bytes => `${(bytes / 1e9).toLocaleString(i18n.currentLang, { maximumFractionDigits: 1 })} GB`;
+    const size = bytes => bytes < 1e9 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toLocaleString(i18n.currentLang, { maximumFractionDigits: 1 })} GB`;
 
     function model(name) {
         let known = null;
@@ -64,5 +64,5 @@ const OmniSpeech = (() => {
         select.value = chosen;
     }
 
-    return { ...model('speech'), clock, size, languageOptions, search: model('search') };
+    return { ...model('speech'), model, clock, size, languageOptions, search: model('search') };
 })();

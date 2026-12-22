@@ -982,6 +982,11 @@ const translations = {
         "err_not_found": "This job no longer exists.",
         "err_anki_mixed_csv": "CSV can hold cards of one type only. Choose APKG or filter the cards by type.",
         "settings_lm_formatting": "Formatting",
-        "settings_lm_agent": "PDF agent"
+        "settings_lm_agent": "PDF agent",
+        "nav_recordings": "Recordings",
+        "nav_recipes": "Recipes",
+        "nav_pdf_tools": "Tools",
+        "nav_scan": "Scan",
+        "nav_listen": "Listening"
     }
 };

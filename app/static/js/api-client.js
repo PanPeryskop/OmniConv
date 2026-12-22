@@ -145,9 +145,9 @@ const OmniApi = (() => {
                     if (data.status === 'completed') return settle(resolve, data);
                     if (data.status === 'cancelled') return settle(reject, new JobCancelled());
                     if (data.status === 'failed') {
-                        return settle(reject, toError({ code: data.error_code, message: data.error }, 'err_conversion_failed'));
+                        return settle(reject, toError({ code: data.error_code, message: data.error, details: data.error_details }, 'err_conversion_failed'));
                     }
-                    onProgress?.(data.progress || 0, data.waiting ? { key: data.queue_position ? 'status_queue_position' : 'status_queued', vars: { position: data.queue_position } } : undefined);
+                    onProgress?.(data.progress || 0, data.waiting ? { key: data.queue_position ? 'status_queue_position' : 'status_queued', vars: { position: data.queue_position } } : undefined, data);
                 } catch (error) {
                     failures += 1;
                     if (error.key !== 'err_connection' || failures >= MAX_FAILED_POLLS) return settle(reject, error);

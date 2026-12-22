@@ -20,6 +20,7 @@ const OmniJobs = (() => {
         pdf: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
         video: '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
         note: '<path d="M4 4h16v12l-4 4H4z"/><path d="M16 20v-4h4"/><path d="M8 9h8M8 13h5"/>',
+        steps: '<path d="M5 4v16M5 7h9l3 3-3 3H5"/><circle cx="19" cy="18" r="2"/>',
         anki: '<rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 012 2v12"/>'
     };
     const ACTION_ICONS = {
@@ -197,6 +198,7 @@ const OmniJobs = (() => {
         if (job.kind === 'pdf') return `PDF · ${t(`pdf_tool_${job.dst}`, job.dst)}`;
         if (job.kind === 'anki') return job.dst === 'cards' ? t('jobs_anki') : `${t('jobs_anki')} · ${formatName(job.dst)}`;
         if (job.kind === 'note') return `${t('jobs_kind_note')} · ${formatName(job.dst)}`;
+        if (job.kind === 'steps') return OmniSteps.describe(job) || (job.dst === 'compress' ? `${formatName(job.src)} · ${t('activity_compression')}` : `${formatName(job.src)} → ${formatName(job.dst.replace('convert:', ''))}`);
         const playlist = job.dst.startsWith('playlist:');
         const label = playlist ? job.dst.slice(9) : job.dst;
         const quality = label === 'best' ? t('jobs_best_quality') : label === 'mp3' ? 'MP3' : label;
@@ -205,6 +207,7 @@ const OmniJobs = (() => {
 
     function statusText(job) {
         if (job.status === 'running') {
+            if (job.starts_at) return t('steps_starts', { time: OmniSteps.time(job.starts_at) });
             return job.progress > 0 ? `${Math.floor(job.progress)}%` : t('jobs_status_running');
         }
         if (job.status === 'completed') {

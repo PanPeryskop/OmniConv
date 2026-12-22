@@ -24,3 +24,8 @@
     </div>
 </section>
 {% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
+{% endblock %}

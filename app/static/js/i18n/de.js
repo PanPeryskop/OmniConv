@@ -981,5 +981,10 @@ translations.de = Object.assign({
         "err_not_found": "Diese Aufgabe gibt es nicht mehr.",
         "err_anki_mixed_csv": "CSV kann nur Karten eines Typs enthalten. Wähle APKG oder behalte nur Karten eines Typs.",
         "settings_lm_formatting": "Formatierung",
-        "settings_lm_agent": "PDF-Agent"
+        "settings_lm_agent": "PDF-Agent",
+        "nav_recordings": "Aufnahmen",
+        "nav_recipes": "Rezepte",
+        "nav_pdf_tools": "Werkzeuge",
+        "nav_scan": "Scan",
+        "nav_listen": "Anhören"
 }, translations.de);

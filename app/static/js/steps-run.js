@@ -1,0 +1,195 @@
+const OmniStepsRun = (() => {
+    const $ = id => document.getElementById(id);
+    const VIEWS = { source: 'stepsSource', setup: 'stepsSetup', progress: 'stepsProgress', waiting: 'stepsWaiting', result: 'stepsResult', error: 'stepsError' };
+    const REMOVE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null }) {
+        const state = { files: [], view: 'source', uploading: 0, jobId: null, download: null, nightAt: null };
+
+        function show(view) {
+            state.view = view;
+            document.body.classList.toggle('has-work', view !== 'source');
+            Object.entries(VIEWS).forEach(([name, id]) => $(id).classList.toggle('hidden', name !== view));
+            onView(view);
+        }
+
+        function supported(name) {
+            return accepts().includes(OmniFormats.extension(name));
+        }
+
+        function renderFiles() {
+            $('stepsFiles').replaceChildren(...state.files.map(file => {
+                const row = document.createElement('li');
+                row.className = 'steps-file';
+                row.classList.toggle('is-wrong', !supported(file.name));
+                const name = document.createElement('span');
+                name.className = 'steps-file-name';
+                name.textContent = file.name;
+                const about = document.createElement('span');
+                about.className = 'steps-file-about';
+                about.textContent = file.id ? formatBytes(file.size) : `${Math.round(file.progress)}%`;
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'icon-btn';
+                remove.dataset.i18nAria = 'remove_file';
+                remove.setAttribute('aria-label', t('remove_file'));
+                remove.innerHTML = REMOVE;
+                remove.addEventListener('click', () => drop(file));
+                row.append(name, about, remove);
+                return row;
+            }));
+            update();
+        }
+
+        function update() {
+            const ready = state.files.length > 0 && state.files.every(file => file.id && supported(file.name)) && steps().length > 0;
+            $('stepsStart').disabled = !ready;
+            $('stepsTonight').disabled = !ready;
+        }
+
+        function drop(file) {
+            file.upload?.abort();
+            state.files = state.files.filter(other => other !== file);
+            if (!state.files.length && state.view === 'setup') show('source');
+            renderFiles();
+            onFiles(state.files);
+        }
+
+        async function add(list) {
+            if (['progress'].includes(state.view)) return Toast.info(t('intake_busy'));
+            const wanted = [...list].filter(file => {
+                if (supported(file.name)) return true;
+                Toast.error(t('steps_wrong_file', { name: file.name }));
+                return false;
+            });
+            if (!wanted.length) return;
+            if (['result', 'waiting', 'error'].includes(state.view)) state.files = [];
+            const entries = wanted.map(file => ({ name: file.name, size: file.size, progress: 0, id: null, upload: new AbortController(), source: file }));
+            state.files.push(...entries);
+            show('setup');
+            renderFiles();
+            onFiles(state.files);
+            for (const entry of entries) {
+                if (entry.upload.signal.aborted) continue;
+                try {
+                    const data = await OmniApi.upload(entry.source, { signal: entry.upload.signal, onProgress: value => { entry.progress = value; renderFiles(); } });
+                    entry.id = data.file_id;
+                } catch (error) {
+                    if (!(error instanceof JobCancelled)) Toast.error(`${entry.name}: ${error.message}`);
+                    drop(entry);
+                }
+                delete entry.source;
+                renderFiles();
+            }
+        }
+
+        function accept(data) {
+            if (!supported(data.filename)) return Toast.error(t('steps_wrong_file', { name: data.filename }));
+            state.files.push({ name: data.filename, size: data.size, progress: 100, id: data.file_id });
+            show('setup');
+            renderFiles();
+            onFiles(state.files);
+        }
+
+        async function prepare(chosen, fileIds) {
+            const { needs } = await OmniApi.post('/api/steps/check', { steps: chosen, file_ids: fileIds });
+            for (const { name, ready } of needs) {
+                if (ready || ['model', 'sight'].includes(name)) continue;
+                const model = OmniSpeech.model(name);
+                show('progress');
+                progress(0, { key: 'steps_model', vars: { progress: 0 } });
+                try {
+                    const has = await model.ready(value => progress(value, { key: 'steps_model', vars: { progress: value } }), id => { state.download = id; });
+                    if (!has) return false;
+                } catch (error) {
+                    if (error.code === 'err_cancelled') return false;
+                    throw new AppError({ key: error.code && OmniSteps.known(error.code) ? error.code : 'err_generic', vars: error.details });
+                } finally {
+                    state.download = null;
+                }
+            }
+            return true;
+        }
+
+        async function run(tonight = false) {
+            if (state.jobId || $('stepsStart').disabled) return;
+            const chosen = steps();
+            const fileIds = state.files.map(file => file.id);
+            $('stepsStart').disabled = true;
+            $('stepsTonight').disabled = true;
+            try {
+                if (!await prepare(chosen, fileIds)) return show('setup');
+                const started = await OmniApi.post('/api/steps/run', { steps: chosen, file_ids: fileIds, recipe: recipe(), tonight, ui_language: i18n.currentLang });
+                OmniJobs.refresh();
+                if (tonight && started.starts_at * 1000 > Date.now() + 60000) {
+                    i18n.set($('stepsWaitingText'), 'steps_waiting_text', { time: OmniSteps.time(started.starts_at) });
+                    return show('waiting');
+                }
+                state.jobId = started.job_id;
+                show('progress');
+                progress(0);
+                finish(await OmniApi.waitForJob(started.job_id, (value, queued, data) => progress(value, queued || (data?.phase && { key: data.phase }))));
+            } catch (error) {
+                if (error instanceof JobCancelled) {
+                    show('setup');
+                    Toast.info(t('err_cancelled'));
+                } else {
+                    error.show($('stepsErrorText'));
+                    show('error');
+                }
+            } finally {
+                state.jobId = null;
+                update();
+                OmniJobs.refresh();
+            }
+        }
+
+        function progress(percent, status) {
+            $('stepsPercent').textContent = `${Math.round(percent)}%`;
+            $('stepsBar').style.width = `${percent}%`;
+            if (status) i18n.set($('stepsStatus'), status.key, status.vars);
+            else if (!percent) i18n.set($('stepsStatus'), 'status_starting');
+        }
+
+        function finish(result) {
+            $('stepsResultNames').textContent = (result.result_names || [result.filename]).join(', ');
+            const notes = OmniJobs.notes(result.notes);
+            $('stepsResultNote').textContent = notes;
+            $('stepsResultNote').classList.toggle('hidden', !notes);
+            $('stepsDownload').href = `/api/jobs/${encodeURIComponent(result.job_id)}/download`;
+            show('result');
+            focusNext($('stepsDownload'));
+            OmniJobs.showNextSteps($('stepsNext'), result.job_id);
+        }
+
+        function reset() {
+            state.files = [];
+            renderFiles();
+            show('source');
+            onFiles(state.files);
+        }
+
+        function refresh() {
+            $('stepsInput').accept = accepts().map(extension => `.${extension}`).join(',');
+            renderFiles();
+        }
+
+        OmniIntake.init({ zone: $('stepsSource'), input: $('stepsInput'), onFiles: add });
+        OmniApi.keep(() => state.files.map(file => file.id));
+        $('stepsAdd').addEventListener('click', () => $('stepsInput').click());
+        $('stepsStart').addEventListener('click', () => run());
+        $('stepsCancel').addEventListener('click', () => {
+            const id = state.jobId || state.download;
+            if (id) OmniApi.cancel(id);
+        });
+        $('stepsBack').addEventListener('click', () => show('setup'));
+        document.querySelectorAll('[data-steps-reset]').forEach(button => button.addEventListener('click', reset));
+        OmniSteps.offerNight($('stepsTonight'), () => run(true));
+        OmniJobs.takeHandoff().then(data => { if (data) accept(data); }).catch(error => Toast.error(error.message));
+        show('source');
+
+        return { refresh, add, accept, reset, update, files: () => state.files, view: () => state.view };
+    }
+
+    return { create };
+})();

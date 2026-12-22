@@ -10,7 +10,7 @@ TEMPLATES = ROOT / 'app' / 'templates'
 LANGUAGES = ('en', 'pl', 'de', 'es')
 SERVER_ONLY_CODES = {'err_access_code', 'err_access_host', 'err_access_origin', 'err_access_lan_off'}
 PLURAL = re.compile(r'_(one|few|many|other)$')
-PAGES = ('/', '/compress', '/youtube', '/sharepoint', '/pdf', '/chat', '/anki', '/jobs', '/dashboard', '/settings', '/about', '/api/docs')
+PAGES = ('/', '/compress', '/youtube', '/sharepoint', '/pdf', '/chat', '/anki', '/recordings', '/recipes', '/scan', '/listen', '/jobs', '/dashboard', '/settings', '/about', '/api/docs')
 
 
 def read(path):
@@ -71,6 +71,21 @@ class TranslationTest(unittest.TestCase):
         local = set(re.findall(r'^\s+(err_[a-z0-9_]+): [\'"`]', scripts, re.M))
         local |= {PLURAL.sub('', key) for key in local}
         self.assertEqual(sorted(codes - set(self.texts['en']) - local - SERVER_ONLY_CODES), [])
+
+
+    def test_every_step_option_and_value_has_a_text(self):
+        from app.services.steps import STEPS
+        known = set(re.findall(r'^\s+([a-z0-9_]+): \'', read(STATIC / 'js' / 'steps-strings.js'), re.M))
+        wanted = set()
+        for step in STEPS.values():
+            if step.hidden:
+                continue
+            wanted |= {f'step_{step.id}', f'step_{step.id}_desc'}
+            for name, rule in step.options.items():
+                wanted.add(f'opt_{step.id}_{name}' if f'opt_{step.id}_{name}' in known else f'opt_{name}')
+                if name not in ('format', 'count') and rule['type'] == 'choice' and rule.get('kind') != 'language':
+                    wanted |= {f'val_{name}_{value}' for value in rule['values']}
+        self.assertEqual(sorted(wanted - known), [])
 
 
 class PageTest(unittest.TestCase):

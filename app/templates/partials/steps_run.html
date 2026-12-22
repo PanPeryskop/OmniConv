@@ -1,0 +1,66 @@
+<div class="panel drop-area" id="stepsSource">
+    <div class="drop-content">
+        <div class="drop-icon">
+            <svg viewBox="0 0 80 80" stroke="currentColor" fill="none" aria-hidden="true">
+                <path d="M26 14h20l14 14v38H26z" stroke-width="1.5" stroke-linejoin="round"/>
+                <path d="M46 14v14h14M43 56V38m-8 8 8-8 8 8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+        </div>
+        <h2 class="drop-heading" data-i18n="{{ drop }}">Drop files here</h2>
+        <p class="drop-subtext" data-i18n="drop_subtext">or click to browse files</p>
+        <input type="file" id="stepsInput" class="file-picker" multiple aria-label="Choose files" data-i18n-aria="choose_files">
+    </div>
+</div>
+
+<div class="hidden" id="stepsSetup">
+    <ul class="steps-files" id="stepsFiles"></ul>
+    <button type="button" class="btn btn-ghost btn-sm" id="stepsAdd" data-i18n="steps_add">Add files</button>
+    <div id="stepsOptions"></div>
+    <div class="steps-actions">
+        <button type="button" class="btn btn-primary" id="stepsStart" disabled><span data-i18n="steps_start">Start</span></button>
+        <button type="button" class="btn btn-ghost hidden" id="stepsTonight" disabled><span></span></button>
+    </div>
+</div>
+
+<div class="panel conversion-status hidden" id="stepsProgress">
+    <div class="status-header">
+        <h3 class="status-title" data-i18n="steps_working">Working</h3>
+        <span class="status-percent" id="stepsPercent">0%</span>
+    </div>
+    <div class="progress-track large"><div class="progress-bar" id="stepsBar"></div></div>
+    <p class="status-message" id="stepsStatus" aria-live="polite"></p>
+    <p class="job-bg-hint"><span data-i18n="jobs_bg_hint">You can close this page. The result will be waiting in</span> <a href="/jobs" data-i18n="jobs_bg_hint_link">Jobs</a></p>
+    <button type="button" class="btn btn-ghost cancel-btn" id="stepsCancel" data-i18n="cancel">Cancel</button>
+</div>
+
+<div class="panel result-panel hidden" id="stepsWaiting">
+    <h3 class="result-heading" data-i18n="steps_waiting_title">Waiting for the night</h3>
+    <p class="result-note is-plain" id="stepsWaitingText"></p>
+    <div class="result-actions">
+        <a class="btn btn-primary" href="/jobs" data-i18n="jobs_title">Jobs</a>
+        <button type="button" class="btn btn-ghost" data-steps-reset data-i18n="next_file">Next file</button>
+    </div>
+</div>
+
+<div class="panel result-panel hidden" id="stepsResult">
+    <div class="result-icon">
+        <svg viewBox="0 0 88 88" stroke="currentColor"><circle cx="44" cy="44" r="38"/><path d="M28 44l11 11 21-21" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <h3 class="result-heading" data-i18n="steps_done">Done!</h3>
+    <p class="result-filename" id="stepsResultNames"></p>
+    <p class="result-note is-plain hidden" id="stepsResultNote"></p>
+    <div class="result-actions">
+        <a class="btn btn-primary" id="stepsDownload" href="#" download><span data-i18n="download">Download File</span></a>
+        <button type="button" class="btn btn-ghost" data-steps-reset data-i18n="next_file">Next file</button>
+    </div>
+    <div class="next-steps hidden" id="stepsNext"></div>
+</div>
+
+<div class="panel error-panel hidden" id="stepsError">
+    <h3 class="error-heading" data-i18n="error_title">Something went wrong</h3>
+    <p class="error-description" id="stepsErrorText"></p>
+    <div class="result-actions">
+        <button type="button" class="btn btn-primary" id="stepsBack" data-i18n="try_again">Try Again</button>
+        <button type="button" class="btn btn-ghost" data-steps-reset data-i18n="choose_other_file">Choose another file</button>
+    </div>
+</div>

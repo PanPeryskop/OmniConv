@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="{{ page }}_page_title"{% endblock %}
+
+{% block content %}
+<section class="hero-section">
+    <h1 class="hero-heading" data-i18n="{{ page }}_title"></h1>
+    <p class="hero-description" data-i18n="{{ page }}_desc"></p>
+</section>
+
+<section class="converter-area" id="toolsArea" data-tools="{{ tools|join(',') }}">
+    <div class="mode-grid tool-choice{{ ' is-five' if tools|length == 5 }} hidden" id="toolChoice" role="radiogroup" aria-label="Tools" data-i18n-aria="nav_pdf_tools"></div>
+    <div id="stepsArea">{% include 'partials/steps_run.html' %}</div>
+    {% if 'live' in tools %}{% include 'partials/live.html' %}{% endif %}
+</section>
+
+<link rel="stylesheet" href="{{ url_for('static', filename='css/compress.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-run.js') }}"></script>
+{% if 'live' in tools %}
+<script src="{{ url_for('static', filename='js/live-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/live.js') }}"></script>
+{% endif %}
+<script src="{{ url_for('static', filename='js/tools.js') }}"></script>
+{% endblock %}

@@ -1023,5 +1023,10 @@ translations.pl = Object.assign({
         "err_not_found": "To zadanie już nie istnieje.",
         "err_anki_mixed_csv": "CSV mieści karty tylko jednego typu. Wybierz APKG albo zostaw karty jednego typu.",
         "settings_lm_formatting": "Formatowanie",
-        "settings_lm_agent": "Agent PDF"
+        "settings_lm_agent": "Agent PDF",
+        "nav_recordings": "Nagrania",
+        "nav_recipes": "Przepisy",
+        "nav_pdf_tools": "Narzędzia",
+        "nav_scan": "Skan",
+        "nav_listen": "Słuchanie"
 }, translations.pl);

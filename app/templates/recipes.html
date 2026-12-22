@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Recipes - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="recipes_page_title"{% endblock %}
+
+{% block content %}
+<section class="hero-section">
+    <h1 class="hero-heading" data-i18n="recipes_title">Recipes</h1>
+    <p class="hero-description" data-i18n="recipes_desc"></p>
+</section>
+
+<section class="converter-area" id="recipesArea">
+    <div id="recipeTop">
+        <div class="recipe-wish">
+            <label for="recipeWish" data-i18n="recipes_wish">Say what you want to do</label>
+            <div class="recipe-wish-row">
+                <textarea id="recipeWish" class="text-input" rows="2" maxlength="1000" data-i18n="recipes_wish_hint"></textarea>
+                <button type="button" class="btn btn-secondary" id="recipePlan" data-i18n="recipes_wish_button">Plan the steps</button>
+            </div>
+            <p class="recipe-note" id="recipeWishNote" aria-live="polite"></p>
+        </div>
+
+        <h2 class="section-label" data-i18n="recipes_ready">Ready recipes</h2>
+        <div class="mode-grid" id="recipesReady"></div>
+        <div class="hidden" id="recipesMineBox">
+            <h2 class="section-label" data-i18n="recipes_mine">My recipes</h2>
+            <div class="mode-grid" id="recipesMine"></div>
+        </div>
+
+        <div class="recipe-head">
+            <h2 class="section-label" data-i18n="recipes_steps">Steps</h2>
+            <button type="button" class="btn btn-ghost btn-sm" id="recipeNew" data-i18n="recipes_new">New recipe</button>
+        </div>
+        <p class="recipe-note" id="recipeEmpty" data-i18n="recipes_empty"></p>
+        <ol class="recipe-steps" id="recipeSteps"></ol>
+        <select class="preset-dropdown" id="recipeAdd" aria-label="Add a step" data-i18n-aria="recipes_add_step"></select>
+        <div class="recipe-save hidden" id="recipeSave">
+            <input type="text" class="text-input" id="recipeName" maxlength="80" data-i18n="recipes_name" data-i18n-aria="recipes_name">
+            <button type="button" class="btn btn-ghost btn-sm" id="recipeSaveButton" data-i18n="recipes_save">Save the recipe</button>
+            <button type="button" class="btn btn-ghost btn-sm btn-danger hidden" id="recipeDelete" data-i18n="recipes_delete">Delete the recipe</button>
+        </div>
+    </div>
+    {% with drop='steps_drop_any' %}{% include 'partials/steps_run.html' %}{% endwith %}
+</section>
+
+<link rel="stylesheet" href="{{ url_for('static', filename='css/compress.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/recipes-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-run.js') }}"></script>
+<script src="{{ url_for('static', filename='js/recipes.js') }}"></script>
+{% endblock %}

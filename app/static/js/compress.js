@@ -113,6 +113,18 @@
         return values;
     }
 
+    async function compressTonight() {
+        if (!state.file) return;
+        try {
+            const { starts_at: at } = await OmniApi.post('/api/compress', { ...payload(), tonight: true }, 'err_compress_failed');
+            Toast.success(t('steps_waiting_text', { time: OmniSteps.time(at) }));
+            OmniJobs.refresh();
+            reset();
+        } catch (error) {
+            fail(error);
+        }
+    }
+
     async function compress() {
         if (!state.file || state.jobId) return;
         const target = targetSize() * MEGABYTE;
@@ -200,6 +212,7 @@
     levels.forEach(button => button.addEventListener('click', () => setLevel(button.dataset.level)));
     modes.forEach(button => button.addEventListener('click', () => setMode(button.dataset.mode)));
     $('compressBtn').addEventListener('click', compress);
+    OmniSteps.offerNight($('compressTonight'), compressTonight);
     $('cancelUpload').addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();

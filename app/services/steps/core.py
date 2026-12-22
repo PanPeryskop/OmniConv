@@ -63,7 +63,7 @@ class Step:
     hidden: bool = False
 
     def describe(self):
-        return {'id': self.id, 'group': self.group, 'accepts': list(self.accepts), 'options': self.options, 'together': self.together, 'aside': self.aside}
+        return {'id': self.id, 'group': self.group, 'accepts': list(self.accepts), 'options': self.options, 'order': list(self.options), 'together': self.together, 'aside': self.aside}
 
 
 def choice(*values, default=None, **extra):

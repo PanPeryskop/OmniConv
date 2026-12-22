@@ -169,6 +169,7 @@
             </svg>
             <span data-i18n="compress_action">Compress File</span>
         </button>
+        <button type="button" class="btn btn-ghost night-btn hidden" id="compressTonight"><span></span></button>
     </div>
 
     <div class="panel conversion-status hidden" id="compressionProgress">
@@ -248,6 +249,8 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
 <script src="{{ url_for('static', filename='js/batch.js') }}"></script>
 <script src="{{ url_for('static', filename='js/compress.js') }}"></script>
 {% endblock %}

@@ -90,6 +90,27 @@ def pdf_tools():
     return render_template('pdf.html')
 
 
+@views_bp.route('/recordings')
+def recordings():
+    from ..services.speech import LANGUAGES
+    return render_template('tools.html', page='recordings', drop='steps_drop_recording', tools=('transcript', 'slides', 'subtitles', 'silence', 'live'), speech_languages=LANGUAGES)
+
+
+@views_bp.route('/recipes')
+def recipes():
+    return render_template('recipes.html')
+
+
+@views_bp.route('/scan')
+def scan():
+    return render_template('tools.html', page='scan', drop='steps_drop_photo', tools=('scan', 'handwriting', 'searchable'))
+
+
+@views_bp.route('/listen')
+def listen():
+    return render_template('tools.html', page='listen', drop='steps_drop_document', tools=('listen',))
+
+
 @views_bp.route('/chat')
 def chat():
     from ..services.anki_source import IMAGE_FORMATS, SUPPORTED_FORMATS

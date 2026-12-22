@@ -227,6 +227,27 @@
         return VIDEO_OUTPUTS.includes(format) ? { preset: $('presetSelect').value } : {};
     }
 
+    async function convertTonight() {
+        if (!state.file || !state.format) return;
+        const invalid = $('formatSelection').querySelector('input:invalid');
+        if (invalid && !invalid.closest('.hidden')) return invalid.reportValidity();
+        try {
+            if (isSpeech(state.format)) {
+                show('progress');
+                if (!await speechReady()) return show('setup');
+            }
+            const { starts_at: at } = await OmniApi.post('/api/convert', { file_id: state.file.file_id, output_format: state.format, options: options(), tonight: true }, 'err_conversion_failed');
+            Toast.success(t('steps_waiting_text', { time: OmniSteps.time(at) }));
+            OmniJobs.refresh();
+            reset();
+        } catch (error) {
+            if (error instanceof JobCancelled) show('setup');
+            else fail(error);
+        } finally {
+            state.jobId = null;
+        }
+    }
+
     async function convert() {
         if (!state.file || !state.format || $('convertBtn').closest('.hidden')) return;
         const invalid = $('formatSelection').querySelector('input:invalid');
@@ -391,6 +412,7 @@
     $('otherFormat').addEventListener('click', () => show('setup'));
     $('tryAgain').addEventListener('click', () => show('setup'));
     $('convertBtn').addEventListener('click', convert);
+    OmniSteps.offerNight($('convertTonight'), convertTonight);
     $('cancelConversion').addEventListener('click', e => {
         if (!state.jobId) return;
         e.currentTarget.disabled = true;

@@ -981,5 +981,10 @@ translations.es = Object.assign({
         "err_not_found": "Esta tarea ya no existe.",
         "err_anki_mixed_csv": "Un CSV solo puede contener tarjetas de un tipo. Elige APKG o filtra las tarjetas por tipo.",
         "settings_lm_formatting": "Formato",
-        "settings_lm_agent": "Agente de PDF"
+        "settings_lm_agent": "Agente de PDF",
+        "nav_recordings": "Grabaciones",
+        "nav_recipes": "Recetas",
+        "nav_pdf_tools": "Herramientas",
+        "nav_scan": "Escaneo",
+        "nav_listen": "Escuchar"
 }, translations.es);
