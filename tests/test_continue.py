@@ -6,6 +6,7 @@ from app.routes.api_common import conversion_jobs
 from app.services.formats import open_targets
 from app.services.job_registry import registry
 from app.services.scheduler import scheduled_cleanup
+from tests import other_browser
 from tests.test_anki import FACTS, AppCase, FakeModel, basic, pdf_bytes, png_bytes
 
 
@@ -52,7 +53,7 @@ class OpenInTest(ContinueCase):
 
     def test_result_of_another_browser_cannot_be_opened(self):
         job_id, _path = self.result('private.pdf', pdf_bytes([FACTS[0]]))
-        other = self.app.test_client()
+        other = other_browser(self.app)
         other.get('/api/jobs')
         self.assertEqual(other.post(f'/api/jobs/{job_id}/open').status_code, 404)
 
@@ -78,7 +79,7 @@ class ClearTest(ContinueCase):
         self.assertTrue(conversion_jobs.pop('running-1')['cancel_requested'])
 
     def test_clearing_everything_touches_only_this_browser(self):
-        other = self.app.test_client()
+        other = other_browser(self.app)
         other.get('/api/jobs')
         foreign = other.post('/api/upload', data={'file': (io.BytesIO(b'text'), 'b.md')}, content_type='multipart/form-data').get_json()['data']['file_id']
         mine = self.client.post('/api/upload', data={'file': (io.BytesIO(b'text'), 'a.md')}, content_type='multipart/form-data').get_json()['data']['file_id']
@@ -126,7 +127,7 @@ class DeckTest(ContinueCase):
 
     def test_decks_belong_to_one_browser(self):
         self.save({'cards': [basic('Q', 'A')]})
-        other = self.app.test_client()
+        other = other_browser(self.app)
         other.get('/api/jobs')
         self.assertEqual(other.get(f'/api/anki/decks/{self.deck}').status_code, 404)
         self.assertEqual(self.save({}, other).status_code, 400)

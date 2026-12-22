@@ -349,7 +349,7 @@ Most options are in **Settings**. The rest are environment variables, which you 
 |:--|:--|:--|
 | `OMNICONV_PORT` | `5000` | Port of the app |
 | `OMNICONV_MAX_UPLOAD_MB` | `10240` | Largest upload in MB |
-| `OMNICONV_RETENTION_HOURS` | `24` | How long results are kept. The value picked in Settings comes first |
+| `OMNICONV_RETENTION_HOURS` | `24` | How long converted and compressed files are kept. `0` keeps them forever. The value picked in Settings comes first |
 | `OMNICONV_ALLOWED_HOSTS` | empty | Extra host names for a reverse proxy, separated by commas |
 | `OMNICONV_ALLOW_PRIVATE_URLS` | `0` | `1` lets the app download from addresses in your own network |
 | `OMNICONV_NO_UPDATE` | empty | `1` turns off yt-dlp updates |

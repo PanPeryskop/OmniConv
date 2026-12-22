@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import os
 import shutil
@@ -12,7 +13,7 @@ logger = logging.getLogger(__name__)
 ACTIVE_STATUSES = ('pending', 'downloading', 'converting', 'compressing', 'processing')
 
 
-def cleanup_job_store(store, idle_hours, result_hours):
+def cleanup_job_store(store, upload_hours, result_hours):
     now = time.time()
     for job_id, job in list(store.items()):
         created_at = job.get('created_at')
@@ -21,7 +22,7 @@ def cleanup_job_store(store, idle_hours, result_hours):
             continue
         if job.get('status') in ACTIVE_STATUSES:
             continue
-        hours = idle_hours if job.get('status') == 'uploaded' else result_hours
+        hours = upload_hours(job.get('input_path') or '') if job.get('status') == 'uploaded' else result_hours
         if now - created_at > hours * 3600:
             store.pop(job_id, None)
 
@@ -44,33 +45,46 @@ def fail_orphaned_jobs():
     registry.fail_orphans(running - active)
 
 
-def sweep_folder(folder, max_age_seconds, protected=frozenset()):
+def remove(path):
+    try:
+        if os.path.isdir(path):
+            shutil.rmtree(path)
+        else:
+            os.remove(path)
+    except OSError as e:
+        logger.debug('Could not remove %s: %s', path, e)
+
+
+def sweep_uploads(folder, hours, protected=frozenset()):
     if not folder or not os.path.exists(folder):
         return
     now = time.time()
-    for filename in os.listdir(folder):
-        path = os.path.join(folder, filename)
+    for path in (os.path.join(folder, name) for name in os.listdir(folder)):
         if os.path.normcase(os.path.abspath(path)) in protected:
             continue
-        try:
-            if now - os.path.getmtime(path) <= max_age_seconds:
-                continue
-            if os.path.isfile(path):
-                os.remove(path)
-            elif os.path.isdir(path):
-                shutil.rmtree(path)
-        except OSError as e:
-            logger.debug('Could not remove %s: %s', path, e)
+        with contextlib.suppress(OSError):
+            if now - os.path.getmtime(path) > hours(path) * 3600:
+                remove(path)
+
+
+def drop_unfinished_downloads(folder):
+    from .video_downloader import WORK_PREFIX, active_folders
+    if not folder or not os.path.exists(folder):
+        return
+    active = {os.path.normcase(os.path.abspath(path)) for path in active_folders()}
+    for name in os.listdir(folder):
+        path = os.path.join(folder, name)
+        if name.startswith(WORK_PREFIX) and os.path.isdir(path) and os.path.normcase(os.path.abspath(path)) not in active:
+            remove(path)
 
 
 def run_cleanup(app):
-    max_age = app.config.get('CLEANUP_AFTER_HOURS', 1) * 3600
+    from ..routes.api_common import lifetime_hours
     previews.release()
     registry.cleanup_expired()
-    sweep_folder(app.config.get('UPLOAD_FOLDER'), max_age, active_input_paths())
-    from .video_downloader import active_folders
-    protected = registry.protected_paths() | {os.path.normcase(os.path.abspath(path)) for path in active_folders()}
-    sweep_folder(app.config.get('OUTPUT_FOLDER'), max_age, protected)
+    with app.app_context():
+        sweep_uploads(app.config.get('UPLOAD_FOLDER'), lifetime_hours, active_input_paths())
+    drop_unfinished_downloads(app.config.get('OUTPUT_FOLDER'))
 
 
 def drop_old_indexes():
@@ -82,14 +96,13 @@ def drop_old_indexes():
 
 
 def scheduled_cleanup(app):
-    from ..routes.api_common import conversion_jobs
+    from ..routes.api_common import conversion_jobs, lifetime_hours
     from ..routes.sharepoint import JOBS as sharepoint_jobs, expire_cookies
     from ..routes.youtube import JOBS as video_jobs
     from .ocr import OCRService
     from .search_models import search_models
-    hours = app.config.get('CLEANUP_AFTER_HOURS', 1)
-    result_hours = max(hours, app.config.get('RESULT_RETENTION_HOURS', hours))
-    steps = [lambda store=store: cleanup_job_store(store, hours, result_hours)
+    result_hours = max(app.config['UPLOAD_HOURS'], app.config['RESULT_RETENTION_HOURS'])
+    steps = [lambda store=store: cleanup_job_store(store, lifetime_hours, result_hours)
              for store in (conversion_jobs, video_jobs, sharepoint_jobs)]
     for step in (*steps, fail_orphaned_jobs, OCRService.release_idle_rapid, search_models.release_idle, drop_old_indexes, lambda: expire_cookies(app), lambda: run_cleanup(app)):
         try:

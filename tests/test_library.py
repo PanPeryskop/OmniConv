@@ -12,6 +12,7 @@ from app.services import lecture_note, markdown_doc, office, speech
 from app.services.anki_source import MEDIA_FORMATS, open_source
 from app.services.lecture_note import follow_slides, lecture_blocks, likeness, places, unknown_numbers
 from app.services.library import library
+from tests import other_browser
 from tests.test_anki import FACTS, AppCase, FakeModel
 from tests.test_chat import answer
 
@@ -113,7 +114,7 @@ class CollectionTest(LibraryCase):
     def test_a_collection_belongs_to_one_browser(self):
         made = self.collection()
         talk = library.start_talk(made['id'], 'Pytanie?')
-        self.client = self.app.test_client()
+        self.client = other_browser(self.app)
         self.client.get('/api/jobs')
         for method, url in (('get', f'/api/library/{made["id"]}'), ('delete', f'/api/library/{made["id"]}'), ('get', f'/api/library/talks/{talk}'), ('delete', f'/api/library/talks/{talk}')):
             self.assertEqual(self.call(method, url, 404), 'err_library_missing')

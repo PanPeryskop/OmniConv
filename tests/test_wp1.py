@@ -4,6 +4,7 @@ import unittest
 import warnings
 from unittest import mock
 
+from tests import other_browser
 from app.services.editor_tasks import TASKS, TaskRegistry
 
 
@@ -80,10 +81,12 @@ class SocketOwnerTest(unittest.TestCase):
     def setUp(self):
         self.env = mock.patch.dict(os.environ, {'OMNICONV_TEST_ROUTES': '1'})
         self.env.start()
-        self.http = [self.app.test_client(), self.app.test_client()]
+        self.http = [self.app.test_client(), other_browser(self.app)]
+        self.http[0].environ_base['omniconv.local'] = True
         for client in self.http:
             client.get('/api/pdf/edit/tasks')
-        self.sockets = [self.socketio.test_client(self.app, flask_test_client=client) for client in self.http]
+        TASKS.tasks.clear()
+        self.sockets = [self.socketio.test_client(self.app, flask_test_client=client, headers={'Host': host}) for client, host in zip(self.http, ('localhost', 'phone.test'))]
         self.joins = [socket.emit('editor_join', {}, callback=True) for socket in self.sockets]
 
     def tearDown(self):

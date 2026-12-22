@@ -12,6 +12,7 @@ from app.services import pdf_ai, pdf_translate
 from app.services import pdf_editor as pe
 from app.services.editor_tasks import TASKS
 from app.services.pdf_tools import PdfToolError, PdfTools
+from tests import other_browser
 from tests.fixtures.build_fixtures import build
 from tests.test_pdf_editor import FORM_PAGE, TEXT_PAGE, self_signed_p12
 
@@ -149,6 +150,7 @@ class TaskRoutesTest(unittest.TestCase):
     def setUp(self):
         self.client = self.app.test_client()
         self.client.get('/api/pdf/edit/tasks')
+        TASKS.tasks.clear()
 
     def listed(self, kind):
         tasks = self.client.get(f'/api/pdf/edit/tasks?file_id={self.file_id}').get_json()['data']['tasks']
@@ -193,7 +195,7 @@ class TaskRoutesTest(unittest.TestCase):
 
     def test_search_tasks_are_owned(self):
         self.client.post('/api/pdf/edit/search', json={'file_id': self.file_id, 'query': 'a', 'ops': []})
-        other = self.app.test_client()
+        other = other_browser(self.app)
         tasks = other.get(f'/api/pdf/edit/tasks?file_id={self.file_id}').get_json()['data']['tasks']
         self.assertEqual(tasks, [])
 

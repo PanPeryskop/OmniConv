@@ -6,7 +6,9 @@ import sys
 from flask import Blueprint, abort, current_app, redirect, render_template, request, send_file
 
 from ..services.job_registry import registry
+from ..services.ownership import adopt_all, other_data
 from ..services.settings import RETENTION_CHOICES, new_access_code, settings
+from ..utils.client import LOCAL_OWNER, move_cookie_files
 from ..utils.firefox_extension import MIMETYPE, newest_signed
 from ..utils.network import ACCESS_COOKIE, ACCESS_MAX_AGE, access, extensions, get_local_ip, is_encrypted, lan_server, refresh_tailnet_access, tailnet_address, tailnet_sites
 from .api_common import api_response, json_body
@@ -122,6 +124,7 @@ def settings_state():
         'retention_choices': list(RETENTION_CHOICES),
         'results_folder': str(current_app.config['OUTPUT_FOLDER']) if is_local_request() else None,
         'extensions': extensions.state() if is_local_request() else None,
+        'other_data': other_data(LOCAL_OWNER) if is_local_request() else None,
         'extension_version': newest_signed(current_app.config['BASE_DIR'])[0],
     }
 
@@ -156,6 +159,15 @@ def update_settings():
     settings.update(retention_hours=hours)
     current_app.config['RESULT_RETENTION_HOURS'] = float(hours)
     registry.set_retention(hours)
+    return api_response(data=settings_state())
+
+
+@system_bp.route('/api/settings/adopt', methods=['POST'])
+def adopt_other_data():
+    if not is_local_request():
+        return local_only()
+    for owner in adopt_all(LOCAL_OWNER):
+        move_cookie_files(owner)
     return api_response(data=settings_state())
 
 

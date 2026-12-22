@@ -34,6 +34,10 @@ CREATE INDEX IF NOT EXISTS jobs_owner_created ON jobs (owner, created_at DESC);
 """
 
 FINISHED = ('completed', 'failed', 'cancelled')
+TEMPORARY = "kind IN ('convert', 'compress')"
+RECORD_SECONDS = 24 * 3600
+MAX_LISTED = 500
+DELETE_BATCH = 500
 
 
 class JobRegistry:
@@ -53,11 +57,19 @@ class JobRegistry:
             db.executescript(SCHEMA)
             if 'url' not in {row['name'] for row in db.execute('PRAGMA table_info(jobs)')}:
                 db.execute('ALTER TABLE jobs ADD COLUMN url TEXT')
+            interrupted = [row['output_path'] for row in db.execute("SELECT output_path FROM jobs WHERE status = 'running'")]
             db.execute(
-                "UPDATE jobs SET status = 'failed', error_code = 'err_job_interrupted', finished_at = ?, expires_at = ? "
+                "UPDATE jobs SET status = 'failed', error_code = 'err_job_interrupted', output_path = NULL, finished_at = ?, expires_at = ? "
                 "WHERE status = 'running'",
-                (time.time(), time.time() + self.retention_seconds),
+                (time.time(), time.time() + self.record_seconds),
             )
+            db.execute(f"UPDATE jobs SET expires_at = NULL WHERE status = 'completed' AND NOT {TEMPORARY}")
+        for path in interrupted:
+            self._remove_file(path)
+
+    @property
+    def record_seconds(self):
+        return self.retention_seconds or RECORD_SECONDS
 
     def _connect(self):
         db = sqlite3.connect(self.path, timeout=10)
@@ -92,6 +104,9 @@ class JobRegistry:
         )
         self._progress[job_id] = 0
 
+    def expect(self, job_id, output_path):
+        self._write("UPDATE jobs SET output_path = ? WHERE id = ? AND status = 'running'", (output_path, job_id))
+
     def progress(self, job_id, value):
         if job_id in self._progress:
             self._progress[job_id] = float(value or 0)
@@ -103,19 +118,20 @@ class JobRegistry:
         now = time.time()
         self._write(
             "UPDATE jobs SET status = 'completed', output_path = ?, output_name = ?, input_size = ?, output_size = ?, "
-            "title = COALESCE(?, title), finished_at = ?, expires_at = ?, error = NULL, error_code = NULL WHERE id = ?",
+            "title = COALESCE(?, title), finished_at = ?, error = NULL, error_code = NULL, "
+            f"expires_at = CASE WHEN {TEMPORARY} THEN ? END WHERE id = ?",
             (output_path, os.path.basename(output_path or ''), input_size, output_size, title, now,
-             now + self.retention_seconds, job_id),
+             now + self.retention_seconds if self.retention_seconds else None, job_id),
         )
 
     def fail(self, job_id, error=None, error_code=None, cancelled=False):
         self._progress.pop(job_id, None)
         now = time.time()
         self._write(
-            "UPDATE jobs SET status = ?, error = ?, error_code = ?, finished_at = ?, expires_at = ? "
+            "UPDATE jobs SET status = ?, error = ?, error_code = ?, output_path = NULL, finished_at = ?, expires_at = ? "
             "WHERE id = ? AND status = 'running'",
             ('cancelled' if cancelled else 'failed', (public_message(error) if error else None), error_code, now,
-             now + self.retention_seconds, job_id),
+             now + self.record_seconds, job_id),
         )
 
     def forget_deck_runs(self, owner, deck_id):
@@ -127,8 +143,8 @@ class JobRegistry:
     def set_retention(self, hours):
         self.retention_seconds = float(hours) * 3600
         self._write(
-            "UPDATE jobs SET expires_at = finished_at + ? WHERE finished_at IS NOT NULL",
-            (self.retention_seconds,),
+            f"UPDATE jobs SET expires_at = finished_at + ? WHERE status = 'completed' AND {TEMPORARY}",
+            (self.retention_seconds or None,),
         )
 
     def move_output(self, job_id, output_path):
@@ -146,7 +162,7 @@ class JobRegistry:
         row.pop('owner', None)
         return row
 
-    def list(self, owner, limit=100):
+    def list(self, owner, limit=MAX_LISTED):
         rows = self._read(
             "SELECT * FROM jobs WHERE owner = ? AND (expires_at IS NULL OR expires_at > ?) "
             "ORDER BY created_at DESC LIMIT ?",
@@ -164,7 +180,7 @@ class JobRegistry:
     def find_by_output_name(self, owner, name):
         rows = self._read(
             "SELECT * FROM jobs WHERE owner = ? AND output_name = ? AND status = 'completed' "
-            "AND expires_at > ? ORDER BY created_at DESC LIMIT 1",
+            "AND (expires_at IS NULL OR expires_at > ?) ORDER BY created_at DESC LIMIT 1",
             (owner, name, time.time()),
         )
         return rows[0] if rows else None
@@ -173,7 +189,7 @@ class JobRegistry:
         if not path or not os.path.isfile(path):
             return
         still_used = self._read(
-            "SELECT 1 FROM jobs WHERE output_path = ? AND status = 'completed' AND expires_at > ? LIMIT 1",
+            "SELECT 1 FROM jobs WHERE output_path = ? AND status = 'completed' AND (expires_at IS NULL OR expires_at > ?) LIMIT 1",
             (path, time.time()),
         )
         if not still_used:
@@ -196,17 +212,20 @@ class JobRegistry:
             "SELECT id, output_path FROM jobs WHERE owner = ? AND (status IN ('completed', 'failed', 'cancelled') OR ?)",
             (owner, running),
         )
+        self._forget(rows)
+        return len(rows)
+
+    def _forget(self, rows):
+        for start in range(0, len(rows), DELETE_BATCH):
+            ids = [row['id'] for row in rows[start:start + DELETE_BATCH]]
+            self._write(f"DELETE FROM jobs WHERE id IN ({', '.join('?' * len(ids))})", ids)
         for row in rows:
-            self._write("DELETE FROM jobs WHERE id = ?", (row['id'],))
             self._progress.pop(row['id'], None)
             self._remove_file(row['output_path'])
-        return len(rows)
 
     def cleanup_expired(self):
         rows = self._read("SELECT id, output_path FROM jobs WHERE expires_at IS NOT NULL AND expires_at <= ?", (time.time(),))
-        for row in rows:
-            self._write("DELETE FROM jobs WHERE id = ?", (row['id'],))
-            self._remove_file(row['output_path'])
+        self._forget(rows)
         return len(rows)
 
     def running_jobs(self, owner):
@@ -223,12 +242,14 @@ class JobRegistry:
             if job_id not in running:
                 self._progress.pop(job_id, None)
 
-    def protected_paths(self):
-        rows = self._read(
-            "SELECT output_path FROM jobs WHERE status = 'completed' AND output_path IS NOT NULL AND expires_at > ?",
-            (time.time(),),
-        )
-        return {os.path.normcase(os.path.abspath(row['output_path'])) for row in rows}
+    def move_owner(self, owner, target):
+        self._write("UPDATE jobs SET owner = ? WHERE owner = ?", (target, owner))
+
+    def other_owners(self, target):
+        return {row['owner'] for row in self._read("SELECT DISTINCT owner FROM jobs WHERE owner != ?", (target,))}
+
+    def count_others(self, target):
+        return self._read("SELECT COUNT(*) AS found FROM jobs WHERE owner != ?", (target,))[0]['found']
 
 
 registry = JobRegistry()

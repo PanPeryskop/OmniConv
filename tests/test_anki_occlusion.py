@@ -11,6 +11,7 @@ import fitz
 from app.services import anki_export, anki_occlusion, anki_visual
 from app.services.anki_cards import CardGenerator
 from app.services.anki_source import extract
+from tests import other_browser
 from tests.test_anki import FACTS, AppCase, basic
 
 LABELS = ('Aorta', 'Left atrium', 'Right atrium', 'Septum')
@@ -156,7 +157,7 @@ class CoverCardTest(AppCase):
         self.assertEqual(job['status'], 'completed', job)
         self.assertLessEqual(set(LABELS), {label['text'] for label in job['result']['labels']})
         self.assertError(self.client.post(url, json={'page': 1}), 'err_anki_options')
-        self.assertEqual(self.app.test_client().post(url, json={'page': 1, 'crop': [0, 0, 1, 1]}).status_code, 404)
+        self.assertEqual(other_browser(self.app).post(url, json={'page': 1, 'crop': [0, 0, 1, 1]}).status_code, 404)
 
     def card(self, file_id, **extra):
         return {'type': 'occlusion', 'front': 'Heart', 'back': '', 'boxes': BOXES, 'hide_all': True, 'source': {'file': 'scheme.pdf', 'page': 1},

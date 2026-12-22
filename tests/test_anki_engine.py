@@ -13,6 +13,7 @@ from app.services import anki_bold, anki_cards, anki_gaps, anki_visual, anki_wor
 from app.services.anki_cards import CardGenerator, fair_shares, locate, make_card, restore_math, wrap_math
 from app.services.anki_source import AnkiError, extract
 from app.services.card_text import card_html, safe_gaps
+from tests import other_browser
 from tests.test_anki import FACTS, AppCase, basic, paged_source
 
 TEXT = 'Water is a chemical compound. It boils at 100 degrees. Nothing else happens in here today.'
@@ -344,7 +345,7 @@ class GraphicTest(AppCase):
         self.assertEqual(self.client.get(f'/api/anki/sources/{file_id}/page/9').status_code, 404)
         place = self.client.get(f'/api/anki/sources/{file_id}/place', query_string={'unit': 1, 'quote': 'describes the alpha'}).get_json()['data']
         self.assertEqual((place['quote'], place['page'], place['visual']), ('describes the alpha', 1, True))
-        self.assertEqual(self.app.test_client().get(f'/api/anki/sources/{file_id}/page/1').status_code, 404)
+        self.assertEqual(other_browser(self.app).get(f'/api/anki/sources/{file_id}/page/1').status_code, 404)
 
 
 if __name__ == '__main__':

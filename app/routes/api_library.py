@@ -170,6 +170,6 @@ def export_note(note_id):
         finally:
             os.remove(text_path)
     job_id = new_id()
-    registry.start(job_id, client_id(), 'convert', f'{title}.{file_format}', src='md', dst=file_format)
+    registry.start(job_id, client_id(), 'note', f'{title}.{file_format}', src='md', dst=file_format)
     registry.complete(job_id, target)
     return api_response(data={'job_id': job_id, 'download_url': f'/api/jobs/{job_id}/download'})

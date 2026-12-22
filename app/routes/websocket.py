@@ -1,8 +1,7 @@
-from flask import request
 from flask_socketio import SocketIO, join_room
 
 from ..services.editor_tasks import TASKS
-from ..utils.client import COOKIE_NAME, VALID_ID
+from ..utils.client import visitor
 
 socketio = SocketIO()
 
@@ -32,17 +31,17 @@ def client_room(owner):
 
 @socketio.on('connect')
 def join_owner_room(*_):
-    value = request.cookies.get(COOKIE_NAME, '')
-    if VALID_ID.match(value):
-        join_room(client_room(value))
+    owner = visitor()
+    if owner:
+        join_room(client_room(owner))
 
 
 @socketio.on('editor_join')
 def editor_join(*_):
-    value = request.cookies.get(COOKIE_NAME, '')
-    if not VALID_ID.match(value):
+    owner = visitor()
+    if not owner:
         return {'joined': False}
-    join_room(client_room(value))
+    join_room(client_room(owner))
     return {'joined': True}
 
 

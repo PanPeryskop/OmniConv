@@ -12,5 +12,6 @@ class Config:
     MAX_CONTENT_LENGTH = int(float(os.environ.get('OMNICONV_MAX_UPLOAD_MB', '10240')) * 1024 * 1024)
     PORT = int(os.environ.get('OMNICONV_PORT', '5000'))
 
-    CLEANUP_AFTER_HOURS = 1
+    UPLOAD_HOURS = 24
+    MEDIA_UPLOAD_HOURS = 1
     RESULT_RETENTION_HOURS = float(os.environ.get('OMNICONV_RETENTION_HOURS', '24'))

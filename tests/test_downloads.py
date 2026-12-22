@@ -12,6 +12,7 @@ from app.services.ffmpeg import ffmpeg_path
 from app.services.job_registry import registry
 from app.services.scheduler import scheduled_cleanup
 from app.services.video_downloader import VideoDownloaderService
+from tests import other_browser
 from tests.test_anki import AppCase
 
 
@@ -143,7 +144,7 @@ class DownloadTest(AppCase):
     def test_jobs_belong_to_one_browser(self):
         job_id = self.start('mine.mp4')
         self.wait(job_id)
-        stranger = self.app.test_client()
+        stranger = other_browser(self.app)
         for path in ('status', 'download-file'):
             self.assertEqual(stranger.get(f'/api/youtube/{path}/{job_id}').status_code, 404)
         self.assertEqual(stranger.post(f'/api/youtube/cancel/{job_id}').status_code, 404)

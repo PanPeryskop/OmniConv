@@ -58,7 +58,7 @@ def list_jobs():
 
 
 def download_name(job, path):
-    return output_name(job.get('output_name') or path, job['kind'])
+    return output_name(job.get('output_name') or path, job['kind'], job['title'])
 
 
 def cancel_download(job_id):

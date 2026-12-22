@@ -77,20 +77,6 @@ def save_uploaded_file(file, upload_folder: Path) -> Tuple[str, str, str]:
     return file_id, str(saved_path), original_filename
 
 
-def get_output_path(output_folder: Path, original_filename: str, output_format: str) -> str:
-    base_name = original_filename.rsplit('.', 1)[0] if '.' in original_filename else original_filename
-    base_name = re.sub(r'(_[0-9a-f]{8})+$', '', clean_filename(f'{base_name}.x')[:-2]) or 'file'
-
-    if output_format == 'pdf_ocr':
-        output_format = 'pdf'
-
-    job_id = generate_file_id()[:8]
-    output_filename = f"{base_name}_{job_id}.{output_format}"
-    output_path = output_folder / output_filename
-
-    return str(output_path)
-
-
 def get_file_size_mb(file_path: str) -> float:
     return os.path.getsize(file_path) / (1024 * 1024)
 

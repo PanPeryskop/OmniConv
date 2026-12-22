@@ -58,6 +58,15 @@ class SavedStore:
         rows = self.read(f'SELECT * FROM {self.parent_table} WHERE id = ? AND owner = ?', parent_id, owner)
         return rows[0] if rows else None
 
+    def move_owner(self, owner, target):
+        self.write(f'UPDATE {self.parent_table} SET owner = ? WHERE owner = ?', target, owner)
+
+    def other_owners(self, target):
+        return {row['owner'] for row in self.read(f'SELECT DISTINCT owner FROM {self.parent_table} WHERE owner != ?', target)}
+
+    def count_others(self, target):
+        return self.read(f'SELECT COUNT(*) AS found FROM {self.parent_table} WHERE owner != ?', target)[0]['found']
+
     def stored(self, parent_id):
         return {row['file_id']: row['path'] for row in self.read(f'SELECT file_id, path FROM {self.files_table} WHERE {self.key} = ?', parent_id)}
 

@@ -20,7 +20,7 @@ from ..services.llm import LLMService
 from ..services.search_models import search_models
 from ..utils.client import client_id
 from ..utils.file_handler import generate_file_id, get_file_extension
-from .api_common import JOB_SUFFIX, api_response, conversion_jobs, json_body, touch_file, unique_output_base
+from .api_common import api_response, conversion_jobs, json_body, output_name, touch_file, unique_output_base
 
 logger = logging.getLogger(__name__)
 
@@ -123,9 +123,7 @@ def source_from_job(job_id):
     path = job and job.get('output_path')
     if not job or job['status'] != 'completed' or not path or not os.path.isfile(path):
         raise AnkiError('err_file_missing', 'File not found')
-    name = job.get('output_name') or os.path.basename(path)
-    if job['kind'] == 'convert':
-        name = JOB_SUFFIX.sub('', name)
+    name = output_name(job.get('output_name') or path, job['kind'], job['title'])
     return add_source(path, name, anki_source.source_kind(name))
 
 

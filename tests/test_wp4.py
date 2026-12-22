@@ -17,6 +17,8 @@ from app.services import pdf_agent
 from app.services import pdf_agent_tools as tools
 from app.services.editor_tasks import TASKS
 from app.services.llm import LLMService
+from app.utils.client import LOCAL_OWNER
+from tests import other_browser
 from tests.fixtures.build_fixtures import build
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -29,7 +31,7 @@ def free_port():
 
 
 FAKE_LM_PORT = int(os.environ.get('FAKE_LM_PORT') or free_port())
-OWNER_A, OWNER_B = 'a' * 32, 'b' * 32
+OWNER_A, OWNER_B = LOCAL_OWNER, 'b' * 32
 READ_SCHEMA = {'type': 'object', 'properties': {'page': {'type': 'integer'}, 'max_chars': {'type': 'integer'}}, 'required': ['page']}
 PAGE_SCHEMA = {'type': 'object', 'properties': {'page': {'type': 'integer'}}, 'required': ['page']}
 EMPTY_SCHEMA = {'type': 'object', 'properties': {}}
@@ -613,8 +615,7 @@ class RouteTest(DummyTools, unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.client_a = self.app.test_client()
-        self.client_a.set_cookie('oc_client', OWNER_A)
-        self.client_b = self.app.test_client()
+        self.client_b = other_browser(self.app)
         self.client_b.set_cookie('oc_client', OWNER_B)
 
     def session_id(self, client=None):

@@ -1,0 +1,28 @@
+from .anki_decks import decks
+from .job_registry import registry
+from .library import library
+
+
+def adopt(owner, target):
+    registry.move_owner(owner, target)
+    decks.move_owner(owner, target)
+    library.move_owner(owner, target)
+
+
+def other_owners(target):
+    return registry.other_owners(target) | decks.other_owners(target) | library.other_owners(target)
+
+
+def other_data(target):
+    return {
+        'jobs': registry.count_others(target),
+        'decks': decks.count_others(target),
+        'library': library.count_others(target),
+    }
+
+
+def adopt_all(target):
+    owners = other_owners(target)
+    for owner in owners:
+        adopt(owner, target)
+    return owners

@@ -2,8 +2,8 @@ import logging
 import os
 from flask import Blueprint, request, send_file, current_app
 
-from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, file_expiry, register_result_file, register_upload, json_body, output_name
-from ..utils.file_handler import clean_filename, get_file_extension, get_file_type, save_uploaded_file, get_output_path, generate_file_id, download_file_from_url, DownloadStopped
+from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, file_expiry, register_result_file, register_upload, json_body, output_name, unique_output_base
+from ..utils.file_handler import clean_filename, get_file_extension, get_file_type, save_uploaded_file, generate_file_id, download_file_from_url, DownloadStopped
 from ..utils.requested import link_downloads
 from ..utils.doc_cache import previews
 from ..utils.exceptions import ConversionError, UnsupportedFormatError, public_message
@@ -171,7 +171,10 @@ def start_conversion():
 
     target_extension = split_target(output_format.lower())[1]
 
-    output_path = get_output_path(output_folder, source['original_filename'], target_extension)
+    images = target_extension == 'images'
+    extension = '.zip' if images else f'.{target_extension}'
+    stem = os.path.splitext(clean_filename(source['original_filename']))[0]
+    output_path = unique_output_base(output_folder, stem, 'images' if images else '', (extension,)) + extension
 
     job_id = generate_file_id()
     touch_file(file_id)
@@ -208,6 +211,8 @@ def run_conversion(job, output_format, options, progress_callback):
     recognizer, output_format = split_target(output_format.lower())
     options['force_ocr'] = recognizer == 'ocr'
 
+    options['title'] = os.path.splitext(job['original_filename'])[0]
+
     try:
         input_path = job['input_path']
         output_path = job['output_path']
@@ -215,7 +220,6 @@ def run_conversion(job, output_format, options, progress_callback):
             raise ConversionError('The file is empty', code='err_file_empty')
 
         if recognizer == 'speech':
-            options['title'] = os.path.splitext(job['original_filename'])[0]
             converter = SpeechConverter(progress_callback)
         elif file_type == 'audio':
             converter = AudioConverter(progress_callback)
@@ -346,7 +350,7 @@ def get_status(job_id):
 
     if job['status'] == 'completed':
         response_data['download_ready'] = True
-        response_data['filename'] = output_name(job['output_path'], 'convert' if 'output_format' in job else '')
+        response_data['filename'] = output_name(job['output_path'], 'convert' if 'output_format' in job else '', job['original_filename'])
         for key in ('input_size', 'output_size', 'compression_info', 'result_file_id', 'tool', 'ocr_info', 'notes'):
             if key in job:
                 response_data[key] = job[key]
@@ -373,7 +377,7 @@ def download_file(job_id):
     if not os.path.exists(output_path):
         return api_response(error={'type': 'FileNotFoundError', 'message': 'Output file not found'}, success=False), 404
 
-    return send_file(output_path, as_attachment=True, download_name=output_name(output_path, kind))
+    return send_file(output_path, as_attachment=True, download_name=output_name(output_path, kind, job.get('original_filename') or job.get('title')))
 
 def inside(path, folder):
     return os.path.dirname(os.path.realpath(path)) == os.path.realpath(folder)

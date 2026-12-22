@@ -244,10 +244,7 @@ class LinkCancelTest(AppCase):
         uploads = self.client.application.config['UPLOAD_FOLDER']
         before = set(os.listdir(uploads))
         answers = []
-        other = self.client.application.test_client()
-        cookie = self.client.get_cookie('oc_client')
-        if cookie:
-            other.set_cookie('oc_client', cookie.value)
+        other = self.app.test_client()
 
         def fetch():
             answers.append(self.client.post('/api/upload-url', json={'url': f'http://127.0.0.1:{server.server_port}/big', 'request_id': 'one'}))
@@ -268,9 +265,9 @@ class LinkCancelTest(AppCase):
 
 
 class NamesTest(unittest.TestCase):
-    def test_random_part_is_hidden_only_in_conversions(self):
-        self.assertEqual(output_name('/x/film_0d81b948.mp4', 'convert'), 'film.mp4')
-        self.assertEqual(output_name('/x/film_0d81b948.mp4', 'pdf'), 'film_0d81b948.mp4')
+    def test_conversion_keeps_the_original_name(self):
+        self.assertEqual(output_name('/x/skan_20240101_2.jpg', 'convert', 'skan_20240101.png'), 'skan_20240101.jpg')
+        self.assertEqual(output_name('/x/film_0d81b948.mp4', 'pdf', 'film.mp4'), 'film_0d81b948.mp4')
 
 
 if __name__ == '__main__':

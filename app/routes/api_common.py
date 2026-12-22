@@ -1,6 +1,5 @@
 import logging
 import os
-import re
 import threading
 import time
 from flask import jsonify, current_app, has_request_context, request
@@ -12,7 +11,6 @@ from ..utils.exceptions import public_message
 
 logger = logging.getLogger(__name__)
 
-JOB_SUFFIX = re.compile(r'_[0-9a-f]{8}(?=\.[^.]+$)')
 IDLE_STATUSES = ('uploaded', 'completed', 'failed', 'cancelled', 'error')
 
 
@@ -49,9 +47,16 @@ def api_response(data=None, error=None, success=True):
         error = {**error, 'message': public_message(error['message'])}
     return jsonify({'success': success, 'data': data, 'error': error})
 
-def output_name(path, kind):
+def output_name(path, kind, title=None):
     name = os.path.basename(path or '')
-    return JOB_SUFFIX.sub('', name) if kind == 'convert' else name
+    if kind != 'convert' or not title:
+        return name
+    return os.path.splitext(title)[0] + os.path.splitext(name)[1]
+
+def lifetime_hours(name):
+    from ..utils.file_handler import get_file_type
+    media = get_file_type(name) in ('audio', 'video')
+    return current_app.config['MEDIA_UPLOAD_HOURS' if media else 'UPLOAD_HOURS']
 
 def touch_file(file_id):
     job = conversion_jobs.get(file_id)
@@ -68,7 +73,7 @@ def touch_file(file_id):
 def file_expiry(file_id):
     job = conversion_jobs.get(file_id) or {}
     path = job.get('input_path')
-    hours = current_app.config.get('CLEANUP_AFTER_HOURS', 1)
+    hours = lifetime_hours(path or '')
     mtime = os.path.getmtime(path) if path and os.path.exists(path) else time.time()
     expires_at = mtime + hours * 3600
     return {'file_id': file_id, 'expires_at': int(expires_at * 1000), 'ttl_seconds': max(0, int(expires_at - time.time()))}
@@ -117,6 +122,9 @@ def discard_partial(job):
             logger.warning('Unfinished result could not be removed: %s', error)
 
 def start_job(job, slots, work, *args):
+    if job.get('output_path'):
+        registry.expect(job['job_id'], job['output_path'])
+
     def run():
         if not slots.enter(lambda: bool(job.get('cancel_requested')), lambda position: job.update(waiting=position)):
             finish_cancelled(job)
@@ -138,13 +146,13 @@ def unique_output_base(folder, base_name, suffix, extensions=('.pdf', '.zip', '.
     with _reserved_lock:
         for key in [key for key, reserved_at in _reserved_outputs.items() if now - reserved_at > RESERVED_SECONDS]:
             del _reserved_outputs[key]
-        candidate = f"{base_name}_{suffix}"
-        counter = 2
+        first = '_'.join(filter(None, (base_name, suffix)))
+        candidate, counter = first, 2
         while True:
             path = os.path.join(folder, candidate)
             key = os.path.normcase(path)
             if key not in _reserved_outputs and not any(os.path.exists(path + ext) for ext in extensions):
                 _reserved_outputs[key] = now
                 return path
-            candidate = f"{base_name}_{suffix}_{counter}"
+            candidate = f'{first}_{counter}'
             counter += 1

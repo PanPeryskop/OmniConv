@@ -27,6 +27,7 @@ from app.services.anki_similar import grouped, likely_pairs
 from app.services.anki_source import AnkiError, can_split, from_text
 from app.services.job_registry import registry
 from app.services.llm import DEFAULT_MODEL, LLMService
+from tests import other_browser
 from app.services.ocr import OcrPage, OCRService
 from scripts import set_model
 
@@ -210,7 +211,7 @@ class SourceTest(AppCase):
 
     def test_sources_belong_to_one_browser(self):
         file_id = self.source('a.txt', b'Some text here')['file_id']
-        other = self.app.test_client()
+        other = other_browser(self.app)
         self.assertEqual(self.client.get(f'/api/anki/sources/{file_id}').status_code, 200)
         self.assertEqual(other.get(f'/api/anki/sources/{file_id}').status_code, 404)
         self.assertEqual(other.post('/api/anki/generate', json={'file_ids': [file_id]}).status_code, 404)
@@ -693,7 +694,7 @@ class PdfToolsHandoffTest(AppCase):
         job_id = self.process(tool='metadata', options={'title': 'T'})
         source = self.client.post('/api/anki/sources', json={'job_id': job_id}).get_json()['data']
         self.assertEqual((source['filename'], source['status'], source['kind']), ('pe_test_metadata.pdf', 'ready', 'pdf'))
-        self.assertEqual(self.app.test_client().post('/api/anki/sources', json={'job_id': job_id}).status_code, 404)
+        self.assertEqual(other_browser(self.app).post('/api/anki/sources', json={'job_id': job_id}).status_code, 404)
 
     def test_converted_text_keeps_a_readable_name(self):
         job_id = self.process(output_format='txt')
@@ -707,7 +708,7 @@ class PdfToolsHandoffTest(AppCase):
         source = self.client.post('/api/anki/sources', json={'file_id': file_id, 'chapters': starts}).get_json()['data']
         self.assertEqual([c['title'] for c in source['chapters']], ['Pierwsza', 'Druga'])
         self.assertEqual(source['filename'], 'pe_test.pdf')
-        self.assertEqual(self.app.test_client().post('/api/anki/sources', json={'file_id': file_id}).status_code, 404)
+        self.assertEqual(other_browser(self.app).post('/api/anki/sources', json={'file_id': file_id}).status_code, 404)
 
     def test_unsupported_result_is_explained(self):
         job_id = self.process(output_format='html')
@@ -730,7 +731,7 @@ class ExtensionHandoffTest(AppCase):
         file_id = upload.get_json()['data']['file_id']
         source = self.client.post('/api/anki/sources', json={'file_id': file_id}).get_json()['data']
         self.assertEqual((source['filename'], source['status'], source['kind']), ('Fotosynteza.txt', 'ready', 'txt'))
-        self.assertEqual(self.app.test_client().post('/api/anki/sources', json={'file_id': file_id}).status_code, 404)
+        self.assertEqual(other_browser(self.app).post('/api/anki/sources', json={'file_id': file_id}).status_code, 404)
 
     def test_pdf_from_the_extension_opens_in_pdf_tools(self):
         data = (FIXTURES / 'pe_test.pdf').read_bytes()

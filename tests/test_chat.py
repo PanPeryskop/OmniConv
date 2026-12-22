@@ -8,6 +8,7 @@ from app.services.anki_source import from_text
 from app.services.doc_chat import DocumentChat, blocks, context_room, evenly, partial_answer
 from app.services.doc_search import SearchIndex, build_passages, stem
 from app.services.llm import LLMService
+from tests import other_browser
 from tests.test_anki import FACTS, OFFLINE_URL, AppCase, FakeModel, book_bytes, paged_source, pdf_bytes
 
 FILLER = 'The weather report repeats the same plain sentence about clouds and wind. ' * 14
@@ -152,7 +153,7 @@ class ChatTest(AppCase):
             ):
                 with self.subTest(payload=str(payload)[:80]):
                     self.assertError(self.client.post('/api/chat/ask', json=payload), code, status)
-            stranger = self.app.test_client()
+            stranger = other_browser(self.app)
             stranger.get('/api/jobs')
             self.assertError(stranger.post('/api/chat/ask', json={'file_ids': [source['file_id']], 'question': 'x'}), 'err_file_missing', 404)
         with mock.patch.dict('os.environ', {'LMSTUDIO_API_URL': OFFLINE_URL}):
