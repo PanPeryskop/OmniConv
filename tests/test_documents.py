@@ -105,6 +105,23 @@ class TableTest(unittest.TestCase):
         self.assertEqual(seen('0012345', 'nr 0012345'), ('0012345', 'text', False))
         self.assertEqual(seen('12105000861000009078801234', '12 1050 0086 1000 0090 7880 1234'), ('12105000861000009078801234', 'text', False))
 
+    def test_only_a_whole_number_from_the_quote_counts(self):
+        for value, quote, wanted in (
+            ('12.5', '125 zl', False), ('120', '1200 zl', False), ('99', 'kwota 1999', False), ('5', '15 szt.', False), ('12', '12,50', False), ('1250', '12,50', False),
+            ('1234', '1.234 EUR', True), ('1200', '1.200,00', True), ('1234567.89', '1,234,567.89', True), ('1500', '2 x 1 500 zl', True), ('100', '2 100 zl', True),
+            ('12', 'FV/12/2026', True), ('-5', '\u22125 C', True), ('23', 'VAT 23%.', True), ('0.00001', '0,00001', True), ('0', '0,00', True), ('7', 'brak', False),
+        ):
+            with self.subTest(value=value, quote=quote):
+                self.assertIs(file_table.confirmed(value, 'number', quote), wanted)
+
+    def test_small_and_exact_numbers_are_shown_in_full(self):
+        cell = file_table.checked_cell({'value': '0,00001', 'kind': 'number', 'unit': '', 'quote': '', 'passage': 0}, [])
+        self.assertEqual(cell['value'], '0.00001')
+        sheet = openpyxl.Workbook().active
+        for name, value, unit, wanted in (('A1', '0.125', 'kg', '#,##0.00# "kg"'), ('A2', '1234.5', 'PLN', '#,##0.00 "PLN"'), ('A3', '7', '', '#,##0'), ('A4', '7', 'EUR', '#,##0.00 "EUR"')):
+            file_table.fill(sheet[name], value, 'number', unit)
+            self.assertEqual(sheet[name].number_format, wanted)
+
     def test_excel_has_values_places_and_no_formulas(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, 't.xlsx')
@@ -134,7 +151,10 @@ class AddressTest(unittest.TestCase):
         for text in ('Ul. Długa 5, 00-238 Warszawa', 'UL. DŁUGA 5/7', 'Al. Jerozolimskie 100', 'przy ulicy Długiej 5', 'na placu Zbawiciela 2', 'Os. Tysiąclecia 14 m. 3'):
             found = personal_data.PATTERNS['address'][0].search(text)
             self.assertTrue(found and found[0][-1].isalnum() and ('00-238' not in text or found[0] == text), (text, found))
-        self.assertIsNone(personal_data.PATTERNS['address'][0].search('Umowa nr 5 z dnia 3 maja'))
+        for text in ('Umowa nr 5 z dnia 3 maja', 'na osiedlu mieszka około 300 osób', 'plac zabaw ma 20 metrów', 'przy tej ulicy rośnie ponad 100 drzew'):
+            self.assertIsNone(personal_data.PATTERNS['address'][0].search(text), text)
+        for text in ('ULICA DŁUGA 5', 'ulica długa 5', 'alei 3 Maja 5', 'placu Trzech Krzyży 3'):
+            self.assertEqual(personal_data.PATTERNS['address'][0].search(f'Adres: {text}.')[0], text)
 
     def test_strange_text_does_not_stop_the_search(self):
         begun = time.time()
