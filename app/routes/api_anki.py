@@ -18,6 +18,7 @@ from ..utils.exceptions import CodedError
 from ..services.doc_index import document_index
 from ..services.job_registry import registry
 from ..services.library import library
+from ..services.scheduler import drop_old_indexes
 from ..services.llm import LLMService
 from ..services.search_models import search_models
 from ..utils.client import client_id
@@ -620,7 +621,10 @@ def save_deck(deck_id):
 
 @anki_bp.route('/anki/decks/<deck_id>', methods=['DELETE'])
 def delete_deck(deck_id):
-    return api_response(data={'id': deck_id, 'deleted': True}) if decks.delete(deck_id, client_id()) else missing_deck()
+    if not decks.delete(deck_id, client_id()):
+        return missing_deck()
+    drop_old_indexes()
+    return api_response(data={'id': deck_id, 'deleted': True})
 
 
 @anki_bp.route('/anki/export', methods=['POST'])

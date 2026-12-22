@@ -91,8 +91,10 @@ def drop_old_indexes():
     from ..routes.api_common import conversion_jobs
     from .anki_decks import decks
     from .doc_index import document_index
+    from .finder import finder
     from .library import library
     document_index.forget_missing(set(conversion_jobs) | decks.saved_ids() | library.saved_ids())
+    finder.clean()
 
 
 def scheduled_cleanup(app):

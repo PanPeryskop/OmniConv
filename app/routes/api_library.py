@@ -1,11 +1,12 @@
 import os
 
-from flask import Blueprint, current_app
+from flask import Blueprint, current_app, request
 
 from ..services import lecture_note
 from ..utils.exceptions import CodedError
 from ..services.document import DocumentConverter
 from ..services.job_registry import registry
+from ..services.finder import finder
 from ..services.library import library, new_id
 from ..services.scheduler import drop_old_indexes
 from ..utils.client import client_id
@@ -53,6 +54,11 @@ def set_files(library_id, file_ids):
         raise CodedError('err_anki_too_many_files', 'Too many files', max=MAX_LIBRARY_FILES)
     sources = {file_id: owned_source(file_id) for file_id in wanted}
     library.set_files(library_id, wanted, sources.get)
+
+
+@library_bp.route('/find', methods=['GET'])
+def find_everywhere():
+    return api_response(data=finder.find(client_id(), request.args.get('q', '')[:MAX_TITLE]))
 
 
 @library_bp.route('/library', methods=['GET'])

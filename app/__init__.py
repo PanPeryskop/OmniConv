@@ -83,6 +83,8 @@ def create_app(config_class=Config):
     from .services.search_models import search_models
     search_models.init_app(app)
     document_index.init_app(app)
+    from .services.finder import finder
+    finder.init_app(app)
 
     from .utils.client import init_client_id
     init_client_id(app)
