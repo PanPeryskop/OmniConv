@@ -29,7 +29,7 @@ def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
 
-    CORS(app, origins=[r'^moz-extension://[0-9a-f-]+$'], supports_credentials=True)
+    CORS(app, origins=[r'^moz-extension://[0-9a-f-]+$', r'^chrome-extension://[a-p]{32}$'], supports_credentials=True)
 
     from .routes.websocket import init_socketio
     socketio = init_socketio(app)

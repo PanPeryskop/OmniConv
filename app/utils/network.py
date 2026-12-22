@@ -26,7 +26,7 @@ PUBLIC_PATHS = ('/connect', '/static/', '/favicon.ico')
 PROXY_HEADERS = ('HTTP_X_FORWARDED_FOR', 'HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP', 'HTTP_FORWARDED')
 MAX_CODE_FAILURES = 10
 CODE_FAILURE_WINDOW = 600
-EXTENSION_SCHEME = 'moz-extension'
+EXTENSION_SCHEMES = ('moz-extension', 'chrome-extension')
 TAILNET_NETWORKS = (ipaddress.ip_network('100.64.0.0/10'), ipaddress.ip_network('fd7a:115c:a1e0::/48'))
 TAILNET_CHECK_SECONDS = 30
 MAX_EXTENSIONS = 10
@@ -210,7 +210,7 @@ class ExtensionAccess:
 
     def accepts(self, environ):
         origin = environ.get('HTTP_ORIGIN') or ''
-        if not origin.startswith(f'{EXTENSION_SCHEME}://') or environ.get('REQUEST_METHOD') == 'OPTIONS':
+        if not from_extension(environ) or environ.get('REQUEST_METHOD') == 'OPTIONS':
             return True
         if environ.get(ACCESS_HEADER) and access.check_code(environ[ACCESS_HEADER], environ.get('REMOTE_ADDR')):
             return True
@@ -257,7 +257,7 @@ def is_encrypted(environ):
 
 
 def from_extension(environ):
-    return (environ.get('HTTP_ORIGIN') or '').startswith(f'{EXTENSION_SCHEME}:')
+    return (environ.get('HTTP_ORIGIN') or '').partition(':')[0] in EXTENSION_SCHEMES
 
 
 def with_access_cookie(environ, start_response):
@@ -295,7 +295,7 @@ class AccessGuard:
         origin = environ.get('HTTP_ORIGIN')
         if origin:
             parts = urlsplit(origin)
-            return parts.scheme == EXTENSION_SCHEME or parts.netloc.lower() == environ.get('HTTP_HOST', '').lower()
+            return parts.scheme in EXTENSION_SCHEMES or parts.netloc.lower() == environ.get('HTTP_HOST', '').lower()
         return environ.get('HTTP_SEC_FETCH_SITE', 'same-origin') in ('same-origin', 'none')
 
     @staticmethod

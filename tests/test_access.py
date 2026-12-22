@@ -15,6 +15,7 @@ from tests.test_anki import AppCase
 
 EXTENSION = 'moz-extension://0b1c2d3e-aaaa-bbbb-cccc-000000000000'
 OTHER_EXTENSION = 'moz-extension://0b1c2d3e-aaaa-bbbb-cccc-000000000001'
+CHROME_EXTENSION = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop'
 PHONE = {'REMOTE_ADDR': '192.168.1.50', 'HTTP_HOST': '192.168.1.10:5000'}
 
 
@@ -66,6 +67,15 @@ class AccessTest(AppCase):
         with_code = {'X-OmniConv-Code': settings.get('access_code')}
         self.assertEqual(self.ask(OTHER_EXTENSION, headers=with_code).status_code, 200)
         self.assertEqual(self.client.post('/api/settings/extensions', json={}).get_json()['data']['extensions']['allowed'], 0)
+
+    def test_chrome_extension_follows_the_same_rules(self):
+        waiting = self.ask(CHROME_EXTENSION)
+        self.assertEqual((waiting.status_code, waiting.headers.get('Access-Control-Allow-Origin')), (403, None))
+        settings.update(extensions=[CHROME_EXTENSION])
+        allowed = self.ask(CHROME_EXTENSION, 'post', '/api/access')
+        self.assertEqual((allowed.status_code, allowed.headers.get('Access-Control-Allow-Origin')), (200, CHROME_EXTENSION))
+        self.assertEqual(self.code_of(self.ask(CHROME_EXTENSION, path='/api/settings')), 'err_access_local_only')
+        settings.update(extensions=[])
 
     def test_extension_cannot_reach_settings_or_the_code(self):
         settings.update(extensions=[EXTENSION])
