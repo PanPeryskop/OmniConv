@@ -221,6 +221,10 @@ class RequestsTest(AppCase):
                     break
                 time.sleep(0.05)
             self.assertEqual(state(first)['status'], 'cancelled')
+            for _ in range(60):
+                if state(second)['queue_position'] == 1:
+                    break
+                time.sleep(0.05)
             self.assertEqual(state(second)['queue_position'], 1)
             slots.limit = 1
             for _ in range(100):
