@@ -18,7 +18,9 @@ from app.services.settings import settings
 from app.services.sound_models import SOUND_PACKS
 from app.services.speech import SpeechService, speech_models
 from app.services.step_jobs import night_start, step_jobs
+from app.services.worker import WorkerFailed, run_worker
 from app.services.steps import Context, Item, checked_steps, expected_types, run_steps
+from app.utils.client import LOCAL_OWNER
 from app.utils.exceptions import CodedError
 from tests import other_browser
 from tests.test_anki import FACTS, AppCase, FakeModel, pdf_bytes, png_bytes
@@ -152,6 +154,34 @@ class RunTest(StepsCase):
         self.assertEqual(step_jobs.query('SELECT * FROM night_jobs'), [])
 
 
+class TakenOverTest(StepsCase):
+    def test_a_night_job_of_another_device_moves_with_its_data(self):
+        settings.update(night_hour=(datetime.now().hour + 2) % 24)
+        self.addCleanup(settings.update, night_hour=23)
+        phone, here = other_browser(self.app), self.client
+        self.client = phone
+        file_id = self.upload('noc.png', png_bytes('noc'))
+        job_id = self.call('post', '/api/convert', file_id=file_id, output_format='jpg', tonight=True)['job_id']
+        recipe = self.call('post', '/api/recipes', title='Z telefonu', steps=[{'id': 'scan'}])['id']
+        self.client = here
+        self.call('post', '/api/settings/adopt')
+        self.assertIn(recipe, [item['id'] for item in self.client.get('/api/steps').get_json()['data']['recipes']])
+        self.assertEqual({row['owner'] for row in step_jobs.query('SELECT owner FROM night_jobs')}, {LOCAL_OWNER})
+        self.call('post', f'/api/cancel/{job_id}')
+        self.finished(job_id, 'cancelled')
+
+    def test_clearing_everything_drops_waiting_work(self):
+        settings.update(night_hour=(datetime.now().hour + 2) % 24)
+        self.addCleanup(settings.update, night_hour=23)
+        file_id = self.upload('noc.png', png_bytes('noc'))
+        self.call('post', '/api/convert', file_id=file_id, output_format='jpg', tonight=True)
+        self.assertEqual(self.client.delete('/api/data').status_code, 200)
+        end = time.time() + 10
+        while time.time() < end and (step_jobs.query('SELECT id FROM night_jobs') or os.listdir(step_jobs.folder)):
+            time.sleep(0.1)
+        self.assertEqual((step_jobs.query('SELECT id FROM night_jobs'), os.listdir(step_jobs.folder)), ([], []))
+
+
 class RecipeTest(StepsCase):
     def test_recipes_are_kept_for_their_owner(self):
         steps = [{'id': 'scan'}, {'id': 'listen'}]
@@ -228,12 +258,23 @@ class SoundTest(StepsCase):
         self.assertEqual((missed, cues[0]['text']), (2, 'Czym jest entropia?'))
 
     def test_burned_subtitles_change_the_picture(self):
+        context = self.context()
+        context.folder = str(self.folder / "O'Neil, [a]; b")
+        os.makedirs(context.folder)
         path = film(self.folder / "it's.mp4")
         with mock.patch.object(SpeechService, 'transcribe', return_value=HEARD):
-            made = run_steps(checked_steps([{'id': 'subtitles'}]), [Item(str(path), "it's.mp4")], self.context())[0]
+            made = run_steps(checked_steps([{'id': 'subtitles'}]), [Item(str(path), "it's.mp4")], context)[0]
         shot = self.folder / 'shot.png'
         ffmpeg.run(['-ss', '1', '-i', made.path, '-frames:v', '1', str(shot)])
         self.assertLess(cv2.imread(str(shot)).min(), 60)
+
+
+class WorkerTest(StepsCase):
+    def test_a_dead_helper_gives_its_own_error(self):
+        script = self.folder / 'dead.py'
+        script.write_text('import sys\nsys.stdin.close()\nsys.exit(1)\n', encoding='utf-8')
+        with self.assertRaises(WorkerFailed):
+            run_worker(script, {'text': 'x' * 3_000_000})
 
 
 class SlidesTest(StepsCase):

@@ -3,18 +3,18 @@ from .job_registry import registry
 from .library import library
 from .live_lecture import live_lectures
 from .recipes import recipes
+from .step_jobs import step_jobs
+
+STORES = (registry, decks, library, recipes, live_lectures, step_jobs)
 
 
 def adopt(owner, target):
-    registry.move_owner(owner, target)
-    decks.move_owner(owner, target)
-    library.move_owner(owner, target)
-    recipes.move_owner(owner, target)
-    live_lectures.move_owner(owner, target)
+    for store in STORES:
+        store.move_owner(owner, target)
 
 
 def other_owners(target):
-    return registry.other_owners(target) | decks.other_owners(target) | library.other_owners(target)
+    return set().union(*(store.other_owners(target) for store in STORES))
 
 
 def other_data(target):

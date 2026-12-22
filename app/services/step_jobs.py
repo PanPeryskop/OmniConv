@@ -113,6 +113,16 @@ class StepJobs:
         self.start(job, steps, language)
         return job_id
 
+    def move_owner(self, owner, target):
+        from ..routes.api_common import conversion_jobs
+        self.query('UPDATE night_jobs SET owner = ? WHERE owner = ?', target, owner)
+        for job in list(conversion_jobs.values()):
+            if job.get('file_type') == 'steps' and job.get('owner') == owner:
+                job['owner'] = target
+
+    def other_owners(self, target):
+        return {row['owner'] for row in self.query('SELECT DISTINCT owner FROM night_jobs WHERE owner != ?', target)}
+
     @staticmethod
     def new_job(job_id, owner, title, items):
         return {

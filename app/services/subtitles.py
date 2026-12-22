@@ -1,4 +1,3 @@
-import os
 import re
 
 from ..utils.exceptions import CodedError
@@ -60,12 +59,12 @@ class SubtitleTranslator(DocumentChat):
 
 
 def filter_path(path):
-    return path.replace('\\', '/').replace(':', '\\:').replace("'", "\\'")
+    option = re.sub(r"([:'])", r'\\\1', path.replace('\\', '/'))
+    return re.sub(r"([\\'\[\],;])", r'\\\1', option)
 
 
 def burn(video, srt, target, encoder, duration, on_share, stopped):
-    folder, name = os.path.split(srt)
-    rule = f"subtitles=filename='{filter_path(os.path.join(folder, name))}':force_style='{STYLE}'"
+    rule = f"subtitles=filename={filter_path(srt)}:force_style='{STYLE}'"
     return ffmpeg.run(['-i', video, '-map', '0:v:0', '-map', '0:a?', '-vf', rule, *encoder, '-c:a', 'copy' if target.endswith('.mkv') else 'aac', '-movflags', '+faststart', target], duration, on_share, stopped)
 
 
