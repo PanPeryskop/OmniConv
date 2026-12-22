@@ -1,0 +1,72 @@
+import json
+import logging
+import os
+import queue
+import subprocess
+import sys
+import tempfile
+import threading
+
+from ..utils.exceptions import ConversionError
+from ..utils.processes import NO_WINDOW, stop_tree
+
+logger = logging.getLogger(__name__)
+
+
+class WorkerStopped(Exception):
+    pass
+
+
+class WorkerFailed(ConversionError):
+    code = 'err_sound_failed'
+
+
+def read_lines(process, lines):
+    for line in process.stdout:
+        lines.put(line)
+    lines.put(None)
+
+
+def run_worker(script, task, stopped=lambda: False, on_event=lambda _event: None):
+    found = {}
+    with tempfile.TemporaryFile() as errors:
+        process = subprocess.Popen(
+            [sys.executable, str(script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
+            text=True, encoding='utf-8', creationflags=NO_WINDOW, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
+        )
+        lines = queue.Queue()
+        reader = threading.Thread(target=read_lines, args=(process, lines), daemon=True)
+        reader.start()
+        try:
+            process.stdin.write(json.dumps(task) + '\n')
+            process.stdin.flush()
+            while True:
+                if stopped():
+                    raise WorkerStopped()
+                try:
+                    line = lines.get(timeout=0.3)
+                except queue.Empty:
+                    continue
+                if line is None:
+                    raise WorkerFailed('The helper program stopped')
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if event.get('event') == 'done':
+                    return found
+                if event.get('event') == 'error':
+                    raise WorkerFailed(event['message'])
+                on_event(event)
+                found.update(event)
+        except OSError as error:
+            raise WorkerFailed('The helper program stopped') from error
+        finally:
+            stop_tree(process)
+            reader.join(timeout=5)
+            process.stdin.close()
+            process.stdout.close()
+            errors.seek(0)
+            trouble = errors.read().decode('utf-8', 'replace').strip()
+            if trouble and process.returncode and not stopped():
+                logger.warning('Helper program %s: %s', os.path.basename(str(script)), trouble[-1500:])

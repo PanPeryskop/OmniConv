@@ -157,6 +157,7 @@ class SpeechService:
         self.cancelled = False
         self.stopped = lambda: self.cancelled or bool(stopped and stopped())
         self.process = None
+        self.segments = []
 
     def cancel(self):
         self.cancelled = True
@@ -257,6 +258,7 @@ class SpeechService:
             elif event == 'done':
                 if not segments:
                     raise SpeechError('No speech was found', code='err_speech_none')
+                self.segments = segments
                 return {'language': language, 'duration': round(duration, 1), 'cues': cues_from(segments)}
 
 
