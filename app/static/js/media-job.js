@@ -32,7 +32,7 @@ const MediaJob = (() => {
             const message = typeof data.error === 'object' ? data.error?.message : data.error;
             throw new MediaError(message, data.category, data.retry_possible !== false);
         }
-        return data;
+        return data.data;
     }
 
     function watch(base, jobId, onUpdate) {
@@ -44,7 +44,7 @@ const MediaJob = (() => {
                 let job = null;
                 try {
                     const response = await fetch(`${base}/status/${jobId}`, { cache: 'no-store' });
-                    job = await response.json();
+                    job = (await response.json()).data;
                     if (response.status === 404) return reject(new MediaError(t('err_file_missing'), 'missing'));
                     failures = 0;
                 } catch (e) {

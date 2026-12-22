@@ -4,7 +4,7 @@ import os
 import re
 import urllib.request
 
-from flask import Blueprint, Response, current_app, jsonify, render_template, request
+from flask import Blueprint, Response, current_app, render_template, request
 
 from ..services.captions import as_markdown
 from ..services.job_registry import registry
@@ -12,8 +12,8 @@ from ..services.video_downloader import DownloadError, VideoDownloaderService
 from ..utils.cookies import remove_quietly, request_cookie_file
 from ..utils.remote import url_opener
 from .api_anki import keep_text
-from .api_common import json_body, text_field
-from .media_jobs import MediaJobs, crash, download_failure, failure, invalid_url, request_url, url_error
+from .api_common import api_response, json_body, text_field
+from .media_jobs import MediaJobs, answered, crash, download_failure, failure, invalid_url, request_url, url_error
 
 logger = logging.getLogger(__name__)
 
@@ -81,8 +81,7 @@ def get_info():
         )
         info = service.get_video_info(url)
 
-        info['success'] = True
-        return jsonify(info)
+        return answered(**info)
 
     except DownloadError as error:
         return download_failure(error, platform=service.detect_platform(url))
@@ -112,7 +111,7 @@ def video_captions():
         found = service.get_captions(url)
         title = ' '.join(found['title'].split())
         source = keep_text(title, as_markdown(title, found['cues'], found['chapters']))
-        return jsonify({'success': True, 'data': {**source, 'title': title, 'cues': found['cues']}})
+        return api_response(data={**source, 'title': title, 'cues': found['cues']})
 
     except DownloadError as error:
         return download_failure(error)
@@ -175,4 +174,4 @@ def smart_rename_youtube(job_id):
     name = os.path.basename(renamed)
     downloads.update(job_id, path=renamed, filename=name)
     registry.move_output(job_id, renamed)
-    return jsonify({'success': True, 'new_name': name})
+    return answered(new_name=name)

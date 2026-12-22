@@ -37,6 +37,10 @@ def request_url(data):
     return url.strip() if isinstance(url, str) else ''
 
 
+def answered(**fields):
+    return jsonify({'success': True, 'data': fields, 'error': None, **fields})
+
+
 def failure(message, status, category=None, retry_possible=False, code=None, **extra):
     error = {'type': 'MediaError', 'message': public_message(message)[:300], 'category': category, 'retry_possible': retry_possible, 'code': code}
     found = {key: value for key, value in error.items() if value is not None}
@@ -88,7 +92,7 @@ class MediaJobs:
         host = (urlparse(url).hostname or '').removeprefix('www.')
         registry.start(job_id, client_id(), 'video', title or url, src=host, dst=label, url=url if self.name == 'youtube' else None)
         threading.Thread(target=self.run, args=(job_id, fetch, cookie_file), daemon=True, name=f'{self.name}-{job_id[:8]}').start()
-        return jsonify({'success': True, 'job_id': job_id})
+        return answered(job_id=job_id)
 
     def progress_hook(self, job_id):
         meter = DownloadProgress()
@@ -152,7 +156,7 @@ class MediaJobs:
             answer['filename'] = job.get('filename')
         elif job['status'] == 'error':
             answer.update({key: job.get(key) for key in ('error', 'category', 'retry_possible')})
-        return jsonify(answer)
+        return answered(**answer)
 
     def cancel(self, job_id):
         with self.lock:
@@ -161,7 +165,7 @@ class MediaJobs:
                 job['cancel_requested'] = True
         if not job:
             return failure('Job not found', 404)
-        return jsonify({'success': True, 'status': job['status']})
+        return answered(status=job['status'])
 
     def finished(self, job_id):
         job = self.owned(job_id)

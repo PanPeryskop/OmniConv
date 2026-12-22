@@ -3,7 +3,7 @@ import logging
 import os
 import time
 
-from flask import Blueprint, current_app, jsonify, render_template, request
+from flask import Blueprint, current_app, render_template, request
 
 from ..services.sharepoint_downloader import MAX_COOKIE_FILE_BYTES, SharePointDownloaderService, parse_cookie_file
 from ..services.video_downloader import DownloadError
@@ -11,7 +11,7 @@ from ..utils.client import client_id
 from ..utils.cookies import HEADER, cookie_copy, cookie_paths, delete_cookies, remove_quietly, request_cookie_file
 from ..utils.protect import read_protected, write_protected
 from .api_common import json_body, text_field
-from .media_jobs import MediaJobs, crash, download_failure, failure, invalid_url, request_url, url_error
+from .media_jobs import MediaJobs, answered, crash, download_failure, failure, invalid_url, request_url, url_error
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +77,7 @@ def index():
 
 @sharepoint_bp.route('/api/sharepoint/cookies', methods=['GET'])
 def cookies_status():
-    return jsonify({'success': True, **_cookie_status()})
+    return answered(**_cookie_status())
 
 
 @sharepoint_bp.route('/api/sharepoint/cookies', methods=['POST'])
@@ -116,7 +116,7 @@ def cookies_upload():
         }
         with open(meta_path, 'w', encoding='utf-8') as fh:
             json.dump(meta, fh)
-        return jsonify({'success': True, 'present': True, 'kept_days': COOKIE_DAYS, **meta, **summary})
+        return answered(present=True, kept_days=COOKIE_DAYS, **meta, **summary)
     finally:
         remove_quietly(tmp)
 
@@ -124,7 +124,7 @@ def cookies_upload():
 @sharepoint_bp.route('/api/sharepoint/cookies', methods=['DELETE'])
 def cookies_delete():
     delete_cookies()
-    return jsonify({'success': True, 'present': False})
+    return answered(present=False)
 
 @sharepoint_bp.route('/api/sharepoint/info', methods=['POST'])
 def info():
@@ -138,7 +138,7 @@ def info():
     try:
         service = SharePointDownloaderService(current_app.config['OUTPUT_FOLDER'], cookies_file=cookies)
         data = service.get_info(url)
-        return jsonify({'success': True, 'has_cookies': bool(cookies), **data})
+        return answered(has_cookies=bool(cookies), **data)
     except DownloadError as e:
         return download_failure(e, has_cookies=bool(cookies))
     except Exception as e:

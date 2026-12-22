@@ -96,18 +96,18 @@ async function cards(browser, url) {
 async function downloads(browser, url) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     const cancelled = [];
-    await page.route('**/api/youtube/info', route => route.fulfill({ json: { success: true, title: 'Film', platform: 'YouTube', formats: [], duration: 5 } }));
+    await page.route('**/api/youtube/info', route => route.fulfill(ok({ title: 'Film', platform: 'YouTube', formats: [], duration: 5 })));
     await page.route('**/api/youtube/cancel/*', route => {
         cancelled.push(route.request().url().split('/').pop());
-        return route.fulfill({ json: { success: true } });
+        return route.fulfill(ok({}));
     });
     let release;
     const held = new Promise(resolve => { release = resolve; });
     await page.route('**/api/youtube/download', async route => {
         await held;
-        return route.fulfill({ json: { success: true, job_id: 'new-job' } });
+        return route.fulfill(ok({ job_id: 'new-job' }));
     });
-    await page.route('**/api/youtube/status/*', route => route.fulfill({ json: { success: true, status: cancelled.length ? 'cancelled' : 'downloading', progress: 1 } }));
+    await page.route('**/api/youtube/status/*', route => route.fulfill(ok({ status: cancelled.length ? 'cancelled' : 'downloading', progress: 1 })));
     await page.goto(`${url}/youtube?url=${encodeURIComponent('https://www.youtube.com/watch?v=x')}`);
     await page.waitForSelector('#videoInfo:not(.hidden)');
     await page.locator('#videoInfo button.btn-primary').first().click();

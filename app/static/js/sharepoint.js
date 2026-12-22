@@ -322,7 +322,7 @@ function renderCookies(state) {
 async function loadCookies() {
     try {
         const res = await fetch('/api/sharepoint/cookies');
-        renderCookies(await res.json());
+        renderCookies((await res.json()).data || { present: false });
     } catch (e) {
         renderCookies({ present: false });
     }
@@ -339,7 +339,7 @@ async function uploadCookies(file) {
             const key = { invalid: 'sp_cookies_invalid', empty: 'sp_cookies_empty', too_large: 'sp_cookies_too_large' }[data.code];
             throw new Error(key ? t(key) : (data.error?.message || t('sp_cookies_invalid')));
         }
-        renderCookies(data);
+        renderCookies(data.data);
         Toast.success(t('sp_cookies_saved'));
         if (sp.needsCookies && sp.url) {
             sp.needsCookies = false;
