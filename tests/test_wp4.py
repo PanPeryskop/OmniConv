@@ -547,6 +547,19 @@ class FakeLmTest(unittest.TestCase):
         self.assertEqual(step.tool_calls[0].args, {'page': 1})
         self.assertIn(LLMService().resolve_model(LLMService.text_model()), ap.LmStudioProvider.json_models)
 
+    def test_call_written_as_text_is_never_shown(self):
+        def read(text):
+            lines = [chunk({'content': text[at:at + 3]}) for at in range(0, len(text), 3)] + [chunk({}, 'stop'), 'data: [DONE]']
+            shown = []
+            step = ap.LmStudioProvider().read(StubResponse(lines), [pdf_agent.FINISH], shown.append, None)
+            return step, ''.join(shown)
+
+        step, shown = read('To strona o klasyfikacji.\nfinish {"summary": "Gotowe."}')
+        self.assertEqual((step.tool_calls[0].name, step.text, shown.strip()), ('finish', 'To strona o klasyfikacji.', 'To strona o klasyfikacji.'))
+        for text in ('Lista:\n- finish line\nfinish', 'Kod:\n```\nx = 1\n```\nkoniec', '`plik.txt` jest na stronie 2'):
+            step, shown = read(text)
+            self.assertEqual((step.tool_calls, shown), ([], text))
+
     def test_parser_handles_split_names_and_truncation(self):
         lines = [
             chunk({'role': 'assistant'}),

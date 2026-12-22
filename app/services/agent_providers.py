@@ -125,6 +125,21 @@ def validate_args(schema, args):
     return (value if isinstance(value, dict) else {}), errors
 
 
+def shown_until(text, tools):
+    names = {spec.name for spec in tools}
+    start = 0
+    for line in text.splitlines(keepends=True):
+        body = line.strip()
+        word = re.match(r'\w*', body).group()
+        rest = body[len(word):].lstrip()
+        begun = word in names and rest[:1] in ('{', '(')
+        growing = word and not rest and not line.endswith('\n') and any(name.startswith(word) for name in names)
+        if body.startswith(('{', '```')) or body in ('`', '``') or begun or growing:
+            return start
+        start += len(line)
+    return len(text)
+
+
 def json_tool_call(text, tools):
     specs = {spec.name: spec for spec in tools}
     fenced = FENCE_RE.search(text or '')
@@ -295,7 +310,7 @@ class LmStudioProvider(AgentProvider):
 
     def read(self, response, tools, on_delta, should_stop):
         content, slots, finish = '', {}, ''
-        sent, hold = 0, None
+        sent = 0
         for chunk in stream_lines(response, should_stop):
             if chunk.get('error'):
                 raise ProviderError('err_agent_failed', json.dumps(chunk['error'])[:300])
@@ -304,11 +319,10 @@ class LmStudioProvider(AgentProvider):
                 piece = delta.get('content')
                 if piece:
                     content += piece
-                    if hold is None and content.strip():
-                        hold = content.lstrip()[0] in '{`'
-                    if hold is False:
-                        on_delta(content[sent:])
-                        sent = len(content)
+                    ready = shown_until(content, tools)
+                    if ready > sent and content[:ready].strip():
+                        on_delta(content[sent:ready])
+                        sent = ready
                 for part in delta.get('tool_calls') or []:
                     slot = slots.setdefault(part.get('index', len(slots)), {'id': '', 'name': '', 'arguments': ''})
                     slot['id'] = part.get('id') or slot['id']
@@ -330,8 +344,9 @@ class LmStudioProvider(AgentProvider):
             call, rest = json_tool_call(content, tools)
             if call:
                 calls, content = [call], rest
-        if hold and not calls and content:
-            on_delta(content)
+        left = content[sent:]
+        if left.strip() and not (calls and left.lstrip().startswith('{')):
+            on_delta(left)
         return AgentStep(text=content.strip(), tool_calls=calls, finish_reason=finish)
 
 
