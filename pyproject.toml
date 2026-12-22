@@ -1,6 +1,6 @@
 [project]
 name = "omniconv"
-version = "5.4.1"
+version = "5.5.0"
 description = "Local file converter, media downloader and PDF toolkit with a web UI"
 readme = "README.md"
 license = "MIT"

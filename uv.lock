@@ -1634,7 +1634,7 @@ wheels = [
 
 [[package]]
 name = "omniconv"
-version = "5.4.1"
+version = "5.5.0"
 source = { virtual = "." }
 dependencies = [
     { name = "brotli" },
