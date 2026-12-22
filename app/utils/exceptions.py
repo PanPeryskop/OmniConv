@@ -1,6 +1,6 @@
 import re
 
-from flask import jsonify
+from flask import jsonify, render_template, request
 
 PATH_PREFIX = re.compile(r'(?:[A-Za-z]:[\\/]+|(?<![\w:/.])/)(?:[^\\/:*?"<>|\r\n\']+[\\/]+)+')
 
@@ -78,6 +78,7 @@ def register_error_handlers(app):
             'success': False,
             'error': {
                 'type': error.__class__.__name__,
+                'code': error.code,
                 'message': public_message(error.message)
             },
             'data': None
@@ -98,6 +99,9 @@ def register_error_handlers(app):
 
     @app.errorhandler(404)
     def handle_not_found(error):
+        wants_page = request.method == 'GET' and request.accept_mimetypes.best_match(['application/json', 'text/html']) == 'text/html'
+        if wants_page and not request.path.startswith(('/api/', '/static/')):
+            return render_template('404.html'), 404
         response = {
             'success': False,
             'error': {
