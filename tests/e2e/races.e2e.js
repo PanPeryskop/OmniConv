@@ -20,6 +20,7 @@ async function changedFile(browser, url) {
         : { status: 'processing', progress: 10 })));
     await page.goto(`${url}/pdf`);
     await page.setInputFiles('#pdfInput', FIXTURE);
+    await page.click('.more-tools > summary');
     await page.click('.tool-card[data-tool="metadata"]');
     await page.click('#toolRun');
     await page.waitForSelector('#pdfProgress:not(.hidden)');

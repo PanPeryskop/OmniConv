@@ -717,3 +717,10 @@ textarea.pe-widget { padding-top: 0.15em; }
 @media (prefers-reduced-motion: reduce) {
     .pe *, .pe *::before, .pe *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+@media (max-width: 760px) and (orientation: portrait) {
+    .pe-tools { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .pe-tool { min-width: 0; min-height: 46px; padding: 4px 2px; font-size: 10px; }
+    .pe-tool span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .pe-pages { padding-bottom: 240px; }
+}

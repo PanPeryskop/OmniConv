@@ -35,7 +35,7 @@
         </div>
     </div>
 
-    <div class="panel hidden tab-content" id="urlZone" style="padding: var(--space-8); text-align: center;">
+    <div class="panel hidden tab-content url-zone" id="urlZone">
         <h2 class="drop-heading" data-i18n="paste_link">Paste Link</h2>
         <input type="url" id="urlInput" class="compress-url-input" placeholder="https://example.com/video.mp4" aria-label="URL" data-i18n-aria="paste_link">
         <button type="button" class="btn btn-primary" id="urlSubmit" data-i18n="fetch_file">Fetch File</button>
@@ -123,7 +123,7 @@
                 <label class="check-row"><input type="checkbox" id="useLLM"><span data-i18n="ocr_ai_correction">Fix the text with AI</span></label>
                 <p class="preset-hint" id="ocrCorrectHint"></p>
 
-                <div id="ocrThemeContainer" class="hidden" style="margin-top: var(--space-2);">
+                <div id="ocrThemeContainer" class="ocr-theme hidden">
                     <select id="ocrThemeSelect" class="preset-dropdown" aria-label="Theme" data-i18n-aria="ocr_theme">
                         <option value="light" selected data-i18n="ocr_theme_light">Light</option>
                         <option value="dark" data-i18n="ocr_theme_dark">Dark</option>
@@ -131,6 +131,8 @@
                 </div>
             </div>
         </div>
+
+        <p class="preset-hint pdf-more hidden" id="pdfMore"><span data-i18n="pdf_more_hint">Need chosen pages or picture quality?</span> <a data-i18n="pdf_more_link">Open it in PDF tools</a></p>
 
         <button type="button" class="btn btn-primary convert-btn" id="convertBtn" title="Ctrl + Enter">
             <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
@@ -169,12 +171,11 @@
             </svg>
             <span data-i18n="download">Download File</span>
         </a>
-        <button type="button" class="btn btn-ghost" id="convertAnother" data-i18n="next_file">Next file</button>
-        <details class="more-formats result-more" id="resultMore">
-            <summary data-i18n="more">More</summary>
+        <div class="result-actions">
             <button type="button" class="btn btn-ghost" id="otherFormat" data-i18n="other_format">Same file, another format</button>
-            <div class="next-steps hidden" id="nextSteps"></div>
-        </details>
+            <button type="button" class="btn btn-ghost" id="convertAnother" data-i18n="next_file">Next file</button>
+        </div>
+        <div class="next-steps hidden" id="nextSteps"></div>
     </div>
 
     <div class="panel error-panel hidden" id="errorMessage">

@@ -207,6 +207,8 @@
         if (format.startsWith('ocr-')) loadOcrEngines();
         $('speechOptions').classList.toggle('hidden', !isSpeech(format));
         if (isSpeech(format)) OmniSpeech.languageOptions($('speechLanguage'));
+        $('pdfMore').classList.toggle('hidden', state.file.group !== 'pdf');
+        $('pdfMore').querySelector('a').href = `/pdf?file=${encodeURIComponent(state.file.file_id)}&tool=convert`;
         renderConvertLabel();
     }
 
@@ -284,7 +286,6 @@
         const note = [result.ocr_info?.correction_failed && t('ocr_correction_failed'), OmniJobs.notes(result.notes)].filter(Boolean).join(' ');
         $('resultNote').classList.toggle('hidden', !note);
         $('resultNote').textContent = note;
-        $('resultMore').open = false;
         show('result');
         focusNext($('downloadBtn'));
         OmniJobs.showNextSteps($('nextSteps'), jobId);

@@ -16,10 +16,11 @@ document.addEventListener('DOMContentLoaded', () => {
         extract_images: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>'
     };
     const GROUPS = [
-        { key: 'pdf_group_edit', tools: ['edit', 'watermark', 'page_numbers', 'protect', 'unlock', 'metadata'] },
-        { key: 'pdf_group_pages', tools: ['organize', 'split', 'merge'] },
-        { key: 'pdf_group_save', tools: ['compress', 'convert', 'ocr', 'extract_images', 'flashcards'] }
+        { key: 'pdf_group_edit', tools: ['watermark', 'page_numbers', 'protect', 'unlock', 'metadata'] },
+        { key: 'pdf_group_save', tools: ['ocr', 'extract_images', 'flashcards'] }
     ];
+    const COMMON_TOOLS = ['edit', 'organize', 'split', 'merge', 'compress', 'convert'];
+    const STRIP_PAGES = 200;
     const NOTE_ICONS = {
         warn: '<path d="M12 3l9.5 16.5H2.5z"/><path d="M12 10v4M12 17h.01"/>',
         info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'
@@ -397,17 +398,32 @@ document.addEventListener('DOMContentLoaded', () => {
             els.strip.classList.add('hidden');
             return;
         }
-        const count = Math.min(info.pages, 200);
-        els.strip.innerHTML = Array.from({ length: count }, (_, i) => `
+        els.strip.replaceChildren();
+        extendStrip(info, 0);
+        els.strip.classList.remove('hidden');
+    }
+
+    function extendStrip(info, from) {
+        els.strip.querySelector('[data-more]')?.remove();
+        const until = Math.min(info.pages, from + STRIP_PAGES);
+        const thumbs = Array.from({ length: until - from }, (_, offset) => from + offset).map(i => `
             <button type="button" class="preview-thumb" data-page="${i}" aria-label="${escapeHtml(t('pdf_page_n', { n: i + 1 }))}">
                 <img loading="lazy" src="${pageUrl(info.file_id, i, 140)}" alt="">
                 <span>${i + 1}</span>
             </button>
         `).join('');
-        els.strip.classList.remove('hidden');
+        const more = until < info.pages ? `<button type="button" class="btn btn-ghost btn-small preview-more" data-more="${until}">${i18n.html('pdf_more_pages', { count: info.pages - until })}</button>` : '';
+        els.strip.insertAdjacentHTML('beforeend', thumbs + more);
     }
 
     els.strip.addEventListener('click', e => {
+        const more = e.target.closest('[data-more]');
+        if (more) {
+            const from = Number(more.dataset.more);
+            extendStrip(file(), from);
+            els.strip.querySelector(`[data-page="${from}"]`)?.focus({ preventScroll: true });
+            return;
+        }
         const thumb = e.target.closest('[data-page]');
         if (thumb) openViewer(Number(thumb.dataset.page));
     });
@@ -442,24 +458,26 @@ document.addEventListener('DOMContentLoaded', () => {
         const info = file();
         const locked = info.encrypted;
         const showUnlock = info.encrypted || info.restricted;
-        els.groups.innerHTML = GROUPS.map(group => {
-            const tools = group.tools.filter(tool => tool !== 'unlock' || showUnlock);
-            const ordered = locked ? [...tools].sort((a, b) => (b === 'unlock') - (a === 'unlock')) : tools;
-            return `
-                <div class="tool-group">
-                    <h3 class="tool-group-title" data-i18n="${group.key}">${escapeHtml(t(group.key))}</h3>
-                    <div class="tool-grid">
-                        ${ordered.map(tool => `
-                            <button type="button" class="tool-card" data-tool="${tool}" ${locked && tool !== 'unlock' ? 'disabled' : ''}>
-                                <span class="tool-card-icon"><svg viewBox="0 0 24 24">${ICONS[tool]}</svg></span>
-                                <span class="tool-card-title" data-i18n="pdf_tool_${tool}">${escapeHtml(t(`pdf_tool_${tool}`))}</span>
-                                <span class="tool-card-desc" data-i18n="pdf_tool_${tool}_desc">${escapeHtml(t(`pdf_tool_${tool}_desc`))}</span>
-                            </button>
-                        `).join('')}
+        const card = tool => `
+            <button type="button" class="tool-card" data-tool="${tool}" ${locked && tool !== 'unlock' ? 'disabled' : ''}>
+                <span class="tool-card-icon"><svg viewBox="0 0 24 24">${ICONS[tool]}</svg></span>
+                <span class="tool-card-title" data-i18n="pdf_tool_${tool}">${escapeHtml(t(`pdf_tool_${tool}`))}</span>
+                <span class="tool-card-desc" data-i18n="pdf_tool_${tool}_desc">${escapeHtml(t(`pdf_tool_${tool}_desc`))}</span>
+            </button>`;
+        const first = locked ? ['unlock', ...COMMON_TOOLS] : COMMON_TOOLS;
+        const opened = els.groups.querySelector('.more-tools')?.open;
+        els.groups.innerHTML = `
+            <div class="tool-grid">${first.map(card).join('')}</div>
+            <details class="more-tools" ${opened ? 'open' : ''}>
+                <summary data-i18n="pdf_more_tools">${escapeHtml(t('pdf_more_tools'))}</summary>
+                ${GROUPS.map(group => `
+                    <div class="tool-group">
+                        <h3 class="tool-group-title" data-i18n="${group.key}">${escapeHtml(t(group.key))}</h3>
+                        <div class="tool-grid">${group.tools.filter(tool => tool !== 'unlock' || (showUnlock && !locked)).map(card).join('')}</div>
                     </div>
-                </div>
-            `;
-        }).join('');
+                `).join('')}
+            </details>
+        `;
     }
 
     function showTools() {

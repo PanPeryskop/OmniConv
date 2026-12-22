@@ -68,6 +68,7 @@
         $('fileSize').textContent = SizeSlider.formatSize(size);
         $('fileIcon').innerHTML = OmniFormats.icon(group);
         $('pdfOptions').classList.toggle('hidden', group !== 'pdf');
+        $('pdfMoreLink').href = `/pdf?file=${encodeURIComponent(state.file.file_id)}`;
         $('imageOptions').classList.toggle('hidden', group !== 'image');
         $('levelOptions').classList.toggle('hidden', group === 'pdf');
         slider.configure(size, group === 'pdf' ? { ratio: 0.3, minRatio: 0.01 } : { ratio: 0.5, minRatio: 0.1 });
