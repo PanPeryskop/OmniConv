@@ -126,6 +126,6 @@ def finish_live(lecture_id):
             except CodedError as error:
                 problem = error.code
         live_lectures.drop(lecture_id)
-        return {'library_id': library_id, 'note_id': note_id, 'problem': problem, 'model': model}
+        return {'file_id': file_id, 'library_id': library_id, 'note_id': note_id, 'problem': problem, 'model': model}
 
     return start_job('live', Worker(), finish, slots=heavy_slots)
