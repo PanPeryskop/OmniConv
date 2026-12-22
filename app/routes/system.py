@@ -9,7 +9,7 @@ from ..services.job_registry import registry
 from ..services.ownership import adopt_all, other_data
 from ..services.settings import RETENTION_CHOICES, START_PAGES, new_access_code, settings
 from ..utils.client import LOCAL_OWNER, move_cookie_files
-from ..utils.firefox_extension import MIMETYPE, newest_signed
+from ..utils.firefox_extension import MIMETYPE, chrome_folder, newest_signed
 from ..utils.local import is_local_request, local_only
 from ..utils.network import ACCESS_COOKIE, ACCESS_MAX_AGE, access, extensions, get_local_ip, is_encrypted, lan_server, refresh_tailnet_access, tailnet_address, tailnet_sites
 from .api_common import api_response, json_body
@@ -119,6 +119,7 @@ def settings_state():
         'extensions': extensions.state() if is_local_request() else None,
         'other_data': other_data(LOCAL_OWNER) if is_local_request() else None,
         'extension_version': newest_signed(current_app.config['BASE_DIR'])[0],
+        'chrome_folder': chrome_folder(current_app.config['BASE_DIR']) if is_local_request() else None,
     }
 
 

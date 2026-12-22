@@ -110,6 +110,17 @@ class AccessTest(AppCase):
             self.assertEqual((response.mimetype, response.headers.get('Content-Disposition', '').split(';')[0]), ('application/x-xpinstall', 'inline'))
             response.close()
 
+    def test_chrome_folder_is_named_only_on_this_computer(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(self.app.config, BASE_DIR=Path(folder)):
+            place = Path(folder) / 'extension' / 'chrome'
+            self.assertIsNone(self.client.get('/api/settings').get_json()['data']['chrome_folder'])
+            place.mkdir(parents=True)
+            (place / 'manifest.json').write_text('{}')
+            self.assertEqual(self.client.get('/api/settings').get_json()['data']['chrome_folder'], str(place))
+            settings.update(lan_access=True)
+            self.phone.post('/connect', data={'code': settings.get('access_code')}, environ_overrides=PHONE)
+            self.assertIsNone((self.phone.get('/api/settings', environ_overrides=PHONE).get_json()['data'] or {}).get('chrome_folder'))
+
     def test_other_devices_are_blocked_by_default(self):
         response = self.phone.get('/api/jobs', environ_overrides=PHONE)
         self.assertEqual((response.status_code, self.code_of(response)), (403, 'err_access_lan_off'))

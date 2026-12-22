@@ -25,6 +25,11 @@ def signed_version(path):
         return None
 
 
+def chrome_folder(root):
+    places = (Path(root) / 'extension' / 'chrome', Path(root) / 'extensions' / 'build' / 'chrome')
+    return next((str(place) for place in places if (place / 'manifest.json').is_file()), None)
+
+
 def newest_signed(root):
     root = Path(root)
     files = [root / 'extension' / 'omniconv.xpi', *(root / 'extensions' / 'firefox' / 'web-ext-artifacts').glob('*.xpi')]

@@ -23,7 +23,7 @@ jobs:
       - name: Check Python
         run: uvx ruff@0.17.8 check app run.py scripts tests
       - name: Check scripts
-        run: for file in app/static/*.js app/static/js/*.js app/static/js/i18n/*.js extensions/firefox/*.js tests/e2e/*.js; do node --check "$file" || exit 1; done
+        run: for file in app/static/*.js app/static/js/*.js app/static/js/i18n/*.js extensions/*/*.js tests/e2e/*.js; do node --check "$file" || exit 1; done
       - name: Check dependencies
         run: |
           uv export --frozen --no-emit-project --format requirements-txt -q -o requirements.txt

@@ -1,5 +1,7 @@
+const { spawnSync } = require('child_process');
+const path = require('path');
 const { chromium } = require('playwright');
-const { startApp, check } = require('./helpers');
+const { startApp, check, PYTHON, ROOT } = require('./helpers');
 const { startFirefox, sleep } = require('./firefox');
 
 const shown = selector => Boolean(document.querySelector(selector)?.getClientRects().length);
@@ -22,6 +24,8 @@ async function waitInBrowser(fx, func) {
     }
     throw new Error(`Timed out in the browser window: ${func}`);
 }
+
+spawnSync(PYTHON, [path.join(ROOT, 'scripts', 'build_extension.py')], { stdio: 'inherit' });
 
 (async () => {
     const app = await startApp();
@@ -64,6 +68,13 @@ async function waitInBrowser(fx, func) {
             return visible;
         };
         check(!await other({}), 'other browsers do not see the button');
+        const chrome = await browser.newPage({ locale: 'pl-PL' });
+        await chrome.goto(`${app.url}/settings#extension`);
+        await chrome.waitForFunction(loaded);
+        await chrome.waitForSelector('#chromeRow:not(.hidden)');
+        check(/extensions[\\/]build[\\/]chrome$/.test(await chrome.textContent('#chromeFolder')), 'Chrome gets three steps with the folder to choose');
+        if (process.env.E2E_SHOTS) await chrome.screenshot({ path: `${process.env.E2E_SHOTS}/chrome-steps.png` });
+        await chrome.close();
         check(!await other({ userAgent: 'Mozilla/5.0 (Android 15; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0', isMobile: true, hasTouch: true }), 'Firefox on a phone does not see the button');
         check(!await other({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0', isMobile: true, hasTouch: true }), 'nor does a phone that asks for the desktop page');
     } finally {

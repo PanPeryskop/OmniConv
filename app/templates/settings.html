@@ -88,13 +88,23 @@
         </div>
 
         <div class="settings-panel hidden" id="extensionPanel" data-section="extension">
-            <h2 class="settings-heading" data-i18n="settings_extension">Firefox extension</h2>
+            <h2 class="settings-heading" data-i18n="settings_extension">Browser extension</h2>
             <div class="settings-row hidden" id="extensionInstallRow">
                 <div>
                     <strong data-i18n="settings_extension_install">OmniConv in Firefox</strong>
                     <span class="settings-hint" id="extensionInstallHint"></span>
                 </div>
                 <a class="btn btn-outline" id="extensionInstall" href="/omniconv.xpi" data-i18n="settings_extension_add">Add to Firefox</a>
+            </div>
+            <div class="settings-row chrome-row hidden" id="chromeRow" data-local>
+                <div>
+                    <strong data-i18n="settings_chrome">OmniConv in Chrome and Edge</strong>
+                    <ol class="chrome-steps">
+                        <li><span data-i18n="settings_chrome_open">Paste this address into the address bar</span><button type="button" class="chrome-copy" id="chromeAddress">chrome://extensions</button></li>
+                        <li data-i18n="settings_chrome_mode">Turn on Developer mode</li>
+                        <li><span data-i18n="settings_chrome_load">Click Load unpacked and choose this folder</span><button type="button" class="chrome-copy" id="chromeFolder"></button></li>
+                    </ol>
+                </div>
             </div>
             <div class="settings-row hidden" id="extensionRow" data-local>
                 <div>

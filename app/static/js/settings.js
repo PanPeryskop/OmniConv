@@ -4,6 +4,7 @@
     let data = null;
     let studio = null;
     let capabilities = null;
+    const desktopChrome = /Chrome\//.test(navigator.userAgent) && !/Android|Mobile|Tablet/.test(navigator.userAgent) && matchMedia('(any-pointer: fine)').matches;
     const desktopFirefox = /Firefox\//.test(navigator.userAgent) && !/Android|Mobile|Tablet/.test(navigator.userAgent) && matchMedia('(any-pointer: fine)').matches;
 
     async function clearStored(confirmKey, doneKey, clear) {
@@ -69,7 +70,10 @@
         const extensions = data?.extensions;
         const known = Boolean(extensions && (extensions.allowed || extensions.waiting));
         const installable = Boolean(data?.extension_version) && desktopFirefox && window.isSecureContext;
-        $('extensionPanel').classList.toggle('hidden', !known && !installable);
+        const loadable = Boolean(data?.chrome_folder) && desktopChrome;
+        $('extensionPanel').classList.toggle('hidden', !known && !installable && !loadable);
+        $('chromeRow').classList.toggle('hidden', !loadable);
+        $('chromeFolder').textContent = data?.chrome_folder || '';
         $('extensionInstallRow').classList.toggle('hidden', !installable);
         $('extensionRow').classList.toggle('hidden', !known);
         if (installable) i18n.set($('extensionInstallHint'), 'settings_extension_install_desc', { version: data.extension_version });
@@ -121,6 +125,15 @@
     $('tailnetToggle').addEventListener('click', () => {
         OmniNetwork.update({ tailnet: !OmniNetwork.get().tailnet.enabled }).catch(error => Toast.error(error.message));
     });
+    document.querySelectorAll('.chrome-copy').forEach(button => button.addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(button.textContent);
+            Toast.success(t('settings_copied'));
+        } catch (e) {
+            getSelection().selectAllChildren(button);
+        }
+    }));
+
     $('extensionAction').addEventListener('click', async () => {
         try {
             data = await OmniApi.post('/api/settings/extensions', data.extensions.waiting ? { allow: true } : {});

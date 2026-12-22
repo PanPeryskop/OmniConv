@@ -2,12 +2,15 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 from app.services.anki_source import SUPPORTED_FORMATS
 from app.services.formats import outputs_for
 from app.services.video_downloader import ERROR_RULES
+from scripts import build_extension
 
 FOLDER = Path(__file__).resolve().parents[1] / 'extensions' / 'firefox'
 LANGUAGES = ('en', 'pl', 'de', 'es')
@@ -95,6 +98,37 @@ class ExtensionCodeTest(unittest.TestCase):
 
     def test_every_readable_file_of_the_app_is_offered(self):
         self.assertEqual(set(self.result['readable']), set(SUPPORTED_FORMATS))
+
+
+class ChromeBuildTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.built = build_extension.build_chrome(Path(folder.name) / 'chrome')
+        cls.manifest = json.loads((cls.built / 'manifest.json').read_text(encoding='utf-8'))
+
+    def test_every_named_file_is_there(self):
+        manifest = self.manifest
+        named = [manifest['background']['service_worker'], manifest['side_panel']['default_path'], manifest['action']['default_popup'], manifest['options_ui']['page'], *manifest['icons'].values()]
+        worker = (self.built / 'worker.js').read_text(encoding='utf-8')
+        named += re.findall(r'"([\w-]+\.js)"', worker)
+        for page in self.built.glob('*.html'):
+            named += re.findall(r'(?:src|href)="([^"]+)"', page.read_text(encoding='utf-8'))
+        self.assertEqual([name for name in named if not (self.built / name).is_file()], [])
+        self.assertLessEqual(set(json.loads((FOLDER / 'manifest.json').read_text(encoding='utf-8'))['background']['scripts']), set(named))
+
+    def test_only_chrome_keys_are_left(self):
+        self.assertFalse({'sidebar_action', 'browser_specific_settings'} & set(self.manifest))
+        self.assertLessEqual({'sidePanel', 'offscreen'}, set(self.manifest['permissions']))
+        self.assertEqual(sum('suggested_key' in command for command in self.manifest['commands'].values()), 4)
+        self.assertNotIn('_execute_sidebar_action', self.manifest['commands'])
+
+    def test_firefox_package_has_no_leftovers(self):
+        with tempfile.TemporaryDirectory() as folder, zipfile.ZipFile(build_extension.build_firefox(Path(folder) / 'x.zip')) as archive:
+            names = archive.namelist()
+        self.assertIn('manifest.json', names)
+        self.assertFalse([name for name in names if 'artifacts' in name or name.startswith('policies') or name.endswith('.xpi')])
 
 
 class ExtensionTextsTest(unittest.TestCase):

@@ -11,7 +11,7 @@ SAMPLES = speech.SAMPLE_RATE * STEP
 
 def said(sound, second):
     crossings = np.count_nonzero(np.diff(np.signbit(sound.astype(float))))
-    return f'W sekundzie {second} słychać ton {round(crossings / 2 / (len(sound) / speech.SAMPLE_RATE), -1):.0f} Hz.'
+    return f'W sekundzie {second} słychać ton {round(crossings / 40 / (len(sound) / speech.SAMPLE_RATE)) * 20} Hz.'
 
 
 def cues_of(sound):

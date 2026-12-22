@@ -45,6 +45,9 @@ if ($signed) {
     Write-Host 'Firefox extension: no signed .xpi found, skipped'
 }
 
+& (Join-Path $Root '.venv\Scripts\python.exe') (Join-Path $Root 'scripts\build_extension.py') (Join-Path $Stage 'extension\chrome')
+if ($LASTEXITCODE -ne 0) { throw 'The Chrome extension could not be built' }
+
 & (Join-Path $Root '.venv\Scripts\python.exe') (Join-Path $PSScriptRoot 'make_images.py') $Images
 if ($LASTEXITCODE -ne 0) { throw 'Wizard images could not be generated' }
 
