@@ -5,6 +5,7 @@ const POLL_ALARM = "omniconv-poll";
 const MAX_MISSES = 20;
 const SNIP_SCALE = 2;
 const AWAKE_MS = 5000;
+const NOTICE_ICON = browser.runtime.getURL(browser.runtime.getManifest().icons["128"]);
 
 let writeChain = Promise.resolve();
 let langReady = OC.loadLanguage();
@@ -111,7 +112,7 @@ async function notify(id, title, message) {
     const settings = await OC.getSettings();
     if (!settings.notifications) return;
     try {
-        await browser.notifications.create(`oc:${id}`, { type: "basic", title, message: message || "" });
+        await browser.notifications.create(`oc:${id}`, { type: "basic", iconUrl: NOTICE_ICON, title, message: message || "" });
     } catch {
         return;
     }
@@ -337,14 +338,57 @@ async function cardsFromPage(tab, info, selectionOnly) {
     const item = SOURCES.describe(tab);
     if (!item) return notifyError(OC.t("errNoText"));
     if (!selectionOnly) return startHandoff({ items: [item], target: "anki", source: "menu" });
-    const text = await selectedText(tab, info);
-    if (text.trim().length < 40) return notifyError(OC.t("errShortSelection"));
-    return startHandoff({ items: [SOURCES.fromSelection(tab, text)], target: "anki", source: "menu" });
+    return cardsFromText(SOURCES.fromSelection(tab, (await selectedText(tab, info)).trim()), "menu");
+}
+
+function cardsFromText(item, source) {
+    if (item.text.length < OC.SHORT_TEXT) return notifyError(OC.t("errShortSelection"));
+    return item.text.length > OC.CLIP_LIMIT ? startHandoff({ items: [item], target: "anki", source }) : startClip(item);
+}
+
+async function startClip(item) {
+    const job = await addJob({
+        kind: "clip", title: item.text, url: item.url, thumbnail: null, formatLabel: OC.t("fmtCard"), statusText: OC.t("stMakingCard"),
+        payload: { text: item.text, title: item.title, page_url: SOURCES.quoteLink(item.url, item.text) }
+    });
+    runClip(job.id);
+    return job;
+}
+
+const runClip = keepAwake(async id => {
+    const job = await getJob(id);
+    if (!job) return;
+    try {
+        const { data } = await OC.api("/api/anki/clips", { method: "POST", json: { ...job.payload, deck: OC.t("clipDeck") } });
+        if (data.known) return finishClip(id, ["starting"], data);
+        const next = await transitionJob(id, ["starting"], { status: "processing", serverJobId: data.job_id, misses: 0 });
+        if (!next) return cancelOnServer(job, data.job_id);
+        schedulePoll(0);
+    } catch (e) {
+        const current = await getJob(id);
+        if (current && current.status === "starting") await failJob(id, e);
+    }
+});
+
+async function finishClip(id, from, { cards, deck_id: deckId, known }) {
+    const [first, ...others] = cards;
+    const text = [first.back, ...others.map(card => `${card.front}\n${card.back}`)].join("\n\n");
+    const statusText = known ? OC.t("stCardKnown") : OC.t("stCardSaved", [String(cards.length)]);
+    const job = await transitionJob(id, from, { status: "done", progress: 100, title: first.front, text, deckId, statusText });
+    if (job) notify(id, statusText, `${first.front}\n${first.back}`);
+}
+
+async function pollClip(job) {
+    const { data } = await OC.api(`/api/anki/jobs/${encodeURIComponent(job.serverJobId)}`, { timeout: 10000 });
+    if (data.status === "completed") return finishClip(job.id, ["processing"], data.result);
+    if (data.status === "cancelled") return transitionJob(job.id, ["processing"], { status: "cancelled", statusText: "" });
+    if (data.status !== "processing") return failJob(job.id, OC.codeError(data.error, { retryable: true }));
+    return transitionJob(job.id, ["processing"], { misses: 0 });
 }
 
 async function saveArticle(tab, target, source) {
     const item = SOURCES.describe(tab);
-    if (!item || item.kind === "file") return notifyError(OC.t("errNoText"));
+    if (!item || item.kind === "file" || item.kind === "recording") return notifyError(OC.t("errNoText"));
     if (target !== "md") return startConvert({ item: { ...item, kind: "page", url: tab.url }, target, source });
     const job = await addJob({
         kind: "convert", title: item.title, url: tab.url, thumbnail: null, formatLabel: "MD", statusText: OC.t("stSaving"),
@@ -352,6 +396,13 @@ async function saveArticle(tab, target, source) {
     });
     runArticleSave(job.id);
     return job;
+}
+
+async function addressOf(blob) {
+    if (URL.createObjectURL) return URL.createObjectURL(blob);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const text = Array.from({ length: Math.ceil(bytes.length / 30000) }, (_, index) => String.fromCharCode(...bytes.subarray(index * 30000, (index + 1) * 30000))).join("");
+    return `data:${blob.type};base64,${btoa(text)}`;
 }
 
 const runArticleSave = keepAwake(async id => {
@@ -362,14 +413,14 @@ const runArticleSave = keepAwake(async id => {
         const { blob, name } = await SOURCES.fileOf(job.payload.item);
         const settings = await OC.getSettings();
         const folder = OC.sanitizeFolder(settings.subfolder);
-        address = URL.createObjectURL(blob);
+        address = await addressOf(blob);
         if (!await transitionJob(id, ["starting"], { status: "saving", filename: name, statusText: OC.t("stSaving") })) return;
         await saveFile(id, { url: address, filename: folder ? `${folder}/${name}` : name, saveAs: !!settings.saveAs });
     } catch (e) {
         const current = await getJob(id);
         if (current && OC.isActive(current)) await failJob(id, e);
     } finally {
-        if (address) setTimeout(() => URL.revokeObjectURL(address), 60000);
+        if (address && URL.revokeObjectURL) setTimeout(() => URL.revokeObjectURL(address), 60000);
     }
 });
 
@@ -381,10 +432,21 @@ async function startSnip(tab) {
     }
 }
 
-async function readSnip(tab, area, title) {
+async function pictureOf(tab, area, view) {
+    const options = { format: "png", ...(OC.IS_FIREFOX ? { rect: area, scale: SNIP_SCALE } : {}) };
+    const blob = await (await fetch(await browser.tabs.captureVisibleTab(tab.windowId, options))).blob();
+    if (OC.IS_FIREFOX) return blob;
+    const whole = await createImageBitmap(blob);
+    const scale = whole.width / view.width;
+    const size = [area.width, area.height].map(value => Math.max(1, Math.round(value * scale)));
+    const canvas = new OffscreenCanvas(...size);
+    canvas.getContext("2d").drawImage(whole, (area.x - view.x) * scale, (area.y - view.y) * scale, ...size, 0, 0, ...size);
+    return canvas.convertToBlob({ type: "image/png" });
+}
+
+async function readSnip(tab, { area, view, title }) {
     try {
-        const address = await browser.tabs.captureVisibleTab(tab.windowId, { format: "png", rect: area, scale: SNIP_SCALE });
-        const blob = await (await fetch(address)).blob();
+        const blob = await pictureOf(tab, area, view);
         return startConvert({ snip: blob, kind: "ocr", title: title || OC.t("lblPage"), source: "menu" });
     } catch {
         return notifyError(OC.t("errSnipBlocked"));
@@ -398,7 +460,8 @@ function requestChat(tab, item) {
 async function copyText(text) {
     if (!text) return false;
     try {
-        await navigator.clipboard.writeText(text);
+        if (globalThis.copyInChrome) await copyInChrome(text);
+        else await navigator.clipboard.writeText(text);
         return true;
     } catch {
         return false;
@@ -494,6 +557,7 @@ function mediaStatus(status) {
 
 async function pollJob(job) {
     try {
+        if (job.kind === "clip") return await pollClip(job);
         if (job.kind === "media") {
             const route = job.provider === "sharepoint" ? "sharepoint" : "youtube";
             const s = await OC.api(`/api/${route}/status/${job.serverJobId}`, { timeout: 10000 });
@@ -652,7 +716,7 @@ async function retryJob(id) {
         eta: null,
         statusText: job.kind === "media" ? OC.t("stStarting") : OC.t("stUploading")
     });
-    const runners = { media: runMedia, compress: runCompress, handoff: runHandoff };
+    const runners = { media: runMedia, compress: runCompress, handoff: runHandoff, clip: runClip };
     (runners[job.kind] || runConvert)(id);
 }
 
@@ -721,7 +785,7 @@ async function openApp(url, page) {
 }
 
 async function notifyError(message) {
-    await browser.notifications.create({ type: "basic", title: OC.t("ntfErrorTitle"), message }).catch(() => null);
+    await browser.notifications.create({ type: "basic", iconUrl: NOTICE_ICON, title: OC.t("ntfErrorTitle"), message }).catch(() => null);
 }
 
 function mediaUrlFromInfo(info) {
@@ -745,7 +809,7 @@ async function setupMenus() {
     }
     mk({ id: "img-ocr", title: OC.t("menuOcr"), contexts: ["image"] });
     mk({ id: "img-compress", title: OC.t("menuCompressImage"), contexts: ["image"] });
-    mk({ id: "link-convert", title: OC.t("menuConvertLink"), contexts: ["link"] });
+    mk({ id: "link-convert", title: OC.t("menuConvertLink"), contexts: ["link"], ...(browser.contextMenus.onShown ? {} : { targetUrlPatterns: Object.keys(OC.TYPE_BY_EXT).flatMap(ext => [`*://*/*.${ext}`, `*://*/*.${ext}?*`]) }) });
     for (const f of OC.LINK_TARGETS) {
         mk({ id: `link-to-${f}`, parentId: "link-convert", title: OC.targetLabel(f), contexts: ["link"] });
     }
@@ -789,7 +853,7 @@ browser.contextMenus.onShown?.addListener(async (info, tab) => {
 
 browser.contextMenus.onClicked.addListener(async (info, tab) => {
     const id = String(info.menuItemId);
-    if (id.startsWith("ask-")) browser.sidebarAction.open().catch(() => {});
+    if (id.startsWith("ask-")) OC.openPanel(tab.windowId).catch(() => {});
     await langReady;
     if (id === "ask-page") return requestChat(tab, SOURCES.describe(tab));
     if (id === "ask-link") return requestChat(tab, SOURCES.fromLink(info.linkUrl, OC.filenameFromUrl(info.linkUrl)));
@@ -820,10 +884,12 @@ browser.contextMenus.onClicked.addListener(async (info, tab) => {
 });
 
 browser.commands.onCommand.addListener(async (command, tab) => {
-    if (!["quick-download", "quick-audio", "snip-text"].includes(command)) return;
+    if (command === "open-panel") return OC.openPanel(tab.windowId);
+    if (!["quick-download", "quick-audio", "snip-text", "quick-card"].includes(command)) return;
     await langReady;
     const active = tab || (await browser.tabs.query({ active: true, currentWindow: true }))[0];
     if (command === "snip-text") return active ? startSnip(active) : undefined;
+    if (command === "quick-card") return active ? cardsFromPage(active, {}, true) : undefined;
     if (!active || !OC.isWebUrl(active.url)) return notifyError(OC.t("errNoUrl"));
     const settings = await OC.getSettings();
     const fmt = OC.presetFormat(command === "quick-audio" ? "audio" : settings.defaultQuality);
@@ -841,6 +907,7 @@ browser.notifications.onClicked.addListener(async notificationId => {
     if (!notificationId.startsWith("oc:")) return;
     browser.notifications.clear(notificationId);
     const job = await getJob(notificationId.slice(3));
+    if (job && job.deckId) return openApp(null, `/anki?deck=${encodeURIComponent(job.deckId)}`);
     if (job && job.downloadId != null && job.status === "done") {
         browser.downloads.show(job.downloadId).catch(() => {});
     }
@@ -853,13 +920,14 @@ browser.alarms.onAlarm.addListener(alarm => {
 browser.runtime.onMessage.addListener((msg, sender) => langReady.then(() => handleMessage(msg, sender)));
 
 async function handleMessage(msg, sender) {
-    if (msg && msg.type === "area-picked") return sender.tab ? readSnip(sender.tab, msg.area, msg.title).then(() => null) : null;
+    if (msg && msg.type === "area-picked") return sender.tab ? readSnip(sender.tab, msg).then(() => null) : null;
     if (sender.tab && !String(sender.url).startsWith(browser.runtime.getURL(""))) return null;
     switch (msg && msg.type) {
         case "start-media": return startMedia({ ...msg.payload, source: "popup" }).then(j => j.id);
         case "start-convert": return startConvert({ ...msg.payload, source: "popup" }).then(j => j.id);
         case "start-compress": return startCompress({ ...msg.payload, source: "popup" }).then(j => j.id);
         case "start-handoff": return startHandoff({ ...msg.payload, source: "popup" }).then(j => j.id);
+        case "make-cards": return cardsFromText(msg.payload.item, "popup").then(j => j && j.id);
         case "save-article": return saveArticle(await browser.tabs.get(msg.tabId), msg.target, "popup").then(j => j && j.id);
         case "snip": return startSnip(await browser.tabs.get(msg.tabId));
         case "save-files": return saveFiles(msg.files);

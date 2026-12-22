@@ -1,4 +1,8 @@
 const OC = (() => {
+    const IS_FIREFOX = Boolean(browser.sidebarAction);
+    const SHORT_TEXT = 12;
+    const CLIP_LIMIT = 1200;
+
     const DEFAULTS = {
         serverUrl: "http://127.0.0.1:5000",
         accessCode: "",
@@ -130,6 +134,14 @@ const OC = (() => {
         err_speech_no_audio: "errNoAudio",
         err_speech_none: "errNoSpeech",
         err_speech_model_missing: "errSpeechModel",
+        err_speech_failed: "errSpeechFailed",
+        err_live_failed: "errSpeechFailed",
+        err_live_short: "errLiveShort",
+        err_live_too_long: "errLiveLong",
+        err_live_missing: "errJobLost",
+        err_anki_clip_short: "errShortSelection",
+        err_anki_no_cards: "errNoCard",
+        err_anki_failed: "errNoCard",
         err_url_forbidden: "errAddress",
         err_url_host: "errAddress",
         err_url_failed: "errFetchSource",
@@ -374,6 +386,8 @@ const OC = (() => {
         }
     }
 
+    const openPanel = windowId => (IS_FIREFOX ? browser.sidebarAction.open() : browser.sidePanel.open({ windowId }));
+
     function isSharePoint(url) {
         try {
             const host = new URL(url).hostname.toLowerCase();
@@ -526,7 +540,7 @@ const OC = (() => {
     }
 
     return {
-        DEFAULTS, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, CARD_EXT, isRecording, isReadable, targetsFor, COMPRESS_LEVELS, PAGE_TARGETS, APP_PAGES, codeError, isMediaSite,
+        DEFAULTS, IS_FIREFOX, SHORT_TEXT, CLIP_LIMIT, openPanel, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, CARD_EXT, isRecording, isReadable, targetsFor, COMPRESS_LEVELS, PAGE_TARGETS, APP_PAGES, codeError, isMediaSite,
         ACTIVE_STATES, LOGIN_ERRORS, NO_MEDIA_ERRORS, mediaErrorText, loginCookies, hasLoginAccess, askLoginAccess, dropLoginAccess, accessHeaders, isPrivateChannel, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
         presetFormat, serverFormatLabel, labelHeight, youtubeParts, singleVideoUrl, isSharePoint, isWebUrl,
         filenameFromUrl, extOf, fileTypeForUrl, sanitizeFilename, sanitizeFolder, filenameFor,

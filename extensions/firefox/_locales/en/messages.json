@@ -633,7 +633,7 @@
     "message": "The selection is too short for flashcards."
   },
   "errNoCaptions": {
-    "message": "This video has no captions, so its content cannot be read."
+    "message": "This video has no subtitles. Open the side panel and let OmniConv listen to it."
   },
   "errModelOffline": {
     "message": "LM Studio is not running. Start it on the computer with OmniConv."
@@ -829,5 +829,86 @@
   },
   "useLogin": {
     "message": "Use my login"
+  },
+  "errSpeechFailed": {
+    "message": "The speech could not be turned into text."
+  },
+  "errLiveShort": {
+    "message": "The recording is too short. Let the video play for a moment."
+  },
+  "errLiveLong": {
+    "message": "The recording has reached 6 hours. Save it and start a new one."
+  },
+  "errNoCard": {
+    "message": "No card could be made from this text. Select a full sentence."
+  },
+  "lisStart": {
+    "message": "Listen to the video"
+  },
+  "lisUseFile": {
+    "message": "Ask about the video"
+  },
+  "lisOn": {
+    "message": "Listening · $1"
+  },
+  "lisHeard": {
+    "message": "Heard $1"
+  },
+  "lisSaving": {
+    "message": "Writing it down · $1%"
+  },
+  "lisDone": {
+    "message": "Done"
+  },
+  "lisDrop": {
+    "message": "Discard"
+  },
+  "lisDropSure": {
+    "message": "Discard for sure?"
+  },
+  "lisStopped": {
+    "message": "Listening has stopped. Press Done to keep what was heard."
+  },
+  "lisSilent": {
+    "message": "This page gives no sound. The video may be silent or protected."
+  },
+  "lisWaiting": {
+    "message": "Waiting for the video. Play it on the page."
+  },
+  "lisBlocked": {
+    "message": "The sound of this video is protected and cannot be read."
+  },
+  "lisNoFilm": {
+    "message": "There is no video on this page."
+  },
+  "lisSavedInApp": {
+    "message": "The text of the video is saved in the OmniConv library."
+  },
+  "askPhase_speech": {
+    "message": "Listening to the recording: $1%"
+  },
+  "askKind_recording": {
+    "message": "Recording"
+  },
+  "fmtCard": {
+    "message": "Flashcard"
+  },
+  "stMakingCard": {
+    "message": "Making a card"
+  },
+  "stCardKnown": {
+    "message": "This card is already in the deck"
+  },
+  "stCardSaved": {
+    "message": "Cards added: $1"
+  },
+  "clipDeck": {
+    "message": "From the browser"
+  },
+  "cmdCard": {
+    "message": "Make a flashcard from the selection"
+  },
+  "actOpenDeck": {
+    "message": "Open the deck"
   }
 }

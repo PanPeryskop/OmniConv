@@ -32,10 +32,9 @@ async function renderShortcuts() {
     box.replaceChildren(...cmds.map(c => UI.h("div", { class: "shortcut" },
         UI.h("span", { text: c.description || (c.name === "_execute_action" ? OC.t("cmdOpen") : c.name) }),
         UI.h("kbd", { text: c.shortcut || OC.t("optNoShortcut") }))));
-    if (browser.commands.openShortcutSettings) {
-        $("editShortcuts").hidden = false;
-        $("editShortcuts").addEventListener("click", () => browser.commands.openShortcutSettings());
-    }
+    const edit = browser.commands.openShortcutSettings || (() => browser.tabs.create({ url: "chrome://extensions/shortcuts" }));
+    $("editShortcuts").hidden = false;
+    $("editShortcuts").addEventListener("click", () => edit());
 }
 
 async function init() {

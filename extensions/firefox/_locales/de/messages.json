@@ -633,7 +633,7 @@
     "message": "Die Auswahl ist zu kurz für Karten."
   },
   "errNoCaptions": {
-    "message": "Dieses Video hat keine Untertitel, deshalb kann der Inhalt nicht gelesen werden."
+    "message": "Dieses Video hat keine Untertitel. Öffne die Seitenleiste und lass OmniConv zuhören."
   },
   "errModelOffline": {
     "message": "LM Studio läuft nicht. Starte es auf dem Computer mit OmniConv."
@@ -829,5 +829,86 @@
   },
   "useLogin": {
     "message": "Meine Anmeldung verwenden"
+  },
+  "errSpeechFailed": {
+    "message": "Die Sprache konnte nicht in Text umgewandelt werden."
+  },
+  "errLiveShort": {
+    "message": "Die Aufnahme ist zu kurz. Lass das Video einen Moment laufen."
+  },
+  "errLiveLong": {
+    "message": "Die Aufnahme ist schon 6 Stunden lang. Speichere sie und beginne eine neue."
+  },
+  "errNoCard": {
+    "message": "Aus diesem Text ließ sich keine Karte machen. Markiere einen ganzen Satz."
+  },
+  "lisStart": {
+    "message": "Video anhören"
+  },
+  "lisUseFile": {
+    "message": "Zum Video fragen"
+  },
+  "lisOn": {
+    "message": "Ich höre zu · $1"
+  },
+  "lisHeard": {
+    "message": "Gehört: $1"
+  },
+  "lisSaving": {
+    "message": "Ich schreibe mit · $1 %"
+  },
+  "lisDone": {
+    "message": "Fertig"
+  },
+  "lisDrop": {
+    "message": "Verwerfen"
+  },
+  "lisDropSure": {
+    "message": "Wirklich verwerfen?"
+  },
+  "lisStopped": {
+    "message": "Das Zuhören ist beendet. Drücke Fertig, um das Gehörte zu behalten."
+  },
+  "lisSilent": {
+    "message": "Diese Seite gibt keinen Ton weiter. Das Video ist vielleicht stumm oder geschützt."
+  },
+  "lisWaiting": {
+    "message": "Ich warte auf das Video. Starte es auf der Seite."
+  },
+  "lisBlocked": {
+    "message": "Der Ton dieses Videos ist geschützt und nicht lesbar."
+  },
+  "lisNoFilm": {
+    "message": "Auf dieser Seite gibt es kein Video."
+  },
+  "lisSavedInApp": {
+    "message": "Der Text des Videos liegt in der OmniConv-Bibliothek."
+  },
+  "askPhase_speech": {
+    "message": "Ich höre die Aufnahme: $1 %"
+  },
+  "askKind_recording": {
+    "message": "Aufnahme"
+  },
+  "fmtCard": {
+    "message": "Karteikarte"
+  },
+  "stMakingCard": {
+    "message": "Ich mache eine Karte"
+  },
+  "stCardKnown": {
+    "message": "Diese Karte ist schon im Stapel"
+  },
+  "stCardSaved": {
+    "message": "Neue Karten: $1"
+  },
+  "clipDeck": {
+    "message": "Aus dem Browser"
+  },
+  "cmdCard": {
+    "message": "Karteikarte aus der Auswahl machen"
+  },
+  "actOpenDeck": {
+    "message": "Stapel öffnen"
   }
 }

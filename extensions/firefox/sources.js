@@ -16,12 +16,18 @@ const SOURCES = (() => {
         const parts = OC.youtubeParts(tab.url);
         if (parts && parts.video) return { ...base, kind: "video", url: parts.video };
         const name = OC.filenameFromUrl(tab.url);
-        if (OC.CARD_EXT.has(OC.extOf(name))) return { ...base, kind: "file", title: name };
+        if (OC.isReadable(OC.extOf(name))) return { ...base, kind: OC.isRecording(OC.extOf(name)) ? "recording" : "file", title: name };
         return { ...base, kind: "page" };
     }
 
     const fromLink = (url, title) => ({ kind: "file", url, title: title || OC.filenameFromUrl(url) || url });
+    const fromPlayer = (item, address) => ({ kind: "recording", tabId: item.tabId, url: address, page: item.url, title: item.title });
     const fromSelection = (tab, text) => ({ kind: "selection", tabId: tab.id, url: tab.url, title: cleanTitle(tab.title, tab.url) || tab.url, text });
+
+    function quoteLink(url, text) {
+        const words = encodeURIComponent(text.trim().split(/\s+/).slice(0, 8).join(" ")).replace(/-/g, "%2D");
+        return `${String(url).split("#")[0]}#:~:text=${words}`;
+    }
 
     async function fetchFile(url) {
         let res = null;
@@ -53,6 +59,7 @@ const SOURCES = (() => {
     async function fileOf(item) {
         if (item.kind === "page") return readPage(item);
         if (item.text) return textFile(item.title, item.text);
+        if (item.heard) throw new OC.ApiError(OC.t("errJobLost"), { retryable: false });
         const file = await fetchFile(item.url);
         if (file.html || !OC.isReadable(OC.extOf(file.name))) throw new OC.ApiError(OC.t("errCardsFormat"), { retryable: false });
         return file;
@@ -79,5 +86,5 @@ const SOURCES = (() => {
         return item.kind === "video" ? readCaptions(item) : send("/api/anki/sources", await fileOf(item));
     }
 
-    return { describe, fromLink, fromSelection, sameAddress, fetchFile, fileOf, send, upload };
+    return { describe, fromLink, fromPlayer, fromSelection, quoteLink, sameAddress, fetchFile, fileOf, send, upload };
 })();

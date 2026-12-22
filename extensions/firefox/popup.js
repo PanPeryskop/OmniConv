@@ -1,7 +1,6 @@
 const $ = id => document.getElementById(id);
 const { h, icon } = UI;
 const INFO_TTL = 10 * 60 * 1000;
-const MIN_SELECTION = 40;
 const MAX_FILES = 20;
 
 const state = {
@@ -385,7 +384,7 @@ function actionRow(iconName, label, onclick, extra) {
 function renderFileActions() {
     const ext = state.fileExt;
     const rows = [];
-    if (OC.isReadable(ext)) rows.push(actionRow("chat", OC.t("actAskFile"), OC.isRecording(ext) ? () => handoff("chat") : openSidebar));
+    if (OC.isReadable(ext)) rows.push(actionRow("chat", OC.t("actAskFile"), openSidebar));
     if (ext === "pdf") rows.push(actionRow("pdf", OC.t("actPdfTools"), () => handoff("pdf")));
     if (OC.isReadable(ext)) rows.push(actionRow("cards", OC.t("actCards"), () => handoff("anki")));
     if (["image", "audio", "video"].includes(state.fileType) || ext === "pdf") {
@@ -415,8 +414,7 @@ function handoff(target, items = [state.item], tool = null) {
 }
 
 function openSidebar() {
-    browser.sidebarAction.open().catch(() => {});
-    window.close();
+    OC.openPanel(state.tab.windowId).catch(() => {}).finally(() => window.close());
 }
 
 function compress(level) {
@@ -441,12 +439,12 @@ function renderPageActions(selection) {
     const { item } = state;
     const rows = [];
     if (item) {
-        const ask = { video: "actAskVideo", file: "actAskFile" }[item.kind] || "actAskPage";
-        const cards = { video: "actCardsVideo", file: "actCards" }[item.kind] || "actCardsPage";
+        const ask = { video: "actAskVideo", file: "actAskFile", recording: "actAskFile" }[item.kind] || "actAskPage";
+        const cards = { video: "actCardsVideo", file: "actCards", recording: "actCards" }[item.kind] || "actCardsPage";
         rows.push(actionRow("chat", OC.t(ask), openSidebar));
         rows.push(actionRow("cards", OC.t(cards), () => handoff("anki")));
-        if (selection.length >= MIN_SELECTION) {
-            rows.push(actionRow("cards", OC.t("actCardsSelection"), () => handoff("anki", [SOURCES.fromSelection(state.tab, selection)])));
+        if (selection.trim().length >= OC.SHORT_TEXT) {
+            rows.push(actionRow("cards", OC.t("actCardsSelection"), () => runAction("make-cards", { item: SOURCES.fromSelection(state.tab, selection.trim()) })));
         }
         rows.push(actionRow("scan", OC.t("actSnip"), snip));
     }
@@ -555,6 +553,7 @@ function jobIcon(job) {
     if (job.kind === "ocr") return "text";
     if (job.kind === "convert") return "convert";
     if (job.kind === "compress") return "shrink";
+    if (job.kind === "clip") return "cards";
     if (job.kind === "handoff") return { pdf: "pdf", chat: "chat" }[job.payload && job.payload.target] || "cards";
     if (job.isPlaylist) return "list";
     return job.formatLabel === OC.t("fmtAudio") ? "music" : "film";
@@ -576,7 +575,7 @@ function metaParts(job) {
             parts.push(job.statusText || OC.t("stSaving"));
             break;
         case "done":
-            parts.push((job.kind === "ocr" || job.kind === "handoff") && job.statusText ? job.statusText : OC.t("stDone"));
+            parts.push(["ocr", "handoff", "clip"].includes(job.kind) && job.statusText ? job.statusText : OC.t("stDone"));
             if (job.formatLabel) parts.push(job.formatLabel);
             if (job.kind === "compress" && job.inputSize && job.outputSize) {
                 parts.push(`${OC.formatBytes(job.inputSize)} → ${OC.formatBytes(job.outputSize)}`);
@@ -613,6 +612,12 @@ function jobActions(job) {
             btns.push(b("play", "actOpen", () => browser.downloads.open(job.downloadId).catch(missing)));
             btns.push(b("folder", "actShow", () => browser.downloads.show(job.downloadId).catch(missing)));
         }
+        if (job.deckId) {
+            btns.push(b("external", "actOpenDeck", async () => {
+                await send("open-app", { page: `/anki?deck=${encodeURIComponent(job.deckId)}` });
+                window.close();
+            }));
+        }
         if (job.kind === "ocr" && job.text) {
             btns.push(b("copy", "actCopy", async () => {
                 try {
@@ -648,7 +653,7 @@ function jobItem(job) {
         fill.style.width = `${pct}%`;
         body.append(h("div", { class: `bar${indeterminate ? " indeterminate" : ""}` }, fill));
     }
-    if (job.kind === "ocr" && job.text) body.append(h("div", { class: "job-text", text: job.text }));
+    if (job.text) body.append(h("div", { class: "job-text", text: job.text }));
     return h("div", { class: `job ${job.status}`, dataset: { id: job.id, thumb: job.thumbnail || "" } }, thumb, body, jobActions(job));
 }
 
@@ -752,7 +757,7 @@ async function init() {
 
     try {
         const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-        if (tab) state.tab = { id: tab.id, url: tab.url || "", title: tab.title || "", storeId: tab.cookieStoreId || null };
+        if (tab) state.tab = { id: tab.id, windowId: tab.windowId, url: tab.url || "", title: tab.title || "", storeId: tab.cookieStoreId || null };
     } catch {
         state.tab = { url: "", title: "" };
     }

@@ -167,7 +167,8 @@ def create_source():
 def get_source(file_id):
     owned_source(file_id)
     touch_file(file_id)
-    return api_response(data=public_source(file_id))
+    cues = conversion_jobs[file_id]['anki'].get('cues') if request.args.get('cues') else None
+    return api_response(data={**public_source(file_id), **({'cues': [[round(cue['start'], 1), cue['text']] for cue in cues]} if cues else {})})
 
 
 def start_job(stage, worker, target, *args, input_path=None, deck=None, details=None, slots=None):
@@ -460,7 +461,7 @@ def clip_card():
         raise CodedError('err_anki_clip_short', 'Select at least a few words')
     known = decks.clipped(owner, url, text)
     if known:
-        return api_response(data={'cards': known, 'known': True})
+        return api_response(data={'cards': known, 'known': True, 'deck_id': decks.clips_deck(owner)['id']})
     require_model()
     generator, name = CardGenerator(), title or urlsplit(url).netloc or deck
     sources = [{**anki_source.from_text(text), 'name': name}]

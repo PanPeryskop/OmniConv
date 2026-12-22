@@ -633,7 +633,7 @@
     "message": "La selección es demasiado corta para crear tarjetas."
   },
   "errNoCaptions": {
-    "message": "Este vídeo no tiene subtítulos, así que no se puede leer su contenido."
+    "message": "Este vídeo no tiene subtítulos. Abre el panel lateral y deja que OmniConv lo escuche."
   },
   "errModelOffline": {
     "message": "LM Studio no está en marcha. Inícialo en el ordenador con OmniConv."
@@ -829,5 +829,86 @@
   },
   "useLogin": {
     "message": "Usar mi sesión"
+  },
+  "errSpeechFailed": {
+    "message": "No se pudo convertir la voz en texto."
+  },
+  "errLiveShort": {
+    "message": "La grabación es demasiado corta. Deja que el vídeo suene un momento."
+  },
+  "errLiveLong": {
+    "message": "La grabación ya dura 6 horas. Guárdala y empieza otra."
+  },
+  "errNoCard": {
+    "message": "No se pudo crear ninguna tarjeta con este texto. Selecciona una frase completa."
+  },
+  "lisStart": {
+    "message": "Escuchar el vídeo"
+  },
+  "lisUseFile": {
+    "message": "Preguntar sobre el vídeo"
+  },
+  "lisOn": {
+    "message": "Escuchando · $1"
+  },
+  "lisHeard": {
+    "message": "Escuchado: $1"
+  },
+  "lisSaving": {
+    "message": "Transcribiendo · $1 %"
+  },
+  "lisDone": {
+    "message": "Listo"
+  },
+  "lisDrop": {
+    "message": "Descartar"
+  },
+  "lisDropSure": {
+    "message": "¿Descartar de verdad?"
+  },
+  "lisStopped": {
+    "message": "La escucha ha terminado. Pulsa Listo para guardar lo escuchado."
+  },
+  "lisSilent": {
+    "message": "Esta página no entrega sonido. Puede que el vídeo sea mudo o esté protegido."
+  },
+  "lisWaiting": {
+    "message": "Esperando el vídeo. Reprodúcelo en la página."
+  },
+  "lisBlocked": {
+    "message": "El sonido de este vídeo está protegido y no se puede leer."
+  },
+  "lisNoFilm": {
+    "message": "No hay ningún vídeo en esta página."
+  },
+  "lisSavedInApp": {
+    "message": "El texto del vídeo está guardado en la biblioteca de OmniConv."
+  },
+  "askPhase_speech": {
+    "message": "Escuchando la grabación: $1 %"
+  },
+  "askKind_recording": {
+    "message": "Grabación"
+  },
+  "fmtCard": {
+    "message": "Tarjeta"
+  },
+  "stMakingCard": {
+    "message": "Creando la tarjeta"
+  },
+  "stCardKnown": {
+    "message": "Esta tarjeta ya está en el mazo"
+  },
+  "stCardSaved": {
+    "message": "Tarjetas añadidas: $1"
+  },
+  "clipDeck": {
+    "message": "Del navegador"
+  },
+  "cmdCard": {
+    "message": "Crear una tarjeta con la selección"
+  },
+  "actOpenDeck": {
+    "message": "Abrir el mazo"
   }
 }

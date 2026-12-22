@@ -260,15 +260,6 @@ const PAGE = (() => {
         return true;
     }
 
-    function seekVideo(seconds) {
-        const video = [...document.querySelectorAll("video")].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
-        if (!video) return false;
-        video.currentTime = Math.max(0, seconds - 1);
-        video.play().catch(() => {});
-        video.scrollIntoView({ behavior: "smooth", block: "center" });
-        return true;
-    }
-
     function pickArea(hint) {
         const ID = "omniconv-area";
         const MIN_SIDE = 8;
@@ -296,7 +287,7 @@ const PAGE = (() => {
             if (!rect || rect.width < MIN_SIDE || rect.height < MIN_SIDE) return;
             const area = { x: rect.x + scrollX, y: rect.y + scrollY, width: rect.width, height: rect.height };
             requestAnimationFrame(() => requestAnimationFrame(() => {
-                browser.runtime.sendMessage({ type: "area-picked", area, title: document.title });
+                browser.runtime.sendMessage({ type: "area-picked", area, view: { x: scrollX, y: scrollY, width: innerWidth }, title: document.title });
             }));
         }
 
@@ -368,7 +359,6 @@ const PAGE = (() => {
         article, files, selection,
         hasMedia: tabId => first(run(tabId, findMedia)),
         showQuote: quote,
-        seekVideo: (tabId, seconds) => first(run(tabId, seekVideo, [seconds])),
         pickArea: (tabId, hint) => first(run(tabId, pickArea, [hint]))
     };
 })();

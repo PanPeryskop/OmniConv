@@ -675,6 +675,13 @@ button.action:hover { background: var(--hover); }
 .tab-list { max-height: 220px; overflow-y: auto; margin: 0 -12px; border-top: 1px solid var(--border); padding-top: 4px; scrollbar-width: thin; }
 .tab-row svg { color: var(--muted); }
 
+.listen { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.listen-head { display: flex; align-items: center; gap: 8px; }
+.listen-state { flex: 1; min-width: 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+.listen p { margin: 0; font-size: 12px; line-height: 1.5; }
+.listen-text { color: var(--muted); max-height: 72px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.listen-text:empty { display: none; }
+
 .other-tab {
     display: flex;
     align-items: center;

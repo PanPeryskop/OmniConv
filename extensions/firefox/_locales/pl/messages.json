@@ -633,7 +633,7 @@
     "message": "Zaznaczenie jest za krótkie na fiszki."
   },
   "errNoCaptions": {
-    "message": "Ten film nie ma napisów, więc nie da się odczytać jego treści."
+    "message": "Ten film nie ma napisów. Otwórz panel boczny i pozwól OmniConv go posłuchać."
   },
   "errModelOffline": {
     "message": "LM Studio nie działa. Uruchom je na komputerze z OmniConv."
@@ -829,5 +829,86 @@
   },
   "useLogin": {
     "message": "Użyj mojego logowania"
+  },
+  "errSpeechFailed": {
+    "message": "Nie udało się zamienić mowy na tekst."
+  },
+  "errLiveShort": {
+    "message": "Nagranie jest za krótkie. Puść film na chwilę."
+  },
+  "errLiveLong": {
+    "message": "Nagranie ma już 6 godzin. Zapisz je i zacznij nowe."
+  },
+  "errNoCard": {
+    "message": "Z tego tekstu nie wyszła żadna fiszka. Zaznacz całe zdanie."
+  },
+  "lisStart": {
+    "message": "Posłuchaj filmu"
+  },
+  "lisUseFile": {
+    "message": "Zapytaj o film"
+  },
+  "lisOn": {
+    "message": "Słucham · $1"
+  },
+  "lisHeard": {
+    "message": "Wysłuchano $1"
+  },
+  "lisSaving": {
+    "message": "Zapisuję treść · $1%"
+  },
+  "lisDone": {
+    "message": "Gotowe"
+  },
+  "lisDrop": {
+    "message": "Odrzuć"
+  },
+  "lisDropSure": {
+    "message": "Na pewno odrzucić?"
+  },
+  "lisStopped": {
+    "message": "Słuchanie się skończyło. Naciśnij Gotowe, żeby zachować to, co już wysłuchane."
+  },
+  "lisSilent": {
+    "message": "Ta strona nie oddaje dźwięku. Film może być niemy albo zabezpieczony."
+  },
+  "lisWaiting": {
+    "message": "Czekam na film. Włącz go na stronie."
+  },
+  "lisBlocked": {
+    "message": "Dźwięk tego filmu jest zabezpieczony i nie da się go odczytać."
+  },
+  "lisNoFilm": {
+    "message": "Na tej stronie nie ma filmu."
+  },
+  "lisSavedInApp": {
+    "message": "Treść filmu jest zapisana w bibliotece OmniConv."
+  },
+  "askPhase_speech": {
+    "message": "Słucham nagrania: $1%"
+  },
+  "askKind_recording": {
+    "message": "Nagranie"
+  },
+  "fmtCard": {
+    "message": "Fiszka"
+  },
+  "stMakingCard": {
+    "message": "Robię fiszkę"
+  },
+  "stCardKnown": {
+    "message": "Ta fiszka jest już w talii"
+  },
+  "stCardSaved": {
+    "message": "Dodane fiszki: $1"
+  },
+  "clipDeck": {
+    "message": "Z przeglądarki"
+  },
+  "cmdCard": {
+    "message": "Zrób fiszkę z zaznaczenia"
+  },
+  "actOpenDeck": {
+    "message": "Otwórz talię"
   }
 }

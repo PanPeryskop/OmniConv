@@ -17,10 +17,22 @@
         <div class="subject-items" id="items"></div>
         <div class="subject-actions">
             <button class="pill" id="pickTabs" type="button" aria-expanded="false" aria-controls="tabList"><span data-icon="plus" data-size="13"></span><span data-i18n="askAddTabs"></span></button>
+            <button class="pill" id="useFilm" type="button" hidden><span data-icon="audio" data-size="13"></span><span id="useFilmLabel"></span></button>
             <button class="pill" id="makeCards" type="button"><span data-icon="cards" data-size="13"></span><span data-i18n="askCards"></span></button>
             <button class="pill" id="openInApp" type="button"><span data-icon="external" data-size="13"></span><span data-i18n="askInApp"></span></button>
         </div>
         <div class="tab-list" id="tabList" hidden></div>
+    </section>
+
+    <section class="listen" id="listen" hidden>
+        <div class="listen-head">
+            <span class="pulse" id="listenPulse"></span>
+            <span class="listen-state" id="listenState" role="status"></span>
+            <button class="link" id="listenDrop" type="button"></button>
+            <button class="pill solid" id="listenDone" type="button" data-i18n="lisDone"></button>
+        </div>
+        <p class="listen-text" id="listenText"></p>
+        <p class="listen-hint" id="listenHint" hidden></p>
     </section>
 
     <button class="other-tab" id="otherTab" type="button" hidden>
@@ -52,6 +64,8 @@
     <script src="page.js"></script>
     <script src="sources.js"></script>
     <script src="answer.js"></script>
+    <script src="player.js"></script>
+    <script src="listen.js"></script>
     <script src="sidebar.js"></script>
 </body>
 </html>

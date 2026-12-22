@@ -9,15 +9,23 @@ const NEAR_BOTTOM = 140;
 const SAVE_MS = 400;
 const KEEPALIVE_MS = 8 * 60 * 1000;
 const SUGGESTIONS = ["askSummary", "askTerms", "askNumbers", "askSimple"];
-const ITEM_ICONS = { page: "globe", selection: "text", file: "doc", video: "video" };
+const ITEM_ICONS = { page: "globe", selection: "text", file: "doc", video: "video", recording: "audio" };
+const READERS = {
+    needs_ocr: { path: "/ocr", phase: "ocr", json: { options: { ocr_engine: "rapid" } } },
+    needs_speech: { path: "/speech", phase: "speech", json: {} }
+};
+const PLAYER_CHECKS = [0, 2500];
 const PHASES = { loading: "askPhase_loading", search: "askPhase_search", answer: "askPhase_answer" };
 
-const state = { items: [], turns: [], job: null, pinned: false, draft: "" };
+const state = { items: [], turns: [], job: null, pinned: false, draft: "", listen: null };
 let windowId = null;
 let current = null;
 let stopping = false;
 let tabChecks = 0;
 let saveTimer = null;
+let player = null;
+let playerTimers = [];
+let listening = null;
 
 class Stopped extends Error {}
 
@@ -28,6 +36,7 @@ const busy = () => Boolean(state.job);
 const isPending = turn => turn.status === "pending";
 const sameItem = (a, b) => a.kind === b.kind && SOURCES.sameAddress(a.url, b.url) && a.text === b.text;
 const included = item => state.items.some(other => sameItem(other, item));
+const covered = item => included(item) || state.items.some(other => other.kind === "recording" && SOURCES.sameAddress(other.page || other.url, item.url));
 const sourcePath = (item, rest = "") => `/api/anki/sources/${encodeURIComponent(item.file_id)}${rest}`;
 const cancelJob = id => OC.api(`/api/cancel/${encodeURIComponent(id)}`, { method: "POST", timeout: 10000 }).catch(() => {});
 
@@ -76,7 +85,8 @@ function render() {
     $("welcome").hidden = !hasItems || state.turns.length > 0;
     $("newChat").hidden = !state.turns.length || busy();
     for (const id of ["makeCards", "openInApp", "pickTabs"]) $(id).disabled = busy();
-    $("otherTab").hidden = busy() || !state.pinned || !current || included(current) || state.items.length >= MAX_ITEMS;
+    renderFilm();
+    $("otherTab").hidden = busy() || !state.pinned || !current || covered(current) || state.items.length >= MAX_ITEMS;
     if (current) $("otherTitle").textContent = current.title;
     $("send").hidden = busy();
     $("stop").hidden = !busy();
@@ -84,7 +94,56 @@ function render() {
     renderSend();
 }
 
+function renderFilm() {
+    const shown = Boolean(player && current && !state.listen && !busy() && ["page", "video"].includes(current.kind) && included(current));
+    $("useFilm").hidden = !shown;
+    if (shown) $("useFilmLabel").textContent = OC.t(player.address ? "lisUseFile" : "lisStart");
+}
+
+async function checkPlayer() {
+    const asked = current;
+    const found = asked && ["page", "video"].includes(asked.kind) ? await PLAYER.find(asked.tabId) : null;
+    if (asked !== current) return;
+    player = found;
+    renderFilm();
+}
+
+function watchPlayer() {
+    playerTimers.forEach(clearTimeout);
+    player = null;
+    playerTimers = PLAYER_CHECKS.map(delay => setTimeout(checkPlayer, delay));
+}
+
+function swapItem(old, item) {
+    const others = state.items.filter(other => !sameItem(other, old) && !sameItem(other, item));
+    state.items = [...others, item].slice(-MAX_ITEMS);
+    state.pinned = true;
+    render();
+    save();
+}
+
+async function useFilm() {
+    const item = current;
+    if (!item || busy() || state.listen) return;
+    const found = await PLAYER.find(item.tabId);
+    if (!found) return UI.toast(OC.t("lisNoFilm"), "error");
+    if (found.address) swapItem(item, SOURCES.fromPlayer(item, found.address));
+    else await listening.start(item, found);
+}
+
+function useHeard(item) {
+    const old = state.items.find(other => SOURCES.sameAddress(other.url, item.url) && other.kind !== "selection");
+    if (busy()) return UI.toast(OC.t("lisSavedInApp"));
+    swapItem(old || item, item);
+    $("question").focus();
+}
+
 function quoteTime(item, quote) {
+    const heard = cueTime(item, quote) ?? quote.time ?? null;
+    return heard != null && item && item.anchors ? listening.videoTime(item.anchors, heard) : heard;
+}
+
+function cueTime(item, quote) {
     if (!item || !item.cues) return null;
     const letters = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
     const wanted = letters(quote.quote).slice(0, 60);
@@ -120,7 +179,7 @@ function stateText(turn) {
     if (stopping) return OC.t("askStopping");
     if (queued) return OC.t("askQueued");
     if (phase === "read") return OC.t("askPhase_read", [title || ""]);
-    if (phase === "ocr") return OC.t("askPhase_ocr", [String(Math.round(progress || 0))]);
+    if (phase === "ocr" || phase === "speech") return OC.t(`askPhase_${phase}`, [String(Math.round(progress || 0))]);
     if (phase === "notes") return OC.t("askPhase_notes", [String(Math.min((seen || 0) + 1, total || 1)), String(total || 1)]);
     return OC.t(PHASES[phase] || "askPhase_waiting");
 }
@@ -134,7 +193,7 @@ function turnBody(turn, last) {
     const answer = h("div", { class: "answer" }, ANSWER.render(turn.answer));
     if (isPending(turn)) return [answer, h("p", { class: "turn-state" }, h("span", { class: "pulse" }), h("span", { text: stateText(turn) }))];
     const retry = last ? h("div", { class: "turn-actions" }, h("button", { type: "button", class: "pill", onclick: () => askAgain(turn) }, icon("retry", 13), OC.t("btnRetry"))) : null;
-    if (turn.status === "failed") return [h("div", { class: "notice error" }, icon("alert", 15), h("span", { class: "grow", text: turn.error })), retry];
+    if (turn.status === "failed") return [h("div", { class: "notice error" }, icon("alert", 15), h("span", { class: "grow", text: turn.error })), last && turn.category === "no_captions" ? listenOffer() : null, retry];
     if (turn.status === "stopped") return [answer, h("p", { class: "turn-note", text: OC.t("askStopped") }), retry];
     const note = noteOf(turn);
     return [
@@ -143,6 +202,10 @@ function turnBody(turn, last) {
         note ? h("p", { class: "turn-note", text: note }) : null,
         h("div", { class: "turn-actions" }, h("button", { type: "button", class: "pill", onclick: () => copyTurn(turn) }, icon("copy", 13), OC.t("askCopy")))
     ];
+}
+
+function listenOffer() {
+    return h("div", { class: "turn-actions" }, h("button", { type: "button", class: "pill solid", onclick: useFilm }, icon("audio", 13), OC.t("lisStart")));
 }
 
 function turnElement(turn, index) {
@@ -181,6 +244,7 @@ async function tabChanged() {
     if (asked !== tabChecks) return;
     if (current && next && sameItem(current, next) && current.title === next.title && current.tabId === next.tabId) return;
     current = next;
+    watchPlayer();
     followTab();
     render();
 }
@@ -258,18 +322,20 @@ async function prepareItem(item, turn) {
         render();
         save();
     }
-    if (item.status === "needs_ocr") {
+    const reader = READERS[item.status];
+    if (reader) {
         turn.reading = true;
-        const result = await runJob(turn, sourcePath(item, "/ocr"), { options: { ocr_engine: "rapid" } }, data => {
-            turn.progress = { phase: "ocr", progress: data.progress };
+        const result = await runJob(turn, sourcePath(item, reader.path), reader.json, data => {
+            turn.progress = { phase: reader.phase, progress: data.progress, queued: data.queued };
         });
         state.job = "preparing";
         delete turn.reading;
         if (result.source) Object.assign(item, { chars: result.source.chars, status: result.source.status });
+        if (item.kind === "recording") item.cues = (await OC.api(sourcePath(item, "?cues=1"))).data.cues || null;
         render();
     }
     if (stopping) throw new Stopped();
-    if (item.status === "needs_ocr" || item.status === "empty") throw new OC.ApiError(OC.t("askNoText", [item.title]));
+    if (READERS[item.status] || item.status === "empty") throw new OC.ApiError(OC.t("askNoText", [item.title]));
 }
 
 async function answerTurn(turn, retried = false) {
@@ -291,6 +357,7 @@ async function finishTurn(turn, work) {
     } catch (e) {
         turn.status = e instanceof Stopped || stopping ? "stopped" : "failed";
         turn.error = e.message || OC.t("errUnknown");
+        turn.category = e.category || null;
     }
     delete turn.progress;
     delete turn.reading;
@@ -339,7 +406,7 @@ async function copyTurn(turn) {
 }
 
 async function tabOf(item) {
-    const same = tab => Boolean(tab) && (SOURCES.sameAddress(tab.url, item.url) || OC.singleVideoUrl(tab.url) === item.url);
+    const same = tab => Boolean(tab) && [item.url, item.page].filter(Boolean).some(url => SOURCES.sameAddress(tab.url, url) || OC.singleVideoUrl(tab.url) === OC.singleVideoUrl(url));
     const known = item.tabId == null ? null : await browser.tabs.get(item.tabId).catch(() => null);
     return same(known) ? known : (await browser.tabs.query({})).find(same) || null;
 }
@@ -348,12 +415,12 @@ async function openQuote(quote) {
     const item = itemOf(quote);
     if (!item) return UI.toast(OC.t("askNoPlace"), "error");
     const tab = await tabOf(item);
-    const address = item.url.split("#")[0];
+    const address = (item.page || item.url).split("#")[0];
     if (tab) await browser.tabs.update(tab.id, { active: true });
-    if (item.kind === "video") {
+    if (item.kind === "video" || item.kind === "recording") {
         const seconds = quoteTime(item, quote) || 0;
-        const shown = tab && await PAGE.seekVideo(tab.id, seconds).catch(() => false);
-        if (!shown) await browser.tabs.create({ url: `${address}&t=${Math.floor(seconds)}s`, windowId });
+        const shown = tab && await PLAYER.seek(tab.id, seconds).catch(() => false);
+        if (!shown) await browser.tabs.create({ url: OC.youtubeParts(address) ? `${address}&t=${Math.floor(seconds)}s` : address, windowId });
         return;
     }
     if (quote.page || item.kind === "file") {
@@ -363,8 +430,7 @@ async function openQuote(quote) {
         return;
     }
     if (!tab) {
-        const words = encodeURIComponent(quote.quote.split(/\s+/).slice(0, 8).join(" ")).replace(/-/g, "%2D");
-        await browser.tabs.create({ url: `${address}#:~:text=${words}`, windowId });
+        await browser.tabs.create({ url: SOURCES.quoteLink(address, quote.quote), windowId });
     } else if (!await PAGE.showQuote(tab.id, quote.quote).catch(() => false)) {
         UI.toast(OC.t("askNoPlace"), "error");
     }
@@ -410,6 +476,7 @@ async function restore() {
     const saved = (await browser.storage.session.get(storeKey()))[storeKey()];
     if (!saved) return;
     Object.assign(state, saved);
+    listening.restore();
     $("question").value = state.draft || "";
     const turn = state.turns.find(isPending);
     if (turn && state.job && state.job !== "preparing" && !turn.reading) {
@@ -451,6 +518,8 @@ function bind() {
         render();
     });
     $("suggestions").replaceChildren(...SUGGESTIONS.map(key => h("button", { type: "button", class: "pill", text: OC.t(key), onclick: () => ask(OC.t(key)) })));
+    $("useFilm").addEventListener("click", useFilm);
+    listening.bind();
     $("newChat").addEventListener("click", () => startOver());
     $("pickTabs").addEventListener("click", () => showTabs($("tabList").hidden));
     $("makeCards").addEventListener("click", () => handoff("anki"));
@@ -483,7 +552,9 @@ async function init() {
     UI.renderIcons();
     document.title = OC.t("askTitle");
     windowId = (await browser.windows.getCurrent()).id;
+    listening = LISTEN({ state, save, render, follow: followJob, finished: useHeard });
     current = await readTab();
+    watchPlayer();
     await restore();
     followTab();
     bind();
