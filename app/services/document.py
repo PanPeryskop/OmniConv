@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 PAGE_NAMES = {'pl': 'Strona', 'en': 'Page', 'de': 'Seite'}
 FORMULA_START = ('=', '+', '-', '@', '\t', '\r')
 DAMAGED_PDF = {'FileDataError', 'EmptyFileError'}
+PICTURE_DPI = 200
 PLAIN_NUMBER = re.compile(r'[+-]?[\d\s.,\u00a0]*\d[\d\s.,\u00a0]*\s*[%\w€$£]{0,4}')
 
 
@@ -93,7 +94,7 @@ class DocumentConverter(BaseConverter):
                 return None
             self.report_progress(40)
             title, body = self._office_html(source, extension)
-            title = title or os.path.splitext(os.path.basename(output_path))[0]
+            title = title or self._title(output_path, options)
             if not re.sub(r'<[^>]+>', '', body).strip() and '<img' not in body:
                 raise ConversionError('The document has no text', code='err_document_empty')
             self.report_progress(70)
@@ -147,6 +148,10 @@ class DocumentConverter(BaseConverter):
         return entries
 
     @staticmethod
+    def _title(output_path, options):
+        return options.get('title') or os.path.splitext(os.path.basename(output_path))[0]
+
+    @staticmethod
     def _write(path, text):
         with open(path, 'w', encoding='utf-8') as handle:
             handle.write(text)
@@ -187,29 +192,72 @@ class DocumentConverter(BaseConverter):
             yield index, page
             self.report_progress(5 + int((index + 1) / doc.page_count * 85))
 
+    def _check_text(self, doc, needed=False):
+        found, pictures = False, 0
+        for page in doc:
+            has_text = bool(page.get_text().strip())
+            found = found or has_text
+            pictures += not has_text and bool(page.get_images())
+        if needed and not found:
+            if pictures:
+                raise ConversionError('This PDF is a scan without text', code='err_pdf_no_text')
+            raise ConversionError('The document has no text', code='err_document_empty')
+        self.note('note_pages_no_text', pictures)
+
     def _pdf_to_docx(self, input_path, output_path, options):
+        with self._open_pdf(input_path, options) as doc:
+            self._check_text(doc)
+        document, failed = self._docx_pass(input_path, options.get('password'), 10, 75)
+        if failed and not self.is_cancelled:
+            with tempfile.TemporaryDirectory(prefix='omniconv_docx_') as folder:
+                flat = self._with_pictures(input_path, options, failed, os.path.join(folder, 'pages.pdf'))
+                document, lost = self._docx_pass(flat, None, 75, 95)
+            self.note('note_pages_lost', len(lost))
+            self.note('note_pages_as_pictures', len(set(failed) - set(lost)))
+        if self.is_cancelled:
+            return None
+        document.save(output_path)
+        return output_path
+
+    def _docx_pass(self, path, password, start, end):
+        from docx import Document
         from pdf2docx import Converter
-        with self._open_pdf(input_path, options):
-            pass
-        converter = Converter(input_path, password=options.get('password'))
+        converter = Converter(path, password=password)
+        failed = []
         try:
             settings = converter.default_settings
             converter.load_pages()
             converter.parse_document(**settings)
-            pages = [page for page in converter.pages if not page.skip_parsing]
+            document, pages = Document(), list(converter.pages)
             for index, page in enumerate(pages):
                 if self.is_cancelled:
-                    return None
-                with contextlib.suppress(Exception):
+                    break
+                try:
                     page.parse(**settings)
-                self.report_progress(10 + int((index + 1) / max(1, len(pages)) * 75))
-            converter.make_docx(output_path, **settings)
-            return output_path
+                    page.make_docx(document)
+                except Exception as error:
+                    logger.warning('Page %s could not be rebuilt: %s', index + 1, type(error).__name__)
+                    failed.append(index)
+                self.report_progress(start + int((index + 1) / max(1, len(pages)) * (end - start)))
+            return document, failed
         finally:
             converter.close()
 
+    def _with_pictures(self, path, options, pages, target):
+        import fitz
+        with self._open_pdf(path, options) as doc, fitz.open() as result:
+            for index, page in enumerate(doc):
+                if index in pages:
+                    result.new_page(width=page.rect.width, height=page.rect.height).insert_image(
+                        page.rect, stream=page.get_pixmap(dpi=PICTURE_DPI).tobytes('jpg'))
+                else:
+                    result.insert_pdf(doc, from_page=index, to_page=index)
+            result.save(target)
+        return target
+
     def _pdf_to_text(self, input_path, output_path, options):
         with self._open_pdf(input_path, options) as doc:
+            self._check_text(doc, needed=True)
             blocks = [page.get_text() for _, page in self._pages(doc)]
         if self.is_cancelled:
             return None
@@ -221,6 +269,7 @@ class DocumentConverter(BaseConverter):
         lines: List[str] = []
         pictures = 0
         with self._open_pdf(input_path, options) as doc:
+            self._check_text(doc, needed=True)
             for _, page in self._pages(doc):
                 for block in page.get_text('dict')['blocks']:
                     if block['type'] == 0:
@@ -246,6 +295,7 @@ class DocumentConverter(BaseConverter):
 
     def _pdf_to_html(self, input_path, output_path, options):
         with self._open_pdf(input_path, options) as doc:
+            self._check_text(doc)
             parts = [page.get_text('html') for _, page in self._pages(doc)]
         if self.is_cancelled:
             return None
@@ -254,8 +304,7 @@ class DocumentConverter(BaseConverter):
         return output_path
 
     def _extract_images(self, input_path, output_path, options):
-        base = output_path[:-len('.images')] + '_images' if output_path.endswith('.images') else output_path
-        archive_path = f'{base}.zip'
+        archive_path = output_path if output_path.endswith('.zip') else f'{os.path.splitext(output_path)[0]}_images.zip'
         count = 0
         try:
             with self._open_pdf(input_path, options) as doc, zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_STORED) as archive:
@@ -347,12 +396,13 @@ class DocumentConverter(BaseConverter):
         book = epub.EpubBook()
         chapters = []
         with self._open_pdf(input_path, options) as doc:
+            self._check_text(doc)
             meta = doc.metadata or {}
             sample = ' '.join(doc[index].get_text() for index in range(min(5, doc.page_count)))
             language = guess_language(sample, (doc.language or 'und').split('-')[0])
             outline = [(title, page) for _, title, page in doc.get_toc() if 0 < page <= doc.page_count and title.strip()]
             book.set_identifier(f'id_{os.path.basename(input_path)}')
-            book.set_title((meta.get('title') or '').strip() or os.path.splitext(os.path.basename(output_path))[0])
+            book.set_title((meta.get('title') or '').strip() or self._title(output_path, options))
             book.set_language(language)
             if (meta.get('author') or '').strip():
                 book.add_author(meta['author'].strip())
@@ -381,22 +431,24 @@ class DocumentConverter(BaseConverter):
 
     def _md_to_pdf(self, input_path, output_path, options):
         body = markdown_doc.render(markdown_doc.read_markdown(input_path))
+        self.note('note_images_missing', markdown_doc.missing_images(body))
         return story_pdf.write_pdf(body, output_path, lambda: self.is_cancelled)
 
     def _md_to_docx(self, input_path, output_path, options):
-        self.note('note_images', markdown_doc.write_docx(markdown_doc.read_markdown(input_path), output_path))
+        self.note('note_images_missing', markdown_doc.write_docx(markdown_doc.read_markdown(input_path), output_path))
         return output_path
 
     def _md_to_html(self, input_path, output_path, options):
-        title = os.path.splitext(os.path.basename(output_path))[0]
-        with open(output_path, 'w', encoding='utf-8') as handle:
-            handle.write(markdown_doc.html_page(markdown_doc.read_markdown(input_path), title))
+        body = markdown_doc.render(markdown_doc.read_markdown(input_path))
+        self.note('note_images_missing', markdown_doc.missing_images(body, online=True))
+        self._write(output_path, markdown_doc.page_of(body, self._title(output_path, options)))
         return output_path
 
     def _md_to_epub(self, input_path, output_path, options):
         text = markdown_doc.read_markdown(input_path)
         heading = next((title for level, title in markdown_doc.outline(text)['headings'] if level == 1), None)
-        markdown_doc.write_epub(text, output_path, heading or os.path.splitext(os.path.basename(output_path))[0])
+        markdown_doc.write_epub(text, output_path, heading or self._title(output_path, options))
+        self.note('note_images_missing', markdown_doc.missing_images(markdown_doc.render(text)))
         return output_path
 
     def _md_to_text(self, input_path, output_path, options):

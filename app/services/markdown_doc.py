@@ -25,6 +25,9 @@ CELL_IMAGE_WIDTH = 2 * 914400
 BLOCKS = {'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'pre', 'tr', 'blockquote', 'ul', 'ol', 'table', 'hr', 'div'}
 
 
+IMAGE_SOURCE = re.compile(r'<img[^>]*? src="([^"]*)"')
+
+
 def read_markdown(path: str) -> str:
     with open(path, 'rb') as handle:
         data = handle.read()
@@ -58,6 +61,11 @@ def image_data(source: str) -> bytes:
         return base64.b64decode(html.unescape(body), validate=False)
     except (binascii.Error, ValueError):
         return b''
+
+
+def missing_images(body: str, online: bool = False) -> int:
+    sources = [html.unescape(source) for source in IMAGE_SOURCE.findall(body)]
+    return sum(not image_data(source) and not (online and source.startswith(('http://', 'https://'))) for source in sources)
 
 
 def as_png(data: bytes) -> bytes:
