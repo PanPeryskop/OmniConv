@@ -47,6 +47,7 @@ ShowLanguageDialog=auto
 [Languages]
 Name: "pl"; MessagesFile: "compiler:Languages\Polish.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 
 [CustomMessages]
 pl.GroupApp=Aplikacja:
@@ -125,6 +126,44 @@ en.SetupWarn=OmniConv is ready, but this did not work: %1.%n%nDetails: %2%n%nYou
 en.RepairShortcut=Repair OmniConv
 en.RunFirefox=Install the OmniConv extension in Firefox
 en.AskDeleteData=Also delete your OmniConv data (history, output files and settings)?%n%nLM Studio and the downloaded models stay.
+de.GroupApp=App:
+de.GroupAi=KI in LM Studio:
+de.TaskGpu=Schnelle Texterkennung auf der NVIDIA-Karte (etwa 3 GB mehr)
+de.TaskFfmpeg=FFmpeg für Audio und Video
+de.TaskLmStudio=LM Studio installieren
+de.TaskModels=KI-Modelle passend zum Computer (werden im Hintergrund geladen)
+de.TaskAutostart=OmniConv mit Windows starten
+de.MachineTitle=Dein Computer
+de.MachineSubtitle=Das Setup hat die Hardware geprüft und die Einstellungen gewählt.
+de.MachineIntro=Auf der nächsten Seite kannst du abwählen, was du nicht möchtest.
+de.LineGpu=Grafikkarte:  %1
+de.LineGpuVram=%1 (%2 GB)
+de.LineNoGpu=keine NVIDIA-Karte, Texterkennung und KI laufen auf dem Prozessor
+de.LineRam=Arbeitsspeicher:  %1 GB
+de.LineHave=Schon installiert:  %1
+de.LineNeed=Wird installiert:  %1
+de.LineNone=nichts
+de.LineModels=KI-Modelle in LM Studio:
+de.RoleOcr=Texterkennung für Fotos und Scans
+de.RoleMain=Text, PDF-Editor, OCR-Korrektur, Anki-Karten
+de.StateHave=schon geladen
+de.StateGet=wird geladen
+de.StateEnv=von dir in .env festgelegt
+de.StateNone=Hardware zu schwach, übersprungen
+de.LineDownload=Download: etwa %1 GB, im Hintergrund nach der Installation. OmniConv läuft sofort, die KI-Funktionen starten nach dem Download.
+de.LineNoDownload=Alle Modelle sind schon geladen.
+de.Step_uv=uv wird vorbereitet…
+de.Step_python=Python und Bibliotheken werden installiert (das kann einige Minuten dauern)…
+de.Step_ffmpeg=FFmpeg wird installiert…
+de.Step_lmstudio=LM Studio wird installiert…
+de.Step_server=Der LM-Studio-Server wird gestartet…
+de.Step_models=KI-Modelle werden eingerichtet…
+de.StepCount=Schritt %1 von %2
+de.SetupFailed=OmniConv konnte nicht vorbereitet werden (Schritt: %1).%n%nEinzelheiten: %2%n%nBehebe das Problem und starte danach „OmniConv reparieren“ im Startmenü.
+de.SetupWarn=OmniConv ist bereit, aber das hat nicht geklappt: %1.%n%nEinzelheiten: %2%n%nDu kannst es mit „OmniConv reparieren“ im Startmenü wiederholen.
+de.RepairShortcut=OmniConv reparieren
+de.RunFirefox=OmniConv-Erweiterung in Firefox installieren
+de.AskDeleteData=Auch deine OmniConv-Daten löschen (Verlauf, Ergebnisse und Einstellungen)?%n%nLM Studio und die geladenen Modelle bleiben.
 
 [Tasks]
 Name: "gpu"; Description: "{cm:TaskGpu}"; GroupDescription: "{cm:GroupApp}"; Check: HasNvidia
