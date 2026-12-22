@@ -566,7 +566,6 @@ const completeJob = keepAwake(async (id, serverFilename, extra = {}) => {
             name = serverFilename || name;
         }
     }
-    if (job.kind !== "media") name = OC.stripJobSuffix(name);
     const safe = OC.sanitizeFilename(name);
     const folder = OC.sanitizeFolder(settings.subfolder);
     const base = OC.normalizeServer(settings.serverUrl);

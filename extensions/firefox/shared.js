@@ -404,10 +404,6 @@ const OC = (() => {
             .join("/");
     }
 
-    function stripJobSuffix(name) {
-        return String(name || "").replace(/_[0-9a-f]{8}(?=\.[^.]+$)/i, "");
-    }
-
     function filenameFor(url, disposition, mime) {
         let name = "";
         if (disposition) {
@@ -496,7 +492,7 @@ const OC = (() => {
         DEFAULTS, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, CARD_EXT, isRecording, isReadable, targetsFor, COMPRESS_LEVELS, PAGE_TARGETS, APP_PAGES, codeError, isMediaSite,
         ACTIVE_STATES, LOGIN_ERRORS, NO_MEDIA_ERRORS, mediaErrorText, loginCookies, accessHeaders, isPrivateChannel, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
         presetFormat, serverFormatLabel, labelHeight, youtubeParts, singleVideoUrl, isSharePoint, isWebUrl,
-        filenameFromUrl, extOf, fileTypeForUrl, sanitizeFilename, sanitizeFolder, stripJobSuffix, filenameFor,
+        filenameFromUrl, extOf, fileTypeForUrl, sanitizeFilename, sanitizeFolder, filenameFor,
         targetLabel, formatNumber, formatBytes, formatDuration, uid, isActive, cacheGet, cacheSet
     };
 })();
