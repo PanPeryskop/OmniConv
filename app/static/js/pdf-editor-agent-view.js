@@ -124,7 +124,7 @@ const PdfAgentView = host => {
             const mark = item.status === 'done' ? bridge.icon('check') : item.status === 'error' ? bridge.icon('cross') : item.status === 'stopped' ? glyph('minus') : '<span class="pa-spin" aria-hidden="true"></span>';
             const progress = item.status === 'progress' && item.total > 0;
             const count = progress ? `<span class="pa-tool-count">${esc(tr('pa_tool_progress', { done: item.done, total: item.total }))}</span>` : '';
-            const summary = item.summary ? `<span class="pa-tool-sum">${esc(item.summary)}</span>` : '';
+            const summary = item.summary && !progress ? `<span class="pa-tool-sum">${esc(item.summary)}</span>` : '';
             const bar = progress ? `<span class="pa-tool-bar" style="width:${Math.round(Math.min(1, item.done / item.total) * 100)}%"></span>` : '';
             const state = ['start', 'progress'].includes(item.status) ? 'running' : esc(item.status);
             return `<div class="pa-tool ${state}" ${key} title="${esc(item.summary || item.name)}"><span class="pa-tool-mark">${mark}</span><span class="pa-tool-name">${esc(toolLabel(item.name))}</span>${count}${summary}${bar}</div>`;

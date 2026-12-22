@@ -402,6 +402,7 @@ body {
 }
 .has-work .hero-section { padding-bottom: 0; }
 .has-work .hero-heading { font-size: var(--text-lg); letter-spacing: -0.01em; }
+.hero-action { margin-top: var(--space-5); }
 .has-work .hero-description { display: none; }
 
 .converter-area { max-width: var(--content-width); margin: 0 auto; }
