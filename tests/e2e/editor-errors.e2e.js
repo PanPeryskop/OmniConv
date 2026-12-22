@@ -36,11 +36,11 @@ async function lostConnection(page) {
 
 async function blankPages(page) {
     await page.click('#peAgentBtn');
-    await page.waitForFunction(() => document.querySelector('.pa-send') && !document.querySelector('.pa-send').disabled);
+    await page.waitForFunction(() => document.querySelector('.pa-send') && !document.querySelector('.pa-send')?.disabled);
     await page.selectOption('#paScope', 'document');
     await page.fill('.pa-input', 'Dodaj puste strony');
     await page.press('.pa-input', 'Enter');
-    await page.waitForFunction(() => document.querySelector('.pa-log').textContent.includes('Dodane.'), null, { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelector('.pa-log')?.textContent.includes('Dodane.'), null, { timeout: 30000 });
     await page.waitForFunction(() => !document.querySelector('.pa.busy'));
     const states = await page.$$eval('.pa-card', els => els.map(el => el.className.match(/is-(\w+)/)[1]));
     check(states.length === 3 && states.every(state => state === 'pending'), `proposed blank pages can be applied (${states})`);

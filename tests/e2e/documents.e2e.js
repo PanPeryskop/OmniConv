@@ -47,7 +47,7 @@ async function main() {
         await page.goto(`${app.url}/compare`);
         await shot('compare-start');
         await page.setInputFiles('#compareInput', file('umowa-1.pdf'));
-        await page.waitForFunction(() => /drugą/.test(document.getElementById('compareHeading').textContent));
+        await page.waitForFunction(() => /drugą/.test(document.getElementById('compareHeading')?.textContent));
         await page.setInputFiles('#compareInput', file('umowa-2.pdf'));
         await page.waitForSelector('#compareResult:not(.hidden)');
         check(/3 zmiany/.test(await page.innerText('#compareSummary')), 'the changes are counted');

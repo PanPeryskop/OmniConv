@@ -53,7 +53,7 @@ async function desktop(browser, app) {
     page.on('request', req => req.url().includes('/api/pdf/edit/tasks?') && polls.push(Date.now()));
     const id = await fileId(page);
     const { task } = await drive(page, { kind: 'ocr', file_id: id, page: 1, stage: 'detect', progress: 0.3, detail: { done: 3, total: 10, eta_s: 12 } });
-    await page.waitForFunction(() => document.querySelector('#peActivityBtn .pe-badge').textContent === '1');
+    await page.waitForFunction(() => document.querySelector('#peActivityBtn .pe-badge')?.textContent === '1');
     check(true, 'badge counts the running task');
     check(await page.isVisible('.pe-progress-strip:not(.hidden) .pe-progress-strip-fill'), 'foreground strip appears under the header');
     await page.waitForFunction(() => Math.abs(parseFloat(document.querySelector('.pe-progress-strip-fill').style.width) - 30) < 1);
@@ -100,7 +100,7 @@ async function desktop(browser, app) {
     await page.click('#pePanelClose').catch(() => page.click('#pePagesBtn'));
 
     const second = (await drive(page, { kind: 'ocr', file_id: id, page: 3, stage: 'recognize', progress: 0.5 })).task;
-    await page.waitForFunction(() => document.querySelector('#peActivityBtn .pe-badge').textContent === '1');
+    await page.waitForFunction(() => document.querySelector('#peActivityBtn .pe-badge')?.textContent === '1');
     await drive(page, { task_id: second.id, finish: 'done' });
     await page.waitForSelector('.pe-task-toast:not(.hidden)');
     const toast = await page.textContent('.pe-task-toast');
@@ -190,7 +190,7 @@ async function isolation(app, first) {
     const id = await fileId(first.page);
     const { task } = await drive(first.page, { kind: 'save', file_id: id, progress: 0.2 });
     await first.page.waitForSelector(`.pe-task[data-task="${task.id}"]`, { state: 'attached' }).catch(() => null);
-    await first.page.waitForFunction(() => document.querySelector('#peActivityBtn .pe-badge').textContent === '1');
+    await first.page.waitForFunction(() => document.querySelector('#peActivityBtn .pe-badge')?.textContent === '1');
     await page.waitForTimeout(1200);
     check(await page.evaluate(() => window.__events) === 0, 'second context receives no socket events of the first');
     check(await page.isHidden('#peActivityBtn .pe-badge'), 'second context badge stays empty');

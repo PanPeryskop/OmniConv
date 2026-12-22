@@ -9,7 +9,7 @@ const tabs = page => page.$$eval('#settingsMenu a', links => links.map(link => l
 
 async function settings(page, url, tab) {
     await page.goto(`${url}/settings#${tab}`);
-    await page.waitForFunction(() => document.querySelector('#settingsMenu a') && document.getElementById('installHint').textContent);
+    await page.waitForFunction(() => document.querySelector('#settingsMenu a') && document.getElementById('installHint')?.textContent);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${new URL(url).hostname}-${tab}-${page.viewportSize().width}.png`, fullPage: true });
 }
 
@@ -29,7 +29,7 @@ async function main() {
             for (const selector of HIDDEN) if (await phone.isVisible(selector)) seen.push(selector);
             check(!seen.length, `${tab}: nothing about the computer is shown (${seen.join(', ')})`);
         }
-        await phone.waitForFunction(() => document.getElementById('settingsRemoteNote').textContent.includes('http://localhost:'));
+        await phone.waitForFunction(() => document.getElementById('settingsRemoteNote')?.textContent.includes('http://localhost:'));
         check(await phone.isVisible('#settingsRemoteNote'), 'the page says where the rest is');
         check((await tabs(phone)).join() === '#general,#phone,#files,#ai,#privacy,#about', `sections: ${await tabs(phone)}`);
         check(!refused.length, `the page asks for nothing it may not see (${refused.join(', ')})`);

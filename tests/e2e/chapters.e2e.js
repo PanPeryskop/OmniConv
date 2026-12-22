@@ -93,7 +93,7 @@ const parts = page => page.$$eval('#chapterList .chapter-item', items => items.m
         await bookmarks.waitForFunction(() => document.querySelectorAll('#chapterList .chapter-item').length === 6);
         check(await bookmarks.getAttribute('#chaptersLevel [data-level="2"]', 'aria-pressed') === 'true', 'subchapters split into six parts');
         await bookmarks.click('#chaptersSource');
-        await bookmarks.waitForFunction(() => document.querySelector('#chaptersStatus').textContent.includes('headings') || document.querySelector('#chaptersStatus').textContent.includes('No chapters'));
+        await bookmarks.waitForFunction(() => document.querySelector('#chaptersStatus')?.textContent.includes('headings') || document.querySelector('#chaptersStatus')?.textContent.includes('No chapters'));
         check(await bookmarks.isHidden('#chaptersLevel'), 'switching to headings hides the level switch');
         await bookmarks.evaluate(() => i18n.setLanguage('pl'));
         check((await bookmarks.textContent('#chaptersSource')).trim() === 'Użyj zakładek', 'Polish labels');

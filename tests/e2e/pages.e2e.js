@@ -45,16 +45,16 @@ async function main() {
         });
         await answerDialogs(page);
         await page.goto(`${app.url}/settings#ai`);
-        await page.waitForFunction(() => /damaged.*3\.5 GB/.test(document.querySelector('#searchStatus').textContent));
+        await page.waitForFunction(() => /damaged.*3\.5 GB/.test(document.querySelector('#searchStatus')?.textContent));
         check(await page.isVisible('#searchAction'), 'damaged search models can be downloaded again');
         search.broken = false;
         await page.reload();
-        await page.waitForFunction(() => /3\.5 GB/.test(document.querySelector('#searchStatus').textContent));
+        await page.waitForFunction(() => /3\.5 GB/.test(document.querySelector('#searchStatus')?.textContent));
         if (process.env.E2E_SHOTS) await page.locator('#search').screenshot({ path: `${process.env.E2E_SHOTS}/settings-search.png` });
         await page.click('#searchAction');
-        await page.waitForFunction(() => /40%/.test(document.querySelector('#searchStatus').textContent));
+        await page.waitForFunction(() => /40%/.test(document.querySelector('#searchStatus')?.textContent));
         check(await page.textContent('#searchAction') === 'Cancel', 'a download of the search models can be cancelled');
-        await page.waitForFunction(() => /Ready/.test(document.querySelector('#searchStatus').textContent));
+        await page.waitForFunction(() => /Ready/.test(document.querySelector('#searchStatus')?.textContent));
         check(await page.isHidden('#searchAction') && !problems.length, `search models are ready after the download (${problems.join('; ')})`);
 
         const framed = await context.newPage();
@@ -71,7 +71,7 @@ async function main() {
         await page.setViewportSize({ width: 1366, height: 800 });
         await page.goto(`${app.url}/settings`);
         await page.evaluate(() => { const select = document.getElementById('languageSelect'); select.value = 'pl'; select.dispatchEvent(new Event('change')); });
-        await page.waitForFunction(() => document.querySelector('.nav-link[href="/chat"]').textContent.trim() === 'Czat z plikami');
+        await page.waitForFunction(() => document.querySelector('.nav-link[href="/chat"]')?.textContent.trim() === 'Czat z plikami');
         check(await page.evaluate(() => document.documentElement.lang) === 'pl', 'language can be changed');
         await page.evaluate(() => i18n.setLanguage('system'));
         check(await page.evaluate(() => i18n.currentLang) === 'en', 'the language can follow the system again');
@@ -115,7 +115,7 @@ async function main() {
         await page.goto(`${app.url}/settings#extension`);
         await page.waitForSelector('#extensionRow:not(.hidden)');
         await page.click('.toast-actions .btn-primary');
-        await page.waitForFunction(() => /can use OmniConv/.test(document.getElementById('extensionHint').textContent));
+        await page.waitForFunction(() => /can use OmniConv/.test(document.getElementById('extensionHint')?.textContent));
         check(await send() === 200, 'it works after it is allowed');
         const retention = await page.getAttribute('#retentionSelect + .cselect-trigger', 'aria-label');
         check(/^Keep converted files for.*:/.test(retention), `the list has a name (${retention})`);

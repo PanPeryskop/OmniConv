@@ -14,7 +14,7 @@ async function open(browser, app, state, options = {}) {
         await route.fulfill({ response, json: body });
     });
     await page.goto(`${app.url}/settings#phone`);
-    await page.waitForFunction(() => document.getElementById('installHint').textContent);
+    await page.waitForFunction(() => document.getElementById('installHint')?.textContent);
     return page;
 }
 

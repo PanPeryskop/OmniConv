@@ -80,10 +80,10 @@ const { RULES, startFilms } = require('./films');
         await panel.waitForSelector('#useFilm:not([hidden])');
         await page.evaluate(() => { window.media.play(); });
         await panel.evaluate(() => document.querySelector('#useFilm').click());
-        await panel.waitForFunction(() => /440 Hz/.test(document.querySelector('#listenText').textContent), null, { timeout: 20000 });
+        await panel.waitForFunction(() => /440 Hz/.test(document.querySelector('#listenText')?.textContent), null, { timeout: 20000 });
         await shot(panel, 'listen');
         check(await page.evaluate(() => !window.media.paused && !window.media.muted), 'the film still plays while the panel listens');
-        await panel.waitForFunction(() => /0:09|0:1/.test(document.querySelector('#listenState').textContent), null, { timeout: 20000 });
+        await panel.waitForFunction(() => /0:09|0:1/.test(document.querySelector('#listenState')?.textContent), null, { timeout: 20000 });
         await panel.evaluate(() => document.querySelector('#listenDone').click());
         await panel.waitForFunction(() => document.querySelector('.subject-item small')?.textContent.startsWith('Nagranie'), null, { timeout: 20000 });
         await panel.evaluate(() => {

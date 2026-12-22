@@ -99,7 +99,7 @@ async function main() {
         if (await page.isVisible('#convertTonight')) {
             await page.click('#convertTonight');
             await page.goto(`${app.url}/jobs`);
-            await page.waitForFunction(() => /Zacznie o/.test(document.querySelector('[data-jobs-list]').textContent));
+            await page.waitForFunction(() => /Zacznie o/.test(document.querySelector('[data-jobs-list]')?.textContent));
             check(true, 'a conversion can wait for the night');
         }
 

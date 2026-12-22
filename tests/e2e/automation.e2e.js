@@ -74,7 +74,7 @@ async function main() {
         await page.waitForSelector('.watched-row', { state: 'detached' });
 
         await page.goto(`${app.url}/share`);
-        await page.waitForFunction(() => /Android/.test(document.getElementById('shareAbout').textContent));
+        await page.waitForFunction(() => /Android/.test(document.getElementById('shareAbout')?.textContent));
         await shot('share-empty');
         await page.evaluate(() => navigator.serviceWorker.ready);
         await page.waitForFunction(() => navigator.serviceWorker.controller);
@@ -90,7 +90,7 @@ async function main() {
         await shareTo(page, [read('umowa.pdf')]);
         await page.waitForSelector('#shareChoices:not(.hidden)');
         await page.click('#shareChoices a[href^="/?"]');
-        await page.waitForFunction(() => document.getElementById('fileName').textContent === 'umowa.pdf');
+        await page.waitForFunction(() => document.getElementById('fileName')?.textContent === 'umowa.pdf');
         check(true, 'a shared file opens in the converter');
         await page.goto(`${app.url}/share`);
         await shareTo(page, [], 'Zobacz https://youtu.be/abc');

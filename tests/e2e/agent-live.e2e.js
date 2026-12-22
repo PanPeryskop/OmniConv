@@ -77,7 +77,7 @@ const RULES = [
 
         await page.fill('.pa-input', 'Zaznacz zdanie');
         await page.press('.pa-input', 'Enter');
-        await page.waitForFunction(() => document.querySelector('.pa-log').textContent.includes('Nic do zrobienia.'), null, { timeout: 30000 });
+        await page.waitForFunction(() => document.querySelector('.pa-log')?.textContent.includes('Nic do zrobienia.'), null, { timeout: 30000 });
         await page.waitForFunction(() => !document.querySelector('.pa.busy'));
         check(true, 'second turn in the same session completes');
 
