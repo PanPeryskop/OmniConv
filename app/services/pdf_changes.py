@@ -379,6 +379,7 @@ def remove_widgets(page, xrefs):
 
 def op_redact(ctx, page, op, fill=(0, 0, 0)):
     rects = [rect_of(r) for r in op.get('rects') or [op['rect']]]
+    ctx.hidden.add(page, rects)
     hits = lambda area: any(area.intersects(r) for r in rects)
     covered = [w.xref for w in page.widgets() if hits(w.rect)]
     if covered:

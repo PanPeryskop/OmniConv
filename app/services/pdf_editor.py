@@ -11,6 +11,7 @@ from . import pdf_scan
 from .font_match import FontLibrary
 from .pdf_changes import apply_page_ops, ocr_able, page_images
 from .pdf_page import MOVABLE_ANNOTS, WIDGET_TYPES, bare_name, page_fonts, prepare_page, rect_of, text_blocks
+from .pdf_privacy import forget_hidden
 from .pdf_search import MAX_MATCHES, search_page
 from .pdf_typeset import EditContext
 from .web_fonts import web_font_bytes
@@ -168,7 +169,8 @@ def apply_ops(doc, ops, progress=None):
         sanitize(doc, cleanup['options'])
     if order != list(range(doc.page_count)):
         doc.select(order)
-    return {'signature': placement, 'fonts_added': bool(ctx.origins) or any(op.get('type') == 'text' and op.get('runs') for op in ops or [])}
+    cleaned = forget_hidden(doc, ctx.hidden) if any(op.get('type') == 'redact' for op in ops or []) else {}
+    return {'signature': placement, 'cleaned': cleaned, 'fonts_added': bool(ctx.origins) or any(op.get('type') == 'text' and op.get('runs') for op in ops or [])}
 
 
 def search_document(path, ops, query, kinds, whole_word=False, progress=None):

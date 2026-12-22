@@ -7,6 +7,7 @@ import fitz
 from . import pdf_scan, pdf_text, shaping
 from .font_match import FontLibrary, family_key, pdf_font_profile
 from .pdf_page import GENERIC_FONTS, family_of, glyph_has_ink, page_fonts, rect_of, rgb, style_of, used_chars
+from .pdf_privacy import HiddenText
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,7 @@ class EditContext:
         self.current = None
         self.programs = {}
         self.scan_fonts = {}
+        self.hidden = HiddenText()
 
     def scan_font(self, page, pixels=None):
         if page.number not in self.scan_fonts:
