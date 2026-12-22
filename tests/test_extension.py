@@ -10,7 +10,7 @@ from app.services.formats import outputs_for
 from app.services.video_downloader import ERROR_RULES
 
 FOLDER = Path(__file__).resolve().parents[1] / 'extensions' / 'firefox'
-LANGUAGES = ('en', 'pl', 'de')
+LANGUAGES = ('en', 'pl', 'de', 'es')
 HARNESS = """
 const fs = require('fs');
 const calls = [];

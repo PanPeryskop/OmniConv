@@ -150,7 +150,7 @@ const OC = (() => {
         }
     }
 
-    const LANGUAGES = ["en", "pl", "de"];
+    const LANGUAGES = ["en", "pl", "de", "es"];
     let messages = null;
     let locale = browser.i18n.getUILanguage() || "en";
 

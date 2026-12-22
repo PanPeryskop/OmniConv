@@ -1,0 +1,833 @@
+{
+  "extDescription": {
+    "message": "Pregunta sobre páginas, PDF y vídeos, crea tarjetas de Anki, descarga vídeo, convierte y comprime archivos con tu propio servidor OmniConv."
+  },
+  "cmdOpen": {
+    "message": "Abrir OmniConv"
+  },
+  "cmdQuickDownload": {
+    "message": "Descargar la página actual (calidad predeterminada)"
+  },
+  "cmdQuickAudio": {
+    "message": "Descargar la página actual como MP3"
+  },
+  "errTimeout": {
+    "message": "El servidor ha tardado demasiado en responder."
+  },
+  "errOffline": {
+    "message": "No se puede conectar con OmniConv en $1. ¿Está en marcha el servidor?"
+  },
+  "errUnknown": {
+    "message": "Algo ha fallado."
+  },
+  "errFetchSource": {
+    "message": "No se ha podido obtener el archivo de origen."
+  },
+  "errOcrEmpty": {
+    "message": "No se ha encontrado texto en esta imagen."
+  },
+  "errFormatUnavailable": {
+    "message": "$1 no está disponible para este archivo. Disponibles: $2"
+  },
+  "errJobLost": {
+    "message": "El servidor ya no conoce esta tarea (¿se ha reiniciado?)."
+  },
+  "errSave": {
+    "message": "No se ha podido guardar el archivo."
+  },
+  "errDownloadInterrupted": {
+    "message": "El guardado se ha interrumpido ($1)."
+  },
+  "errInterrupted": {
+    "message": "Interrumpido al cerrarse el navegador."
+  },
+  "errNoUrl": {
+    "message": "No hay nada que descargar en esta página."
+  },
+  "errFileMissing": {
+    "message": "El archivo ya no está en el disco."
+  },
+  "fmtAudio": {
+    "message": "MP3"
+  },
+  "fmtBest": {
+    "message": "La mejor"
+  },
+  "fmtImages": {
+    "message": "Imágenes (ZIP)"
+  },
+  "fmtOcrText": {
+    "message": "Texto OCR"
+  },
+  "ntfStartTitle": {
+    "message": "OmniConv: iniciado"
+  },
+  "ntfErrorTitle": {
+    "message": "OmniConv: error"
+  },
+  "ntfOcrTitle": {
+    "message": "Texto extraído"
+  },
+  "ntfOcrCopied": {
+    "message": "Copiado al portapapeles."
+  },
+  "ntfDoneTitle": {
+    "message": "Descarga terminada"
+  },
+  "stStarting": {
+    "message": "Iniciando…"
+  },
+  "stQueued": {
+    "message": "En cola"
+  },
+  "stUploading": {
+    "message": "Subiendo…"
+  },
+  "stOcr": {
+    "message": "Leyendo el texto…"
+  },
+  "stCopied": {
+    "message": "Copiado"
+  },
+  "stOcrReady": {
+    "message": "Texto listo"
+  },
+  "stConverting": {
+    "message": "Convirtiendo"
+  },
+  "stDownloading": {
+    "message": "Descargando"
+  },
+  "stReconnecting": {
+    "message": "Volviendo a conectar…"
+  },
+  "stSaving": {
+    "message": "Guardando…"
+  },
+  "stRenaming": {
+    "message": "Renombrando con IA…"
+  },
+  "stProcessing": {
+    "message": "Procesando"
+  },
+  "stDone": {
+    "message": "Listo"
+  },
+  "stCancelled": {
+    "message": "Cancelado"
+  },
+  "lblFile": {
+    "message": "Archivo"
+  },
+  "lblQuality": {
+    "message": "Calidad"
+  },
+  "lblConvertTo": {
+    "message": "Convertir a"
+  },
+  "lblItems": {
+    "message": "$1 elementos"
+  },
+  "lblPlaylistItems": {
+    "message": "Lista · $1 elementos"
+  },
+  "lblEta": {
+    "message": "quedan $1"
+  },
+  "menuDownloadBest": {
+    "message": "Descargar (calidad predeterminada)"
+  },
+  "menuDownloadAudio": {
+    "message": "Descargar como MP3"
+  },
+  "menuDownloadQuality": {
+    "message": "Descargar con calidad"
+  },
+  "menuConvertImage": {
+    "message": "Convertir la imagen a"
+  },
+  "menuOcr": {
+    "message": "Copiar el texto (OCR) al portapapeles"
+  },
+  "menuConvertLink": {
+    "message": "Convertir el archivo enlazado a"
+  },
+  "menuOpenApp": {
+    "message": "Abrir en OmniConv"
+  },
+  "menuOpenQueue": {
+    "message": "Mostrar la cola"
+  },
+  "statusRecheck": {
+    "message": "Comprobar la conexión otra vez"
+  },
+  "statusChecking": {
+    "message": "Comprobando…"
+  },
+  "statusOffline": {
+    "message": "Sin conexión"
+  },
+  "btnOpenApp": {
+    "message": "Abrir la aplicación web"
+  },
+  "btnSettings": {
+    "message": "Ajustes"
+  },
+  "btnRetry": {
+    "message": "Intentar de nuevo"
+  },
+  "btnDownload": {
+    "message": "Descargar · $1"
+  },
+  "btnDownloadPlaylist": {
+    "message": "Descargar la lista · $1"
+  },
+  "btnAdded": {
+    "message": "Añadido a la cola"
+  },
+  "btnConvertTo": {
+    "message": "Convertir a $1"
+  },
+  "btnOcr": {
+    "message": "Extraer el texto (OCR)"
+  },
+  "btnClearFinished": {
+    "message": "Quitar los terminados"
+  },
+  "tabMedia": {
+    "message": "Descargar"
+  },
+  "tabFile": {
+    "message": "Archivo"
+  },
+  "tabQueue": {
+    "message": "Cola"
+  },
+  "emptyNoPageTitle": {
+    "message": "Aquí no hay nada que descargar"
+  },
+  "emptyNoPageText": {
+    "message": "Abre una página con un vídeo, música o un archivo."
+  },
+  "offlineTitle": {
+    "message": "OmniConv no responde"
+  },
+  "emptyQueueTitle": {
+    "message": "La cola está vacía"
+  },
+  "segVideo": {
+    "message": "Este vídeo"
+  },
+  "segPlaylist": {
+    "message": "Toda la lista"
+  },
+  "type_image": {
+    "message": "Imagen"
+  },
+  "type_audio": {
+    "message": "Audio"
+  },
+  "type_video": {
+    "message": "Vídeo"
+  },
+  "type_document": {
+    "message": "Documento"
+  },
+  "actCancel": {
+    "message": "Cancelar"
+  },
+  "actOpen": {
+    "message": "Abrir el archivo"
+  },
+  "actShow": {
+    "message": "Mostrar en la carpeta"
+  },
+  "actCopy": {
+    "message": "Copiar el texto"
+  },
+  "actRetry": {
+    "message": "Reintentar"
+  },
+  "actRemove": {
+    "message": "Quitar de la lista"
+  },
+  "toastCopied": {
+    "message": "Copiado al portapapeles"
+  },
+  "toastSaved": {
+    "message": "Guardado"
+  },
+  "toastCleared": {
+    "message": "Historial vaciado"
+  },
+  "optTitle": {
+    "message": "Ajustes de OmniConv"
+  },
+  "optServer": {
+    "message": "Servidor"
+  },
+  "optServerUrl": {
+    "message": "Dirección del servidor"
+  },
+  "optServerUrlDesc": {
+    "message": "Dónde funciona OmniConv. Usa una dirección de la red local para utilizarlo desde otro ordenador."
+  },
+  "optTest": {
+    "message": "Probar"
+  },
+  "optTestOk": {
+    "message": "Conectado a $1"
+  },
+  "optTestFail": {
+    "message": "$1 no responde"
+  },
+  "optDownloads": {
+    "message": "Descargas"
+  },
+  "optQuality": {
+    "message": "Calidad predeterminada"
+  },
+  "optQualityDesc": {
+    "message": "La usan el menú contextual y el atajo, y aparece ya elegida en la ventana."
+  },
+  "optSubfolder": {
+    "message": "Subcarpeta en Descargas"
+  },
+  "optSubfolderDesc": {
+    "message": "Déjalo vacío para guardar directamente en Descargas."
+  },
+  "optSubfolderPlaceholder": {
+    "message": "(ninguna)"
+  },
+  "optSaveAs": {
+    "message": "Preguntar dónde guardar"
+  },
+  "optSaveAsDesc": {
+    "message": "Muestra la ventana de guardado para cada archivo."
+  },
+  "optSmartRename": {
+    "message": "Nombres de archivo inteligentes (IA)"
+  },
+  "optSmartRenameDesc": {
+    "message": "Limpia los nombres con el modelo local antes de guardar. Necesita un modelo configurado."
+  },
+  "optOther": {
+    "message": "Otros"
+  },
+  "optNotifications": {
+    "message": "Notificaciones"
+  },
+  "optNotificationsDesc": {
+    "message": "Avisar cuando una descarga termine o falle."
+  },
+  "optOcrLang": {
+    "message": "Idioma del OCR"
+  },
+  "optOcrLangDesc": {
+    "message": "Pista de idioma para el reconocimiento de texto."
+  },
+  "optHistory": {
+    "message": "Historial"
+  },
+  "optHistoryDesc": {
+    "message": "Quita de la cola los elementos terminados."
+  },
+  "optClear": {
+    "message": "Vaciar"
+  },
+  "optShortcuts": {
+    "message": "Atajos de teclado"
+  },
+  "optShortcutsDesc": {
+    "message": "Cambia los atajos en about:addons, icono del engranaje, Administrar atajos de las extensiones."
+  },
+  "optEditShortcuts": {
+    "message": "Cambiar los atajos"
+  },
+  "optNoShortcut": {
+    "message": "sin definir"
+  },
+  "qualityBest": {
+    "message": "La mejor disponible"
+  },
+  "quality2160": {
+    "message": "Hasta 2160p (4K)"
+  },
+  "quality1440": {
+    "message": "Hasta 1440p"
+  },
+  "quality1080": {
+    "message": "Hasta 1080p"
+  },
+  "quality720": {
+    "message": "Hasta 720p"
+  },
+  "quality480": {
+    "message": "Hasta 480p"
+  },
+  "qualityAudio": {
+    "message": "Solo audio (MP3)"
+  },
+  "fmtFile": {
+    "message": "Archivo"
+  },
+  "tabTools": {
+    "message": "Página"
+  },
+  "lblApp": {
+    "message": "Abrir en la aplicación"
+  },
+  "lblPage": {
+    "message": "Página"
+  },
+  "actPdfTools": {
+    "message": "Abrir en las herramientas PDF"
+  },
+  "actCards": {
+    "message": "Crear tarjetas de Anki"
+  },
+  "actCardsPage": {
+    "message": "Tarjetas de esta página"
+  },
+  "actCardsSelection": {
+    "message": "Tarjetas de la selección"
+  },
+  "actCompress": {
+    "message": "Comprimir"
+  },
+  "lvl_light": {
+    "message": "Ligera"
+  },
+  "lvl_strong": {
+    "message": "Fuerte"
+  },
+  "lvl_max": {
+    "message": "Máxima"
+  },
+  "stCompressing": {
+    "message": "Comprimiendo"
+  },
+  "stOpened": {
+    "message": "Abierto en OmniConv"
+  },
+  "btnFixInApp": {
+    "message": "Abrir en la aplicación"
+  },
+  "errSharePointAuth": {
+    "message": "SharePoint no ha dejado entrar a OmniConv. Recarga la página para que Firefox renueve la sesión e inténtalo de nuevo."
+  },
+  "errNoText": {
+    "message": "Aquí hay muy poco texto."
+  },
+  "errCardsFormat": {
+    "message": "Aquí solo funcionan documentos, imágenes y grabaciones."
+  },
+  "menuCardsSelection": {
+    "message": "Crear tarjetas de la selección"
+  },
+  "menuCardsPage": {
+    "message": "Crear tarjetas de esta página"
+  },
+  "menuCardsLink": {
+    "message": "Crear tarjetas del archivo enlazado"
+  },
+  "menuPdfTools": {
+    "message": "Abrir en las herramientas PDF"
+  },
+  "menuCompressImage": {
+    "message": "Comprimir la imagen"
+  },
+  "pageConvert": {
+    "message": "Convertir"
+  },
+  "pageMedia": {
+    "message": "Vídeo de la web"
+  },
+  "pageSharepoint": {
+    "message": "SharePoint"
+  },
+  "pageCompress": {
+    "message": "Comprimir"
+  },
+  "pagePdf": {
+    "message": "PDF"
+  },
+  "pageAnki": {
+    "message": "Anki"
+  },
+  "pageFormats": {
+    "message": "Formatos"
+  },
+  "pageJobs": {
+    "message": "Estadísticas"
+  },
+  "optAppearance": {
+    "message": "Aspecto"
+  },
+  "optTheme": {
+    "message": "Tema"
+  },
+  "themeDark": {
+    "message": "Oscuro"
+  },
+  "themeLight": {
+    "message": "Claro"
+  },
+  "themeSystem": {
+    "message": "Sistema"
+  },
+  "optLanguage": {
+    "message": "Idioma"
+  },
+  "langAuto": {
+    "message": "Idioma del navegador"
+  },
+  "optServerManaged": {
+    "message": "Establecido por la política de tu Firefox."
+  },
+  "optBrowserCookies": {
+    "message": "Usar tu sesión de Firefox"
+  },
+  "optBrowserCookiesDesc": {
+    "message": "Envía las cookies de la página a tu servidor OmniConv para SharePoint, y para otros sitios cuando piden iniciar sesión. El servidor las elimina después de la descarga."
+  },
+  "stRetryLogin": {
+    "message": "Reintentando con tu sesión de Firefox…"
+  },
+  "errAccessCode": {
+    "message": "OmniConv necesita un código de acceso. Escríbelo en las opciones de la extensión."
+  },
+  "errAccessOff": {
+    "message": "El acceso desde otros dispositivos está desactivado en OmniConv. Actívalo allí, en \"Teléfono\"."
+  },
+  "errAccessExtension": {
+    "message": "OmniConv todavía no conoce esta extensión. Permítela en el ordenador donde funciona OmniConv: abre allí la página de OmniConv y haz clic en “Permitir”. También puedes escribir el código de acceso en las opciones de la extensión."
+  },
+  "optAccessCode": {
+    "message": "Código de acceso"
+  },
+  "optAccessCodeDesc": {
+    "message": "Solo hace falta cuando OmniConv funciona en otro ordenador. Lo encontrarás en OmniConv, en \"Teléfono\"."
+  },
+  "optCookiesBlocked": {
+    "message": "Las cookies de sesión no se envían a este servidor porque la conexión no está cifrada. Las descargas que exigen iniciar sesión no funcionarán."
+  },
+  "errMediaAuth": {
+    "message": "Esta página no ha dejado entrar a OmniConv. Si tiene un vídeo, inicia sesión e inténtalo de nuevo."
+  },
+  "errMediaAge": {
+    "message": "Este vídeo tiene restricción de edad. Inicia sesión en esta página e inténtalo de nuevo."
+  },
+  "errMediaPrivate": {
+    "message": "Este vídeo es privado, así que no se puede descargar."
+  },
+  "errMediaRegion": {
+    "message": "Este vídeo no está disponible en tu país."
+  },
+  "errMediaBusy": {
+    "message": "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo."
+  },
+  "errMediaNetwork": {
+    "message": "Problema de red. Comprueba la conexión a internet e inténtalo de nuevo."
+  },
+  "errMediaMissing": {
+    "message": "Este vídeo no existe. Puede que lo hayan borrado o que el enlace sea incorrecto."
+  },
+  "errMediaFormat": {
+    "message": "Esta calidad no está disponible. Elige otra."
+  },
+  "errMediaDisk": {
+    "message": "El disco que usa OmniConv no tiene suficiente espacio libre."
+  },
+  "cmdAsk": {
+    "message": "Abrir el panel lateral y preguntar sobre esta página"
+  },
+  "cmdSnip": {
+    "message": "Leer el texto de una parte de la pantalla"
+  },
+  "pageChat": {
+    "message": "Preguntar a un documento"
+  },
+  "actAsk": {
+    "message": "Preguntar"
+  },
+  "actAskPage": {
+    "message": "Preguntar sobre esta página"
+  },
+  "actAskFile": {
+    "message": "Preguntar sobre este archivo"
+  },
+  "actAskVideo": {
+    "message": "Preguntar sobre este vídeo"
+  },
+  "actCardsVideo": {
+    "message": "Tarjetas de este vídeo"
+  },
+  "actCardsShort": {
+    "message": "Tarjetas"
+  },
+  "actSnip": {
+    "message": "Texto de una parte de la pantalla"
+  },
+  "actMerge": {
+    "message": "Unir PDF"
+  },
+  "actSaveFiles": {
+    "message": "Descargar"
+  },
+  "lblSavePage": {
+    "message": "Guardar el artículo como (solo texto, sin imágenes)"
+  },
+  "lblPageFiles": {
+    "message": "Archivos en esta página: $1"
+  },
+  "lblAllFiles": {
+    "message": "Seleccionar todo"
+  },
+  "lblFiles": {
+    "message": "Archivos: $1"
+  },
+  "lblPages": {
+    "message": "páginas: $1"
+  },
+  "lblChars": {
+    "message": "caracteres: $1"
+  },
+  "toastSaving": {
+    "message": "Descargando en tu carpeta"
+  },
+  "stUploadingOf": {
+    "message": "Enviando $1 de $2…"
+  },
+  "stOpenedPart": {
+    "message": "Abierto; archivos que no se pueden leer: $1"
+  },
+  "menuAskPage": {
+    "message": "Preguntar sobre esta página"
+  },
+  "menuAskSelection": {
+    "message": "Preguntar sobre la selección"
+  },
+  "menuAskLink": {
+    "message": "Preguntar sobre el archivo enlazado"
+  },
+  "menuSavePage": {
+    "message": "Guardar el artículo como"
+  },
+  "menuSnip": {
+    "message": "Texto de una parte de la pantalla"
+  },
+  "snipHint": {
+    "message": "Arrastra sobre el texto. Esc cancela."
+  },
+  "errSnipBlocked": {
+    "message": "Firefox no lo permite en esta página."
+  },
+  "errSnipLost": {
+    "message": "Esta captura ya no existe. Hazla de nuevo."
+  },
+  "errPageGone": {
+    "message": "La pestaña con esta página se ha cerrado o muestra otra página. Ábrela de nuevo."
+  },
+  "errShortSelection": {
+    "message": "La selección es demasiado corta para crear tarjetas."
+  },
+  "errNoCaptions": {
+    "message": "Este vídeo no tiene subtítulos, así que no se puede leer su contenido."
+  },
+  "errModelOffline": {
+    "message": "LM Studio no está en marcha. Inícialo en el ordenador con OmniConv."
+  },
+  "errModelMissing": {
+    "message": "LM Studio no tiene el modelo que necesita OmniConv."
+  },
+  "errChatFailed": {
+    "message": "No se ha podido preparar la respuesta. Inténtalo de nuevo."
+  },
+  "errOcrFailed": {
+    "message": "No se ha podido reconocer el texto."
+  },
+  "errDamaged": {
+    "message": "No se ha podido leer este archivo. Puede que esté dañado."
+  },
+  "askTitle": {
+    "message": "Pregunta a OmniConv"
+  },
+  "askNew": {
+    "message": "Nueva conversación"
+  },
+  "askAddTabs": {
+    "message": "Añadir pestañas"
+  },
+  "askCards": {
+    "message": "Tarjetas"
+  },
+  "askInApp": {
+    "message": "En la aplicación"
+  },
+  "askOtherTab": {
+    "message": "Ahora estás en otra página"
+  },
+  "askAddThis": {
+    "message": "Añadir"
+  },
+  "askNothingTitle": {
+    "message": "Aquí no hay nada sobre lo que preguntar"
+  },
+  "askNothingText": {
+    "message": "Abre una página, un PDF o un vídeo de YouTube."
+  },
+  "askWelcome": {
+    "message": "Pregunta sobre lo que ves. Las respuestas salen solo de este contenido e indican dónde se han encontrado."
+  },
+  "askSummary": {
+    "message": "Resúmelo"
+  },
+  "askTerms": {
+    "message": "Enumera los términos clave con explicaciones breves"
+  },
+  "askNumbers": {
+    "message": "¿Cuáles son las fechas y los números más importantes?"
+  },
+  "askSimple": {
+    "message": "Explícalo con palabras sencillas"
+  },
+  "askPlaceholder": {
+    "message": "Haz una pregunta"
+  },
+  "askSend": {
+    "message": "Preguntar"
+  },
+  "askStop": {
+    "message": "Detener"
+  },
+  "askStopping": {
+    "message": "Deteniendo…"
+  },
+  "askStopped": {
+    "message": "Detenido."
+  },
+  "askCopy": {
+    "message": "Copiar"
+  },
+  "askPage": {
+    "message": "página $1"
+  },
+  "askShowQuote": {
+    "message": "Mostrar este lugar"
+  },
+  "askNoPlace": {
+    "message": "No se ha podido encontrar este lugar en la página."
+  },
+  "askOpening": {
+    "message": "Abriendo OmniConv…"
+  },
+  "askBusy": {
+    "message": "Primero espera a que termine la respuesta actual."
+  },
+  "askTooMany": {
+    "message": "Puedes añadir hasta $1 pestañas."
+  },
+  "askNoText": {
+    "message": "Sin texto legible: $1"
+  },
+  "askNoteMissing": {
+    "message": "Se han revisado las partes más parecidas ($1 de $2). Prueba con otras palabras."
+  },
+  "askNoteSampled": {
+    "message": "Es muy largo. La respuesta se basa en $1 de $2 partes, repartidas de manera uniforme."
+  },
+  "askNoteUnverified": {
+    "message": "Ninguna cita exacta confirma esta respuesta. Compruébala en el original."
+  },
+  "askQueued": {
+    "message": "Otra persona está usando la IA. Después te toca a ti."
+  },
+  "askPhase_waiting": {
+    "message": "Iniciando…"
+  },
+  "askPhase_read": {
+    "message": "Leyendo: $1"
+  },
+  "askPhase_ocr": {
+    "message": "Reconociendo el texto: $1%"
+  },
+  "askPhase_loading": {
+    "message": "Cargando el modelo…"
+  },
+  "askPhase_search": {
+    "message": "Buscando el lugar correcto…"
+  },
+  "askPhase_notes": {
+    "message": "Leyendo la parte $1 de $2"
+  },
+  "askPhase_answer": {
+    "message": "Escribiendo la respuesta…"
+  },
+  "askKind_page": {
+    "message": "Página"
+  },
+  "askKind_selection": {
+    "message": "Texto seleccionado"
+  },
+  "askKind_file": {
+    "message": "Archivo"
+  },
+  "askKind_video": {
+    "message": "Vídeo, a partir de los subtítulos"
+  },
+  "deniedTitle": {
+    "message": "La extensión espera tu permiso"
+  },
+  "checkPageText": {
+    "message": "OmniConv abrirá esta página y buscará vídeos en ella."
+  },
+  "checkPageButton": {
+    "message": "Buscar vídeos"
+  },
+  "errEmptyFile": {
+    "message": "Este archivo está vacío."
+  },
+  "errTooLarge": {
+    "message": "Este archivo es demasiado grande."
+  },
+  "errPassword": {
+    "message": "Este archivo está protegido con contraseña."
+  },
+  "errOfficeMissing": {
+    "message": "Este archivo necesita Microsoft Office o LibreOffice en el ordenador donde funciona OmniConv."
+  },
+  "errScan": {
+    "message": "Es un escaneo sin texto. Elige un formato con OCR."
+  },
+  "errNoImages": {
+    "message": "Este archivo no tiene imágenes."
+  },
+  "errNoTables": {
+    "message": "Este archivo no tiene tablas."
+  },
+  "errNoAudio": {
+    "message": "Este archivo no tiene sonido."
+  },
+  "errNoSpeech": {
+    "message": "No se ha encontrado voz en esta grabación."
+  },
+  "errSpeechModel": {
+    "message": "Descarga primero el modelo de voz. Convierte cualquier grabación en texto en OmniConv y te lo pedirá."
+  },
+  "errAddress": {
+    "message": "OmniConv no puede descargar desde esta dirección."
+  },
+  "errCompressFailed": {
+    "message": "No se ha podido comprimir este archivo."
+  },
+  "errConvertFailed": {
+    "message": "No se ha podido convertir este archivo."
+  },
+  "errUnsupported": {
+    "message": "Este formato no se puede convertir."
+  },
+  "useLogin": {
+    "message": "Usar mi sesión"
+  }
+}
