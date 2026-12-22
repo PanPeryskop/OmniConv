@@ -87,8 +87,8 @@ async function cards(browser, url) {
     await page.route('**/api/anki/generate', route => route.fulfill(ok({ job_id: 'missing' })));
     await page.click('#ankiGenerate');
     await page.waitForFunction(() => !document.querySelector('#ankiProgress').classList.contains('hidden'));
-    await page.waitForTimeout(1500);
-    check(polls >= 2 && await page.isVisible('#ankiProgress'), 'a lost connection does not stop following the job');
+    for (let i = 0; i < 100 && polls < 3; i++) await page.waitForTimeout(100);
+    check(polls >= 3 && await page.isVisible('#ankiProgress'), 'a lost connection does not stop following the job');
     await page.close();
 }
 
