@@ -27,7 +27,9 @@ jobs:
       - name: Check dependencies
         run: |
           uv export --frozen --no-emit-project --format requirements-txt -q -o requirements.txt
-          uvx pip-audit==2.10.1 -r requirements.txt --disable-pip --require-hashes --ignore-vuln GHSA-rr9w-vmjp-9cg9
+          skip=''
+          if [[ "$(date +%F)" < '2027-03-01' ]]; then skip='--ignore-vuln GHSA-rr9w-vmjp-9cg9'; fi
+          uvx pip-audit==2.10.1 -r requirements.txt --disable-pip --require-hashes $skip
 
   tests:
     runs-on: windows-latest
