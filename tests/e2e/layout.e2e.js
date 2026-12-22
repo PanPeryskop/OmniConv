@@ -73,7 +73,7 @@ async function pdf(page, url, phone) {
     check(await visible() === 6, 'six common tools are shown first');
     await shot(page, `pdf-${phone ? 'phone' : 'desktop'}`);
     await page[phone ? 'tap' : 'click']('.more-tools > summary');
-    check(await visible() === 13, 'the other tools open on demand');
+    check(await visible() === 14, 'the other tools open on demand');
     await page[phone ? 'tap' : 'click']('.tool-card[data-tool="watermark"]');
     await page.waitForTimeout(400);
     await shot(page, `watermark-${phone ? 'phone' : 'desktop'}`);
