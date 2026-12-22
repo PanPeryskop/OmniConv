@@ -359,8 +359,9 @@ document.addEventListener('DOMContentLoaded', () => {
     async function transcribe(fileId) {
         const source = state.sources.find(item => item.file_id === fileId);
         try {
-            const { ready, size } = await OmniSpeech.status();
+            const { ready, size, can_download: allowed } = await OmniSpeech.status();
             if (!ready) {
+                if (!allowed) throw Object.assign(new Error(t('err_model_local_only')), { code: 'err_model_local_only' });
                 if (!await OmniDialog.confirm(t('speech_model_ask', { size: OmniSpeech.size(size) }), { action: 'dialog_download' })) return;
                 const download = await api('/api/speech/model', { method: 'POST' });
                 await trackJob({ id: download.job_id, kind: 'speech_model' });

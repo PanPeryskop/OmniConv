@@ -4,202 +4,200 @@
 {% block title_i18n %} data-i18n="settings_page_title"{% endblock %}
 
 {% block content %}
-<section class="hero-section">
-    <h1 class="hero-heading" data-i18n="settings_hero_title">App <span class="hero-heading-accent">Settings</span></h1>
-    <p class="hero-description" data-i18n="settings_hero_desc">Customize your OmniConv experience</p>
-</section>
-
-<section class="settings-area">
+<section class="settings-area{% if local %} is-local{% endif %}">
+    <h1 class="settings-title" data-i18n="settings_btn">Settings</h1>
     <nav class="settings-menu" id="settingsMenu" aria-label="Settings" data-i18n-aria="settings_btn"></nav>
-    <div class="panel settings-panel" id="appearance" data-section="general">
-        <h2 class="section-label" data-i18n="settings_appearance">Appearance</h2>
-        <label class="settings-row">
-            <strong data-i18n="language">Language</strong>
-            <select class="settings-select" id="languageSelect">
-                <option value="system" data-i18n="theme_system">Same as the system</option>
-                {% for code, name in ui_languages.items() %}<option value="{{ code }}" lang="{{ code }}">{{ name }}</option>
-                {% endfor %}
-            </select>
-        </label>
-        <label class="settings-row">
-            <strong data-i18n="settings_theme">Theme</strong>
-            <select class="settings-select" id="themeSelect">
-                <option value="system" data-i18n="theme_system">Same as the system</option>
-                <option value="light" data-i18n="theme_light">Light</option>
-                <option value="dark" data-i18n="theme_dark">Dark</option>
-            </select>
-        </label>
-    </div>
+    <div class="settings-content">
+        <div class="settings-panel" id="appearance" data-section="general">
+            <h2 class="settings-heading" data-i18n="settings_appearance">Appearance</h2>
+            <label class="settings-row">
+                <strong data-i18n="language">Language</strong>
+                <select class="settings-select" id="languageSelect">
+                    <option value="system" data-i18n="theme_system">Same as the system</option>
+                    {% for code, name in ui_languages.items() %}<option value="{{ code }}" lang="{{ code }}">{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="settings-row">
+                <strong data-i18n="settings_theme">Theme</strong>
+                <select class="settings-select" id="themeSelect">
+                    <option value="system" data-i18n="theme_system">Same as the system</option>
+                    <option value="light" data-i18n="theme_light">Light</option>
+                    <option value="dark" data-i18n="theme_dark">Dark</option>
+                </select>
+            </label>
+        </div>
 
-    <div class="panel settings-panel" id="behaviour" data-section="general">
-        <h2 class="section-label" data-i18n="settings_behaviour">Everyday use</h2>
-        <label class="settings-row" id="startPageRow">
-            <span>
-                <strong data-i18n="settings_start_page">Start page</strong>
-                <span class="settings-hint" data-i18n="settings_start_page_desc">Opens when you start OmniConv</span>
-            </span>
-            <select class="settings-select" id="startPageSelect">
-                <option value="/" data-i18n="nav_convert">Convert</option>
-                <option value="/compress" data-i18n="compress_btn">Compress</option>
-                <option value="/youtube" data-i18n="nav_download">Download</option>
-                <option value="/pdf" data-i18n="pdf_btn">PDF</option>
-                <option value="/chat" data-i18n="nav_library">Chat with files</option>
-                <option value="/anki" data-i18n="anki_btn">Anki</option>
-                <option value="/jobs" data-i18n="jobs_title">Jobs</option>
-            </select>
-        </label>
-        <label class="settings-row hidden" id="notifyRow">
-            <span>
-                <strong data-i18n="settings_notify">Tell me when a job is done</strong>
-                <span class="settings-hint" data-i18n="settings_notify_desc">A notification when OmniConv is in another tab or minimized</span>
-            </span>
-            <input type="checkbox" class="settings-check" id="notifyToggle">
-        </label>
-    </div>
+        <div class="settings-panel" id="behaviour" data-section="general">
+            <h2 class="settings-heading" data-i18n="settings_behaviour">Everyday use</h2>
+            <label class="settings-row" id="startPageRow" data-local>
+                <span>
+                    <strong data-i18n="settings_start_page">Start page</strong>
+                    <span class="settings-hint" data-i18n="settings_start_page_desc">Opens when you start OmniConv</span>
+                </span>
+                <select class="settings-select" id="startPageSelect">
+                    <option value="/" data-i18n="nav_convert">Convert</option>
+                    <option value="/compress" data-i18n="compress_btn">Compress</option>
+                    <option value="/youtube" data-i18n="nav_download">Download</option>
+                    <option value="/pdf" data-i18n="pdf_btn">PDF</option>
+                    <option value="/chat" data-i18n="nav_library">Chat with files</option>
+                    <option value="/anki" data-i18n="anki_btn">Anki</option>
+                    <option value="/jobs" data-i18n="jobs_title">Jobs</option>
+                </select>
+            </label>
+            <label class="settings-row hidden" id="notifyRow">
+                <span>
+                    <strong data-i18n="settings_notify">Tell me when a job is done</strong>
+                    <span class="settings-hint" data-i18n="settings_notify_desc">A notification when OmniConv is in another tab or minimized</span>
+                </span>
+                <input type="checkbox" class="settings-check" id="notifyToggle">
+            </label>
+        </div>
 
-    <div class="panel settings-panel" id="network" data-section="phone">
-        <h2 class="section-label" data-i18n="settings_network">Phone and other devices</h2>
-        <div class="settings-row" id="networkRow">
-            <div>
-                <strong data-i18n="settings_network_access">Access from the home network</strong>
-                <span class="settings-hint" data-i18n="settings_network_desc">Other devices need an access code</span>
-                <span class="settings-state" id="networkStatus"></span>
+        <div class="settings-panel" id="network" data-section="phone">
+            <h2 class="settings-heading" data-i18n="settings_network">Phone and other devices</h2>
+            <div class="settings-row" id="networkRow" data-local>
+                <div>
+                    <strong data-i18n="settings_network_access">Access from the home network</strong>
+                    <span class="settings-hint" data-i18n="settings_network_desc">Other devices need an access code</span>
+                    <span class="settings-state" id="networkStatus"></span>
+                </div>
+                <button type="button" class="btn btn-outline" id="networkOpen" data-i18n="settings_network_manage">Manage</button>
             </div>
-            <button type="button" class="btn btn-outline" id="networkOpen" data-i18n="settings_network_manage">Manage</button>
-        </div>
-        <p class="settings-hint settings-warning" data-i18n="network_trusted">Use this only on a network you trust, for example at home. The connection is not encrypted.</p>
-        <div class="settings-row hidden" id="tailnetRow">
-            <div>
-                <strong>Tailscale</strong>
-                <span class="settings-hint" data-i18n="settings_tailnet_desc">Devices in your Tailscale network connect without a code</span>
-                <span class="settings-state" id="tailnetStatus"></span>
+            <p class="settings-hint settings-warning" data-local data-i18n="network_trusted">Use this only on a network you trust, for example at home. The connection is not encrypted.</p>
+            <div class="settings-row hidden" id="tailnetRow" data-local>
+                <div>
+                    <strong>Tailscale</strong>
+                    <span class="settings-hint" data-i18n="settings_tailnet_desc">Devices in your Tailscale network connect without a code</span>
+                    <span class="settings-state" id="tailnetStatus"></span>
+                </div>
+                <button type="button" class="btn btn-outline" id="tailnetToggle"></button>
             </div>
-            <button type="button" class="btn btn-outline" id="tailnetToggle"></button>
-        </div>
-        <div class="settings-row hidden" id="installRow">
-            <div>
-                <strong data-i18n="install_title">OmniConv as an app</strong>
-                <span class="settings-hint install-hint" id="installHint"></span>
+            <div class="settings-row hidden" id="installRow">
+                <div>
+                    <strong data-i18n="install_title">OmniConv as an app</strong>
+                    <span class="settings-hint install-hint" id="installHint"></span>
+                </div>
+                <button type="button" class="btn btn-outline hidden" id="installQrToggle" data-i18n="install_qr">QR code</button>
+                <a class="btn btn-outline hidden" id="installOpen" data-i18n="install_open">Open</a>
+                <button type="button" class="btn btn-outline hidden" data-install data-i18n="install_button">Install</button>
             </div>
-            <button type="button" class="btn btn-outline hidden" id="installQrToggle" data-i18n="install_qr">QR code</button>
-            <a class="btn btn-outline hidden" id="installOpen" data-i18n="install_open">Open</a>
-            <button type="button" class="btn btn-outline hidden" data-install data-i18n="install_button">Install</button>
+            <div class="qr-container install-qr hidden" id="installQr"></div>
         </div>
-        <div class="qr-container install-qr hidden" id="installQr"></div>
-    </div>
 
-    <div class="panel settings-panel hidden" id="extensionPanel" data-section="extension">
-        <h2 class="section-label" data-i18n="settings_extension">Firefox extension</h2>
-        <div class="settings-row hidden" id="extensionInstallRow">
-            <div>
-                <strong data-i18n="settings_extension_install">OmniConv in Firefox</strong>
-                <span class="settings-hint" id="extensionInstallHint"></span>
+        <div class="settings-panel hidden" id="extensionPanel" data-section="extension">
+            <h2 class="settings-heading" data-i18n="settings_extension">Firefox extension</h2>
+            <div class="settings-row hidden" id="extensionInstallRow">
+                <div>
+                    <strong data-i18n="settings_extension_install">OmniConv in Firefox</strong>
+                    <span class="settings-hint" id="extensionInstallHint"></span>
+                </div>
+                <a class="btn btn-outline" id="extensionInstall" href="/omniconv.xpi" data-i18n="settings_extension_add">Add to Firefox</a>
             </div>
-            <a class="btn btn-outline" id="extensionInstall" href="/omniconv.xpi" data-i18n="settings_extension_add">Add to Firefox</a>
-        </div>
-        <div class="settings-row hidden" id="extensionRow">
-            <div>
-                <strong data-i18n="settings_extension_access">Access to OmniConv</strong>
-                <span class="settings-hint" id="extensionHint"></span>
+            <div class="settings-row hidden" id="extensionRow" data-local>
+                <div>
+                    <strong data-i18n="settings_extension_access">Access to OmniConv</strong>
+                    <span class="settings-hint" id="extensionHint"></span>
+                </div>
+                <button type="button" class="btn btn-outline" id="extensionAction"></button>
             </div>
-            <button type="button" class="btn btn-outline" id="extensionAction"></button>
         </div>
-    </div>
 
-    <div class="panel settings-panel" id="results" data-section="files">
-        <h2 class="section-label" data-i18n="settings_results">Results</h2>
-        <label class="settings-row">
-            <span>
-                <strong data-i18n="settings_retention">Keep converted files for</strong>
-                <span class="settings-hint" data-i18n="settings_retention_desc">Applies to conversions and compressions. Everything else stays until you delete it</span>
-            </span>
-            <select class="settings-select" id="retentionSelect"></select>
-        </label>
-        <div class="settings-row" id="resultsRow">
-            <div>
-                <strong data-i18n="settings_folder">Results folder</strong>
-                <span class="settings-hint settings-path" id="resultsFolder"></span>
+        <div class="settings-panel" id="results" data-section="files" data-local>
+            <h2 class="settings-heading" data-i18n="settings_results">Results</h2>
+            <label class="settings-row">
+                <span>
+                    <strong data-i18n="settings_retention">Keep converted files for</strong>
+                    <span class="settings-hint" data-i18n="settings_retention_desc">Applies to conversions and compressions. Everything else stays until you delete it</span>
+                </span>
+                <select class="settings-select" id="retentionSelect"></select>
+            </label>
+            <div class="settings-row" id="resultsRow">
+                <div>
+                    <strong data-i18n="settings_folder">Results folder</strong>
+                    <span class="settings-hint settings-path" id="resultsFolder"></span>
+                </div>
+                <button type="button" class="btn btn-outline" id="openResults" data-i18n="settings_open_folder">Open</button>
             </div>
-            <button type="button" class="btn btn-outline" id="openResults" data-i18n="settings_open_folder">Open</button>
-        </div>
-        <div class="settings-row hidden" id="adoptRow">
-            <div>
-                <strong data-i18n="settings_adopt">Data from other browsers</strong>
-                <span class="settings-hint" id="adoptHint"></span>
+            <div class="settings-row hidden" id="adoptRow">
+                <div>
+                    <strong data-i18n="settings_adopt">Data from other browsers</strong>
+                    <span class="settings-hint" id="adoptHint"></span>
+                </div>
+                <button type="button" class="btn btn-outline" id="adoptButton" data-i18n="settings_adopt_button">Move here</button>
             </div>
-            <button type="button" class="btn btn-outline" id="adoptButton" data-i18n="settings_adopt_button">Move here</button>
         </div>
-        <p class="settings-hint hidden" id="settingsRemoteNote" data-i18n="network_remote_note">This can be changed only on the computer running OmniConv.</p>
-    </div>
 
-    <div class="panel settings-panel" id="formats" data-section="files">
-        <h2 class="section-label" data-i18n="settings_defaults">Default formats</h2>
-        <p class="settings-hint" data-i18n="settings_defaults_desc">The format selected right after you add a file</p>
-        <div id="defaultFormats"></div>
-    </div>
+        <div class="settings-panel" id="formats" data-section="files">
+            <h2 class="settings-heading" data-i18n="settings_defaults">Default formats</h2>
+            <p class="settings-hint" data-i18n="settings_defaults_desc">The format selected right after you add a file</p>
+            <div id="defaultFormats"></div>
+        </div>
 
-    <div class="panel settings-panel" id="search" data-section="ai">
-        <h2 class="section-label" data-i18n="settings_search">Questions about documents</h2>
-        <div class="settings-row">
-            <div>
-                <strong data-i18n="settings_search_models">Precise search</strong>
-                <span class="settings-hint" data-i18n="settings_search_desc">Finds the right place also when the document uses other words than your question</span>
-                <span class="settings-state" id="searchStatus" role="status"></span>
+        <div class="settings-panel" id="search" data-section="ai" data-local>
+            <h2 class="settings-heading" data-i18n="settings_search">Questions about documents</h2>
+            <div class="settings-row">
+                <div>
+                    <strong data-i18n="settings_search_models">Precise search</strong>
+                    <span class="settings-hint" data-i18n="settings_search_desc">Finds the right place also when the document uses other words than your question</span>
+                    <span class="settings-state" id="searchStatus" role="status"></span>
+                </div>
+                <button type="button" class="btn btn-outline hidden" id="searchAction"></button>
             </div>
-            <button type="button" class="btn btn-outline hidden" id="searchAction"></button>
         </div>
-    </div>
 
-    <div class="panel settings-panel" id="ocr" data-section="ai">
-        <h2 class="section-label" data-i18n="settings_ocr">Text recognition (OCR)</h2>
-        <p class="settings-hint" data-i18n="settings_ocr_desc">These values are chosen first wherever you read text from a scan or a photo</p>
-        {% with select_class='settings-select', hint_class='settings-hint' %}{% include 'partials/ocr_rapid_options.html' %}{% endwith %}
-    </div>
+        <div class="settings-panel" id="ocr" data-section="ai">
+            <h2 class="settings-heading" data-i18n="settings_ocr">Text recognition (OCR)</h2>
+            <p class="settings-hint" data-i18n="settings_ocr_desc">These values are chosen first wherever you read text from a scan or a photo</p>
+            {% with select_class='settings-select', hint_class='settings-hint' %}{% include 'partials/ocr_rapid_options.html' %}{% endwith %}
+        </div>
 
-    <div class="panel settings-panel" id="models" data-section="ai">
-        <h2 class="section-label">LM Studio</h2>
-        <p class="settings-state" id="lmStatus"></p>
-        <ul class="settings-models" id="lmModels"></ul>
-    </div>
+        <div class="settings-panel" id="models" data-section="ai" data-local>
+            <h2 class="settings-heading">LM Studio</h2>
+            <p class="settings-state" id="lmStatus"></p>
+            <ul class="settings-models" id="lmModels"></ul>
+        </div>
 
-    <div class="panel settings-panel" id="privacy" data-section="privacy">
-        <h2 class="section-label" data-i18n="settings_privacy">Privacy & History</h2>
-        <div class="settings-row">
-            <div>
-                <strong data-i18n="settings_clear_stats">Reset stats</strong>
-                <span class="settings-hint" data-i18n="settings_clear_stats_desc">Zero the conversion counters stored in this browser</span>
+        <div class="settings-panel" id="privacy" data-section="privacy">
+            <h2 class="settings-heading" data-i18n="settings_privacy">Privacy & History</h2>
+            <div class="settings-row">
+                <div>
+                    <strong data-i18n="settings_clear_stats">Reset stats</strong>
+                    <span class="settings-hint" data-i18n="settings_clear_stats_desc">Zero the conversion counters stored in this browser</span>
+                </div>
+                <button type="button" class="btn btn-outline btn-danger" id="clearStatsBtn" data-i18n="settings_clear_stats_button">Reset counters</button>
             </div>
-            <button type="button" class="btn btn-ghost btn-danger" id="clearStatsBtn" data-i18n="settings_clear_stats_button">Reset counters</button>
-        </div>
-        <div class="settings-row">
-            <div>
-                <strong data-i18n="settings_clear_all">Clear everything</strong>
-                <span class="settings-hint" data-i18n="settings_clear_all_desc">Stops running jobs and deletes results, uploaded files, flashcard decks, the library with conversations, PDF drafts, history, stats and saved SharePoint cookies. Settings and saved signatures stay.</span>
+            <div class="settings-row">
+                <div>
+                    <strong data-i18n="settings_clear_all">Clear everything</strong>
+                    <span class="settings-hint" data-i18n="settings_clear_all_desc">Stops running jobs and deletes results, uploaded files, flashcard decks, the library with conversations, PDF drafts, history, stats and saved SharePoint cookies. Settings and saved signatures stay.</span>
+                </div>
+                <button type="button" class="btn btn-outline btn-danger" id="clearAllBtn" data-i18n="settings_clear_all_button">Clear everything</button>
             </div>
-            <button type="button" class="btn btn-ghost btn-danger" id="clearAllBtn" data-i18n="settings_clear_all_button">Clear everything</button>
         </div>
-    </div>
 
-    <div class="panel settings-panel" id="about" data-section="about">
-        <h2 class="section-label" data-i18n="settings_about">About OmniConv</h2>
-        <div class="settings-row">
-            <strong data-i18n="settings_version">Version</strong>
-            <span class="settings-state">{{ app_version() }}</span>
-        </div>
-        <div class="settings-row">
-            <div>
-                <strong data-i18n="see_formats">Supported formats</strong>
-                <span class="settings-hint" data-i18n="settings_formats_desc">What can be converted to what</span>
+        <div class="settings-panel" id="about" data-section="about">
+            <h2 class="settings-heading" data-i18n="settings_about">About OmniConv</h2>
+            <div class="settings-row">
+                <strong data-i18n="settings_version">Version</strong>
+                <span class="settings-state">{{ app_version() }}</span>
             </div>
-            <a class="btn btn-outline" href="/about" data-i18n="settings_open_folder">Open</a>
-        </div>
-        <div class="settings-row">
-            <div>
-                <strong>API</strong>
-                <span class="settings-hint" data-i18n="settings_api_desc">For people who write their own scripts</span>
+            <div class="settings-row">
+                <div>
+                    <strong data-i18n="see_formats">Supported formats</strong>
+                    <span class="settings-hint" data-i18n="settings_formats_desc">What can be converted to what</span>
+                </div>
+                <a class="btn btn-outline" href="/about" data-i18n="settings_open_folder">Open</a>
             </div>
-            <a class="btn btn-outline" href="/api/docs" data-i18n="settings_open_folder">Open</a>
+            <div class="settings-row">
+                <div>
+                    <strong>API</strong>
+                    <span class="settings-hint" data-i18n="settings_api_desc">For people who write their own scripts</span>
+                </div>
+                <a class="btn btn-outline" href="/api/docs" data-i18n="settings_open_folder">Open</a>
+            </div>
         </div>
+        {% if not local %}<p class="settings-hint settings-remote" id="settingsRemoteNote"></p>{% endif %}
     </div>
 </section>
 {% endblock %}

@@ -43,8 +43,9 @@ const OmniSpeech = (() => {
         }
 
         async function ready(onProgress, onStart) {
-            const { ready: has, size: bytes } = await status();
+            const { ready: has, size: bytes, can_download: allowed } = await status();
             if (has) return true;
+            if (!allowed) throw Object.assign(new Error('err_model_local_only'), { code: 'err_model_local_only' });
             if (!await OmniDialog.confirm(t(`${name}_model_ask`, { size: size(bytes) }), { action: 'dialog_download' })) return false;
             await download(onProgress, onStart);
             return true;

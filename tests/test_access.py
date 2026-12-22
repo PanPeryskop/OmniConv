@@ -184,9 +184,21 @@ class AccessTest(AppCase):
         settings.update(lan_access=True)
         self.phone.post('/connect', data={'code': settings.get('access_code')}, environ_overrides=PHONE)
         origin = {'Origin': 'http://192.168.1.10:5000'}
-        for path, body in (('/api/network', {'enabled': False}), ('/api/settings', {'retention_hours': 1}), ('/api/settings/open-results', {})):
+        for path, body in (('/api/network', {'enabled': False}), ('/api/settings', {'retention_hours': 1}), ('/api/settings/open-results', {}), ('/api/settings/adopt', {}), ('/api/settings/extensions', {}), ('/api/speech/model', {}), ('/api/search/model', {})):
             response = self.phone.post(path, json=body, headers=origin, environ_overrides=PHONE)
             self.assertEqual((response.status_code, self.code_of(response)), (403, 'err_access_local_only'), path)
+
+    def test_own_address_of_the_computer_is_not_localhost(self):
+        settings.update(lan_access=True)
+        own = {'REMOTE_ADDR': '192.168.1.10', 'HTTP_HOST': '192.168.1.10:5000', 'SERVER_NAME': '192.168.1.10'}
+        self.phone.post('/connect', data={'code': settings.get('access_code')}, environ_overrides=own)
+        page = self.phone.get('/settings', environ_overrides=own).get_data(as_text=True)
+        self.assertIn('id="settingsRemoteNote"', page)
+        self.assertNotIn('settings-area is-local', page)
+        self.assertEqual(self.phone.get('/api/settings/models', environ_overrides=own).status_code, 403)
+        self.assertFalse(self.phone.get('/api/speech/status', environ_overrides=own).get_json()['data']['can_download'])
+        self.assertIn('settings-area is-local', self.client.get('/settings').get_data(as_text=True))
+        self.assertTrue(self.client.get('/api/speech/status').get_json()['data']['can_download'])
 
     def test_settings_are_checked_and_saved(self):
         self.assertEqual(self.client.post('/api/settings', json={'retention_hours': 5}).status_code, 400)

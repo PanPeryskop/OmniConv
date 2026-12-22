@@ -1,5 +1,6 @@
 (() => {
     const $ = id => document.getElementById(id);
+    const local = document.querySelector('.settings-area').classList.contains('is-local');
     let data = null;
     let studio = null;
     let capabilities = null;
@@ -38,12 +39,9 @@
         const choices = new Set([...data.retention_choices, data.retention_hours]);
         select.replaceChildren(...[...choices].map(hours => new Option(hours ? t('settings_hours', { hours }) : t('settings_keep_forever'), hours)));
         select.value = data.retention_hours;
-        select.disabled = !data.local;
         $('resultsFolder').textContent = data.results_folder || '';
         $('startPageSelect').value = data.start_page;
-        $('startPageRow').classList.toggle('hidden', !data.local);
-        $('resultsRow').classList.toggle('hidden', !data.local);
-        $('settingsRemoteNote').classList.toggle('hidden', data.local);
+        if (!local) i18n.set($('settingsRemoteNote'), 'settings_remote_note', { url: `http://localhost:${data.port}/settings` });
 
         const other = data.other_data;
         $('adoptRow').classList.toggle('hidden', !other || !(other.jobs + other.decks + other.library));
@@ -82,7 +80,6 @@
     }
 
     function renderNetwork(state) {
-        $('networkRow').classList.toggle('hidden', !state.local);
         $('tailnetRow').classList.toggle('hidden', !state.tailnet);
         if (state.tailnet) {
             const { enabled, url } = state.tailnet;
@@ -92,6 +89,7 @@
         }
         i18n.set($('networkStatus'), state.running ? 'network_is_on' : 'network_is_off');
         $('networkStatus').classList.toggle('is-on', state.running);
+        renderMenu();
     }
 
     $('retentionSelect').addEventListener('change', async e => {
@@ -204,18 +202,22 @@
         }
     });
 
+    function shownPanels() {
+        const open = element => !element.classList.contains('hidden') && (local || !('local' in element.dataset));
+        return [...document.querySelectorAll('.settings-panel')].filter(panel => open(panel) && [...panel.children].slice(1).some(open));
+    }
+
     function currentSection() {
         const wanted = location.hash.slice(1);
-        const panels = [...document.querySelectorAll('.settings-panel')];
+        const panels = shownPanels();
         const found = panels.find(panel => panel.dataset.section === wanted || panel.id === wanted);
         return (found || panels[0]).dataset.section;
     }
 
     function renderMenu() {
-        const panels = [...document.querySelectorAll('.settings-panel')];
-        const current = currentSection();
-        const sections = new Set(panels.filter(panel => !panel.classList.contains('hidden')).map(panel => panel.dataset.section));
-        panels.forEach(panel => { panel.hidden = panel.dataset.section !== current; });
+        const current = currentSection(), panels = shownPanels();
+        const sections = new Set(panels.map(panel => panel.dataset.section));
+        document.querySelectorAll('.settings-panel').forEach(panel => { panel.hidden = panel.dataset.section !== current || !panels.includes(panel); });
         $('settingsMenu').replaceChildren(...[...sections].map(section => {
             const link = document.createElement('a');
             link.href = `#${section}`;
@@ -223,6 +225,15 @@
             if (section === current) link.setAttribute('aria-current', 'page');
             return link;
         }));
+        const menu = $('settingsMenu'), chosen = menu.querySelector('[aria-current]');
+        menu.scrollLeft = chosen.offsetLeft - menu.offsetLeft - (menu.clientWidth - chosen.offsetWidth) / 2;
+    }
+
+    function loadModels() {
+        OmniApi.request('/api/settings/models').then(value => {
+            studio = value;
+            renderModels();
+        }).catch(() => i18n.set($('lmStatus'), 'settings_lm_offline'));
     }
 
     window.addEventListener('hashchange', renderMenu);
@@ -248,12 +259,9 @@
         renderMenu();
     });
     i18n.set($('lmStatus'), 'settings_lm_checking');
-    OmniApi.request('/api/settings/models').then(value => {
-        studio = value;
-        renderModels();
-    }).catch(() => i18n.set($('lmStatus'), 'settings_lm_offline'));
+    if (local) loadModels();
     OmniNetwork.load().catch(() => null);
-    OmniSpeech.search.status().then(found => {
+    if (local) OmniSpeech.search.status().then(found => {
         searchState = found;
         if (found.progress === null) renderSearch();
         else downloadSearch(Math.round(found.progress));

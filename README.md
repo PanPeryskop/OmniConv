@@ -267,7 +267,7 @@ tailscale serve --bg 5000
 
 Then open the address from **Settings → OmniConv as an app** on the phone. On Android choose **Install**. On an iPhone use **Share → Add to Home Screen** in Safari.
 
-Devices in your Tailscale network connect without an access code. You can turn this off in **Settings**. They cannot change settings on the computer with OmniConv, and Tailscale Funnel requests are not trusted.
+Devices in your Tailscale network connect without an access code. You can turn this off in **Settings**. The settings of the computer itself (network, results folder, models, start page) are shown and work only at `http://localhost:5000`, and Tailscale Funnel requests are not trusted.
 
 The Firefox extension works through the same `https` address and does not ask for permission there.
 

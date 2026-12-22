@@ -59,7 +59,7 @@ async function main() {
         await shot(android, 'install-phone');
         const outside = await android.evaluate(() => [...document.querySelectorAll('.settings-row .btn')].filter(button => {
             const inner = button.getBoundingClientRect();
-            return inner.width && inner.right > button.closest('.panel').getBoundingClientRect().right;
+            return inner.width && inner.right > button.closest('.settings-panel').getBoundingClientRect().right;
         }).map(button => button.textContent));
         check(!outside.length, `all buttons fit on a phone (${outside.join(', ')})`);
         await android.click('#installRow [data-install]');
