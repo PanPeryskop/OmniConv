@@ -183,15 +183,28 @@
         }
     });
 
+    function currentSection() {
+        const wanted = location.hash.slice(1);
+        const panels = [...document.querySelectorAll('.settings-panel')];
+        const found = panels.find(panel => panel.dataset.section === wanted || panel.id === wanted);
+        return (found || panels[0]).dataset.section;
+    }
+
     function renderMenu() {
-        const panels = [...document.querySelectorAll('.settings-panel')].filter(panel => !panel.classList.contains('hidden'));
-        $('settingsMenu').replaceChildren(...panels.map(panel => {
+        const panels = [...document.querySelectorAll('.settings-panel')];
+        const current = currentSection();
+        const sections = new Set(panels.filter(panel => !panel.classList.contains('hidden')).map(panel => panel.dataset.section));
+        panels.forEach(panel => { panel.hidden = panel.dataset.section !== current; });
+        $('settingsMenu').replaceChildren(...[...sections].map(section => {
             const link = document.createElement('a');
-            link.href = `#${panel.id}`;
-            link.textContent = panel.querySelector('.section-label').textContent;
+            link.href = `#${section}`;
+            link.textContent = t(`settings_tab_${section}`);
+            if (section === current) link.setAttribute('aria-current', 'page');
             return link;
         }));
     }
+
+    window.addEventListener('hashchange', renderMenu);
 
     function renderTheme() {
         $('themeSelect').value = OmniTheme.chosen();

@@ -30,7 +30,7 @@ async function waitInBrowser(fx, func) {
     try {
         const version = (await (await fetch(`${app.url}/api/settings`)).json()).data.extension_version;
         if (!version) return console.log('skipped: there is no signed extension file');
-        const page = await fx.open(`${app.url}/settings`);
+        const page = await fx.open(`${app.url}/settings#extension`);
         await page.activate();
         await page.until(loaded);
         check(await page.run(shown, '#extensionInstall'), 'desktop Firefox can add the extension');
@@ -57,7 +57,7 @@ async function waitInBrowser(fx, func) {
         const other = async options => {
             const context = await browser.newContext(options);
             const tab = await context.newPage();
-            await tab.goto(`${app.url}/settings`);
+            await tab.goto(`${app.url}/settings#extension`);
             await tab.waitForFunction(loaded);
             const visible = await tab.evaluate(shown, '#extensionInstall');
             await context.close();

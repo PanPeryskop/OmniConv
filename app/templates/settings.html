@@ -11,7 +11,7 @@
 
 <section class="settings-area">
     <nav class="settings-menu" id="settingsMenu" aria-label="Settings" data-i18n-aria="settings_btn"></nav>
-    <div class="panel settings-panel" id="appearance">
+    <div class="panel settings-panel" id="appearance" data-section="general">
         <h2 class="section-label" data-i18n="settings_appearance">Appearance</h2>
         <label class="settings-row">
             <strong data-i18n="settings_theme">Theme</strong>
@@ -21,17 +21,23 @@
                 <option value="dark" data-i18n="theme_dark">Dark</option>
             </select>
         </label>
+        <div class="settings-row">
+            <strong data-i18n="language">Language</strong>
+            <div class="lang-switch" role="group" aria-label="Language" data-i18n-aria="language">
+                <button type="button" data-lang="en">English</button>
+                <button type="button" data-lang="pl">Polski</button>
+                <button type="button" data-lang="de">Deutsch</button>
+            </div>
+        </div>
     </div>
 
-    <div class="panel settings-panel" id="formats">
+    <div class="panel settings-panel" id="formats" data-section="files">
         <h2 class="section-label" data-i18n="settings_defaults">Default formats</h2>
-        <details class="settings-more">
-            <summary data-i18n="settings_defaults_desc">The format selected right after you add a file</summary>
-            <div id="defaultFormats"></div>
-        </details>
+        <p class="settings-hint" data-i18n="settings_defaults_desc">The format selected right after you add a file</p>
+        <div id="defaultFormats"></div>
     </div>
 
-    <div class="panel settings-panel" id="network">
+    <div class="panel settings-panel" id="network" data-section="phone">
         <h2 class="section-label" data-i18n="settings_network">Phone and other devices</h2>
         <div class="settings-row" id="networkRow">
             <div>
@@ -41,6 +47,7 @@
             </div>
             <button type="button" class="btn btn-outline" id="networkOpen" data-i18n="settings_network_manage">Manage</button>
         </div>
+        <p class="settings-hint settings-warning" data-i18n="network_trusted">Use this only on a network you trust, for example at home. The connection is not encrypted.</p>
         <div class="settings-row hidden" id="tailnetRow">
             <div>
                 <strong>Tailscale</strong>
@@ -61,7 +68,7 @@
         <div class="qr-container install-qr hidden" id="installQr"></div>
     </div>
 
-    <div class="panel settings-panel hidden" id="extensionPanel">
+    <div class="panel settings-panel hidden" id="extensionPanel" data-section="extension">
         <h2 class="section-label" data-i18n="settings_extension">Firefox extension</h2>
         <div class="settings-row hidden" id="extensionInstallRow">
             <div>
@@ -79,7 +86,7 @@
         </div>
     </div>
 
-    <div class="panel settings-panel" id="results">
+    <div class="panel settings-panel" id="results" data-section="files">
         <h2 class="section-label" data-i18n="settings_results">Results</h2>
         <label class="settings-row">
             <span>
@@ -105,7 +112,7 @@
         <p class="settings-hint hidden" id="settingsRemoteNote" data-i18n="network_remote_note">This can be changed only on the computer running OmniConv.</p>
     </div>
 
-    <div class="panel settings-panel" id="search">
+    <div class="panel settings-panel" id="search" data-section="ai">
         <h2 class="section-label" data-i18n="settings_search">Questions about documents</h2>
         <div class="settings-row">
             <div>
@@ -117,20 +124,20 @@
         </div>
     </div>
 
-    <div class="panel settings-panel" id="models">
+    <div class="panel settings-panel" id="models" data-section="ai">
         <h2 class="section-label">LM Studio</h2>
         <p class="settings-state" id="lmStatus"></p>
         <ul class="settings-models" id="lmModels"></ul>
     </div>
 
-    <div class="panel settings-panel" id="privacy">
+    <div class="panel settings-panel" id="privacy" data-section="privacy">
         <h2 class="section-label" data-i18n="settings_privacy">Privacy & History</h2>
         <div class="settings-row">
             <div>
                 <strong data-i18n="settings_clear_stats">Reset stats</strong>
                 <span class="settings-hint" data-i18n="settings_clear_stats_desc">Zero the conversion counters stored in this browser</span>
             </div>
-            <button type="button" class="btn btn-ghost btn-danger" id="clearStatsBtn" data-i18n="settings_clear_data">Clear Data</button>
+            <button type="button" class="btn btn-ghost btn-danger" id="clearStatsBtn" data-i18n="settings_clear_stats_button">Reset counters</button>
         </div>
         <div class="settings-row">
             <div>
@@ -138,6 +145,28 @@
                 <span class="settings-hint" data-i18n="settings_clear_all_desc">Stops running jobs and deletes results, uploaded files, flashcard decks, the library with conversations, PDF drafts, history, stats and saved SharePoint cookies. Settings and saved signatures stay.</span>
             </div>
             <button type="button" class="btn btn-ghost btn-danger" id="clearAllBtn" data-i18n="settings_clear_all_button">Clear everything</button>
+        </div>
+    </div>
+
+    <div class="panel settings-panel" id="about" data-section="about">
+        <h2 class="section-label" data-i18n="settings_about">About OmniConv</h2>
+        <div class="settings-row">
+            <strong data-i18n="settings_version">Version</strong>
+            <span class="settings-state">{{ app_version() }}</span>
+        </div>
+        <div class="settings-row">
+            <div>
+                <strong data-i18n="see_formats">Supported formats</strong>
+                <span class="settings-hint" data-i18n="settings_formats_desc">What can be converted to what</span>
+            </div>
+            <a class="btn btn-outline" href="/about" data-i18n="settings_open_folder">Open</a>
+        </div>
+        <div class="settings-row">
+            <div>
+                <strong>API</strong>
+                <span class="settings-hint" data-i18n="settings_api_desc">For people who write their own scripts</span>
+            </div>
+            <a class="btn btn-outline" href="/api/docs" data-i18n="settings_open_folder">Open</a>
         </div>
     </div>
 </section>

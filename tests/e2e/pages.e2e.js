@@ -44,7 +44,7 @@ async function main() {
             return route.fulfill(reply({ status: polls > 2 ? 'completed' : 'processing', progress: 40 }));
         });
         await answerDialogs(page);
-        await page.goto(`${app.url}/settings`);
+        await page.goto(`${app.url}/settings#ai`);
         await page.waitForFunction(() => /damaged.*3\.5 GB/.test(document.querySelector('#searchStatus').textContent));
         check(await page.isVisible('#searchAction'), 'damaged search models can be downloaded again');
         search.broken = false;
@@ -69,8 +69,9 @@ async function main() {
         await page.click('#fetchBtn');
         check(await page.waitForSelector('#toastContainer > *', { timeout: 3000 }), 'SharePoint buttons respond');
         await page.setViewportSize({ width: 1366, height: 800 });
+        await page.goto(`${app.url}/settings`);
         await page.click('.lang-switch [data-lang="pl"]');
-        await page.waitForFunction(() => document.querySelector('.nav-link[href="/chat"]').textContent.trim() === 'Biblioteka');
+        await page.waitForFunction(() => document.querySelector('.nav-link[href="/chat"]').textContent.trim() === 'Czat z plikami');
         check(await page.evaluate(() => document.documentElement.lang) === 'pl', 'language can be changed');
         await page.click('.lang-switch [data-lang="en"]');
 
@@ -110,7 +111,7 @@ async function main() {
         await page.click('.toast-actions .btn-ghost');
         await page.waitForSelector('.toast-actions', { state: 'detached' });
         check(await send() === 403, 'an extension can be refused');
-        await page.goto(`${app.url}/settings`);
+        await page.goto(`${app.url}/settings#extension`);
         await page.waitForSelector('#extensionRow:not(.hidden)');
         await page.click('.toast-actions .btn-primary');
         await page.waitForFunction(() => /can use OmniConv/.test(document.getElementById('extensionHint').textContent));

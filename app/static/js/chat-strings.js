@@ -1,6 +1,6 @@
 I18n.extend('en', {
-    chat_page_title: 'Library - OmniConv',
-    chat_hero_title: 'Library',
+    chat_page_title: 'Chat with files - OmniConv',
+    chat_hero_title: 'Chat with files',
     chat_hero_desc: 'Ask your documents. Answers come only from your files, with the place they were found in.',
     chat_reading: 'Reading the file...',
     chat_add_file: 'Add a file',
@@ -79,8 +79,8 @@ I18n.extend('en', {
 });
 
 I18n.extend('pl', {
-    chat_page_title: 'Biblioteka - OmniConv',
-    chat_hero_title: 'Biblioteka',
+    chat_page_title: 'Czat z plikami - OmniConv',
+    chat_hero_title: 'Czat z plikami',
     chat_hero_desc: 'Pytaj swoje dokumenty. Odpowiedzi pochodzą tylko z Twoich plików i pokazują miejsce w tekście.',
     chat_reading: 'Czytam plik...',
     chat_add_file: 'Dodaj plik',
@@ -165,8 +165,8 @@ I18n.extend('pl', {
 });
 
 I18n.extend('de', {
-    chat_page_title: 'Bibliothek - OmniConv',
-    chat_hero_title: 'Bibliothek',
+    chat_page_title: 'Chat mit Dateien - OmniConv',
+    chat_hero_title: 'Chat mit Dateien',
     chat_hero_desc: 'Frag deine Dokumente. Die Antworten stammen nur aus deinen Dateien und zeigen die Stelle im Text.',
     chat_reading: 'Datei wird gelesen...',
     chat_add_file: 'Datei hinzufügen',
