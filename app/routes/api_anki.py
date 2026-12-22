@@ -22,6 +22,7 @@ from ..services.llm import LLMService
 from ..services.search_models import search_models
 from ..utils.client import client_id
 from ..utils.file_handler import generate_file_id, get_file_extension
+from ..utils.local import is_local_request, local_only
 from ..utils.slots import heavy_slots
 from .api_common import api_response, conversion_jobs, json_body, output_name, touch_file, unique_output_base
 
@@ -282,10 +283,11 @@ def source_sound(file_id):
 
 @anki_bp.route('/speech/status', methods=['GET'])
 def speech_status():
-    return api_response(data=speech.speech_models.status())
+    return api_response(data={**speech.speech_models.status(), 'can_download': is_local_request()})
 
 
 @anki_bp.route('/speech/model', methods=['POST'])
+@local_only
 def download_speech_model():
     worker = speech.SpeechService()
 
@@ -298,10 +300,11 @@ def download_speech_model():
 
 @anki_bp.route('/search/status', methods=['GET'])
 def search_status():
-    return api_response(data=search_models.status())
+    return api_response(data={**search_models.status(), 'can_download': is_local_request()})
 
 
 @anki_bp.route('/search/model', methods=['POST'])
+@local_only
 def download_search_models():
     worker = speech.SpeechService()
 

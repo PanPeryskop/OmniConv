@@ -311,7 +311,7 @@ class ChatSearchTest(AppCase):
 
     def test_status_says_what_must_be_downloaded(self):
         status = self.client.get('/api/search/status').get_json()['data']
-        self.assertEqual(status, {'ready': False, 'broken': False, 'progress': None, 'size': sum(details['size'] for details in search_models.MODELS.values())})
+        self.assertEqual(status, {'ready': False, 'broken': False, 'progress': None, 'can_download': True, 'size': sum(details['size'] for details in search_models.MODELS.values())})
 
 
 class ModelTest(unittest.TestCase):

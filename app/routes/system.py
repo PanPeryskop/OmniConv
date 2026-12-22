@@ -10,21 +10,13 @@ from ..services.ownership import adopt_all, other_data
 from ..services.settings import RETENTION_CHOICES, START_PAGES, new_access_code, settings
 from ..utils.client import LOCAL_OWNER, move_cookie_files
 from ..utils.firefox_extension import MIMETYPE, newest_signed
+from ..utils.local import is_local_request, local_only
 from ..utils.network import ACCESS_COOKIE, ACCESS_MAX_AGE, access, extensions, get_local_ip, is_encrypted, lan_server, refresh_tailnet_access, tailnet_address, tailnet_sites
 from .api_common import api_response, json_body
 
 logger = logging.getLogger(__name__)
 
 system_bp = Blueprint('system', __name__)
-
-
-def is_local_request():
-    return bool(request.environ.get('omniconv.local'))
-
-
-def local_only():
-    error = {'type': 'AccessError', 'code': 'err_access_local_only', 'message': 'This can be changed only on the computer running OmniConv'}
-    return api_response(error=error, success=False), 403
 
 
 def safe_next(value):
@@ -92,9 +84,8 @@ def get_network():
 
 
 @system_bp.route('/api/network', methods=['POST'])
+@local_only
 def update_network():
-    if not is_local_request():
-        return local_only()
     data = json_body()
     if data.get('rotate') is True:
         settings.update(access_code=new_access_code())
@@ -120,6 +111,7 @@ def check_access():
 def settings_state():
     return {
         'local': is_local_request(),
+        'port': server_port(),
         'retention_hours': current_app.config['RESULT_RETENTION_HOURS'],
         'start_page': settings.get('start_page', '/'),
         'retention_choices': list(RETENTION_CHOICES),
@@ -131,6 +123,7 @@ def settings_state():
 
 
 @system_bp.route('/api/settings/models', methods=['GET'])
+@local_only
 def get_models():
     from ..services.llm import LLMService
     service = LLMService()
@@ -149,9 +142,8 @@ def get_settings():
 
 
 @system_bp.route('/api/settings', methods=['POST'])
+@local_only
 def update_settings():
-    if not is_local_request():
-        return local_only()
     data = json_body()
     if 'start_page' in data:
         if data['start_page'] not in START_PAGES:
@@ -170,9 +162,8 @@ def update_settings():
 
 
 @system_bp.route('/api/settings/adopt', methods=['POST'])
+@local_only
 def adopt_other_data():
-    if not is_local_request():
-        return local_only()
     for owner in adopt_all(LOCAL_OWNER):
         move_cookie_files(owner)
     return api_response(data=settings_state())
@@ -184,9 +175,8 @@ def get_extensions():
 
 
 @system_bp.route('/api/settings/extensions', methods=['POST'])
+@local_only
 def update_extensions():
-    if not is_local_request():
-        return local_only()
     data = json_body()
     if data.get('allow') is True:
         extensions.allow_waiting()
@@ -206,9 +196,8 @@ def firefox_extension():
 
 
 @system_bp.route('/api/settings/open-results', methods=['POST'])
+@local_only
 def open_results():
-    if not is_local_request():
-        return local_only()
     folder = str(current_app.config['OUTPUT_FOLDER'])
     try:
         if sys.platform == 'win32':

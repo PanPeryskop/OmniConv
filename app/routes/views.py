@@ -3,6 +3,7 @@ import os
 from flask import Blueprint, current_app, redirect, render_template, send_from_directory
 
 from ..services.settings import START_PAGES, settings as saved_settings
+from ..utils.local import is_local_request
 from ..version import VERSION
 
 views_bp = Blueprint('views', __name__)
@@ -38,7 +39,7 @@ def compress():
 
 @views_bp.route('/settings')
 def settings():
-    return render_template('settings.html')
+    return render_template('settings.html', local=is_local_request())
 
 
 @views_bp.route('/about')
