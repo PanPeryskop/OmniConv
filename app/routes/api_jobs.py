@@ -7,6 +7,7 @@ from flask import Blueprint, Response, current_app, request, send_file
 from .api_common import IDLE_STATUSES, api_response, conversion_jobs, output_name, register_upload
 from ..services.anki_decks import decks
 from ..services.library import library
+from ..services.finder import finder
 from ..services.live_lecture import live_lectures
 from ..services.recipes import recipes
 from ..services.saved_files import keep_copy
@@ -173,4 +174,5 @@ def clear_job_list():
 def clear_data():
     cleared = {'jobs': clear_jobs(True), 'decks': decks.delete_all(client_id()), 'library': library.delete_all(client_id()), 'recipes': recipes.delete_all(client_id()), 'live': live_lectures.delete_all(client_id()), 'uploads': clear_uploads(), 'cookies': delete_cookies()}
     drop_old_indexes()
+    finder.sync(client_id(), now=True)
     return api_response(data=cleared)

@@ -69,6 +69,12 @@ class FinderTest(LibraryCase):
         with closing(sqlite3.connect(finder.path)) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM found_text WHERE key LIKE 'file:%'").fetchone()[0], 0)
 
+    def test_clearing_everything_empties_the_search(self):
+        self.assertIn('file', self.kinds('entropia'))
+        self.client.delete('/api/data')
+        with closing(sqlite3.connect(finder.path)) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM found_text WHERE key LIKE 'file:%'").fetchone()[0], 0)
+
     def test_names_and_results(self):
         self.assertEqual(self.kinds('wyklad')['file']['title'], 'wyklad.pdf')
         path = self.folder / 'outputs' / 'Umowa_najmu.pdf'
