@@ -1,6 +1,9 @@
+import io
 import os
+import threading
 import time
 import unittest
+import wave
 from unittest import mock
 
 import numpy
@@ -96,6 +99,32 @@ class LiveTest(AppCase):
         self.assertIn('## Zaznaczone na zajęciach\n\n- *0:45* To będzie na kolokwium.', as_markdown(note, 'pl'))
         self.assertEqual(self.client.get(f'/api/anki/sources/{opened["files"][0]["file_id"]}/sound').status_code, 200)
         self.assertEqual(self.call('get', '/api/live')['items'], [])
+
+    def test_finishing_twice_makes_one_lecture(self):
+        lecture_id = self.call('post', '/api/live')['id']
+        self.send(lecture_id, 0, sound(3))
+        go = threading.Event()
+
+        def slow(*_args):
+            go.wait(20)
+            return HEARD
+        with mock.patch.object(SpeechService, 'transcribe', side_effect=slow):
+            jobs = [self.call('post', f'/api/live/{lecture_id}/finish', note=False)['job_id'] for _ in range(2)]
+            go.set()
+            made = self.wait(f'/api/anki/jobs/{jobs[0]}')
+        self.assertEqual(jobs[0], jobs[1])
+        self.assertEqual(made['status'], 'completed', made)
+
+    def test_the_sound_can_be_taken_without_any_text(self):
+        lecture_id, data = self.call('post', '/api/live')['id'], sound(3)
+        self.send(lecture_id, 0, data)
+        response = self.client.get(f'/api/live/{lecture_id}/sound')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('attachment', response.headers['Content-Disposition'])
+        with wave.open(io.BytesIO(response.data)) as made:
+            self.assertEqual((made.getframerate(), made.getnchannels(), made.readframes(made.getnframes())), (16000, 1, data))
+        self.assertEqual(other_browser(self.app).get(f'/api/live/{lecture_id}/sound').status_code, 404)
+        self.call('delete', f'/api/live/{lecture_id}')
 
     def test_a_broken_model_is_not_loaded_again_and_again(self):
         (self.folder / 'fake_live.py').write_text('import sys\nsys.exit(1)\n', encoding='utf-8')

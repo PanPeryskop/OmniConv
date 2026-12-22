@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import queue
+import struct
 import subprocess
 import sys
 import tempfile
@@ -17,7 +18,7 @@ from . import ffmpeg
 from .library import new_id
 from .saved_files import SavedStore
 from .speech import SAMPLE_RATE, SpeechCancelled, invented, speech_models
-from .worker import read_lines
+from .worker import close_pipes, read_lines
 
 logger = logging.getLogger(__name__)
 
@@ -101,8 +102,7 @@ class Listener:
             finally:
                 self.state = 'off'
                 stop_tree(process)
-                process.stdin.close()
-                process.stdout.close()
+                close_pipes(process)
 
     @staticmethod
     def tell(process, task):
@@ -156,6 +156,8 @@ class LiveLectures(SavedStore):
     def __init__(self):
         super().__init__()
         self.listeners = {}
+        self.finishing = {}
+        self.ending = threading.Lock()
 
     def sound(self, lecture_id):
         return os.path.join(self.folder, f'{lecture_id}.raw')
@@ -245,6 +247,10 @@ class LiveLectures(SavedStore):
         source = self.sound(lecture_id)
         if not ffmpeg.run(['-f', 's16le', '-ar', str(SAMPLE_RATE), '-ac', '1', '-i', source, '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', target], is_cancelled=stopped):
             raise SpeechCancelled()
+
+
+def wav_head(size):
+    return struct.pack('<4sI4s4sIHHIIHH4sI', b'RIFF', 36 + size, b'WAVE', b'fmt ', 16, 1, 1, SAMPLE_RATE, SECOND, 2, 16, b'data', size)
 
 
 def checked_marks(raw, seconds):

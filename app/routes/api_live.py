@@ -1,25 +1,30 @@
 import os
 from datetime import datetime
 
-from flask import Blueprint, current_app, request
+from flask import Blueprint, Response, current_app, request
 
 from ..services import anki_source, speech
 from ..services.lecture_note import LectureNote
 from ..services.library import library
-from ..services.live_lecture import checked_marks, live_lectures, marked_moments
+from ..services.live_lecture import checked_marks, live_lectures, marked_moments, wav_head
 from ..services.llm import LLMService
 from ..utils.client import client_id
 from ..utils.exceptions import CodedError
 from ..utils.file_handler import generate_file_id
 from ..utils.slots import heavy_slots
 from .api_anki import STATUS_ERRORS, handle_anki_error, keep_source, safe_name, start_job
-from .api_common import api_response, json_body, text_field
+from .api_common import api_response, conversion_jobs, json_body, text_field
 
 live_bp = Blueprint('live', __name__)
 live_bp.register_error_handler(CodedError, handle_anki_error)
 
 MAX_TITLE = 120
 SHORTEST = 2
+PIECE = 1024 * 1024
+
+
+def lecture_title(lecture):
+    return datetime.fromtimestamp(lecture['created_at']).strftime('%Y-%m-%d %H.%M')
 
 
 def owned_lecture(lecture_id):
@@ -57,6 +62,25 @@ def add_sound(lecture_id):
     return api_response(data={'have': live_lectures.add_sound(owned_lecture(lecture_id), max(0, request.args.get('at', 0, type=int)), request.get_data())})
 
 
+@live_bp.route('/live/<lecture_id>/sound', methods=['GET'])
+def take_sound(lecture_id):
+    lecture = owned_lecture(lecture_id)
+    path = live_lectures.sound(lecture_id)
+    size = os.path.getsize(path) // 2 * 2
+    head = wav_head(size)
+
+    def pieces():
+        yield head
+        left = size
+        with open(path, 'rb') as handle:
+            while left and (piece := handle.read(min(left, PIECE))):
+                left -= len(piece)
+                yield piece
+
+    name = f'{lecture_title(lecture)}.wav'
+    return Response(pieces(), mimetype='audio/wav', headers={'Content-Length': len(head) + size, 'Content-Disposition': f'attachment; filename="{name}"'})
+
+
 @live_bp.route('/live/<lecture_id>/marks', methods=['PUT'])
 def set_marks(lecture_id):
     owned_lecture(lecture_id)
@@ -74,10 +98,19 @@ def delete_live(lecture_id):
 
 @live_bp.route('/live/<lecture_id>/finish', methods=['POST'])
 def finish_live(lecture_id):
-    lecture, data, owner = owned_lecture(lecture_id), json_body(), client_id()
+    with live_lectures.ending:
+        lecture, running = owned_lecture(lecture_id), live_lectures.finishing.get(lecture_id)
+        if running and (conversion_jobs.get(running) or {}).get('status') == 'processing':
+            return api_response(data={'job_id': running, 'status': 'processing'})
+        response = begin_end(lecture_id, lecture, json_body(), client_id())
+        live_lectures.finishing[lecture_id] = response.get_json()['data']['job_id']
+        return response
+
+
+def begin_end(lecture_id, lecture, data, owner):
     if live_lectures.seconds(lecture_id) < SHORTEST:
         raise CodedError('err_live_short', 'The recording is too short')
-    title = safe_name(text_field(data, 'title', MAX_TITLE)) or datetime.fromtimestamp(lecture['created_at']).strftime('%Y-%m-%d %H.%M')
+    title = safe_name(text_field(data, 'title', MAX_TITLE)) or lecture_title(lecture)
     name = f'{title}.m4a'
     path = os.path.join(str(current_app.config['UPLOAD_FOLDER']), f'{generate_file_id()}.m4a')
     draft = live_lectures.stop(lecture_id)
@@ -111,7 +144,6 @@ def finish_live(lecture_id):
             return keep(job, found)
 
     def keep(job, found):
-        from .api_common import conversion_jobs
         source = conversion_jobs[file_id]
         source['anki'] = anki_source.apply_speech(source['anki'], found)
         library_id = library.create(owner, title)

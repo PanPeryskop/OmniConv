@@ -1,3 +1,4 @@
+import contextlib
 import json
 import logging
 import os
@@ -25,6 +26,12 @@ def read_lines(process, lines):
     for line in process.stdout:
         lines.put(line)
     lines.put(None)
+
+
+def close_pipes(process):
+    for pipe in (process.stdin, process.stdout):
+        with contextlib.suppress(OSError):
+            pipe.close()
 
 
 def run_worker(script, task, stopped=lambda: False, on_event=lambda _event: None):
@@ -64,8 +71,7 @@ def run_worker(script, task, stopped=lambda: False, on_event=lambda _event: None
         finally:
             stop_tree(process)
             reader.join(timeout=5)
-            process.stdin.close()
-            process.stdout.close()
+            close_pipes(process)
             errors.seek(0)
             trouble = errors.read().decode('utf-8', 'replace').strip()
             if trouble and process.returncode and not stopped():

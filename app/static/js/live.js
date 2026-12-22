@@ -3,7 +3,6 @@
     const RATE = 16000;
     const SEND_MS = 1000;
     const STATE_MS = 1500;
-    const POLL_MS = 1000;
     const MAX_PIECE = 960000;
     const QUIET_SECONDS = 15;
     const QUIET_LEVEL = 0.004;
@@ -213,19 +212,14 @@
         try {
             const { job_id: job } = await OmniApi.post(`${url(id)}/finish`, { title });
             state.job = job;
-            let data;
-            do {
-                await new Promise(resolve => setTimeout(resolve, POLL_MS));
-                data = await OmniApi.request(`/api/anki/jobs/${encodeURIComponent(job)}`);
+            const result = await OmniApi.follow(job, data => {
                 $('liveBar').style.width = `${data.progress}%`;
                 $('livePercent').textContent = `${Math.round(data.progress)}%`;
                 const phase = { live_waiting: 'live_waiting', live_note: 'live_note', live_listening: 'conv_status_listening', live_loading: 'conv_status_listening' }[data.phase];
                 i18n.set($('liveFinishState'), data.queued ? 'status_queued' : phase || 'live_sound');
-            } while (data.status === 'processing');
-            if (data.status === 'cancelled') throw new JobCancelled();
-            if (data.status !== 'completed') throw new AppError({ key: OmniSteps.known(data.error?.code) ? data.error.code : 'err_live_failed', vars: data.error?.details });
+            });
             state.id = null;
-            location.href = `/chat?library=${encodeURIComponent(data.result.library_id)}&tab=${data.result.note_id ? 'note' : 'talk'}${data.result.problem ? `&problem=${encodeURIComponent(data.result.problem)}&model=${encodeURIComponent(data.result.model)}` : ''}`;
+            location.href = `/chat?library=${encodeURIComponent(result.library_id)}&tab=${result.note_id ? 'note' : 'talk'}${result.problem ? `&problem=${encodeURIComponent(result.problem)}&model=${encodeURIComponent(result.model)}` : ''}`;
         } catch (error) {
             state.id = null;
             Toast.error(error.message);
@@ -244,6 +238,7 @@
             <li class="steps-file"><span class="steps-file-name">${escapeHtml(t('live_unfinished'))}: ${escapeHtml(new Date(item.created_at * 1000).toLocaleString(i18n.currentLang, { dateStyle: 'medium', timeStyle: 'short' }))}</span>
             <span class="steps-file-about">${OmniSpeech.clock(item.seconds)}</span>
             <button type="button" class="btn btn-secondary btn-sm" data-finish="${escapeHtml(item.id)}">${escapeHtml(t('live_finish_old'))}</button>
+            <a class="btn btn-ghost btn-sm" href="${url(item.id)}/sound" download>${escapeHtml(t('live_take'))}</a>
             <button type="button" class="btn btn-ghost btn-sm" data-delete="${escapeHtml(item.id)}">${escapeHtml(t('live_delete'))}</button></li>`).join('');
         $('liveOld').classList.toggle('hidden', !wanted.length);
     }
