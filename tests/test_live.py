@@ -97,6 +97,31 @@ class LiveTest(AppCase):
         self.assertEqual(self.client.get(f'/api/anki/sources/{opened["files"][0]["file_id"]}/sound').status_code, 200)
         self.assertEqual(self.call('get', '/api/live')['items'], [])
 
+    def test_a_broken_model_is_not_loaded_again_and_again(self):
+        (self.folder / 'fake_live.py').write_text('import sys\nsys.exit(1)\n', encoding='utf-8')
+        lecture_id, data, begun = self.call('post', '/api/live', language='pl')['id'], sound(1), []
+        plain = live_lecture.Listener
+
+        def counted(*args):
+            begun.append(args)
+            return plain(*args)
+        with mock.patch.object(live_lecture, 'Listener', counted):
+            for number in range(8):
+                live_lectures.listeners[lecture_id].thread.join(timeout=20)
+                self.send(lecture_id, number * len(data), data)
+        self.assertEqual(len(begun), live_lecture.MAX_FAILURES - 1)
+        self.assertEqual(live_lectures.seconds(lecture_id), 8)
+        self.call('delete', f'/api/live/{lecture_id}')
+
+    def test_a_recording_in_use_is_removed_later(self):
+        lecture_id = self.call('post', '/api/live', language='pl')['id']
+        live_lectures.stop(lecture_id)
+        with mock.patch.object(live_lecture, 'REMOVE_TRIES', 1), mock.patch.object(live_lecture.os, 'remove', side_effect=PermissionError):
+            self.call('delete', f'/api/live/{lecture_id}')
+        self.assertTrue(os.path.exists(live_lectures.sound(lecture_id)))
+        live_lectures.init_app(self.app)
+        self.assertFalse(os.path.exists(live_lectures.sound(lecture_id)))
+
     def test_nothing_is_lost_when_the_end_fails(self):
         lecture_id = self.call('post', '/api/live')['id']
         self.send(lecture_id, 0, sound(1))

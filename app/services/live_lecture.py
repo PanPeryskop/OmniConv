@@ -1,3 +1,4 @@
+import contextlib
 import json
 import logging
 import os
@@ -36,9 +37,10 @@ WINDOW_SECONDS = 26
 SETTLED_SECONDS = 1.2
 QUIET_SECONDS = 8
 IDLE_SECONDS = 300
+MAX_FAILURES = 3
+REMOVE_TRIES = 20
 MAX_SECONDS = 6 * 3600
 MAX_MARKS = 200
-MAX_LABEL = 200
 CONTEXT_CHARS = 200
 MARK_BEFORE = 20
 MARK_AFTER = 8
@@ -58,6 +60,7 @@ class Listener:
         self.path, self.language = path, language
         self.cues, self.draft, self.heard = [], '', 0.0
         self.state = 'loading'
+        self.failures = 0
         self.touched = time.time()
         self.ended = threading.Event()
         self.lock = threading.Lock()
@@ -86,11 +89,15 @@ class Listener:
             try:
                 name = speech_models.usable()
                 self.tell(process, {'model': str(speech_models.path(name)), 'device': os.environ.get('WHISPER_DEVICE', 'auto'), 'free_memory': graphics_memory()[1]})
-                if self.answer(lines, 'loaded') is not None:
+                if self.answer(lines, 'loaded') is None:
+                    self.failures += not self.ended.is_set()
+                else:
                     self.state = 'listening'
                     self.listen(process, lines)
             except (OSError, ValueError) as error:
-                logger.warning('Live text stopped: %s', error)
+                self.failures += 1
+                if not self.ended.is_set():
+                    logger.warning('Live text stopped: %s', error)
             finally:
                 self.state = 'off'
                 stop_tree(process)
@@ -129,7 +136,9 @@ class Listener:
             self.tell(process, {'audio': self.path, 'begin': self.heard, 'end': last, 'language': None if self.language == 'auto' else self.language, 'before': before})
             found = self.answer(lines, 'heard')
             if found is None:
+                self.failures += not self.ended.is_set()
                 return
+            self.failures = 0
             segments = [segment for segment in found['segments'] if segment['text'] and not invented(segment)]
             ready, draft, heard = settled(segments, self.heard, last)
             with self.lock:
@@ -171,10 +180,10 @@ class LiveLectures(SavedStore):
     def listener(self, lecture):
         with self.lock:
             known = self.listeners.get(lecture['id'])
-            if (not known or known.state == 'off') and speech_models.usable():
+            if (not known or (known.state == 'off' and known.failures < MAX_FAILURES)) and speech_models.usable():
                 fresh = Listener(self.sound(lecture['id']), known.language if known else lecture['language'])
                 if known:
-                    fresh.cues, fresh.heard = known.cues, known.heard
+                    fresh.cues, fresh.heard, fresh.failures = known.cues, known.heard, known.failures
                 else:
                     fresh.heard = max(0.0, self.seconds(lecture['id']))
                 known = self.listeners[lecture['id']] = fresh
@@ -208,8 +217,23 @@ class LiveLectures(SavedStore):
     def drop(self, lecture_id):
         self.stop(lecture_id)
         self.write('DELETE FROM live_lectures WHERE id = ?', lecture_id)
-        if os.path.exists(self.sound(lecture_id)):
-            os.remove(self.sound(lecture_id))
+        for _attempt in range(REMOVE_TRIES):
+            try:
+                os.remove(self.sound(lecture_id))
+                return
+            except FileNotFoundError:
+                return
+            except OSError:
+                time.sleep(0.25)
+        logger.warning('A deleted recording is still in use and will be removed at the next start')
+
+    def init_app(self, app):
+        super().init_app(app)
+        known = {f'{row["id"]}.raw' for row in self.read('SELECT id FROM live_lectures')}
+        for name in os.listdir(self.folder):
+            if name.endswith('.raw') and name not in known:
+                with contextlib.suppress(OSError):
+                    os.remove(os.path.join(self.folder, name))
 
     def delete_all(self, owner):
         found = self.read('SELECT id FROM live_lectures WHERE owner = ?', owner)

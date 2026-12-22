@@ -29,8 +29,10 @@
 
     async function push() {
         while (state.waiting.length) {
-            const whole = joined(state.waiting);
-            state.waiting = [whole.buffer];
+            let size = 0;
+            const count = state.waiting.findIndex(buffer => (size += buffer.byteLength) >= MAX_PIECE) + 1 || state.waiting.length;
+            const whole = joined(state.waiting.slice(0, count));
+            state.waiting = [whole.buffer, ...state.waiting.slice(count)];
             const piece = whole.subarray(0, MAX_PIECE);
             const response = await fetch(`${url()}/sound?at=${state.sent}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: piece });
             const body = await response.json();
