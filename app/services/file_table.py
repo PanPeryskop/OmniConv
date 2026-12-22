@@ -1,5 +1,7 @@
+import itertools
 import re
 from datetime import date
+from decimal import Decimal
 
 import openpyxl
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
@@ -44,6 +46,8 @@ PROMPT = (
 )
 NUMBER_RE = re.compile(r'-?(?:0|[1-9]\d*)(?:\.\d+)?')
 MAX_DIGITS = 15
+MAX_GROUPS = 6
+RUN_RE = re.compile(r"\d+(?:[.,'’]\d+)*")
 WARNING = PatternFill('solid', fgColor='FFF4CC')
 HEAD = PatternFill('solid', fgColor='EDEDED')
 SHEETS = {'en': ('Table', 'Sources'), 'pl': ('Tabela', 'Źródła'), 'de': ('Tabelle', 'Quellen'), 'es': ('Tabla', 'Fuentes')}
@@ -66,10 +70,39 @@ def checked_columns(value):
 
 
 def number_of(value):
-    text = re.sub(r'[\s\u00a0\u202f]', '', value)
+    text = re.sub(r'\s', '', value).replace('\u2212', '-')
     if ',' in text:
         text = text.replace('.', '').replace(',', '.') if text.rfind(',') > text.rfind('.') else text.replace(',', '')
     return float(text) if NUMBER_RE.fullmatch(text) and len(digits(text)) <= MAX_DIGITS else None
+
+
+def written(number):
+    text = format(Decimal(repr(number)), 'f')
+    return text.rstrip('0').rstrip('.') if '.' in text else text
+
+
+def grouped(parts):
+    return len(parts) == 1 or 0 < len(parts[0]) <= 3 and parts[0][0] != '0' and all(len(part) == 3 for part in parts[1:])
+
+
+def readings(text):
+    parts = re.split(r'\D', text)
+    if grouped(parts):
+        yield Decimal(''.join(parts))
+    if len(parts) > 1 and re.search(r'[.,]\d+$', text) and grouped(parts[:-1]):
+        yield Decimal(f'{"".join(parts[:-1])}.{parts[-1]}')
+
+
+def numbers_in(quote):
+    runs = list(RUN_RE.finditer(quote))
+    for first, run in enumerate(runs):
+        text = run.group()
+        yield from readings(text)
+        for before, after in itertools.pairwise(runs[first:first + MAX_GROUPS]):
+            if quote[before.end():after.start()].strip() or after.start() - before.end() != 1:
+                break
+            text = f'{text} {after.group()}'
+            yield from readings(text)
 
 
 def date_of(value):
@@ -85,7 +118,7 @@ def digits(text):
 
 def confirmed(value, kind, quote):
     if kind == 'number':
-        return (digits(value).lstrip('0') or '0') in digits(quote)
+        return abs(Decimal(value)) in numbers_in(quote)
     if kind == 'date':
         found = date_of(value)
         shown = {number.lstrip('0') for number in re.findall(r'\d+', quote)}
@@ -102,7 +135,7 @@ def checked_cell(cell, shown):
         return {'value': '', 'kind': 'text', 'unit': '', 'quote': '', 'place': None, 'unsure': False}
     if kind == 'number':
         number = number_of(value)
-        kind, value = ('text', value) if number is None else ('number', format(number, f'.{MAX_DIGITS}g'))
+        kind, value = ('text', value) if number is None else ('number', written(number))
     elif kind == 'date' and not date_of(value):
         kind = 'text'
     passage = locate(quote, shown, cell['passage']) if quote else None
@@ -174,7 +207,9 @@ def fill(cell, value, kind, unit):
     if number is not None:
         cell.value = number
         label = re.sub(r'["\\\x00-\x1f]', '', unit)
-        cell.number_format = ('#,##0.00' if '.' in value or label.isupper() and len(label) == 3 else '#,##0.########' if '.' in value else '#,##0') + (f' "{label}"' if label else '')
+        places = len(value.partition('.')[2])
+        shown = f'.00{"#" * (places - 2)}' if places or label.isupper() and len(label) == 3 else ''
+        cell.number_format = f'#,##0{shown}' + (f' "{label}"' if label else '')
     elif day:
         cell.value = day
         cell.number_format = 'yyyy-mm-dd'

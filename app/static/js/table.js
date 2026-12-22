@@ -18,7 +18,7 @@
         if (cell.kind === 'number') {
             const number = Number(cell.value);
             const money = /^[A-Z]{3}$/.test(cell.unit) || cell.value.includes('.');
-            return `${number.toLocaleString(i18n.currentLang, { minimumFractionDigits: money ? 2 : 0, maximumFractionDigits: 6 })}${cell.unit ? ` ${cell.unit}` : ''}`;
+            return `${number.toLocaleString(i18n.currentLang, { minimumFractionDigits: money ? 2 : 0, maximumFractionDigits: 15 })}${cell.unit ? ` ${cell.unit}` : ''}`;
         }
         return cell.value;
     }
