@@ -11,10 +11,12 @@
     "downloads",
     "downloads.open",
     "storage",
-    "cookies",
     "scripting",
     "alarms",
     "clipboardWrite"
+  ],
+  "optional_permissions": [
+    "cookies"
   ],
   "host_permissions": [
     "<all_urls>"

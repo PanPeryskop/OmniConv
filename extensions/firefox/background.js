@@ -498,7 +498,7 @@ async function pollJob(job) {
             const route = job.provider === "sharepoint" ? "sharepoint" : "youtube";
             const s = await OC.api(`/api/${route}/status/${job.serverJobId}`, { timeout: 10000 });
             if (s.status === "error") {
-                if (OC.LOGIN_ERRORS.includes(s.category) && !job.payload.withCookies && (await OC.getSettings()).browserCookies) {
+                if (OC.LOGIN_ERRORS.includes(s.category) && !job.payload.withCookies && (await OC.getSettings()).browserCookies && await OC.hasLoginAccess()) {
                     return retryWithLogin(job);
                 }
                 return failJob(job.id, new OC.ApiError(OC.mediaErrorText(s.category, s.error), { retryable: s.retry_possible !== false }));
@@ -516,7 +516,7 @@ async function pollJob(job) {
         }
         const r = await OC.api(`/api/status/${job.serverJobId}`, { timeout: 10000 });
         const s = r.data || {};
-        if (s.status === "failed") return failJob(job.id, new OC.ApiError(s.error || OC.t("errUnknown"), { retryable: true }));
+        if (s.status === "failed") return failJob(job.id, OC.codeError({ code: s.error_code, message: s.error }, { retryable: true }));
         if (s.status === "cancelled") return transitionJob(job.id, ["processing"], { status: "cancelled", statusText: "" });
         if (s.status === "completed") {
             return completeJob(job.id, s.filename, { inputSize: s.input_size || null, outputSize: s.output_size || null });
@@ -767,6 +767,25 @@ async function setupMenus() {
     mk({ id: "open-app", title: OC.t("menuOpenApp"), contexts: ["page", "link", "image", "video", "audio", "action"] });
     mk({ id: "open-queue", title: OC.t("menuOpenQueue"), contexts: ["action"] });
 }
+
+const LINK_FILE_TYPES = ["image", "document", "audio", "video"];
+
+browser.contextMenus.onShown?.addListener(async (info, tab) => {
+    const link = info.contexts.includes("link") ? OC.fileTypeForUrl(info.linkUrl || "") : null;
+    const player = info.contexts.includes("video") || info.contexts.includes("audio");
+    const media = player
+        || (info.contexts.includes("link") ? !["image", "document"].includes(link) : OC.isMediaSite(info.pageUrl || (tab && tab.url) || ""));
+    const convertible = LINK_FILE_TYPES.includes(link);
+    const targets = convertible ? OC.targetsFor(OC.extOf(OC.filenameFromUrl(info.linkUrl))) : [];
+    const changes = [
+        ...["dl-best", "dl-audio", "dl-quality"].map(id => [id, media]),
+        ["link-convert", convertible && OC.LINK_TARGETS.some(target => targets.includes(target))],
+        ...OC.LINK_TARGETS.map(target => [`link-to-${target}`, targets.includes(target)]),
+        ["sep-convert", media && (convertible || info.contexts.includes("image"))]
+    ];
+    await Promise.all(changes.map(([id, visible]) => browser.contextMenus.update(id, { visible }).catch(() => {})));
+    browser.contextMenus.refresh();
+});
 
 browser.contextMenus.onClicked.addListener(async (info, tab) => {
     const id = String(info.menuItemId);

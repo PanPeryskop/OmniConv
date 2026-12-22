@@ -784,5 +784,50 @@
   },
   "checkPageButton": {
     "message": "Szukaj wideo"
+  },
+  "errEmptyFile": {
+    "message": "Ten plik jest pusty."
+  },
+  "errTooLarge": {
+    "message": "Ten plik jest za duży."
+  },
+  "errPassword": {
+    "message": "Ten plik jest chroniony hasłem."
+  },
+  "errOfficeMissing": {
+    "message": "Do tego pliku potrzebny jest Microsoft Office albo LibreOffice na komputerze z OmniConv."
+  },
+  "errScan": {
+    "message": "To skan bez tekstu. Wybierz format z OCR."
+  },
+  "errNoImages": {
+    "message": "W tym pliku nie ma obrazów."
+  },
+  "errNoTables": {
+    "message": "W tym pliku nie ma tabel."
+  },
+  "errNoAudio": {
+    "message": "Ten plik nie ma dźwięku."
+  },
+  "errNoSpeech": {
+    "message": "W tym nagraniu nie słychać mowy."
+  },
+  "errSpeechModel": {
+    "message": "Najpierw pobierz model mowy. Zamień w OmniConv dowolne nagranie na tekst, a program sam o to zapyta."
+  },
+  "errAddress": {
+    "message": "OmniConv nie może pobrać pliku z tego adresu."
+  },
+  "errCompressFailed": {
+    "message": "Nie udało się zmniejszyć tego pliku."
+  },
+  "errConvertFailed": {
+    "message": "Nie udało się przekonwertować tego pliku."
+  },
+  "errUnsupported": {
+    "message": "Tego formatu nie da się przekonwertować."
+  },
+  "useLogin": {
+    "message": "Użyj mojego logowania"
   }
 }

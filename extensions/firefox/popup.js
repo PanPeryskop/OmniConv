@@ -207,6 +207,7 @@ async function loadInfo(force) {
     $("mediaMain").hidden = false;
     $("infoError").hidden = true;
     $("infoOpenApp").hidden = true;
+    $("infoLogin").hidden = true;
     $("playlistBox").hidden = true;
     $("durationBadge").hidden = true;
     $("platformBadge").hidden = true;
@@ -241,7 +242,7 @@ async function loadInfo(force) {
             $("mediaEmpty").hidden = false;
             return;
         }
-        if (!state.sp && !state.withCookies && OC.LOGIN_ERRORS.includes(e.category) && state.settings.browserCookies) {
+        if (!state.sp && !state.withCookies && OC.LOGIN_ERRORS.includes(e.category) && state.settings.browserCookies && await OC.hasLoginAccess()) {
             state.withCookies = true;
             return loadInfo(true);
         }
@@ -252,6 +253,7 @@ async function loadInfo(force) {
         $("mediaSub").textContent = hostOf(url);
         $("infoErrorText").textContent = state.sp && e.category === "auth" ? OC.t("errSharePointAuth") : OC.mediaErrorText(e.category, e.message);
         $("infoOpenApp").hidden = !state.sp;
+        $("infoLogin").hidden = !(OC.LOGIN_ERRORS.includes(e.category) && OC.isPrivateChannel(state.settings.serverUrl) && !await OC.hasLoginAccess());
         $("infoError").hidden = false;
     }
 }
@@ -723,6 +725,12 @@ function bind() {
         else UI.toast(state.problem.denied ? state.problem.message : OC.t("statusOffline"), "error");
     });
     $("infoRetry").addEventListener("click", () => loadInfo(true));
+    $("infoLogin").addEventListener("click", async () => {
+        if (!await OC.askLoginAccess()) return;
+        state.settings = await OC.saveSettings({ browserCookies: true });
+        state.withCookies = true;
+        loadInfo(true);
+    });
     $("checkPage").addEventListener("click", () => loadInfo(false));
     $("downloadBtn").addEventListener("click", startDownload);
     $("convertBtn").addEventListener("click", () => startConvert("convert"));

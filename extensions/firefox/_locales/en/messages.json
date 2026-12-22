@@ -784,5 +784,50 @@
   },
   "checkPageButton": {
     "message": "Find videos"
+  },
+  "errEmptyFile": {
+    "message": "This file is empty."
+  },
+  "errTooLarge": {
+    "message": "This file is too large."
+  },
+  "errPassword": {
+    "message": "This file is protected with a password."
+  },
+  "errOfficeMissing": {
+    "message": "This file needs Microsoft Office or LibreOffice on the computer running OmniConv."
+  },
+  "errScan": {
+    "message": "This is a scan without text. Pick a format with OCR."
+  },
+  "errNoImages": {
+    "message": "There are no images in this file."
+  },
+  "errNoTables": {
+    "message": "There are no tables in this file."
+  },
+  "errNoAudio": {
+    "message": "This file has no sound."
+  },
+  "errNoSpeech": {
+    "message": "No speech was found in this recording."
+  },
+  "errSpeechModel": {
+    "message": "Download the speech model first. Turn any recording into text in OmniConv and it will ask you."
+  },
+  "errAddress": {
+    "message": "OmniConv cannot download from this address."
+  },
+  "errCompressFailed": {
+    "message": "This file could not be compressed."
+  },
+  "errConvertFailed": {
+    "message": "This file could not be converted."
+  },
+  "errUnsupported": {
+    "message": "This format cannot be converted."
+  },
+  "useLogin": {
+    "message": "Use my login"
   }
 }

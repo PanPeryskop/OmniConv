@@ -19,6 +19,7 @@ function shim({ url, media }) {
             onChanged: nothing
         },
         commands: { getAll: async () => [{ name: 'open', description: 'Open', shortcut: 'Alt+O' }] },
+        permissions: { contains: async () => true, request: async () => true, remove: async () => true },
         cookies: { getAll: async () => [{ name: 'a', value: 'b', domain: '.example.com', path: '/', secure: true }] },
         tabs: { query: async () => [{ id: 1, url, title: 'Strona' }] },
         scripting: {

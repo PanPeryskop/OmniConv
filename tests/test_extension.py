@@ -15,10 +15,12 @@ HARNESS = """
 const fs = require('fs');
 const calls = [];
 let stored = {};
+let allowed = true;
 globalThis.browser = {
     runtime: { getURL: path => path },
     i18n: { getMessage: key => key, getUILanguage: () => 'en' },
     storage: { local: { get: async () => ({ settings: stored }), set: async () => {} }, managed: { get: async () => ({}) } },
+    permissions: { contains: async () => allowed },
     cookies: { getAll: async () => [{ name: 'a', value: 'b', domain: '.x.com', path: '/', secure: true }] }
 };
 globalThis.fetch = async (url, init) => {
@@ -33,6 +35,10 @@ const OC = new Function(fs.readFileSync(process.argv[1], 'utf8') + '; return OC;
         stored = { serverUrl, browserCookies: true };
         out.cookies[serverUrl] = !!(await OC.loginCookies('https://x.com/', null));
     }
+    allowed = false;
+    stored = { serverUrl: 'http://127.0.0.1:5000', browserCookies: true };
+    out.withoutConsent = await OC.loginCookies('https://x.com/', null);
+    out.failure = OC.codeError({ code: 'err_pdf_password', message: 'English' }).message;
     stored = { serverUrl: 'http://192.168.1.5:5000', accessCode: 'ABCD2345' };
     try { await OC.api('/api/jobs'); } catch (error) { out.error = { message: error.message, code: error.code }; }
     out.headers = calls[0].headers;
@@ -55,6 +61,15 @@ class ExtensionCodeTest(unittest.TestCase):
             'http://127.0.0.1:5000': True, 'http://localhost:5000': True, 'https://conv.example': True,
             'http://192.168.1.5:5000': False, 'http://127.0.0.1.evil.com': False,
         })
+
+    def test_cookies_need_a_separate_consent(self):
+        manifest = json.loads((FOLDER / 'manifest.json').read_text(encoding='utf-8'))
+        self.assertNotIn('cookies', manifest['permissions'])
+        self.assertIn('cookies', manifest['optional_permissions'])
+        self.assertIsNone(self.result['withoutConsent'])
+
+    def test_failed_conversion_is_explained_in_the_chosen_language(self):
+        self.assertEqual(self.result['failure'], 'errPassword')
 
     def test_access_code_is_sent_and_explained(self):
         self.assertEqual(self.result['headers']['X-OmniConv-Code'], 'ABCD2345')

@@ -64,7 +64,7 @@ const SOURCES = (() => {
         try {
             return (await OC.api("/api/youtube/captions", { method: "POST", json, timeout: 180000 })).data;
         } catch (e) {
-            if (!withLogin && OC.LOGIN_ERRORS.includes(e.category) && (await OC.getSettings()).browserCookies) return readCaptions(item, true);
+            if (!withLogin && OC.LOGIN_ERRORS.includes(e.category) && (await OC.getSettings()).browserCookies && await OC.hasLoginAccess()) return readCaptions(item, true);
             throw e.category ? new OC.ApiError(OC.mediaErrorText(e.category, e.message), { category: e.category, retryable: e.retryable }) : e;
         }
     }

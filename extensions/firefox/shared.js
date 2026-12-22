@@ -107,6 +107,38 @@ const OC = (() => {
         err_anki_empty: "errNoText",
         err_anki_format: "errCardsFormat",
         err_anki_damaged: "errDamaged",
+        err_pdf_damaged: "errDamaged",
+        err_office_damaged: "errDamaged",
+        err_office_unsafe: "errDamaged",
+        err_file_empty: "errEmptyFile",
+        err_document_empty: "errEmptyFile",
+        err_archive_empty: "errEmptyFile",
+        err_document_too_large: "errTooLarge",
+        err_too_large: "errTooLarge",
+        err_pdf_password: "errPassword",
+        err_office_password: "errPassword",
+        err_book_locked: "errPassword",
+        err_office_missing: "errOfficeMissing",
+        err_office_timeout: "errTimeout",
+        err_pdf_no_text: "errScan",
+        err_pdf_no_images: "errNoImages",
+        err_pdf_no_tables: "errNoTables",
+        err_ocr_no_text: "errOcrEmpty",
+        err_ocr_llm_offline: "errModelOffline",
+        err_ocr_llm_model_missing: "errModelMissing",
+        err_no_audio: "errNoAudio",
+        err_speech_no_audio: "errNoAudio",
+        err_speech_none: "errNoSpeech",
+        err_speech_model_missing: "errSpeechModel",
+        err_url_forbidden: "errAddress",
+        err_url_host: "errAddress",
+        err_url_failed: "errFetchSource",
+        err_compress_failed: "errCompressFailed",
+        err_conversion_failed: "errConvertFailed",
+        unsupported_format: "errUnsupported",
+        err_file_missing: "errJobLost",
+        err_job_gone: "errJobLost",
+        err_generic: "errUnknown",
         err_chat_failed: "errChatFailed",
         err_ocr_failed: "errOcrFailed"
     };
@@ -327,9 +359,14 @@ const OC = (() => {
         return cookies.filter(c => c.name && !/[\t\r\n]/.test(c.name + c.value)).map(cookieLine).join("\n");
     }
 
+    const LOGIN_ACCESS = { permissions: ["cookies"] };
+    const hasLoginAccess = () => browser.permissions.contains(LOGIN_ACCESS);
+    const askLoginAccess = () => browser.permissions.request(LOGIN_ACCESS);
+    const dropLoginAccess = () => browser.permissions.remove(LOGIN_ACCESS);
+
     async function loginCookies(url, storeId) {
         const settings = await getSettings();
-        if (!settings.browserCookies || !isPrivateChannel(settings.serverUrl)) return null;
+        if (!settings.browserCookies || !isPrivateChannel(settings.serverUrl) || !await hasLoginAccess()) return null;
         try {
             return (await cookieText(url, storeId)) || null;
         } catch {
@@ -490,7 +527,7 @@ const OC = (() => {
 
     return {
         DEFAULTS, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, CARD_EXT, isRecording, isReadable, targetsFor, COMPRESS_LEVELS, PAGE_TARGETS, APP_PAGES, codeError, isMediaSite,
-        ACTIVE_STATES, LOGIN_ERRORS, NO_MEDIA_ERRORS, mediaErrorText, loginCookies, accessHeaders, isPrivateChannel, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
+        ACTIVE_STATES, LOGIN_ERRORS, NO_MEDIA_ERRORS, mediaErrorText, loginCookies, hasLoginAccess, askLoginAccess, dropLoginAccess, accessHeaders, isPrivateChannel, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
         presetFormat, serverFormatLabel, labelHeight, youtubeParts, singleVideoUrl, isSharePoint, isWebUrl,
         filenameFromUrl, extOf, fileTypeForUrl, sanitizeFilename, sanitizeFolder, filenameFor,
         targetLabel, formatNumber, formatBytes, formatDuration, uid, isActive, cacheGet, cacheSet

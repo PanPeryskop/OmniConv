@@ -62,7 +62,7 @@ async function init() {
     $("saveAs").checked = s.saveAs;
     $("smartRename").checked = s.smartRename;
     $("notifications").checked = s.notifications;
-    $("browserCookies").checked = s.browserCookies;
+    $("browserCookies").checked = s.browserCookies && await OC.hasLoginAccess();
     $("ocrLang").value = s.ocrLang;
     $("theme").value = s.theme;
     $("language").value = s.language;
@@ -95,9 +95,15 @@ async function init() {
         e.target.value = value;
         save({ subfolder: value });
     });
-    for (const id of ["saveAs", "smartRename", "notifications", "browserCookies"]) {
+    for (const id of ["saveAs", "smartRename", "notifications"]) {
         $(id).addEventListener("change", e => save({ [id]: e.target.checked }));
     }
+    $("browserCookies").addEventListener("change", async e => {
+        const wanted = e.target.checked;
+        const granted = wanted ? await OC.askLoginAccess() : !await OC.dropLoginAccess();
+        e.target.checked = wanted && granted;
+        save({ browserCookies: wanted && granted });
+    });
     $("ocrLang").addEventListener("change", e => save({ ocrLang: e.target.value }));
     $("clearHistory").addEventListener("click", async () => {
         await browser.runtime.sendMessage({ type: "clear-finished" });
