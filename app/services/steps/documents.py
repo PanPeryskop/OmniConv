@@ -200,7 +200,7 @@ register(
         'format': choice('mp3', 'm4b'),
     }, needs=lambda _options: ('voice',), gives=lambda _extension, options: options['format']),
     Step('compress', 'file', tuple(INPUTS['pdf'] + INPUTS['image'] + INPUTS['video'] + INPUTS['audio']), compress, 'Makes a file smaller.', {'level': choice('balanced', 'strong')}, gives=compressed_type),
-    Step('convert', 'file', CONVERTIBLE, convert, 'Changes the file format.', {'format': choice(*FORMATS, kind='format', default='pdf')},
+    Step('convert', 'file', CONVERTIBLE, convert, 'Changes the file format (Word is docx, Excel is xlsx).', {'format': choice(*FORMATS, kind='format', default='pdf')},
          gives=lambda extension, options: extension if extension == options['format'] else ('zip' if options['format'] == 'images' else options['format']) if options['format'] in outputs_for(f'x.{extension}') else None),
     Step('merge', 'file', ('pdf',), merge, 'Joins several PDF files into one.', together=True, gives=same_or('pdf')),
     Step('convert_fully', 'file', CONVERTIBLE, convert_fully, '', {'format': {'type': 'choice', 'values': list(dict.fromkeys(name for names in OUTPUTS.values() for name in names)), 'default': 'pdf'}, 'settings': {'type': 'settings'}},

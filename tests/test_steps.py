@@ -165,8 +165,8 @@ class RecipeTest(StepsCase):
         self.assertEqual(self.call('delete', f'/api/recipes/{made["id"]}')['recipes'], [])
 
     def test_a_wish_becomes_steps_and_a_wrong_plan_is_corrected(self):
-        def reply(*steps, possible=True, missing=''):
-            return json.dumps({'possible': possible, 'missing': missing, 'steps': [{'id': name, 'options': [{'name': key, 'value': value} for key, value in options.items()]} for name, options in steps]})
+        def reply(*steps, missing=''):
+            return json.dumps({'not_covered': missing, 'steps': [{'id': name, 'options': [{'name': key, 'value': value} for key, value in options.items()]} for name, options in steps]})
         file_id = self.upload('a.png', png_bytes('a'))
         with FakeModel([reply(('listen', {})), reply(('scan', {'join': 'false', 'look': 'bw'}), ('listen', {'voice': 'man'}))]) as model:
             job = self.call('post', '/api/steps/plan', wish='Zeskanuj i przeczytaj na głos', file_ids=[file_id])

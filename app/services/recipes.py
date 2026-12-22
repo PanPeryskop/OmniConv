@@ -60,14 +60,16 @@ def ready_recipes():
     return [{'id': name, 'steps': engine.checked_steps(steps)} for name, steps in READY.items()]
 
 
+PLANNED = [step for step in engine.STEPS.values() if not step.hidden]
+OPTION_NAMES = sorted({name for step in PLANNED for name in step.options})
 PLAN_SCHEMA, PLAN_FORMAT = schema('plan', {
-    'possible': {'type': 'boolean'}, 'missing': {'type': 'string'},
     'steps': {'type': 'array', 'items': {
         'type': 'object', 'additionalProperties': False, 'required': ['id', 'options'],
-        'properties': {'id': {'type': 'string'}, 'options': {'type': 'array', 'items': {
-            'type': 'object', 'additionalProperties': False, 'required': ['name', 'value'], 'properties': {'name': {'type': 'string'}, 'value': {'type': 'string'}},
+        'properties': {'id': {'enum': [step.id for step in PLANNED]}, 'options': {'type': 'array', 'items': {
+            'type': 'object', 'additionalProperties': False, 'required': ['name', 'value'], 'properties': {'name': {'enum': OPTION_NAMES}, 'value': {'type': 'string'}},
         }}},
     }},
+    'not_covered': {'type': 'string'},
 })
 PLAN_PROMPT = (
     'You plan work of a file program. <wish> says in plain words what the user wants, <files> lists the types of their files and <tools> the only '
@@ -75,16 +77,15 @@ PLAN_PROMPT = (
     'user asks and nothing more. Every tool gets the files made by the one before it, so its input types must match. A tool marked "side" adds a '
     'result and passes its input on unchanged, so several of them can follow one another. Set only the options that the wish mentions or needs, with values '
     'copied from the lists; for true/false options write "true" or "false". '
-    '"possible": false when the tools cannot do it or something the user wants is not covered; then "missing" says what in one short sentence in the '
-    'language of the wish, and "steps" holds what can still be done. Otherwise "missing" is empty. Reply only with JSON.'
+    'First write "steps". Then "not_covered": empty when the steps do everything the wish asks for; otherwise one short sentence in the language of the '
+    'wish that says which wanted action no tool can do. The user already has the files and adds them later, so never mention files, formats or details that were not '
+    'given: choose sensible ones. "steps" is empty only when no tool does any part of the wish. Reply only with JSON.'
 )
 
 
 def tool_lines():
     lines = []
-    for step in engine.STEPS.values():
-        if step.hidden:
-            continue
+    for step in PLANNED:
         options = '; '.join(f'{name}: {"true/false" if rule["type"] == "switch" else "text" if rule["type"] == "text" else "/".join(rule["values"])}' for name, rule in step.options.items())
         lines.append(f'- {step.id}{" (side)" if step.aside else ""}: {step.about} Input: {", ".join(step.accepts)}.{f" Options: {options}." if options else ""}')
     return '\n'.join(lines)
@@ -98,19 +99,18 @@ def option_values(step_id, given):
 class Planner(DocumentChat):
     def plan(self, wish, extensions):
         wish = TAG_RE.sub('', wish).strip()[:MAX_WISH]
-        files = ', '.join(sorted(set(extensions))) or 'unknown, not chosen yet'
+        files = ', '.join(sorted(set(extensions))) or 'one file of the type that the wish is about (pdf, docx, jpg, mp3 or mp4)'
         trouble = ''
         for _attempt in range(2):
             user = f'<tools>\n{tool_lines()}\n</tools>\n\n<files>\n{files}\n</files>\n\n<wish>\n{wish}\n</wish>{trouble}'
             data = self.reply(PLAN_FORMAT, PLAN_SCHEMA, PLAN_PROMPT, user, 900)
-            steps = [{'id': step['id'], 'options': option_values(step['id'], step['options'])} for step in data['steps'] if step['id'] in engine.STEPS and not engine.STEPS[step['id']].hidden]
+            steps = [{'id': step['id'], 'options': option_values(step['id'], step['options'])} for step in data['steps']]
             if not steps:
                 break
             checked = engine.checked_steps(steps[:12])
             try:
-                if extensions:
-                    engine.expected_types(checked, extensions)
-                return {'steps': checked, 'possible': data['possible'], 'missing': data['missing'].strip()[:300]}
+                engine.expected_types(checked, extensions or engine.STEPS[checked[0]['id']].accepts)
+                return {'steps': checked, 'possible': not data['not_covered'].strip(), 'missing': data['not_covered'].strip()[:300]}
             except CodedError as error:
                 trouble = f'\n\nThe last plan was wrong: step {error.details["number"]} ({error.details["step"]}) got files of type {error.details["files"]}, which it cannot use. Make a correct plan.'
-        raise CodedError('err_plan_failed', 'No plan could be made from this wish', missing=data['missing'].strip()[:300])
+        raise CodedError('err_plan_failed', 'No plan could be made from this wish', missing=data['not_covered'].strip()[:300])

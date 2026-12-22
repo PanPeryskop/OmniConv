@@ -208,7 +208,7 @@ class SourceTest(AppCase):
         self.assertEqual(error['details'], {'name': 'table.xlsx', 'format': 'XLSX'})
         for name in ('broken.pdf', 'broken.png'):
             self.assertError(self.upload(name, b'not really a file'), 'err_anki_damaged')
-        self.assertError(self.upload('locked.pdf', pdf_bytes([FACTS[0]], 'secret')), 'err_pdf_password')
+        self.assertError(self.upload('locked.pdf', pdf_bytes([FACTS[0]], 'secret')), 'err_pdf_password', 423)
         leftovers = [path for path in (self.folder / 'uploads').iterdir() if path.read_bytes() == b'not really a file']
         self.assertEqual(leftovers, [])
 

@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 const { answerDialogs, startApp, startFakeLm, check } = require('./helpers');
 
 const SHOTS = process.env.E2E_SHOTS;
-const PLAN = JSON.stringify({ possible: true, missing: '', steps: [{ id: 'scan', options: [{ name: 'look', value: 'gray' }, { name: 'ocr', value: 'false' }] }, { id: 'compress', options: [] }] });
+const PLAN = JSON.stringify({ not_covered: '', steps: [{ id: 'scan', options: [{ name: 'look', value: 'gray' }, { name: 'ocr', value: 'false' }] }, { id: 'compress', options: [] }] });
 
 async function picture(page, text) {
     return Buffer.from(await page.evaluate(label => {
