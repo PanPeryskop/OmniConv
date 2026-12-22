@@ -59,3 +59,11 @@ function focusNext(element) {
     const current = document.activeElement;
     if (!current || current === document.body || !current.offsetParent || current.disabled) element.focus();
 }
+
+function showCurrentTab() {
+    const tab = document.querySelector('.sub-nav .active');
+    if (tab) tab.parentElement.scrollLeft = tab.offsetLeft - tab.parentElement.offsetLeft - (tab.parentElement.clientWidth - tab.offsetWidth) / 2;
+}
+
+showCurrentTab();
+document.addEventListener('languagechange', showCurrentTab);

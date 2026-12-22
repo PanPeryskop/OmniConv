@@ -14,7 +14,7 @@
 </section>
 
 <section class="converter-area anki-area" id="toolsArea" data-formats="{{ formats|join(',') }}">
-    {% set drop, own_job = 'steps_drop_document', True %}
+    {% set drop, own_job = 'steps_drop_files', True %}
     {% include 'partials/steps_run.html' %}
     <template id="tableForm">
         <div class="field table-columns">
