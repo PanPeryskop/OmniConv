@@ -1,7 +1,13 @@
 import csv
 import hashlib
+import itertools
+import json
 import re
+import sqlite3
 import tempfile
+import time
+import zipfile
+from contextlib import closing
 from pathlib import Path
 
 from .anki_prompts import CARD_TYPES
@@ -213,7 +219,19 @@ def write_package(path, title, cards, language, by_chapter, folder):
         ))
     package = genanki.Package(list(decks.values()))
     package.media_files = sorted(set(media))
-    package.write_to_file(path)
+    save_package(package, path, folder)
+
+
+def save_package(package, path, folder):
+    collection, started = Path(folder, 'collection.anki2'), time.time()
+    with closing(sqlite3.connect(collection)) as db, db:
+        package.write_to_db(db.cursor(), started, itertools.count(int(started * 1000)))
+    names = {str(number): file for number, file in enumerate(package.media_files)}
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.write(collection, 'collection.anki2')
+        archive.writestr('media', json.dumps({number: Path(file).name for number, file in names.items()}))
+        for number, file in names.items():
+            archive.write(file, number)
 
 
 def write_csv(path, title, cards, language='en', by_chapter=False):

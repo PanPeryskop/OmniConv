@@ -612,6 +612,13 @@ class ExportTest(AppCase):
     def export(self, cards, **extra):
         return self.client.post('/api/anki/export', json={'cards': cards, 'deck_name': 'Biologia: część 1', 'ui_language': 'pl', **extra})
 
+    def test_deck_leaves_no_copy_in_the_temporary_folder(self):
+        before = set(os.listdir(tempfile.gettempdir()))
+        package = self.download(self.export([{'type': 'basic', 'front': 'Pytanie', 'back': 'Odpowiedź', 'source': self.SOURCE}]))
+        self.assertEqual(set(os.listdir(tempfile.gettempdir())) - before, set())
+        with zipfile.ZipFile(io.BytesIO(package)) as archive:
+            self.assertEqual(sorted(archive.namelist()), ['collection.anki2', 'media'])
+
     def download(self, response):
         self.assertEqual(response.status_code, 200, response.get_json())
         with self.client.get(response.get_json()['data']['download_url']) as result:
