@@ -6,6 +6,7 @@
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/anki.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/study.css') }}">
 <section class="hero-section chat-hero" id="chatHero">
     <h1 class="hero-heading" data-i18n="chat_hero_title">Library</h1>
     <p class="hero-description" data-i18n="chat_hero_desc">Answers come only from your files, with the place they were found in.</p>
@@ -29,6 +30,8 @@
         <div class="library-tabs" id="libraryTabs" role="tablist">
             <button type="button" role="tab" data-tab="talk" aria-controls="talkPanel" data-i18n="library_tab_talk">Questions</button>
             <button type="button" role="tab" data-tab="note" aria-controls="notePanel" data-i18n="library_tab_notes">Note</button>
+            <button type="button" role="tab" data-tab="study" aria-controls="studyPanel" data-i18n="library_tab_study">Test yourself</button>
+            <button type="button" role="tab" data-tab="map" aria-controls="mapPanel" data-i18n="library_tab_map">Map</button>
         </div>
     </div>
 
@@ -78,6 +81,80 @@
         <div class="chat-suggestions hidden" id="chatSuggestions" role="group" aria-label="Example questions" data-i18n-aria="chat_examples"></div>
     </div>
 
+    <div class="hidden" id="studyPanel" role="tabpanel">
+        <div class="study-sheets" id="studySheets" role="group" aria-label="Test yourself" data-i18n-aria="library_tab_study">
+            <button type="button" data-sheet="exam" data-i18n="study_exam">Practice test</button>
+            <button type="button" data-sheet="explain" data-i18n="study_explain">Explain it yourself</button>
+            <button type="button" data-sheet="past" data-i18n="study_past">Past tests</button>
+        </div>
+
+        <div class="study-setup" id="examSetup">
+            <p class="option-hint" data-i18n="exam_hint">The questions come only from your files. After checking you see the result of every topic.</p>
+            <fieldset class="hidden" id="examFiles">
+                <legend class="field-label" data-i18n="exam_files">What the test covers</legend>
+                <div id="examFileList"></div>
+            </fieldset>
+            <div class="study-fields">
+                <label class="field"><span class="field-label" data-i18n="exam_count">Questions</span>
+                    <select class="select-input" id="examCount"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>30</option></select>
+                </label>
+                <label class="field"><span class="field-label" data-i18n="exam_style">Kind of questions</span>
+                    <select class="select-input" id="examStyle">
+                        <option value="mixed" data-i18n="exam_style_mixed">Choice and open</option>
+                        <option value="choice" data-i18n="exam_style_choice">Only choice</option>
+                        <option value="open" data-i18n="exam_style_open">Only open</option>
+                    </select>
+                </label>
+            </div>
+            <label class="check-row hidden" id="examLikeRow"><input type="checkbox" id="examLike" checked><span data-i18n="exam_like_past">Ask in the style of the past tests</span></label>
+            <button type="button" class="btn btn-primary" id="examStart" data-i18n="exam_start">Make a test</button>
+        </div>
+
+        <div class="study-setup hidden" id="explainSetup">
+            <p class="option-hint" data-i18n="explain_hint">Write from memory what you know. You will see what was missing and what was wrong, with the place in the lecture.</p>
+            <label class="field"><span class="field-label" data-i18n="explain_topic">Topic</span>
+                <input type="text" class="text-input" id="explainTopic" maxlength="200" data-i18n="explain_topic_example" placeholder="For example: decision trees">
+            </label>
+            <label class="field"><span class="field-label" data-i18n="explain_text">In your own words</span>
+                <textarea class="text-input" id="explainText" rows="7" maxlength="12000"></textarea>
+            </label>
+            <button type="button" class="btn btn-primary" id="explainStart" data-i18n="explain_start">Compare with the lecture</button>
+        </div>
+
+        <div class="study-setup hidden" id="pastSetup">
+            <p class="option-hint" data-i18n="past_hint">Add old tests or lists of questions, also as photos. You will see which topics come back most often and where they are in your lectures.</p>
+            <button type="button" class="btn btn-primary" id="pastAdd" data-i18n="past_add">Add past tests</button>
+            <input type="file" class="file-picker hidden" id="pastInput" multiple accept="{% for format in formats if format not in media %}.{{ format }}{{ ',' if not loop.last }}{% endfor %}" aria-label="Add past tests" data-i18n-aria="past_add">
+            <p class="chat-state hidden" id="pastState" aria-live="polite"></p>
+        </div>
+
+        <div class="study-progress hidden" id="studyProgress" aria-live="polite">
+            <p class="chat-state" data-study-state></p>
+            <div class="progress-track large"><div class="progress-bar" data-study-fill></div></div>
+            <p class="option-hint" data-i18n="study_background">You can close this page. The result will be waiting here.</p>
+            <button type="button" class="btn btn-ghost btn-small" data-study-stop data-i18n="cancel">Cancel</button>
+        </div>
+        <div class="chat-suggestions hidden" id="studyList"></div>
+        <article class="study hidden" id="studyBody"></article>
+    </div>
+
+    <div class="hidden" id="mapPanel" role="tabpanel">
+        <div class="study-setup" id="mapSetup">
+            <p class="option-hint" id="mapHint" data-i18n="map_hint">See the concepts of the whole collection and how they are connected. Click one to open its place in the file or recording.</p>
+            <button type="button" class="btn btn-primary" id="mapDraw" data-i18n="map_draw">Draw the map</button>
+        </div>
+        <div class="study-progress hidden" id="mapProgress" aria-live="polite">
+            <p class="chat-state" data-study-state></p>
+            <div class="progress-track large"><div class="progress-bar" data-study-fill></div></div>
+            <p class="option-hint" data-i18n="study_background">You can close this page. The result will be waiting here.</p>
+            <button type="button" class="btn btn-ghost btn-small" data-study-stop data-i18n="cancel">Cancel</button>
+        </div>
+        <div class="map-view hidden" id="mapView">
+            <div class="map-canvas" id="mapCanvas"></div>
+            <div class="map-concept" id="mapConcept" aria-live="polite"></div>
+        </div>
+    </div>
+
     <form class="chat-composer hidden" id="chatForm">
         <textarea class="text-input" id="chatQuestion" rows="1" maxlength="{{ max_question }}" data-i18n="chat_placeholder" placeholder="Ask about your document" aria-label="Your question" data-i18n-aria="chat_question"></textarea>
         <button type="submit" class="btn btn-primary" id="chatSend" aria-label="Ask" data-i18n-aria="chat_send">
@@ -95,5 +172,8 @@
 <script src="{{ url_for('static', filename='js/chat-strings.js') }}"></script>
 <script src="{{ url_for('static', filename='js/anki-math.js') }}"></script>
 <script src="{{ url_for('static', filename='js/anki-pages.js') }}"></script>
+<script src="{{ url_for('static', filename='js/study-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/study-map.js') }}"></script>
+<script src="{{ url_for('static', filename='js/study.js') }}"></script>
 <script src="{{ url_for('static', filename='js/chat.js') }}"></script>
 {% endblock %}

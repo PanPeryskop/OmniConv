@@ -8,6 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const EXAMPLES = ['chat_example_summary', 'chat_example_terms', 'chat_example_numbers'];
     const FILE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/></svg>';
     const AUDIO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v4"/></svg>';
+    const TABS = ['talk', 'note', 'study', 'map'];
     const NOTE_FORMATS = ['docx', 'pdf', 'md'];
     const REMOVE_ICON = '<svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>';
 
@@ -166,7 +167,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         i18n.set(els.tabs.querySelector('[data-tab="note"]'), state.notes.length ? 'library_tab_notes_count' : 'library_tab_notes', { count: state.notes.length });
         els.talkPanel.classList.toggle('hidden', !opened || !talking);
-        els.notePanel.classList.toggle('hidden', !opened || talking);
+        els.notePanel.classList.toggle('hidden', !opened || state.tab !== 'note');
+        if (opened) study.refresh();
         renderTalks();
         const typing = opened && loaded && talking;
         if (typing === els.form.classList.contains('hidden')) {
@@ -209,7 +211,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }).join('');
     }
 
-    const canWrite = () => !state.noteJob && !uploading && !reading.size && state.sources.length > 0 && state.sources.every(hasText);
+    const canWork = () => !uploading && !reading.size && state.sources.length > 0 && state.sources.every(hasText);
+    const canWrite = () => !state.noteJob && canWork();
 
     function renderNotes() {
         $('noteCreate').classList.toggle('hidden', Boolean(state.noteJob));
@@ -344,6 +347,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function useLibrary(data) {
         Object.assign(state, { library: data.id, title: data.title, sources: data.files, talks: data.talks, notes: data.notes });
+        study.use(data);
     }
 
     async function addSource(source) {
@@ -616,6 +620,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function selectTab(tab) {
         state.tab = tab;
         renderControls();
+        study.show(tab);
         save();
         if (tab === 'note' && !state.note && state.notes.length) openNote(state.notes[0].id);
     }
@@ -623,6 +628,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function goHome() {
         visit++;
         Object.assign(state, blank());
+        study.leave();
         setDraft('');
         hideAlert();
         renderSources();
@@ -646,6 +652,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (here !== visit) return;
         Object.assign(state, blank(), { tab, noteJob });
         useLibrary(data);
+        study.show(tab);
         setDraft(draft);
         renderSources();
         renderThread();
@@ -703,7 +710,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const remove = e.target.closest('[data-remove]');
         const unread = e.target.closest('[data-read]');
         if (unread) return read(unread.dataset.read);
-        if (remove && !state.job && !state.noteJob) removeSource(remove.dataset.remove);
+        if (remove && !state.job && !state.noteJob && !study.busy()) removeSource(remove.dataset.remove);
     });
     els.clear.addEventListener('click', startTalk);
     els.talkPick.addEventListener('change', () => (els.talkPick.value ? openTalk(els.talkPick.value) : startTalk()));
@@ -790,6 +797,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderSources();
         renderThread();
         renderNote();
+        study.languageChanged();
         if (!state.library) renderLibrary();
         if (alertShown) els.alertText.textContent = errorText(alertShown);
     });
@@ -814,7 +822,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const query = new URLSearchParams(location.search);
         const handoffs = query.get('job') ? [{ job_id: query.get('job') }] : (query.get('file') || '').split(',').filter(Boolean).map(id => ({ file_id: id }));
         const library = query.get('library');
-        const opened = { tab: query.get('tab') === 'note' ? 'note' : 'talk', note: query.get('note') || undefined, talk: query.get('talk') || undefined };
+        const opened = { tab: TABS.includes(query.get('tab')) ? query.get('tab') : 'talk', note: query.get('note') || undefined, talk: query.get('talk') || undefined };
         if (location.search) history.replaceState(null, '', location.pathname);
         if (handoffs.length) return openHandoff(handoffs);
         if (library) {
@@ -826,6 +834,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (saved.library) return openLibrary(saved.library, saved);
         goHome();
     }
+
+    const study = LibraryStudy({
+        api, follow, cancelJob, showAlert, hideAlert, placesHtml, placeOf, inline, button, dateText, libraryUrl,
+        ready: canWork, sources: () => state.sources
+    });
 
     OmniSpeech.search.status().then(({ ready }) => {
         canSearchBetter = !ready;

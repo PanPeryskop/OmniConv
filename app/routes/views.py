@@ -132,9 +132,9 @@ def table():
 
 @views_bp.route('/chat')
 def chat():
-    from ..services.anki_source import IMAGE_FORMATS, SUPPORTED_FORMATS
+    from ..services.anki_source import MEDIA_FORMATS, SUPPORTED_FORMATS
     from ..services.doc_chat import MAX_QUESTION
-    return render_template('chat.html', formats=SUPPORTED_FORMATS, image_formats=IMAGE_FORMATS, max_question=MAX_QUESTION)
+    return render_template('chat.html', formats=SUPPORTED_FORMATS, media=MEDIA_FORMATS, max_question=MAX_QUESTION)
 
 
 @views_bp.route('/anki')
