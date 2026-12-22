@@ -12,7 +12,6 @@ from unittest import mock
 
 from PIL import Image, UnidentifiedImageError
 
-from app.routes import api_common
 from app.services import ffmpeg, office, office_text
 from app.services.compressor import ImageCompressor, PdfCompressor
 from app.services.document import DocumentConverter
@@ -256,12 +255,6 @@ class RequestsTest(AppCase):
         self.assertEqual(self.client.post('/api/library', json={'file_ids': [{}, [], 5, None]}).status_code, 200)
         self.assertEqual(self.client.post('/api/library', json={'file_ids': ['missing']}).status_code // 100, 4)
         self.assertEqual(len(self.client.get('/api/library').get_json()['data']['items']), before + 1)
-
-    def test_only_files_directly_in_the_folder_count_as_inside(self):
-        from app.routes.api_convert import inside
-        self.assertTrue(inside('C:/a/outputs/x.txt', 'C:/a/outputs'))
-        self.assertFalse(inside('C:/a/outputs-other/x.txt', 'C:/a/outputs'))
-        self.assertTrue(callable(api_common.start_job))
 
 
 if __name__ == '__main__':

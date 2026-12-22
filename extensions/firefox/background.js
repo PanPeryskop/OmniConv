@@ -570,7 +570,7 @@ const completeJob = keepAwake(async (id, serverFilename, extra = {}) => {
     const folder = OC.sanitizeFolder(settings.subfolder);
     const base = OC.normalizeServer(settings.serverUrl);
     const route = job.provider === "sharepoint" ? "sharepoint" : "youtube";
-    const path = job.kind === "media" ? `/api/${route}/download-file/${job.serverJobId}` : `/api/download/${job.serverJobId}`;
+    const path = job.kind === "media" ? `/api/${route}/download-file/${job.serverJobId}` : `/api/jobs/${job.serverJobId}/download`;
     const patch = { filename: safe, statusText: OC.t("stSaving") };
     if (job.titleIsUrl) {
         patch.title = safe.replace(/\.[^.]+$/, "");

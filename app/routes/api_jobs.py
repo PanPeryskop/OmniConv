@@ -86,6 +86,7 @@ def download_jobs_zip():
     return response
 
 
+@jobs_bp.route('/download/<job_id>', methods=['GET'])
 @jobs_bp.route('/jobs/<job_id>/download', methods=['GET'])
 def download_job(job_id):
     job = registry.get(job_id, client_id())

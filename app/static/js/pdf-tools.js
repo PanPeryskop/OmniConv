@@ -902,7 +902,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function showResult(tool, data, run) {
         els.resultName.textContent = data.filename;
-        els.resultDownload.href = `/api/download/${state.jobId}`;
+        els.resultDownload.href = `/api/jobs/${state.jobId}/download`;
         els.resultSaving.classList.add('hidden');
         if (data.input_size && data.output_size) {
             i18n.set(els.resultSize, 'pdf_result_size', { before: formatSize(data.input_size), after: formatSize(data.output_size) });

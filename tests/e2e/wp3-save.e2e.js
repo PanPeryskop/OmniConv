@@ -33,7 +33,7 @@ const { startApp, openEditor, check } = require('./helpers');
         check(status.status === 'completed', `save job completes (${status.status})`);
         check(status.seen[status.seen.length - 1] === 100, 'save job reaches 100 %');
         const left = await page.evaluate(async id => {
-            const file = await fetch(`/api/download/${id}`).then(res => res.blob());
+            const file = await fetch(`/api/jobs/${id}/download`).then(res => res.blob());
             const form = new FormData();
             form.append('file', file, 'saved.pdf');
             const uploaded = await fetch('/api/upload', { method: 'POST', body: form }).then(res => res.json());

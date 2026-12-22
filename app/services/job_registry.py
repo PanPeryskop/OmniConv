@@ -177,14 +177,6 @@ class JobRegistry:
         )
         return rows[0] if rows else None
 
-    def find_by_output_name(self, owner, name):
-        rows = self._read(
-            "SELECT * FROM jobs WHERE owner = ? AND output_name = ? AND status = 'completed' "
-            "AND (expires_at IS NULL OR expires_at > ?) ORDER BY created_at DESC LIMIT 1",
-            (owner, name, time.time()),
-        )
-        return rows[0] if rows else None
-
     def _remove_file(self, path):
         if not path or not os.path.isfile(path):
             return

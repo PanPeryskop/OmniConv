@@ -5,7 +5,6 @@ from flask import Blueprint, request, send_file, current_app
 from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, file_expiry, register_result_file, register_upload, json_body, output_name, unique_output_base
 from ..utils.file_handler import clean_filename, get_file_extension, get_file_type, save_uploaded_file, generate_file_id, download_file_from_url, DownloadStopped
 from ..utils.requested import link_downloads
-from ..utils.doc_cache import previews
 from ..utils.exceptions import ConversionError, UnsupportedFormatError, public_message
 from ..utils.remote import check_free_space
 from ..services.formats import canonical, split_target
@@ -358,81 +357,3 @@ def get_status(job_id):
         response_data['error'] = job.get('error', 'Unknown error')
 
     return api_response(data=response_data)
-
-@convert_bp.route('/download/<job_id>', methods=['GET'])
-def download_file(job_id):
-    job = conversion_jobs.owned(job_id)
-    if not job:
-        record = registry.get(job_id, client_id())
-        if not record:
-            return api_response(error={'type': 'NotFoundError', 'code': 'err_job_gone', 'message': 'Job not found'}, success=False), 404
-        job = record
-    kind = job.get('kind') or ('convert' if 'output_format' in job else '')
-
-    if job['status'] != 'completed':
-        return api_response(error={'type': 'NotReadyError', 'message': 'Conversion not complete'}, success=False), 400
-
-    output_path = job.get('output_path') or ''
-
-    if not os.path.exists(output_path):
-        return api_response(error={'type': 'FileNotFoundError', 'message': 'Output file not found'}, success=False), 404
-
-    return send_file(output_path, as_attachment=True, download_name=output_name(output_path, kind, job.get('original_filename') or job.get('title')))
-
-def inside(path, folder):
-    return os.path.dirname(os.path.realpath(path)) == os.path.realpath(folder)
-
-@convert_bp.route('/download-archive/<filename>', methods=['GET'])
-def download_archive_file(filename):
-    if os.path.basename(filename) != filename:
-        return api_response(error={'type': 'InvalidFilenameError', 'message': 'Invalid filename'}, success=False), 400
-    if not registry.find_by_output_name(client_id(), filename):
-        return api_response(error={'type': 'FileNotFoundError', 'message': 'File not found in archive'}, success=False), 404
-
-    output_folder = current_app.config['OUTPUT_FOLDER']
-    file_path = os.path.join(output_folder, filename)
-
-    if not os.path.exists(file_path):
-        return api_response(error={'type': 'FileNotFoundError', 'message': 'File not found in archive'}, success=False), 404
-
-    if not inside(file_path, output_folder):
-        return api_response(error={'type': 'SecurityError', 'message': 'Access denied'}, success=False), 403
-
-    return send_file(file_path, as_attachment=True, download_name=filename)
-
-@convert_bp.route('/delete-archive/<filename>', methods=['DELETE'])
-def delete_archive_file(filename):
-    if os.path.basename(filename) != filename:
-        return api_response(error={'type': 'InvalidFilenameError', 'message': 'Invalid filename'}, success=False), 400
-    if not registry.find_by_output_name(client_id(), filename):
-        return api_response(error={'type': 'FileNotFoundError', 'message': 'File not found in archive'}, success=False), 404
-
-    output_folder = current_app.config['OUTPUT_FOLDER']
-    upload_folder = current_app.config['UPLOAD_FOLDER']
-
-    deleted_files = []
-
-    output_path = os.path.join(output_folder, filename)
-    if os.path.exists(output_path) and inside(output_path, output_folder):
-        try:
-            previews.release(output_path)
-            os.remove(output_path)
-            deleted_files.append('output')
-        except OSError as error:
-            logger.warning('Result file could not be removed: %s', error)
-
-    input_paths = {
-        job.get('input_path') for job in list(conversion_jobs.values())
-        if job.get('output_path') and os.path.basename(job['output_path']) == filename
-    }
-
-    for upload_path in filter(None, input_paths):
-        if inside(upload_path, upload_folder) and os.path.exists(upload_path):
-            try:
-                previews.release(upload_path)
-                os.remove(upload_path)
-                deleted_files.append('upload')
-            except OSError as error:
-                logger.warning('Uploaded file could not be removed: %s', error)
-
-    return api_response(data={'deleted': deleted_files, 'filename': filename})
