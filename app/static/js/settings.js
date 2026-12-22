@@ -260,6 +260,7 @@
     });
     i18n.set($('lmStatus'), 'settings_lm_checking');
     if (local) loadModels();
+    if (local) OmniAutomation.init();
     OmniNetwork.load().catch(() => null);
     if (local) OmniSpeech.search.status().then(found => {
         searchState = found;

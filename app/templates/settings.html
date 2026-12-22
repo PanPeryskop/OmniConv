@@ -38,6 +38,8 @@
                 <select class="settings-select" id="startPageSelect">
                     <option value="/" data-i18n="nav_convert">Convert</option>
                     <option value="/compress" data-i18n="compress_btn">Compress</option>
+                    <option value="/recordings" data-i18n="nav_recordings">Recordings</option>
+                    <option value="/recipes" data-i18n="nav_recipes">Recipes</option>
                     <option value="/youtube" data-i18n="nav_download">Download</option>
                     <option value="/pdf" data-i18n="pdf_btn">PDF</option>
                     <option value="/chat" data-i18n="nav_library">Chat with files</option>
@@ -158,6 +160,42 @@
             <ul class="settings-models" id="lmModels"></ul>
         </div>
 
+        <div class="settings-panel" id="watched" data-section="automation" data-local>
+            <h2 class="settings-heading" data-i18n="auto_folders">Watched folders</h2>
+            <p class="settings-hint" data-i18n="auto_folders_desc"></p>
+            <div id="watchedList"></div>
+            <div class="settings-row">
+                <span class="settings-hint" id="watchedEmpty" data-i18n="auto_folder_empty"></span>
+                <button type="button" class="btn btn-outline" id="watchedAdd" data-i18n="auto_folder_add">Add a folder</button>
+            </div>
+            <form class="settings-row watched-form hidden" id="watchedForm">
+                <input type="text" class="text-input" id="watchedPath" maxlength="1000" required autocomplete="off" spellcheck="false" aria-label="Path of the folder" data-i18n="auto_folder_path" data-i18n-aria="auto_folder_path">
+                <button type="submit" class="btn btn-outline" data-i18n="auto_folder_add">Add a folder</button>
+            </form>
+        </div>
+
+        <div class="settings-panel" id="menuPanel" data-section="automation" data-local>
+            <h2 class="settings-heading" data-i18n="auto_menu">Right-click menu in Windows</h2>
+            <label class="settings-row">
+                <span>
+                    <strong data-i18n="auto_menu_title">OmniConv in the file menu</strong>
+                    <span class="settings-hint" data-i18n="auto_menu_desc"></span>
+                </span>
+                <input type="checkbox" class="settings-check" id="menuToggle">
+            </label>
+        </div>
+
+        <div class="settings-panel" id="night" data-section="automation" data-local>
+            <h2 class="settings-heading" data-i18n="auto_night">Work at night</h2>
+            <label class="settings-row">
+                <span>
+                    <strong data-i18n="auto_night_title">Night starts at</strong>
+                    <span class="settings-hint" data-i18n="auto_night_desc"></span>
+                </span>
+                <select class="settings-select" id="nightHour"></select>
+            </label>
+        </div>
+
         <div class="settings-panel" id="privacy" data-section="privacy">
             <h2 class="settings-heading" data-i18n="settings_privacy">Privacy & History</h2>
             <div class="settings-row">
@@ -203,5 +241,9 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/recipes-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/automation-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/automation.js') }}"></script>
 <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
 {% endblock %}

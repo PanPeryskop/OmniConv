@@ -186,9 +186,9 @@ def expected_types(steps, extensions):
     for number, chosen in enumerate(steps, 1):
         step = STEPS[chosen['id']]
         taken = {extension for extension in current if extension in step.accepts}
-        if not taken:
-            raise CodedError('err_steps_order', 'A step cannot use the files it gets', step=step.id, number=number, files=', '.join(sorted(current)).upper() or '-')
         made = {step.gives(extension, chosen['options']) for extension in taken} - {None}
+        if not made:
+            raise CodedError('err_steps_order', 'A step cannot use the files it gets', step=step.id, number=number, files=', '.join(sorted(current)).upper() or '-')
         if step.aside:
             results |= made
         else:

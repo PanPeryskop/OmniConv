@@ -74,6 +74,10 @@ def create_app(config_class=Config):
     from .services.step_jobs import step_jobs
     recipes.init_app(app)
     step_jobs.init_app(app)
+    from .services import windows_menu
+    from .services.watched import watched_folders
+    watched_folders.init_app(app)
+    windows_menu.refresh()
 
     from .services.doc_index import document_index
     from .services.search_models import search_models

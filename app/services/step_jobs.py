@@ -61,6 +61,7 @@ class StepJobs:
         self.outputs = None
         self.night_slots = JobSlots(1)
         self.generation = 0
+        self.announce = lambda kind, name: None
 
     def init_app(self, app):
         data = str(app.config['DATA_FOLDER'])
@@ -84,7 +85,7 @@ class StepJobs:
             db.row_factory = sqlite3.Row
             return [dict(row) for row in db.execute(sql, params).fetchall()]
 
-    def launch(self, owner, steps, files, language='en', title=None, label='', tonight=False, on_done=None):
+    def launch(self, owner, steps, files, language='en', title=None, label='', tonight=False, on_done=None, on_fail=None):
         from ..routes.api_common import conversion_jobs
         job_id = generate_file_id()
         folder = os.path.join(self.folder, job_id, 'in')
@@ -97,7 +98,7 @@ class StepJobs:
             items.append({'path': target, 'name': name})
         title = title or (files[0][1] if len(files) == 1 else f'{files[0][1]} +{len(files) - 1}')
         job = self.new_job(job_id, owner, title, items)
-        job['on_done'] = on_done
+        job.update(on_done=on_done, on_fail=on_fail)
         conversion_jobs[job_id] = job
         starts_at = night_start() if tonight else None
         registry.start(job_id, owner, 'steps', title, src=items[0]['name'].rsplit('.', 1)[-1].lower(), dst=label or steps[0]['id'])
@@ -176,6 +177,8 @@ class StepJobs:
         job.update(status=status, error=message or 'Cancelled', error_code=code, error_details=details or {})
         registry.fail(job['job_id'], message, code, cancelled=status == 'cancelled')
         emit_error(job['job_id'], job['error'])
+        if job.get('on_fail') and status == 'failed':
+            job['on_fail']()
 
     def run(self, job, steps, language):
         from ..routes.websocket import emit_complete, emit_progress

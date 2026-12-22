@@ -493,6 +493,18 @@ begin
     RunSetupScript;
 end;
 
+procedure RemoveFileMenu;
+var
+  Types: TArrayOfString;
+  Base: String;
+  I: Integer;
+begin
+  Base := 'Software\Classes\SystemFileAssociations';
+  if RegGetSubkeyNames(HKCU, Base, Types) then
+    for I := 0 to GetArrayLength(Types) - 1 do
+      RegDeleteKeyIncludingSubkeys(HKCU, Base + '\' + Types[I] + '\shell\OmniConv');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
@@ -502,6 +514,8 @@ begin
   if CurUninstallStep = usUninstall then
     Exec(PowerShellExe, '-NoProfile -ExecutionPolicy Bypass -Command "Get-Process | Where-Object { $_.Path -like ''' + Dir + '\*'' } | Stop-Process -Force"',
       '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if CurUninstallStep = usPostUninstall then
+    RemoveFileMenu;
   if (CurUninstallStep = usPostUninstall) and DirExists(Dir) then
     if SuppressibleMsgBox(CustomMessage('AskDeleteData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
       DelTree(Dir, True, True, True);

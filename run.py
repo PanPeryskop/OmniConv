@@ -49,6 +49,8 @@ STARTUP_LNK = os.path.join(
 
 TEXTS = {
     'pl': {
+        'file_ready': 'Gotowe: {name}',
+        'file_failed': 'Nie udało się: {name}. Powód jest w Zadaniach.',
         'starting': 'uruchamianie…',
         'updating': 'aktualizacja yt-dlp…',
         'running': 'działa',
@@ -77,6 +79,8 @@ TEXTS = {
         'port_taken': 'Port {port} zajmuje inny program, więc OmniConv nie może wystartować. Zamknij ten program albo ustaw inny port w pliku .env, na przykład OMNICONV_PORT=5050.',
     },
     'en': {
+        'file_ready': 'Ready: {name}',
+        'file_failed': 'This did not work: {name}. See Jobs for the reason.',
         'starting': 'starting…',
         'updating': 'updating yt-dlp…',
         'running': 'running',
@@ -105,6 +109,8 @@ TEXTS = {
         'port_taken': 'Another program uses port {port}, so OmniConv cannot start. Close that program or set another port in the .env file, for example OMNICONV_PORT=5050.',
     },
     'de': {
+        'file_ready': 'Fertig: {name}',
+        'file_failed': 'Das hat nicht geklappt: {name}. Den Grund findest du unter Aufgaben.',
         'starting': 'wird gestartet…',
         'updating': 'yt-dlp wird aktualisiert…',
         'running': 'läuft',
@@ -133,6 +139,8 @@ TEXTS = {
         'port_taken': 'Port {port} wird von einem anderen Programm benutzt, deshalb kann OmniConv nicht starten. Schließe das Programm oder stelle in der Datei .env einen anderen Port ein, zum Beispiel OMNICONV_PORT=5050.',
     },
     'es': {
+        'file_ready': 'Listo: {name}',
+        'file_failed': 'No ha funcionado: {name}. El motivo está en Tareas.',
         'starting': 'iniciando…',
         'updating': 'actualizando yt-dlp…',
         'running': 'en marcha',
@@ -708,6 +716,8 @@ class TrayApp:
             self.app = create_application()
             from app.utils.network import lan_server
             lan_server.on_change = self.icon.update_menu
+            from app.services.step_jobs import step_jobs
+            step_jobs.announce = lambda kind, name: self.notify(tr(f'file_{kind}', name=name))
         except Exception:
             logging.exception('App initialisation failed')
             self.fail()
