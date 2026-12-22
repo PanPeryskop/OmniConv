@@ -17,6 +17,7 @@ import yt_dlp
 
 from . import captions, ffmpeg
 from ..utils.guarded_proxy import guarded_proxy
+from ..utils.processes import stop_tree
 from ..utils.remote import RemoteAddressError, check_free_space, check_remote_url
 
 logger = logging.getLogger(__name__)
@@ -504,9 +505,7 @@ class VideoDownloaderService:
                     self._check_space()
                     time.sleep(0.5)
             finally:
-                if process.poll() is None:
-                    process.kill()
-                    process.wait()
+                stop_tree(process)
             if process.returncode != 0:
                 errors.seek(0)
                 logger.error('SpotDL failed: %s', errors.read().decode('utf-8', 'replace')[-2000:])

@@ -12,6 +12,7 @@ import zipfile
 from pathlib import Path
 
 from ..utils.exceptions import ConversionError
+from ..utils.processes import stop_tree
 from .office_links import UnsafeDocument, clean_package, clean_streams, clean_slides
 from .office_session import OfficeSession
 
@@ -223,9 +224,7 @@ class OfficeRunner:
                         break
                     time.sleep(0.15)
             finally:
-                if process.poll() is None:
-                    process.kill()
-                    process.wait()
+                stop_tree(process)
         return finished, Path(log).read_text('utf-8', 'replace')
 
 

@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from typing import Any, Callable, Dict, List, Optional
 
-NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+from ..utils.processes import NO_WINDOW, stop_tree
 
 
 class FFmpegError(Exception):
@@ -155,9 +155,7 @@ def run(args: List[str], duration: float = 0, on_progress: Optional[Callable[[fl
                     on_progress(min(1.0, max(0.0, int(value) / 1_000_000 / duration)))
             process.wait()
         finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait()
+            stop_tree(process)
             process.stdout.close()
         if is_cancelled and is_cancelled():
             return False

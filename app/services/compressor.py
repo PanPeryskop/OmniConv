@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from PIL import Image, ImageOps, ImageSequence
 
+from ..utils.processes import stop_tree
 from . import ffmpeg
 from .audio import CODECS as AUDIO_CODECS, cover_args
 from .image import eight_bit, flatten, has_transparency, kept_exif, open_picture, open_upright
@@ -607,9 +608,7 @@ class PdfCompressor(BaseCompressor):
                     continue
             return False
         finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait()
+            stop_tree(process)
 
     @staticmethod
     def get_supported_formats() -> set:

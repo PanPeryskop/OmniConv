@@ -12,6 +12,7 @@ from pathlib import Path
 
 from ..utils.exceptions import ConversionError
 from ..utils.graphics import NO_WINDOW, graphics_memory
+from ..utils.processes import stop_tree
 from . import captions, ffmpeg, model_files
 from .search_models import search_models
 
@@ -212,8 +213,7 @@ class SpeechService:
                     try:
                         self.process.wait(timeout=0 if self.stopped() else 10)
                     except subprocess.TimeoutExpired:
-                        self.process.kill()
-                        self.process.wait()
+                        stop_tree(self.process)
                 errors.seek(0)
                 trouble = errors.read().decode('utf-8', 'replace').strip()
                 if self.process.returncode and not self.stopped():

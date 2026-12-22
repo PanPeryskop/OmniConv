@@ -239,6 +239,10 @@ class ConversionDetailsTest(ConversionCase):
         self.client.post(f'/api/cancel/{job}')
         self.assertEqual(self.wait(job, 20)['status'], 'cancelled')
         self.assertLess(time.time() - started, 10)
+        path = Path(self.app.config['OUTPUT_FOLDER']) / 'long.webm'
+        while path.exists() and time.time() - started < 15:
+            time.sleep(0.2)
+        self.assertFalse(path.exists())
 
     def test_spreadsheets_have_no_formulas_and_no_empty_results(self):
         import openpyxl

@@ -1,7 +1,10 @@
 import http.server
 import io
 import json
+import os
 import struct
+import subprocess
+import sys
 import threading
 import time
 import unittest
@@ -21,6 +24,7 @@ from app.services.llm_queue import TurnCancelled
 from app.services.office_links import quiet_objects
 from app.services.shutdown import active_jobs, stop_jobs
 from app.utils.client import LOCAL_OWNER
+from app.utils.processes import stop_tree
 from tests.test_anki import AppCase
 from tests.test_conversions import ffmpeg
 from tests.test_kept_data import FolderCase
@@ -175,6 +179,22 @@ class KeptDetailsTest(FolderCase):
         ImageConverter().convert(str(self.folder / 'a.gif'), str(self.folder / 'b.webp'), 'webp')
         with Image.open(self.folder / 'b.webp') as image:
             self.assertEqual((image.n_frames, image.info['loop']), (30, 3))
+
+
+@unittest.skipUnless(os.name == 'nt', 'Only Windows has programs that start the real one')
+class ProcessTreeTest(FolderCase):
+    def test_program_started_by_a_shim_is_stopped_too(self):
+        beats = self.folder / 'beats.txt'
+        worker = f'import time\nwhile True:\n    open({str(beats)!r}, "a").write("x")\n    time.sleep(0.05)'
+        shim = f'import subprocess, sys\nsubprocess.run([sys.executable, "-c", {worker!r}])'
+        process = subprocess.Popen([sys.executable, '-c', shim])
+        until = time.time() + 15
+        while not beats.exists() and time.time() < until:
+            time.sleep(0.1)
+        stop_tree(process)
+        size = beats.stat().st_size
+        time.sleep(0.5)
+        self.assertEqual(beats.stat().st_size, size)
 
 
 class SlideLinksTest(unittest.TestCase):
