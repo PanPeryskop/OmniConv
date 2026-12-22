@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+
+{% block title %}Compare - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="compare_page_title"{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/documents.css') }}">
+<section class="hero-section">
+    <h1 class="hero-heading" data-i18n="compare_title">Compare two PDFs</h1>
+    <p class="hero-description" data-i18n="compare_desc">See what was added, removed and changed between two versions.</p>
+</section>
+
+<section class="converter-area" id="compareArea" data-formats="{{ formats|join(',') }}">
+    <div id="compareStart">
+        <div class="panel drop-area" id="compareDrop">
+            <div class="drop-content">
+                <div class="drop-icon">
+                    <svg viewBox="0 0 80 80" stroke="currentColor" fill="none" aria-hidden="true">
+                        <path d="M14 18h16l8 8v36H14zM42 18h16l8 8v36H42z" stroke-width="1.5" stroke-linejoin="round"/>
+                        <path d="M20 36h12M20 44h12M20 52h8M48 36h12M48 44h12M48 52h8" stroke-width="1.5" stroke-linecap="round"/>
+                    </svg>
+                </div>
+                <h2 class="drop-heading" id="compareHeading" data-i18n="compare_drop">Drop two versions here</h2>
+                <p class="drop-subtext" data-i18n="drop_subtext">or click to browse files</p>
+                <input type="file" id="compareInput" class="file-picker" multiple accept="{% for format in formats %}.{{ format }}{{ ',' if not loop.last }}{% endfor %}" aria-label="Choose files" data-i18n-aria="choose_files">
+            </div>
+        </div>
+        <ul class="steps-files hidden" id="compareFiles"></ul>
+    </div>
+
+    <div class="panel conversion-status hidden" id="compareProgress">
+        <div class="status-header">
+            <h3 class="status-title" data-i18n="compare_working">Comparing</h3>
+            <span class="status-percent" id="comparePercent">0%</span>
+        </div>
+        <div class="progress-track large"><div class="progress-bar" id="compareBar"></div></div>
+        <button type="button" class="btn btn-ghost cancel-btn" id="compareCancel" data-i18n="cancel">Cancel</button>
+    </div>
+
+    <div class="hidden wide-area" id="compareResult">
+        <div class="table-head">
+            <p class="table-summary" id="compareSummary" aria-live="polite"></p>
+            <button type="button" class="btn btn-ghost btn-small" id="compareSwap" data-i18n="compare_swap">Swap the sides</button>
+            <button type="button" class="btn btn-ghost btn-small" id="compareNew" data-i18n="compare_new">Other files</button>
+        </div>
+        <ol class="compare-list" id="compareList"></ol>
+        <div class="compare-bar" id="compareTools">
+            <div class="compare-sides" role="group" aria-label="Version" data-i18n-aria="compare_version">
+                <button type="button" data-side="left" aria-pressed="false" data-i18n="compare_old">Older</button>
+                <button type="button" data-side="right" aria-pressed="true" data-i18n="compare_newer">Newer</button>
+            </div>
+            <div class="compare-steps">
+                <button type="button" class="icon-btn" id="comparePrevious" aria-label="Previous change" data-i18n-aria="compare_previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+                <span id="comparePlace"></span>
+                <button type="button" class="icon-btn" id="compareNext" aria-label="Next change" data-i18n-aria="compare_next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+            </div>
+        </div>
+        <div class="compare-view" id="compareView" data-shown="right">
+            <figure><figcaption id="compareLeftName"></figcaption><div class="compare-pages" id="compareLeft" tabindex="0"></div></figure>
+            <figure><figcaption id="compareRightName"></figcaption><div class="compare-pages" id="compareRight" tabindex="0"></div></figure>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/documents-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
+<script src="{{ url_for('static', filename='js/compare.js') }}"></script>
+{% endblock %}

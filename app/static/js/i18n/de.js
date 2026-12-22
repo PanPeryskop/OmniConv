@@ -504,6 +504,7 @@ translations.de = Object.assign({
         "pe_pat_email": "E-Mail",
         "pe_pat_phone": "Telefon",
         "pe_pat_date": "Datum",
+        "pe_pat_address": "Adresse",
         "pe_matches_one": "{count} Treffer",
         "pe_matches_other": "{count} Treffer",
         "pe_no_matches": "Nichts gefunden.",
@@ -986,5 +987,7 @@ translations.de = Object.assign({
         "nav_recipes": "Rezepte",
         "nav_pdf_tools": "Werkzeuge",
         "nav_scan": "Scan",
-        "nav_listen": "Anhören"
+        "nav_listen": "Anhören",
+        "nav_compare": "Vergleichen",
+        "nav_table": "Tabelle"
 }, translations.de);

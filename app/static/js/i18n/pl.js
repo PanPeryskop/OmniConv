@@ -523,6 +523,7 @@ translations.pl = Object.assign({
         "pe_pat_email": "E-mail",
         "pe_pat_phone": "Telefon",
         "pe_pat_date": "Data",
+        "pe_pat_address": "Adres",
         "pe_matches_one": "{count} wynik",
         "pe_matches_few": "{count} wyniki",
         "pe_matches_many": "{count} wyników",
@@ -1028,5 +1029,7 @@ translations.pl = Object.assign({
         "nav_recipes": "Przepisy",
         "nav_pdf_tools": "Narzędzia",
         "nav_scan": "Skan",
-        "nav_listen": "Słuchanie"
+        "nav_listen": "Słuchanie",
+        "nav_compare": "Porównaj",
+        "nav_table": "Tabela"
 }, translations.pl);

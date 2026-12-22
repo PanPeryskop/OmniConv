@@ -255,7 +255,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('.tool-options').forEach(el => el.classList.toggle('active', el.dataset.tool === tool));
         const init = {
             compress: initCompress, organize: initOrganize, split: initSplit, merge: renderMerge, convert: initConvert,
-            ocr: initOcr, protect: initProtect, unlock: initUnlock, watermark: initWatermark, page_numbers: initNumbers, metadata: initMetadata
+            ocr: initOcr, protect: initProtect, unlock: initUnlock, watermark: initWatermark, page_numbers: initNumbers, metadata: initMetadata, hide: () => privacy.init()
         }[tool];
         if (init) init();
         show(els.panel);
@@ -346,8 +346,12 @@ document.addEventListener('DOMContentLoaded', () => {
         $, clearFieldErrors, file, groupValue, isImage, pageUrl, state, uploadOne
     });
 
+    const privacy = PdfToolPrivate({ $, els, file, pageUrl, state });
+
     function collect(tool) {
         switch (tool) {
+            case 'hide':
+                return privacy.spec();
             case 'compress': {
                 const mode = groupValue('compressMode');
                 const options = { mode, grayscale: $('compressGray').checked, strip_metadata: $('compressStrip').checked };
@@ -477,6 +481,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const tool = state.tool;
         let spec;
         clearFieldErrors();
+        if (tool === 'hide' && !privacy.found()) return privacy.search();
         try {
             spec = collect(tool);
         } catch (err) {

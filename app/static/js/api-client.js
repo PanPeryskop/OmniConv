@@ -44,6 +44,7 @@ class JobCancelled extends AppError {
 const OmniApi = (() => {
     const POLL_MS = 1500;
     const FIRST_POLL_MS = 300;
+    const TASK_POLL_MS = 500;
     const MAX_FAILED_POLLS = 20;
     const KEEP_MS = 10 * 60 * 1000;
     const TYPE_KEYS = {
@@ -165,6 +166,32 @@ const OmniApi = (() => {
         });
     }
 
+    async function follow(jobId, onProgress) {
+        let failures = 0;
+        for (;;) {
+            await new Promise(resolve => setTimeout(resolve, TASK_POLL_MS * Math.min(8, 1 + failures)));
+            let data;
+            try {
+                data = await request(`/api/anki/jobs/${encodeURIComponent(jobId)}`);
+                failures = 0;
+            } catch (error) {
+                failures += 1;
+                if (error.key !== 'err_connection' || failures >= MAX_FAILED_POLLS) throw error;
+                continue;
+            }
+            if (data.status === 'completed') return data.result;
+            if (data.status === 'cancelled') throw new JobCancelled();
+            if (data.status === 'failed') throw toError(data.error, 'err_generic');
+            onProgress?.(data);
+        }
+    }
+
+    async function task(path, body, { onStart, onProgress } = {}) {
+        const { job_id: jobId } = await request(path, { method: 'POST', body: { ...body, ui_language: i18n.currentLang } });
+        onStart?.(jobId);
+        return follow(jobId, onProgress);
+    }
+
     function keep(fileIds) {
         setInterval(() => {
             new Set(fileIds().filter(Boolean)).forEach(id => {
@@ -190,6 +217,8 @@ const OmniApi = (() => {
         uploadLink,
         keep,
         waitForJob,
+        follow,
+        task,
         post: (path, body, fallbackKey) => request(path, { method: 'POST', body: body || {}, fallbackKey }),
         cancel: jobId => request(`/api/cancel/${jobId}`, { method: 'POST', body: {} }).catch(() => null)
     };

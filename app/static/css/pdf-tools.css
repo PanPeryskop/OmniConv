@@ -503,3 +503,32 @@ body.drag-over::after {
 .more-tools > summary:hover { color: var(--text-primary); background: var(--surface-glass-hover); }
 .more-tools > summary:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .preview-more { flex-shrink: 0; align-self: center; }
+.private-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-1) var(--space-4); margin-bottom: var(--space-3); }
+.private-kinds .check-row { min-height: 40px; }
+#privateSetup .field { margin-top: var(--space-4); }
+#privateWork .progress-track { margin: var(--space-3) 0; }
+#privateNote { font-size: var(--text-sm); }
+#privateNote.is-warning { color: var(--color-warning); }
+.private-list { max-height: 52vh; margin: var(--space-3) 0; overflow-y: auto; }
+.private-list:empty { display: none; }
+.private-list fieldset { margin: 0 0 var(--space-3); padding: 0; border: 0; }
+.private-list legend { padding: 0; font-weight: 600; }
+.private-list legend .check-row { min-height: 40px; color: var(--text-primary); }
+.private-list ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.private-list li { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); }
+.private-list li + li { border-top: 1px solid var(--border-subtle); }
+.private-list li > input { flex: none; width: 16px; height: 16px; accent-color: var(--accent-primary); cursor: pointer; }
+.private-list li button { flex: 1; min-width: 0; min-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; font-size: var(--text-sm); text-align: left; color: var(--text-primary); background: none; border: 0; cursor: pointer; }
+.private-list li button:hover mark { text-decoration: underline; }
+.private-list mark { color: inherit; background: rgba(255, 190, 0, 0.3); border-radius: 3px; }
+.private-list small { font-size: var(--text-xs); color: var(--text-tertiary); white-space: pre-wrap; }
+.private-list small:first-child { display: none; }
+.private-page { flex: none; font-size: var(--text-xs); color: var(--text-tertiary); }
+.private-peek { width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 48px); margin: auto; padding: 0; overflow: auto; background: var(--bg-primary); border: 1px solid var(--border-default); border-radius: var(--radius-lg); }
+.private-peek::backdrop { background: rgba(0, 0, 0, 0.6); }
+.private-peek > .icon-btn { position: sticky; top: 8px; z-index: 1; float: right; margin: 8px 8px -48px 0; width: 40px; height: 40px; color: #fff; background: rgba(0, 0, 0, 0.6); border-radius: 50%; }
+#privatePeekPage { position: relative; }
+#privatePeekPage img { display: block; width: 100%; background: #fff; }
+#privatePeekPage i { position: absolute; background: rgba(255, 190, 0, 0.35); }
+#privatePeekPage i.is-off { background: none; outline: 1px dashed #888; }
+#privatePeekPage i.is-current { outline: 2px solid #da3633; outline-offset: 2px; }

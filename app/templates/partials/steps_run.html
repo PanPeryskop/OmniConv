@@ -29,7 +29,7 @@
     </div>
     <div class="progress-track large"><div class="progress-bar" id="stepsBar"></div></div>
     <p class="status-message" id="stepsStatus" aria-live="polite"></p>
-    <p class="job-bg-hint"><span data-i18n="jobs_bg_hint">You can close this page. The result will be waiting in</span> <a href="/jobs" data-i18n="jobs_bg_hint_link">Jobs</a></p>
+    <p class="job-bg-hint{{ ' hidden' if own_job }}"><span data-i18n="jobs_bg_hint">You can close this page. The result will be waiting in</span> <a href="/jobs" data-i18n="jobs_bg_hint_link">Jobs</a></p>
     <button type="button" class="btn btn-ghost cancel-btn" id="stepsCancel" data-i18n="cancel">Cancel</button>
 </div>
 

@@ -111,6 +111,20 @@ def listen():
     return render_template('tools.html', page='listen', drop='steps_drop_document', tools=('listen',))
 
 
+@views_bp.route('/compare')
+def compare():
+    from ..services.formats import INPUTS, outputs_for
+    formats = [extension for group in INPUTS.values() for extension in group if extension == 'pdf' or 'pdf' in outputs_for(f'x.{extension}')]
+    return render_template('compare.html', formats=formats)
+
+
+@views_bp.route('/table')
+def table():
+    from ..services.steps.documents import IMAGES, READABLE
+    from ..services.anki_source import IMAGE_FORMATS
+    return render_template('table.html', formats=[*READABLE, *(name for name in IMAGES if name in IMAGE_FORMATS)])
+
+
 @views_bp.route('/chat')
 def chat():
     from ..services.anki_source import IMAGE_FORMATS, SUPPORTED_FORMATS

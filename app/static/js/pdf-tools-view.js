@@ -12,6 +12,7 @@ const PdfToolView = host => {
         convert: '<path d="M4 7h13l-3-3M20 17H7l3 3"/>',
         ocr: '<path d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2"/><path d="M8 9h8M8 12h8M8 15h5"/>',
         protect: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
+        hide: '<path d="M3 5h18M3 19h18"/><rect x="3" y="9" width="11" height="6" rx="1" fill="currentColor"/><path d="M17 12h4"/>',
         unlock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 017.5-2"/>',
         watermark: '<path d="M12 3s6 6.5 6 11a6 6 0 01-12 0c0-4.5 6-11 6-11z"/>',
         page_numbers: '<path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15h2v6M17 21h4"/>',
@@ -20,7 +21,7 @@ const PdfToolView = host => {
         extract_images: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>'
     };
     const GROUPS = [
-        { key: 'pdf_group_edit', tools: ['watermark', 'page_numbers', 'protect', 'unlock', 'metadata'] },
+        { key: 'pdf_group_edit', tools: ['watermark', 'page_numbers', 'hide', 'protect', 'unlock', 'metadata'] },
         { key: 'pdf_group_save', tools: ['ocr', 'extract_images', 'flashcards'] }
     ];
     const COMMON_TOOLS = ['edit', 'organize', 'split', 'merge', 'compress', 'convert'];

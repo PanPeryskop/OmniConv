@@ -14,7 +14,7 @@ const PdfEditor = (() => {
     };
     const KEEPALIVE_MS = 4 * 60 * 1000;
     const MOVES_TEXT = ['text', 'ocr', 'page'];
-    const PATTERN_KINDS = ['pesel', 'nip', 'regon', 'iban', 'card', 'id_card', 'email', 'phone', 'date'];
+    const PATTERN_KINDS = ['pesel', 'nip', 'regon', 'iban', 'card', 'id_card', 'address', 'email', 'phone', 'date'];
     const SANITIZE_KEYS = ['metadata', 'attachments', 'javascript', 'comments', 'links', 'hidden_text', 'fields'];
     const SANITIZE_DEFAULTS = ['metadata', 'attachments', 'javascript'];
     const RESULTS_SHOWN = 200;

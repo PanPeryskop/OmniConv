@@ -3,13 +3,14 @@ const OmniStepsRun = (() => {
     const VIEWS = { source: 'stepsSource', setup: 'stepsSetup', progress: 'stepsProgress', waiting: 'stepsWaiting', result: 'stepsResult', error: 'stepsError' };
     const REMOVE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
-    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null }) {
+    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null, job = null }) {
+        const views = { ...VIEWS, ...(job ? { result: job.view } : {}) };
         const state = { files: [], view: 'source', uploading: 0, jobId: null, download: null, nightAt: null };
 
         function show(view) {
             state.view = view;
             document.body.classList.toggle('has-work', view !== 'source');
-            Object.entries(VIEWS).forEach(([name, id]) => $(id).classList.toggle('hidden', name !== view));
+            Object.entries(views).forEach(([name, id]) => $(id).classList.toggle('hidden', name !== view));
             onView(view);
         }
 
@@ -118,6 +119,7 @@ const OmniStepsRun = (() => {
             $('stepsStart').disabled = true;
             $('stepsTonight').disabled = true;
             try {
+                if (job) return await runJob(fileIds);
                 if (!await prepare(chosen, fileIds)) return show('setup');
                 const started = await OmniApi.post('/api/steps/run', { steps: chosen, file_ids: fileIds, recipe: recipe(), tonight, ui_language: i18n.currentLang });
                 OmniJobs.refresh();
@@ -142,6 +144,14 @@ const OmniStepsRun = (() => {
                 update();
                 OmniJobs.refresh();
             }
+        }
+
+        async function runJob(fileIds) {
+            show('progress');
+            progress(0);
+            const result = await job.run(fileIds, id => { state.jobId = id; }, data => progress(data.progress, data.queued ? { key: 'status_queued' } : data.phase && { key: data.phase }));
+            show('result');
+            job.show(result);
         }
 
         function progress(percent, status) {
@@ -184,11 +194,11 @@ const OmniStepsRun = (() => {
         });
         $('stepsBack').addEventListener('click', () => show('setup'));
         document.querySelectorAll('[data-steps-reset]').forEach(button => button.addEventListener('click', reset));
-        OmniSteps.offerNight($('stepsTonight'), () => run(true));
+        if (!job) OmniSteps.offerNight($('stepsTonight'), () => run(true));
         OmniJobs.takeHandoff().then(data => { if (data) accept(data); }).catch(error => Toast.error(error.message));
         show('source');
 
-        return { refresh, add, accept, reset, update, files: () => state.files, view: () => state.view };
+        return { show, refresh, add, accept, reset, update, files: () => state.files, view: () => state.view };
     }
 
     return { create };

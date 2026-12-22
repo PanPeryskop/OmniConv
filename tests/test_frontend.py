@@ -10,7 +10,7 @@ TEMPLATES = ROOT / 'app' / 'templates'
 LANGUAGES = ('en', 'pl', 'de', 'es')
 SERVER_ONLY_CODES = {'err_access_code', 'err_access_host', 'err_access_origin', 'err_access_lan_off'}
 PLURAL = re.compile(r'_(one|few|many|other)$')
-PAGES = ('/', '/compress', '/youtube', '/sharepoint', '/pdf', '/chat', '/anki', '/recordings', '/recipes', '/scan', '/listen', '/jobs', '/dashboard', '/settings', '/about', '/api/docs')
+PAGES = ('/', '/compress', '/youtube', '/sharepoint', '/pdf', '/chat', '/anki', '/recordings', '/recipes', '/scan', '/listen', '/compare', '/table', '/jobs', '/dashboard', '/settings', '/about', '/api/docs')
 
 
 def read(path):
@@ -34,6 +34,11 @@ class TranslationTest(unittest.TestCase):
         bases = {language: {PLURAL.sub('', key) for key in texts} for language, texts in self.texts.items()}
         for language in LANGUAGES[1:]:
             self.assertEqual(bases['en'] ^ bases[language], set(), language)
+
+    def test_dictionaries_have_no_missing_commas(self):
+        for language in LANGUAGES:
+            text = read(STATIC / 'js' / 'i18n' / f'{language}.js')
+            self.assertEqual(re.findall(r'^\s*"([a-z0-9_]+)": "(?:[^"\\]|\\.)*"[ \t]*\n(?=\s*")', text, re.M), [], language)
 
     def test_every_script_dictionary_has_all_languages(self):
         for path in own_scripts():

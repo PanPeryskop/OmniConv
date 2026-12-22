@@ -505,6 +505,7 @@ const translations = {
         "pe_pat_email": "E-mail",
         "pe_pat_phone": "Phone",
         "pe_pat_date": "Date",
+        "pe_pat_address": "Address",
         "pe_matches_one": "{count} match",
         "pe_matches_other": "{count} matches",
         "pe_no_matches": "Nothing found.",
@@ -987,6 +988,8 @@ const translations = {
         "nav_recipes": "Recipes",
         "nav_pdf_tools": "Tools",
         "nav_scan": "Scan",
-        "nav_listen": "Listening"
+        "nav_listen": "Listening",
+        "nav_compare": "Compare",
+        "nav_table": "Table"
     }
 };

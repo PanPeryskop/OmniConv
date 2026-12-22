@@ -488,6 +488,27 @@
                 <p class="option-hint" data-i18n="pdf_extract_images_hint">All images from the PDF are saved in their original quality and packed into a ZIP file. Tiny icons are skipped.</p>
             </div>
 
+            <div class="tool-options" data-tool="hide">
+                <div id="privateSetup">
+                    <div class="private-kinds" id="privateKinds"></div>
+                    <p class="option-hint" data-i18n="private_names_hint">Names are found by the model in LM Studio on this computer.</p>
+                    <div class="field">
+                        <label class="field-label" for="privateWords" data-i18n="private_words">Other words to hide</label>
+                        <input type="text" class="text-input" id="privateWords" maxlength="2000" autocomplete="off" data-i18n="private_words_example">
+                    </div>
+                </div>
+                <div class="hidden" id="privateWork" aria-live="polite">
+                    <p class="option-hint" data-i18n="private_searching">Looking for the data...</p>
+                    <div class="progress-track large"><div class="progress-bar" id="privateBar"></div></div>
+                    <button type="button" class="btn btn-ghost btn-small" id="privateStop" data-i18n="cancel">Cancel</button>
+                </div>
+                <div class="hidden" id="privateFound">
+                    <p class="option-hint" id="privateNote" role="status"></p>
+                    <div class="private-list" id="privateList"></div>
+                    <button type="button" class="btn btn-ghost btn-small" id="privateAgain" data-i18n="private_again">Search again</button>
+                </div>
+            </div>
+
             <button class="btn btn-primary tool-run" id="toolRun"></button>
         </div>
 
@@ -554,6 +575,11 @@
     <span class="viewer-counter" id="viewerCounter"></span>
 </div>
 
+<dialog class="private-peek" id="privatePeek" aria-label="Page preview" data-i18n-aria="pdf_preview">
+    <button type="button" class="icon-btn" id="privatePeekClose" aria-label="Close" data-i18n-aria="close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    <div id="privatePeekPage"></div>
+</dialog>
+
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pdf-tools.css') }}">
 
 {% include "pdf_editor.html" %}
@@ -578,10 +604,15 @@
 <script src="{{ url_for('static', filename='js/pdf-editor-agent-proposals.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-editor-agent-view.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-editor-agent.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pdf-tools-private.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-tools-pages.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-tools-options.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-tools-ranges.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-tools-view.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-tools-run.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pdf-tools.js') }}"></script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/documents-strings.js') }}"></script>
 {% endblock %}

@@ -16,6 +16,7 @@ const PdfToolRun = host => {
         let url = '/api/pdf/process';
         let payload = { tool: spec.tool || tool, file_id: file().file_id, options: spec.options || {} };
         let stat = { kind: 'pdf', from: 'pdf', to: tool };
+        if (spec.file_id) payload.file_id = spec.file_id;
         if (spec.file_ids) payload.file_ids = spec.file_ids;
         if (spec.convert) {
             url = '/api/convert';

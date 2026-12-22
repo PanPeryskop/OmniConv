@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Table - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="table_page_title"{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/anki.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/compress.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/documents.css') }}">
+<section class="hero-section">
+    <h1 class="hero-heading" data-i18n="table_title">Table from files</h1>
+    <p class="hero-description" data-i18n="table_desc">Name the columns. The table is filled from your files and every cell shows its place.</p>
+</section>
+
+<section class="converter-area anki-area" id="toolsArea" data-formats="{{ formats|join(',') }}">
+    {% set drop, own_job = 'steps_drop_document', True %}
+    {% include 'partials/steps_run.html' %}
+    <template id="tableForm">
+        <div class="field table-columns">
+            <label class="field-label" for="tableColumns" data-i18n="table_columns">Columns</label>
+            <input type="text" class="text-input" id="tableColumns" maxlength="800" autocomplete="off" data-i18n="table_columns_example">
+            <p class="option-hint" data-i18n="table_columns_hint">Separate the names with commas.</p>
+        </div>
+        <div class="mode-grid" role="radiogroup" id="tableRows" aria-label="Rows" data-i18n-aria="table_rows">
+            <button type="button" class="mode-option active" role="radio" aria-checked="true" data-many="false"><span class="mode-title" data-i18n="table_rows_one">One row for a file</span><span class="mode-desc" data-i18n="table_rows_one_desc">For invoices, contracts, certificates.</span></button>
+            <button type="button" class="mode-option" role="radio" aria-checked="false" data-many="true"><span class="mode-title" data-i18n="table_rows_many">A row for every item</span><span class="mode-desc" data-i18n="table_rows_many_desc">For lists inside a file: goods, transfers, grades.</span></button>
+        </div>
+    </template>
+    <div class="hidden wide-area" id="tableResult">
+        <div class="table-head">
+            <p class="table-summary" id="tableSummary" aria-live="polite"></p>
+            <button type="button" class="btn btn-ghost btn-small" id="tableAgain" data-i18n="table_again">Change the columns</button>
+            <button type="button" class="btn btn-ghost btn-small" data-steps-reset data-i18n="table_new">New table</button>
+            <button type="button" class="btn btn-primary btn-small" id="tableExport" data-i18n="table_excel">Download Excel</button>
+        </div>
+        <p class="option-hint" id="tableHint" data-i18n="table_hint">Click a cell to see its place in the file.</p>
+        <ul class="table-failed hidden" id="tableFailed"></ul>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Table" data-i18n-aria="nav_table"><table class="data-table" id="tableBody"></table></div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/documents-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-run.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-pages.js') }}"></script>
+<script src="{{ url_for('static', filename='js/table.js') }}"></script>
+{% endblock %}
