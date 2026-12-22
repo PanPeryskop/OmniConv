@@ -1,30 +1,5 @@
 document.addEventListener('DOMContentLoaded', () => {
-    const ICONS = {
-        edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
-        compress: '<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>',
-        organize: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="9" rx="1"/><path d="M6.5 16v5M17.5 16v5M4 18.5l2.5 2.5L9 18.5M15 18.5l2.5 2.5 2.5-2.5"/>',
-        split: '<path d="M6 3v18M18 3v18"/><path d="M10 12h4M12 9l-2 3 2 3M12 9l2 3-2 3"/>',
-        merge: '<path d="M8 3v5a4 4 0 004 4 4 4 0 014 4v5"/><path d="M16 3v5a4 4 0 01-4 4"/><path d="M13 18l3 3 3-3"/>',
-        convert: '<path d="M4 7h13l-3-3M20 17H7l3 3"/>',
-        ocr: '<path d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2"/><path d="M8 9h8M8 12h8M8 15h5"/>',
-        protect: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
-        unlock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 017.5-2"/>',
-        watermark: '<path d="M12 3s6 6.5 6 11a6 6 0 01-12 0c0-4.5 6-11 6-11z"/>',
-        page_numbers: '<path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15h2v6M17 21h4"/>',
-        metadata: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
-        flashcards: '<rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 012 2v12"/>',
-        extract_images: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>'
-    };
-    const GROUPS = [
-        { key: 'pdf_group_edit', tools: ['watermark', 'page_numbers', 'protect', 'unlock', 'metadata'] },
-        { key: 'pdf_group_save', tools: ['ocr', 'extract_images', 'flashcards'] }
-    ];
-    const COMMON_TOOLS = ['edit', 'organize', 'split', 'merge', 'compress', 'convert'];
-    const STRIP_PAGES = 200;
-    const NOTE_ICONS = {
-        warn: '<path d="M12 3l9.5 16.5H2.5z"/><path d="M12 10v4M12 17h.01"/>',
-        info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'
-    };
+
     const ERROR_KEYS = {
         UnsupportedFormatError: 'pdf_err_not_pdf',
         UnsupportedError: 'pdf_err_not_pdf',
@@ -35,7 +10,6 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     const SESSION_KEY = 'omniconv_pdf_session';
     const KEEPALIVE_MS = 8 * 60 * 1000;
-    const CARD_FORMATS = /\.(pdf|docx|txt)$/i;
 
     const state = {
         lastResult: null,
@@ -103,38 +77,7 @@ document.addEventListener('DOMContentLoaded', () => {
             .then(async res => ({ status: res.status, body: await res.json().catch(() => ({})) }), () => { throw new ToolError('err_connection'); });
     }
 
-    function parseRanges(spec, count) {
-        const result = [];
-        const parts = String(spec || '').split(/[,;]/).map(p => p.trim()).filter(Boolean);
-        if (!parts.length) return null;
-        for (const part of parts) {
-            let match = /^(\d*)\s*-\s*(\d*)$/.exec(part);
-            let start, end;
-            if (match) {
-                start = match[1] ? Number(match[1]) : 1;
-                end = match[2] ? Number(match[2]) : count;
-            } else if (/^\d+$/.test(part)) {
-                start = end = Number(part);
-            } else {
-                return null;
-            }
-            if (start < 1 || end > count || start > end) return null;
-            for (let i = start; i <= end; i++) result.push(i - 1);
-        }
-        return result;
-    }
-
-    function toRanges(indices) {
-        const sorted = [...new Set(indices)].sort((a, b) => a - b);
-        const parts = [];
-        for (let i = 0; i < sorted.length; i++) {
-            let j = i;
-            while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
-            parts.push(i === j ? `${sorted[i] + 1}` : `${sorted[i] + 1}-${sorted[j] + 1}`);
-            i = j;
-        }
-        return parts.join(', ');
-    }
+    const { readRanges } = PdfToolRanges({ file, pageUrl, ToolError });
 
     function show(...panels) {
         [els.groups, els.panel, els.progress, els.result, els.error].forEach(p => p.classList.add('hidden'));
@@ -279,206 +222,16 @@ document.addEventListener('DOMContentLoaded', () => {
         els.uploadPercent.textContent = `${Math.round(ratio * 100)}%`;
     }
 
-    function renderFile() {
-        const info = file();
-        if (!info) return;
-        els.name.textContent = info.filename;
-        i18n.set(els.meta, 'pdf_file_meta', { count: info.pages, size: formatSize(info.size) });
-        els.downloadCurrent.href = `/api/files/${encodeURIComponent(info.file_id)}/download`;
-        els.downloadCurrent.classList.toggle('hidden', state.current === 0);
-        if (info.encrypted) {
-            els.thumb.hidden = true;
-            els.icon.hidden = false;
-        } else {
-            els.thumb.src = pageUrl(info.file_id, 0, 120);
-            els.thumb.hidden = false;
-            els.icon.hidden = true;
-        }
-        renderVersions();
-        renderCardsShortcut();
-        renderNotes();
-        renderStrip();
-        renderToolGroups();
-        document.querySelectorAll('.page-picker').forEach(p => { p.classList.add('hidden'); p.innerHTML = ''; });
-    }
-
-    function renderCardsShortcut() {
-        const result = state.lastResult;
-        els.askCurrent.classList.toggle('hidden', !file());
-        if (file()) {
-            els.askCurrent.href = `/chat?file=${encodeURIComponent(file().file_id)}`;
-            els.askCurrent.title = t('chat_ask_about', { name: file().filename });
-        }
-        els.cardsCurrent.classList.toggle('hidden', !result);
-        if (!result) return;
-        els.cardsCurrent.href = `/anki?job=${encodeURIComponent(result.job_id)}`;
-        els.cardsCurrent.title = t('pdf_make_cards_from', { name: result.filename });
-    }
-
-    function offerCards(jobId, filename, locked) {
-        const usable = !locked && CARD_FORMATS.test(filename);
-        els.resultCards.classList.toggle('hidden', !usable);
-        els.resultAsk.classList.toggle('hidden', !usable);
-        if (!usable) return;
-        state.lastResult = { job_id: jobId, filename };
-        els.resultCards.href = `/anki?job=${encodeURIComponent(jobId)}`;
-        els.resultAsk.href = `/chat?job=${encodeURIComponent(jobId)}`;
-        renderCardsShortcut();
-        saveSession();
-    }
-
-    function versionLabel(v) {
-        return v.label === 'original' ? t('pdf_version_original') : t(`pdf_tool_${v.label}`);
-    }
-
-    function renderVersions() {
-        const many = state.versions.length > 1;
-        els.versionBar.classList.toggle('hidden', !many);
-        if (!many) return;
-        els.versionChips.innerHTML = state.versions.map((v, i) => `
-            ${i ? '<span class="version-sep" aria-hidden="true">›</span>' : ''}
-            <button type="button" class="version-chip ${i === state.current ? 'active' : ''} ${i > state.current ? 'ahead' : ''}" data-version="${i}" aria-current="${i === state.current}" title="${escapeHtml(v.filename)}">${escapeHtml(versionLabel(v))}</button>
-        `).join('');
-        els.versionUndo.disabled = state.current === 0;
-    }
-
-    async function switchVersion(index) {
-        if (index === state.current || index < 0 || index >= state.versions.length) return;
-        try {
-            const info = await fetchInfo(state.versions[index].file_id);
-            state.versions[index] = { ...info, label: state.versions[index].label };
-            state.current = index;
-            state.merge = [mergeEntry(info), ...state.merge.slice(1)];
-            renderFile();
-            showTools();
-            saveSession();
-        } catch (err) {
-            if (err.status === 404) markExpired();
-            Toast.error(err.message);
-        }
-    }
-
-    els.versionChips.addEventListener('click', e => {
-        const chip = e.target.closest('[data-version]');
-        if (chip) switchVersion(Number(chip.dataset.version));
+    const {
+        offerCards, openViewer, renderCardsShortcut, renderFile, renderNotes, renderToolGroups, renderVersions
+    } = PdfToolView({
+        $, els, fetchInfo, file, formatSize, markExpired, mergeEntry, pageUrl, saveSession, showTools, state
     });
-    els.versionUndo.addEventListener('click', () => switchVersion(state.current - 1));
-
-    function note(kind, key, action) {
-        return `
-            <div class="pdf-note ${kind}">
-                <svg viewBox="0 0 24 24">${NOTE_ICONS[kind]}</svg>
-                <span data-i18n="${key}">${escapeHtml(t(key))}</span>
-                ${action ? `<button type="button" class="btn btn-ghost btn-small" data-open-tool="${action.tool}" data-i18n="${action.key}">${escapeHtml(t(action.key))}</button>` : ''}
-            </div>
-        `;
-    }
-
-    function renderNotes() {
-        const info = file();
-        const notes = [];
-        if (info.encrypted) notes.push(note('warn', 'pdf_locked_note'));
-        else {
-            if (info.signed) notes.push(note('warn', 'pdf_note_signed'));
-            if (info.restricted) notes.push(note('info', 'pdf_note_restricted', { tool: 'unlock', key: 'pdf_tool_unlock' }));
-            if (info.has_forms) notes.push(note('info', 'pdf_note_forms'));
-            if (info.text_ratio !== undefined && info.text_ratio < 0.5) notes.push(note('info', 'pdf_note_scanned', { tool: 'ocr', key: 'pdf_open_ocr' }));
-        }
-        els.notes.innerHTML = notes.join('');
-    }
 
     document.addEventListener('click', e => {
         const opener = e.target instanceof Element && e.target.closest('[data-open-tool]');
         if (opener && state.versions.length) openTool(opener.dataset.openTool);
     });
-
-    function renderStrip() {
-        const info = file();
-        if (info.encrypted || !info.pages) {
-            els.strip.classList.add('hidden');
-            return;
-        }
-        els.strip.replaceChildren();
-        extendStrip(info, 0);
-        els.strip.classList.remove('hidden');
-    }
-
-    function extendStrip(info, from) {
-        els.strip.querySelector('[data-more]')?.remove();
-        const until = Math.min(info.pages, from + STRIP_PAGES);
-        const thumbs = Array.from({ length: until - from }, (_, offset) => from + offset).map(i => `
-            <button type="button" class="preview-thumb" data-page="${i}" aria-label="${escapeHtml(t('pdf_page_n', { n: i + 1 }))}">
-                <img loading="lazy" src="${pageUrl(info.file_id, i, 140)}" alt="">
-                <span>${i + 1}</span>
-            </button>
-        `).join('');
-        const more = until < info.pages ? `<button type="button" class="btn btn-ghost btn-small preview-more" data-more="${until}">${i18n.html('pdf_more_pages', { count: info.pages - until })}</button>` : '';
-        els.strip.insertAdjacentHTML('beforeend', thumbs + more);
-    }
-
-    els.strip.addEventListener('click', e => {
-        const more = e.target.closest('[data-more]');
-        if (more) {
-            const from = Number(more.dataset.more);
-            extendStrip(file(), from);
-            els.strip.querySelector(`[data-page="${from}"]`)?.focus({ preventScroll: true });
-            return;
-        }
-        const thumb = e.target.closest('[data-page]');
-        if (thumb) openViewer(Number(thumb.dataset.page));
-    });
-
-    function openViewer(index) {
-        const info = file();
-        if (!info || info.encrypted) return;
-        state.viewerIndex = Math.max(0, Math.min(info.pages - 1, index));
-        els.viewerImg.src = pageUrl(info.file_id, state.viewerIndex, Math.min(1200, Math.round(window.innerWidth * 1.2)));
-        els.viewerCounter.textContent = `${state.viewerIndex + 1} / ${info.pages}`;
-        els.viewer.classList.remove('hidden');
-        $('viewerClose').focus();
-    }
-
-    function closeViewer() {
-        els.viewer.classList.add('hidden');
-        els.viewerImg.removeAttribute('src');
-    }
-
-    $('viewerClose').addEventListener('click', closeViewer);
-    $('viewerPrev').addEventListener('click', () => openViewer(state.viewerIndex - 1));
-    $('viewerNext').addEventListener('click', () => openViewer(state.viewerIndex + 1));
-    els.viewer.addEventListener('click', e => { if (e.target === els.viewer) closeViewer(); });
-    document.addEventListener('keydown', e => {
-        if (els.viewer.classList.contains('hidden')) return;
-        if (e.key === 'Escape') closeViewer();
-        if (e.key === 'ArrowLeft') openViewer(state.viewerIndex - 1);
-        if (e.key === 'ArrowRight') openViewer(state.viewerIndex + 1);
-    });
-
-    function renderToolGroups() {
-        const info = file();
-        const locked = info.encrypted;
-        const showUnlock = info.encrypted || info.restricted;
-        const card = tool => `
-            <button type="button" class="tool-card" data-tool="${tool}" ${locked && tool !== 'unlock' ? 'disabled' : ''}>
-                <span class="tool-card-icon"><svg viewBox="0 0 24 24">${ICONS[tool]}</svg></span>
-                <span class="tool-card-title" data-i18n="pdf_tool_${tool}">${escapeHtml(t(`pdf_tool_${tool}`))}</span>
-                <span class="tool-card-desc" data-i18n="pdf_tool_${tool}_desc">${escapeHtml(t(`pdf_tool_${tool}_desc`))}</span>
-            </button>`;
-        const first = locked ? ['unlock', ...COMMON_TOOLS] : COMMON_TOOLS;
-        const opened = els.groups.querySelector('.more-tools')?.open;
-        els.groups.innerHTML = `
-            <div class="tool-grid">${first.map(card).join('')}</div>
-            <details class="more-tools" ${opened ? 'open' : ''}>
-                <summary data-i18n="pdf_more_tools">${escapeHtml(t('pdf_more_tools'))}</summary>
-                ${GROUPS.map(group => `
-                    <div class="tool-group">
-                        <h3 class="tool-group-title" data-i18n="${group.key}">${escapeHtml(t(group.key))}</h3>
-                        <div class="tool-grid">${group.tools.filter(tool => tool !== 'unlock' || (showUnlock && !locked)).map(card).join('')}</div>
-                    </div>
-                `).join('')}
-            </details>
-        `;
-    }
 
     function showTools() {
         state.tool = null;
@@ -570,89 +323,6 @@ document.addEventListener('DOMContentLoaded', () => {
             box.dataset.targets.split(',').forEach(id => { $(id).type = box.checked ? 'text' : 'password'; });
         });
     });
-
-    function setupPicker(field) {
-        const input = field.querySelector('.pages-input-row input');
-        const toggle = field.querySelector('.picker-toggle');
-        const picker = field.querySelector('.page-picker');
-        let anchor = null;
-
-        function selection() {
-            return new Set(parseRanges(input.value, file().pages) || []);
-        }
-
-        function render() {
-            const info = file();
-            const selected = selection();
-            const count = info.pages;
-            picker.innerHTML = `
-                <div class="page-picker-tools">
-                    <button type="button" class="btn btn-ghost btn-small" data-pick="all">${escapeHtml(t('pdf_pick_all'))}</button>
-                    <button type="button" class="btn btn-ghost btn-small" data-pick="none">${escapeHtml(t('pdf_pick_none'))}</button>
-                    <span class="option-hint">${escapeHtml(t('pdf_pick_hint'))}</span>
-                </div>
-                <div class="page-picker-grid">
-                    ${Array.from({ length: count }, (_, i) => `
-                        <button type="button" class="picker-page ${selected.has(i) ? 'selected' : ''}" data-index="${i}" aria-pressed="${selected.has(i)}">
-                            <img loading="lazy" src="${pageUrl(info.file_id, i, 110)}" alt="">
-                            <span>${i + 1}</span>
-                        </button>
-                    `).join('')}
-                </div>
-            `;
-        }
-
-        function sync() {
-            if (picker.classList.contains('hidden') || !picker.innerHTML) return;
-            const selected = selection();
-            picker.querySelectorAll('.picker-page').forEach(b => {
-                const on = selected.has(Number(b.dataset.index));
-                b.classList.toggle('selected', on);
-                b.setAttribute('aria-pressed', on);
-            });
-        }
-
-        toggle.addEventListener('click', () => {
-            const opening = picker.classList.contains('hidden');
-            picker.classList.toggle('hidden', !opening);
-            if (opening) render();
-        });
-
-        picker.addEventListener('click', e => {
-            const pick = e.target.closest('[data-pick]');
-            if (pick) {
-                input.value = pick.dataset.pick === 'all' ? toRanges([...Array(file().pages).keys()]) : '';
-                input.dispatchEvent(new Event('input', { bubbles: true }));
-                return;
-            }
-            const page = e.target.closest('.picker-page');
-            if (!page) return;
-            const index = Number(page.dataset.index);
-            const selected = selection();
-            if (e.shiftKey && anchor !== null) {
-                const on = !selected.has(index);
-                for (let i = Math.min(anchor, index); i <= Math.max(anchor, index); i++) on ? selected.add(i) : selected.delete(i);
-            } else if (selected.has(index)) selected.delete(index);
-            else selected.add(index);
-            anchor = index;
-            input.value = toRanges([...selected]);
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-        });
-
-        input.addEventListener('input', sync);
-    }
-
-    document.querySelectorAll('.pages-field').forEach(setupPicker);
-
-    function readRanges(input, { required = true } = {}) {
-        const value = input.value.trim();
-        if (!value) {
-            if (required) throw new ToolError('err_pdf_ranges', null, input);
-            return '';
-        }
-        if (!parseRanges(value, file().pages)) throw new ToolError('pdf_err_ranges_count', null, input, { count: file().pages });
-        return value;
-    }
 
     const compressSlider = SizeSlider.create($('compressTargetField'));
 
@@ -817,156 +487,10 @@ document.addEventListener('DOMContentLoaded', () => {
         startJob(tool, spec);
     });
 
-    function dropRun() {
-        if (state.run && state.jobId) OmniApi.cancel(state.jobId);
-        state.run = null;
-        state.jobId = null;
-    }
-
-    async function startJob(tool, spec) {
-        dropRun();
-        const run = state.run = {};
-        let url = '/api/pdf/process';
-        let payload = { tool: spec.tool || tool, file_id: file().file_id, options: spec.options || {} };
-        let stat = { kind: 'pdf', from: 'pdf', to: tool };
-        if (spec.file_ids) payload.file_ids = spec.file_ids;
-        if (spec.convert) {
-            url = '/api/convert';
-            payload = { file_id: file().file_id, output_format: spec.convert, options: spec.options || {} };
-            stat = tool === 'ocr' ? { kind: 'pdf', from: 'pdf', to: 'ocr' } : { kind: 'conversion', from: 'pdf', to: spec.convert };
-        } else if (spec.tool === 'to_images') {
-            stat = { kind: 'conversion', from: 'pdf', to: spec.options.format };
-        }
-
-        i18n.set(els.progressTitle, `pdf_tool_${tool}`);
-        setProgress(0);
-        els.cancel.disabled = false;
-        show(els.progress);
-
-        try {
-            const { status, body } = await postJson(url, payload);
-            if (state.run !== run) {
-                if (body.success) OmniApi.cancel(body.data.job_id);
-                return;
-            }
-            if (!body.success) {
-                if (status === 404) markExpired();
-                throw apiError(body.error, null, 'pdf_err_failed');
-            }
-            state.jobId = body.data.job_id;
-            OmniJobs.refresh();
-            waitForResult(tool, stat, run);
-        } catch (err) {
-            if (state.run !== run) return;
-            state.run = null;
-            showError(err);
-        }
-    }
-
-    els.cancel.addEventListener('click', async () => {
-        if (!state.jobId) return;
-        els.cancel.disabled = true;
-        await postJson(`/api/cancel/${state.jobId}`).catch(() => {});
+    const { dropRun, startJob } = PdfToolRun({
+        apiError, els, fetchInfo, file, formatSize, markExpired, mergeEntry, offerCards, openEditor, openTool,
+        pageUrl, postJson, renderFile, saveSession, show, showTools, state, ToolError
     });
-
-    function setProgress(value) {
-        els.progressPercent.textContent = `${Math.round(value)}%`;
-        els.progressFill.style.width = `${value}%`;
-    }
-
-    async function waitForResult(tool, stat, run) {
-        const jobId = state.jobId;
-        let data;
-        try {
-            data = await OmniApi.waitForJob(jobId, percent => setProgress(percent));
-        } catch (err) {
-            if (state.run !== run) return;
-            state.run = null;
-            OmniJobs.refresh();
-            if (err instanceof JobCancelled) {
-                Toast.info(t('err_cancelled'));
-                if (tool === 'edit') {
-                    showTools();
-                    openEditor(state.editOps);
-                } else openTool(tool);
-            } else showError(new ToolError(err.key, err.key ? null : err.message, null, err.vars));
-            return;
-        }
-        if (state.run !== run) return;
-        OmniJobs.refresh();
-        if (tool === 'edit') PdfEditor.committed();
-        OmniStats.record({ jobId, ...stat, inputSize: data.input_size, outputSize: data.output_size });
-        await showResult(tool, data, run);
-        if (state.run === run) state.run = null;
-    }
-
-    async function showResult(tool, data, run) {
-        els.resultName.textContent = data.filename;
-        els.resultDownload.href = `/api/jobs/${state.jobId}/download`;
-        els.resultSaving.classList.add('hidden');
-        if (data.input_size && data.output_size) {
-            i18n.set(els.resultSize, 'pdf_result_size', { before: formatSize(data.input_size), after: formatSize(data.output_size) });
-            if (['compress', 'ocr', 'organize', 'metadata'].includes(tool) || data.output_size < data.input_size) {
-                const change = Math.max(-99, Math.round((data.output_size / data.input_size - 1) * 100));
-                els.resultSaving.textContent = `${change > 0 ? '+' : ''}${change}%`;
-                els.resultSaving.classList.toggle('worse', change >= 0);
-                els.resultSaving.classList.remove('hidden');
-            }
-        } else {
-            els.resultSize.textContent = '';
-        }
-
-        const lines = [];
-        const ocr = data.ocr_info || {};
-        if (data.compression_info?.kept_original) lines.push(['note_kept_original']);
-        else if (data.compression_info?.target_reached === false) lines.push(['note_target_missed']);
-        else if (ocr.pages_ocr !== undefined) {
-            lines.push([ocr.pages_skipped ? 'pdf_ocr_result_skipped' : 'pdf_ocr_result', { count: ocr.pages_ocr, skipped: ocr.pages_skipped }]);
-        }
-        if (ocr.correction_failed) lines.push(['ocr_correction_failed']);
-        (data.notes || []).forEach(({ code, count }) => lines.push([code, { count }]));
-        els.resultNote.innerHTML = lines.map(([key, vars]) => i18n.html(key, vars)).join(' ');
-        els.resultNote.classList.toggle('hidden', !lines.length);
-
-        els.resultThumbs.classList.add('hidden');
-        let locked = false;
-        if (data.result_file_id) {
-            try {
-                const info = await fetchInfo(data.result_file_id);
-                if (state.run !== run) return;
-                locked = info.encrypted;
-                state.versions = state.versions.slice(0, state.current + 1);
-                state.versions.push({ ...info, label: tool });
-                state.current = state.versions.length - 1;
-                state.merge = [mergeEntry(info), ...(tool === 'merge' ? [] : state.merge.slice(1))];
-                renderFile();
-                saveSession();
-                if (!info.encrypted) {
-                    els.resultThumbs.innerHTML = Array.from({ length: Math.min(4, info.pages) }, (_, i) => `<img loading="lazy" src="${pageUrl(info.file_id, i, 160)}" alt="">`).join('');
-                    els.resultThumbs.classList.remove('hidden');
-                }
-                if (!lines.length) {
-                    els.resultNote.innerHTML = i18n.html('pdf_saved_as_version');
-                    els.resultNote.classList.remove('hidden');
-                }
-            } catch (err) {}
-        }
-        if (state.run !== run) return;
-        offerCards(state.jobId, data.filename, locked);
-        show(els.result);
-        Toast.success(t('all_done'));
-    }
-
-    function showError(err) {
-        if (err.key) i18n.set(els.errorText, err.key, err.vars);
-        else {
-            delete els.errorText.dataset.i18n;
-            delete els.errorText.dataset.i18nVars;
-            els.errorText.textContent = err.message;
-        }
-        show(els.error);
-        Toast.error(els.errorText.textContent);
-    }
 
     function resetAll() {
         dropRun();
