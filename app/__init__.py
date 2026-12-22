@@ -37,6 +37,8 @@ def create_app(config_class=Config):
 
     from .utils.security import init_security
     init_security(app)
+    from .utils.ui_languages import init_languages
+    init_languages(app)
 
     from .utils.assets import init_assets
     init_assets(app)

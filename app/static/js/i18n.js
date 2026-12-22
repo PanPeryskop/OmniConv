@@ -7,7 +7,7 @@ function escapeHtml(value) {
         .replace(/'/g, '&#39;');
 }
 
-const LANGUAGES = ['en', 'pl', 'de'];
+const LANGUAGES = document.documentElement.dataset.languages.split(',');
 const TOUCH = matchMedia('(hover: none) and (pointer: coarse)').matches;
 
 class I18n {
@@ -20,9 +20,14 @@ class I18n {
         if (typeof i18n !== 'undefined') i18n.apply();
     }
 
-    detectLanguage() {
+    chosen() {
         let saved = null;
         try { saved = localStorage.getItem('lang'); } catch (e) {}
+        return LANGUAGES.includes(saved) ? saved : 'system';
+    }
+
+    detectLanguage() {
+        const saved = this.chosen();
         const browser = (navigator.language || 'en').slice(0, 2).toLowerCase();
         return [saved, browser].find(lang => LANGUAGES.includes(lang)) || 'en';
     }
@@ -72,10 +77,13 @@ class I18n {
     }
 
     async setLanguage(lang) {
-        if (!LANGUAGES.includes(lang)) return;
-        await this.load(lang);
-        this.currentLang = lang;
-        try { localStorage.setItem('lang', lang); } catch (e) {}
+        try {
+            if (LANGUAGES.includes(lang)) localStorage.setItem('lang', lang);
+            else localStorage.removeItem('lang');
+        } catch (e) {}
+        const next = LANGUAGES.includes(lang) ? lang : this.detectLanguage();
+        await this.load(next);
+        this.currentLang = next;
         this.apply();
     }
 
@@ -85,12 +93,6 @@ class I18n {
         if (!dict) return;
 
         document.documentElement.lang = lang;
-
-        document.querySelectorAll('.lang-switch [data-lang]').forEach(btn => {
-            const active = btn.dataset.lang === lang;
-            btn.classList.toggle('active', active);
-            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-        });
 
         document.querySelectorAll('[data-i18n]').forEach(el => {
             const key = el.getAttribute('data-i18n');
@@ -137,10 +139,6 @@ try {
 } finally {
     document.documentElement.classList.remove('i18n-pending');
 }
-
-document.querySelectorAll('.lang-switch [data-lang]').forEach(button => {
-    button.addEventListener('click', () => i18n.setLanguage(button.dataset.lang));
-});
 
 const SIZE_UNITS = [[1073741824, 'GB', 2], [1048576, 'MB', 1], [1024, 'KB', 1], [1, 'B', 0]];
 

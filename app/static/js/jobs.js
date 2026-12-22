@@ -38,6 +38,35 @@ const OmniJobs = (() => {
         return state.jobs.filter(job => job.status === 'running');
     }
 
+    const alerts = {
+        key: 'omniconv_alerts',
+        supported: 'Notification' in window && window.isSecureContext,
+        enabled() {
+            try {
+                return this.supported && Notification.permission === 'granted' && localStorage.getItem(this.key) === '1';
+            } catch (e) {
+                return false;
+            }
+        },
+        async set(wanted) {
+            const on = wanted && await Notification.requestPermission() === 'granted';
+            try { localStorage.setItem(this.key, on ? '1' : '0'); } catch (e) {}
+            return on;
+        },
+        async show(job) {
+            const text = t(job.status === 'completed' ? 'notify_done' : 'notify_failed');
+            const options = { body: job.title, tag: `job-${job.id}`, icon: '/static/apple-touch-icon.png' };
+            const worker = await navigator.serviceWorker?.getRegistration();
+            if (worker) worker.showNotification(text, options);
+            else new Notification(text, options);
+        }
+    };
+
+    function announce(before) {
+        if (!document.hidden || !alerts.enabled()) return;
+        state.jobs.filter(job => before.has(job.id) && ['completed', 'failed'].includes(job.status)).forEach(job => alerts.show(job).catch(() => null));
+    }
+
     async function load() {
         const res = await fetch('/api/jobs', { cache: 'no-store' });
         const body = await res.json();
@@ -55,13 +84,15 @@ const OmniJobs = (() => {
 
     async function tick() {
         if (inFlight) return;
-        if (document.hidden && state.loaded) {
+        if (document.hidden && state.loaded && !(alerts.enabled() && running().length)) {
             schedule();
             return;
         }
         inFlight = true;
         try {
+            const before = new Set(running().map(job => job.id));
             await load();
+            announce(before);
             updateNavBadge();
             listeners.forEach(fn => fn(state));
         } catch (e) {
@@ -319,5 +350,5 @@ const OmniJobs = (() => {
         refresh();
     });
 
-    return { notes, refresh, subscribe, remove, zipUrl, showNextSteps, takeHandoff };
+    return { alerts, notes, refresh, subscribe, remove, zipUrl, showNextSteps, takeHandoff };
 })();

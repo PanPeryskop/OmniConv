@@ -2,6 +2,7 @@ import os
 
 from flask import Blueprint, current_app, redirect, render_template, send_from_directory
 
+from ..services.settings import START_PAGES, settings as saved_settings
 from ..version import VERSION
 
 views_bp = Blueprint('views', __name__)
@@ -17,6 +18,12 @@ def favicon():
 def index():
     from ..services.speech import LANGUAGES
     return render_template('index.html', speech_languages=LANGUAGES)
+
+
+@views_bp.route('/start')
+def start():
+    page = saved_settings.get('start_page')
+    return redirect(page if page in START_PAGES else '/')
 
 
 @views_bp.route('/batch')

@@ -7,7 +7,7 @@ from flask import Blueprint, abort, current_app, redirect, render_template, requ
 
 from ..services.job_registry import registry
 from ..services.ownership import adopt_all, other_data
-from ..services.settings import RETENTION_CHOICES, new_access_code, settings
+from ..services.settings import RETENTION_CHOICES, START_PAGES, new_access_code, settings
 from ..utils.client import LOCAL_OWNER, move_cookie_files
 from ..utils.firefox_extension import MIMETYPE, newest_signed
 from ..utils.network import ACCESS_COOKIE, ACCESS_MAX_AGE, access, extensions, get_local_ip, is_encrypted, lan_server, refresh_tailnet_access, tailnet_address, tailnet_sites
@@ -121,6 +121,7 @@ def settings_state():
     return {
         'local': is_local_request(),
         'retention_hours': current_app.config['RESULT_RETENTION_HOURS'],
+        'start_page': settings.get('start_page', '/'),
         'retention_choices': list(RETENTION_CHOICES),
         'results_folder': str(current_app.config['OUTPUT_FOLDER']) if is_local_request() else None,
         'extensions': extensions.state() if is_local_request() else None,
@@ -151,7 +152,13 @@ def get_settings():
 def update_settings():
     if not is_local_request():
         return local_only()
-    hours = json_body().get('retention_hours')
+    data = json_body()
+    if 'start_page' in data:
+        if data['start_page'] not in START_PAGES:
+            return api_response(error={'type': 'InvalidRequestError', 'message': 'Unknown start page'}, success=False), 400
+        settings.update(start_page=data['start_page'])
+        return api_response(data=settings_state())
+    hours = data.get('retention_hours')
     if isinstance(hours, bool) or hours not in RETENTION_CHOICES:
         choices = ', '.join(str(choice) for choice in RETENTION_CHOICES)
         error = {'type': 'InvalidRequestError', 'message': f'retention_hours must be one of: {choices}'}

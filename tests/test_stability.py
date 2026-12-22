@@ -141,6 +141,15 @@ class ZipTest(AppCase):
         self.assertIn('json', self.client.get('/api/nie-ma', headers={'Accept': 'text/html'}).content_type)
 
 
+class StartPageTest(AppCase):
+    def test_chosen_page_opens_at_the_start(self):
+        self.assertEqual(self.client.get('/start').location, '/')
+        self.assertEqual(self.client.post('/api/settings', json={'start_page': '/pdf'}).get_json()['data']['start_page'], '/pdf')
+        self.assertEqual(self.client.get('/start').location, '/pdf')
+        self.assertEqual(self.client.post('/api/settings', json={'start_page': 'https://example.com'}).status_code, 400)
+        self.client.post('/api/settings', json={'start_page': '/'})
+
+
 class KeptDetailsTest(FolderCase):
     def test_compressed_photo_keeps_its_date(self):
         exif = Image.Exif()

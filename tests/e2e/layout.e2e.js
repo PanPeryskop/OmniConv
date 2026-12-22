@@ -38,6 +38,27 @@ async function settings(page, url, phone) {
     }
 }
 
+async function alerts(page, url) {
+    await page.addInitScript(() => {
+        Object.defineProperty(Notification, 'permission', { value: 'granted' });
+        Notification.requestPermission = async () => 'granted';
+    });
+    await page.goto(`${url}/settings`);
+    await page.click('#notifyRow');
+    await page.waitForFunction(() => OmniJobs.alerts.enabled());
+    let polls = 0;
+    await page.route('**/api/jobs', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data: { server_time: Date.now() / 1000, jobs: [{ id: 'a', kind: 'convert', title: 'raport.docx', src: 'docx', dst: 'pdf', status: polls++ ? 'completed' : 'running', progress: 50 }] } }) }));
+    await page.evaluate(async () => {
+        await OmniJobs.refresh();
+        Object.defineProperty(document, 'hidden', { value: true });
+        OmniJobs.alerts.show = async job => { window.told = job.title; };
+        await OmniJobs.refresh();
+    });
+    await page.waitForFunction(() => window.told === 'raport.docx');
+    check(true, 'a finished job is announced when the page is hidden');
+    await page.unrouteAll();
+}
+
 async function pdf(page, url, phone) {
     await page.goto(`${url}/pdf`);
     await page.setInputFiles('#pdfInput', path.join(FIXTURES, 'pe_test.pdf'));
@@ -116,6 +137,7 @@ async function main() {
             await settings(page, app.url, phone);
             await pdf(page, app.url, phone);
             if (!phone) await batch(page, app.url);
+            if (!phone) await alerts(page, app.url);
             if (!phone) await rules(page, app.url, problems);
             await openEditor(page, app.url);
             const outside = await page.$$eval('.pe-tool', tools => tools.filter(tool => {

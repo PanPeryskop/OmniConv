@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light" data-socket="{{ url_for('static', filename='vendor/socket.io.min.js') }}" data-qr="{{ url_for('static', filename='vendor/qrcode.min.js') }}">
+<html lang="en" data-theme="light" data-languages="{{ ui_languages|join(',') }}" data-socket="{{ url_for('static', filename='vendor/socket.io.min.js') }}" data-qr="{{ url_for('static', filename='vendor/qrcode.min.js') }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -27,7 +27,7 @@
             var lang = null;
             try { lang = localStorage.getItem('lang'); } catch (e) {}
             if (!lang) lang = (navigator.language || 'en').slice(0, 2).toLowerCase();
-            if (lang === 'pl' || lang === 'de') {
+            if (lang !== 'en' && root.dataset.languages.split(',').includes(lang)) {
                 root.lang = lang;
                 root.classList.add('i18n-pending');
                 setTimeout(function() { root.classList.remove('i18n-pending'); }, 1500);
@@ -201,10 +201,8 @@
     <script src="{{ url_for('static', filename='js/toast.js') }}"></script>
     <script src="{{ url_for('static', filename='js/i18n/en.js') }}"></script>
     <script nonce="{{ script_nonce() }}">
-        if (['pl', 'de'].includes(document.documentElement.lang)) {
-            var texts = { pl: "{{ url_for('static', filename='js/i18n/pl.js') }}", de: "{{ url_for('static', filename='js/i18n/de.js') }}" };
-            document.write('<script src="' + texts[document.documentElement.lang] + '"><\/script>');
-        }
+        var texts = { {% for code in ui_languages if code != 'en' %}{{ code }}: "{{ url_for('static', filename='js/i18n/' ~ code ~ '.js') }}"{{ ', ' if not loop.last }}{% endfor %} };
+        if (texts[document.documentElement.lang]) document.write('<script src="' + texts[document.documentElement.lang] + '"><\/script>');
     </script>
     <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
     <script src="{{ url_for('static', filename='js/dialog.js') }}"></script>

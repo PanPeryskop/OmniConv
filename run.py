@@ -583,7 +583,7 @@ class TrayApp:
             self.notify(tr('wait'))
 
     def open_home(self):
-        self.open_page('')
+        self.open_page('/start')
 
     def open_outputs(self):
         folder = str(self.app.config['OUTPUT_FOLDER']) if self.app else os.path.join(APP_DIR, 'outputs')
@@ -657,7 +657,7 @@ class TrayApp:
             self.set_state('running')
             if self.open_when_ready:
                 self.open_when_ready = False
-                open_url()
+                open_url('/start')
         else:
             self.fail()
 
@@ -727,7 +727,7 @@ def main():
                 sys.exit(1)
             logging.info('OmniConv is already running on port %s', PORT)
             if OPEN_BROWSER:
-                open_url()
+                open_url('/start')
             return
 
     if TRAY_AVAILABLE:
@@ -740,7 +740,7 @@ def main():
     threading.Thread(target=download_update, daemon=True, name='yt-dlp-update').start()
     if OPEN_BROWSER:
         threading.Thread(
-            target=lambda: wait_until(port_in_use, timeout=120) and open_url(), daemon=True
+            target=lambda: wait_until(port_in_use, timeout=120) and open_url('/start'), daemon=True
         ).start()
     run_server(app)
 

@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 CODE_LENGTH = 8
 RETENTION_CHOICES = (1, 6, 24, 72, 168, 0)
+START_PAGES = ('/', '/compress', '/youtube', '/pdf', '/chat', '/anki', '/jobs')
 SECRET_KEYS = ('access_code', 'secret')
 DEFAULTS = {'lan_access': False, 'tailnet_access': False, 'extensions': []}
 

@@ -14,6 +14,14 @@
     <div class="panel settings-panel" id="appearance" data-section="general">
         <h2 class="section-label" data-i18n="settings_appearance">Appearance</h2>
         <label class="settings-row">
+            <strong data-i18n="language">Language</strong>
+            <select class="settings-select" id="languageSelect">
+                <option value="system" data-i18n="theme_system">Same as the system</option>
+                {% for code, name in ui_languages.items() %}<option value="{{ code }}" lang="{{ code }}">{{ name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="settings-row">
             <strong data-i18n="settings_theme">Theme</strong>
             <select class="settings-select" id="themeSelect">
                 <option value="system" data-i18n="theme_system">Same as the system</option>
@@ -21,14 +29,32 @@
                 <option value="dark" data-i18n="theme_dark">Dark</option>
             </select>
         </label>
-        <div class="settings-row">
-            <strong data-i18n="language">Language</strong>
-            <div class="lang-switch" role="group" aria-label="Language" data-i18n-aria="language">
-                <button type="button" data-lang="en">English</button>
-                <button type="button" data-lang="pl">Polski</button>
-                <button type="button" data-lang="de">Deutsch</button>
-            </div>
-        </div>
+    </div>
+
+    <div class="panel settings-panel" id="behaviour" data-section="general">
+        <h2 class="section-label" data-i18n="settings_behaviour">Everyday use</h2>
+        <label class="settings-row" id="startPageRow">
+            <span>
+                <strong data-i18n="settings_start_page">Start page</strong>
+                <span class="settings-hint" data-i18n="settings_start_page_desc">Opens when you start OmniConv</span>
+            </span>
+            <select class="settings-select" id="startPageSelect">
+                <option value="/" data-i18n="nav_convert">Convert</option>
+                <option value="/compress" data-i18n="compress_btn">Compress</option>
+                <option value="/youtube" data-i18n="nav_download">Download</option>
+                <option value="/pdf" data-i18n="pdf_btn">PDF</option>
+                <option value="/chat" data-i18n="nav_library">Chat with files</option>
+                <option value="/anki" data-i18n="anki_btn">Anki</option>
+                <option value="/jobs" data-i18n="jobs_title">Jobs</option>
+            </select>
+        </label>
+        <label class="settings-row hidden" id="notifyRow">
+            <span>
+                <strong data-i18n="settings_notify">Tell me when a job is done</strong>
+                <span class="settings-hint" data-i18n="settings_notify_desc">A notification when OmniConv is in another tab or minimized</span>
+            </span>
+            <input type="checkbox" class="settings-check" id="notifyToggle">
+        </label>
     </div>
 
     <div class="panel settings-panel" id="formats" data-section="files">
@@ -122,6 +148,12 @@
             </div>
             <button type="button" class="btn btn-outline hidden" id="searchAction"></button>
         </div>
+    </div>
+
+    <div class="panel settings-panel" id="ocr" data-section="ai">
+        <h2 class="section-label" data-i18n="settings_ocr">Text recognition (OCR)</h2>
+        <p class="settings-hint" data-i18n="settings_ocr_desc">These values are chosen first wherever you read text from a scan or a photo</p>
+        {% with select_class='settings-select', hint_class='settings-hint' %}{% include 'partials/ocr_rapid_options.html' %}{% endwith %}
     </div>
 
     <div class="panel settings-panel" id="models" data-section="ai">

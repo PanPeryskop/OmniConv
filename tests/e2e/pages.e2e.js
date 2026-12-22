@@ -70,10 +70,11 @@ async function main() {
         check(await page.waitForSelector('#toastContainer > *', { timeout: 3000 }), 'SharePoint buttons respond');
         await page.setViewportSize({ width: 1366, height: 800 });
         await page.goto(`${app.url}/settings`);
-        await page.click('.lang-switch [data-lang="pl"]');
+        await page.evaluate(() => { const select = document.getElementById('languageSelect'); select.value = 'pl'; select.dispatchEvent(new Event('change')); });
         await page.waitForFunction(() => document.querySelector('.nav-link[href="/chat"]').textContent.trim() === 'Czat z plikami');
         check(await page.evaluate(() => document.documentElement.lang) === 'pl', 'language can be changed');
-        await page.click('.lang-switch [data-lang="en"]');
+        await page.evaluate(() => i18n.setLanguage('system'));
+        check(await page.evaluate(() => i18n.currentLang) === 'en', 'the language can follow the system again');
 
         await page.goto(app.url);
         const upload = (name, content) => page.setInputFiles('#fileInput', { name, mimeType: 'application/octet-stream', buffer: Buffer.from(content) });

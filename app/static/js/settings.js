@@ -41,6 +41,8 @@
         select.value = data.retention_hours;
         select.disabled = !data.local;
         $('resultsFolder').textContent = data.results_folder || '';
+        $('startPageSelect').value = data.start_page;
+        $('startPageRow').classList.toggle('hidden', !data.local);
         $('resultsRow').classList.toggle('hidden', !data.local);
         $('settingsRemoteNote').classList.toggle('hidden', data.local);
 
@@ -161,6 +163,26 @@
         if (await OmniDialog.confirm(t('search_model_ask', { size: OmniSpeech.size(searchState.size) }), { action: 'dialog_download' })) downloadSearch(0);
     });
     $('networkOpen').addEventListener('click', () => openPhoneDialog());
+    $('languageSelect').value = i18n.chosen();
+    $('languageSelect').addEventListener('change', e => i18n.setLanguage(e.target.value));
+    $('startPageSelect').addEventListener('change', async e => {
+        try {
+            data = await OmniApi.post('/api/settings', { start_page: e.target.value });
+            Toast.success(t('settings_saved'));
+        } catch (error) {
+            Toast.error(error.message);
+        }
+        renderServer();
+    });
+    $('notifyRow').classList.toggle('hidden', !OmniJobs.alerts.supported);
+    $('notifyToggle').checked = OmniJobs.alerts.enabled();
+    $('notifyToggle').addEventListener('change', async e => {
+        const wanted = e.target.checked;
+        e.target.checked = await OmniJobs.alerts.set(wanted);
+        if (wanted && !e.target.checked) Toast.warning(t('settings_notify_blocked'));
+        else Toast.success(t('settings_saved'));
+    });
+    OcrRapidOptions.init(document.querySelector('#ocr [data-ocr-rapid]'));
     $('themeSelect').addEventListener('change', e => OmniTheme.choose(e.target.value));
     $('clearStatsBtn').addEventListener('click', () => clearStored('settings_clear_stats_confirm', 'settings_stats_cleared', () => OmniStats.clear()));
 
