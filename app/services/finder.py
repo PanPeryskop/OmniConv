@@ -93,8 +93,8 @@ def talk_rows(turns):
         yield {}, f'{turn.get("question") or ""}\n{turn.get("answer") or ""}'
 
 
-def card_rows(state):
-    for card in state.get('cards') or []:
+def card_rows(cards):
+    for card in cards:
         front = plain_cloze(card.get('text') or '') or card_front(card)
         yield {'card': card.get('id')}, '\n'.join(TAG_RE.sub('', part) for part in (front, card.get('back') or '', card.get('extra') or '') if isinstance(part, str) and part)
 
@@ -135,7 +135,7 @@ class Finder:
             for talk in library.talks(item['id']):
                 add(f'talk:{talk["id"]}', talk['updated_at'], lambda talk_id=talk['id']: talk_rows(library.talk(talk_id, owner)['turns']), kind='talk', id=talk['id'], title=talk['title'], **parent)
         for deck in decks.list(owner):
-            add(f'deck:{deck["id"]}', deck['updated_at'], lambda deck_id=deck['id']: card_rows(json.loads(decks.owned(deck_id, owner)['state'])), kind='deck', id=deck['id'], title=deck['title'], parent='', deck=deck['id'])
+            add(f'deck:{deck["id"]}', deck['updated_at'], lambda deck_id=deck['id']: card_rows(decks.cards(deck_id, owner)), kind='deck', id=deck['id'], title=deck['title'], parent='', deck=deck['id'])
             for file in decks.read('SELECT file_id, name, path FROM anki_deck_files WHERE deck_id = ?', deck['id']):
                 with contextlib.suppress(OSError):
                     stamp = os.stat(f'{file["path"]}.json.gz').st_mtime_ns

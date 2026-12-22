@@ -5,6 +5,7 @@ from pathlib import Path
 
 from app.services import anki_export
 from app.services.anki_decks import decks
+from app.services.finder import finder
 from tests import other_browser
 from tests.test_anki import FACTS, FakeModel, basic
 from tests.test_library import LibraryCase
@@ -60,6 +61,14 @@ class ClipTest(LibraryCase):
         self.call('put', f'/api/anki/decks/{found[0]["id"]}', title='Moja talia', state={**state, 'cards': [{**state['cards'][0], 'front': 'Edited?'}]})
         found, state = self.deck()
         self.assertEqual(([card['front'] for card in state['cards']], found[0]['title']), (['Edited?', 'What is beta?'], 'Moja talia'))
+
+    def test_a_fresh_card_is_found_before_and_after_the_deck_is_opened(self):
+        self.clip()
+        for _ in range(2):
+            finder.synced.clear()
+            items = self.client.get('/api/find', query_string={'q': 'first element'}).get_json()['data']['items']
+            self.assertEqual([item['kind'] for item in items], ['deck'])
+            self.deck()
 
     def test_deleted_deck_takes_its_waiting_cards(self):
         self.clip()

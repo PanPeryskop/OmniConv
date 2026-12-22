@@ -67,24 +67,30 @@ class DeckStore(SavedStore):
             deck = self.owned(deck_id, owner)
             if not deck:
                 return None
-            state = json.loads(deck['state'])
-            waiting = self.read('SELECT id, card FROM anki_deck_clips WHERE deck_id = ? ORDER BY id', deck_id)
+            state, waiting = json.loads(deck['state']), self.waiting(deck_id)
             if waiting:
                 state['cards'] = [*state['cards'], *(json.loads(row['card']) for row in waiting)]
                 self.write('UPDATE anki_decks SET cards = ?, state = ? WHERE id = ?', len(state['cards']), json.dumps(state, ensure_ascii=False), deck_id)
                 self.write('DELETE FROM anki_deck_clips WHERE deck_id = ? AND id <= ?', deck_id, waiting[-1]['id'])
             return state
 
+    def waiting(self, deck_id):
+        return self.read('SELECT id, card FROM anki_deck_clips WHERE deck_id = ? ORDER BY id', deck_id)
+
+    def cards(self, deck_id, owner):
+        with self.lock:
+            deck = self.owned(deck_id, owner)
+            return [*(json.loads(deck['state']).get('cards') or []), *(json.loads(row['card']) for row in self.waiting(deck_id))] if deck else []
+
     def clips_deck(self, owner):
-        found = self.read('SELECT id, state FROM anki_decks WHERE owner = ? AND id LIKE ? ORDER BY updated_at DESC LIMIT 1', owner, f'{CLIPS}%')
+        found = self.read('SELECT id FROM anki_decks WHERE owner = ? AND id LIKE ? ORDER BY updated_at DESC LIMIT 1', owner, f'{CLIPS}%')
         return found[0] if found else None
 
     def clipped(self, owner, url, quote):
         deck = self.clips_deck(owner)
         if not deck:
             return []
-        cards = [*json.loads(deck['state'])['cards'], *(json.loads(row['card']) for row in self.read('SELECT card FROM anki_deck_clips WHERE deck_id = ?', deck['id']))]
-        return [card for card in cards if card.get('clip') == quote and (card.get('source') or {}).get('url', '') == url]
+        return [card for card in self.cards(deck['id'], owner) if card.get('clip') == quote and (card.get('source') or {}).get('url', '') == url]
 
     def add_clips(self, owner, title, cards):
         with self.lock:
