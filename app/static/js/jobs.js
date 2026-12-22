@@ -19,6 +19,7 @@ const OmniJobs = (() => {
         compress: '<path d="m15 15 6 6"/><path d="m15 9 6-6"/><path d="M21 16v5h-5"/><path d="M21 8V3h-5"/><path d="M3 16v5h5"/><path d="m3 21 6-6"/><path d="M3 8V3h5"/><path d="M9 9 3 3"/>',
         pdf: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
         video: '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+        note: '<path d="M4 4h16v12l-4 4H4z"/><path d="M16 20v-4h4"/><path d="M8 9h8M8 13h5"/>',
         anki: '<rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 012 2v12"/>'
     };
     const ACTION_ICONS = {
@@ -42,7 +43,7 @@ const OmniJobs = (() => {
         const body = await res.json();
         if (!body.success) throw new Error('jobs');
         state.jobs = body.data.jobs || [];
-        state.retentionHours = body.data.retention_hours || 24;
+        state.retentionHours = body.data.retention_hours ?? 24;
         state.serverOffset = body.data.server_time * 1000 - Date.now();
         state.loaded = true;
     }
@@ -111,8 +112,9 @@ const OmniJobs = (() => {
     }
 
     async function clear(everything) {
-        if (!confirm(t(everything ? 'jobs_clear_all_confirm' : 'jobs_clear_confirm'))) return;
-        await fetch(everything ? '/api/jobs?running=1' : '/api/jobs', { method: 'DELETE' });
+        const question = t(everything ? 'jobs_clear_all_confirm' : 'jobs_clear_confirm');
+        if (!await OmniDialog.confirm(question, { action: 'dialog_clear', danger: true })) return;
+        await OmniApi.request(everything ? '/api/jobs?running=1' : '/api/jobs', { method: 'DELETE' }).catch(error => Toast.error(error.message));
         await refresh();
     }
 
@@ -163,6 +165,7 @@ const OmniJobs = (() => {
         if (job.kind === 'compress') return `${formatName(job.src)} · ${t('activity_compression')}`;
         if (job.kind === 'pdf') return `PDF · ${t(`pdf_tool_${job.dst}`, job.dst)}`;
         if (job.kind === 'anki') return job.dst === 'cards' ? t('jobs_anki') : `${t('jobs_anki')} · ${formatName(job.dst)}`;
+        if (job.kind === 'note') return `${t('jobs_kind_note')} · ${formatName(job.dst)}`;
         const playlist = job.dst.startsWith('playlist:');
         const label = playlist ? job.dst.slice(9) : job.dst;
         const quality = label === 'best' ? t('jobs_best_quality') : label === 'mp3' ? 'MP3' : label;
@@ -176,7 +179,7 @@ const OmniJobs = (() => {
         if (job.status === 'completed') {
             if (job.dst === 'cards') return t(job.deck_id ? 'jobs_deck_ready' : 'jobs_deck_gone');
             if (!job.file_available) return t('jobs_file_missing');
-            return [job.output_size && formatBytes(job.output_size), t('jobs_expires', { time: relative(job.expires_at) })].filter(Boolean).join(' · ');
+            return [job.output_size && formatBytes(job.output_size), job.expires_at && t('jobs_expires', { time: relative(job.expires_at) })].filter(Boolean).join(' · ');
         }
         if (job.status === 'cancelled') return t('jobs_status_cancelled');
         const fallback = job.error || t('jobs_status_failed');
@@ -212,14 +215,14 @@ const OmniJobs = (() => {
 
     function renderItem(job) {
         const progress = job.status === 'running'
-            ? `<div class="progress-track job-progress"><div class="progress-bar" style="width: ${Math.max(3, Math.min(100, job.progress || 0))}%"></div></div>`
+            ? `<div class="progress-track job-progress"><div class="progress-bar"></div></div>`
             : '';
         return `
             <div class="job-row is-${escapeHtml(job.status)}">
                 <div class="job-icon">${svg(ICONS[job.kind] || ICONS.convert)}</div>
                 <div class="job-main">
                     <div class="job-title" title="${escapeHtml(job.title)}">${escapeHtml(job.title)}</div>
-                    <div class="job-meta"><span>${escapeHtml(describe(job))}</span><span class="job-status">${escapeHtml(statusText(job))}</span></div>
+                    <div class="job-meta"><span>${escapeHtml(describe(job))}</span><span class="job-status"></span></div>
                     ${progress}
                 </div>
                 <div class="job-actions">${actions(job)}</div>
@@ -235,22 +238,48 @@ const OmniJobs = (() => {
         const clearAllButton = root.querySelector('[data-jobs-clear-all]');
         const zip = root.querySelector('[data-jobs-zip]');
 
-        let shown = '';
+        const rows = new Map();
 
         function ready() {
             return state.jobs.filter(job => job.status === 'completed' && job.file_available);
         }
 
+        function rowFor(job) {
+            const html = renderItem(job);
+            let known = rows.get(job.id);
+            if (known?.html !== html) {
+                const template = document.createElement('template');
+                template.innerHTML = html.trim();
+                const row = template.content.firstElementChild;
+                const focused = known?.row.contains(document.activeElement);
+                known?.row.replaceWith(row);
+                known = { html, row };
+                rows.set(job.id, known);
+                if (focused) row.querySelector('.job-action')?.focus();
+            }
+            known.row.querySelector('.job-status').textContent = statusText(job);
+            const bar = known.row.querySelector('.progress-bar');
+            if (bar) bar.style.width = `${Math.max(3, Math.min(100, job.progress || 0))}%`;
+            return known.row;
+        }
+
         function render() {
             const jobs = state.jobs;
-            const html = jobs.map(renderItem).join('');
-            if (html !== shown) list.innerHTML = shown = html;
+            const wanted = jobs.map(rowFor);
+            const kept = new Set(jobs.map(job => job.id));
+            [...rows].filter(([id]) => !kept.has(id)).forEach(([id, { row }]) => {
+                row.remove();
+                rows.delete(id);
+            });
+            wanted.forEach((row, index) => {
+                if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
+            });
             empty.classList.toggle('hidden', jobs.length > 0);
             clearButton.classList.toggle('hidden', !jobs.some(job => job.status !== 'running'));
             clearAllButton.classList.toggle('hidden', !running().length);
             zip.classList.toggle('hidden', ready().length < 2);
             const hours = Math.round(state.retentionHours);
-            note.textContent = t('jobs_note', { hours });
+            note.textContent = t(hours ? 'jobs_note' : 'jobs_note_forever', { hours });
         }
 
         list.addEventListener('click', async (e) => {

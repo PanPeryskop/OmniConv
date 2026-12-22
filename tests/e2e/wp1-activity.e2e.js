@@ -2,6 +2,7 @@ const path = require('path');
 const { chromium, devices } = require('playwright');
 const { startApp, openEditor, check } = require('./helpers');
 
+const CODE = '48151623';
 const SHOTS = process.env.E2E_SHOTS || '';
 
 function drive(page, body) {
@@ -174,11 +175,12 @@ async function linkedTasks(browser, app) {
     await context.close();
 }
 
-async function isolation(browser, app, first) {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+async function isolation(app, first) {
+    const other = await chromium.launch({ args: ['--host-resolver-rules=MAP phone.test 127.0.0.1'] });
+    const context = await other.newContext({ viewport: { width: 1280, height: 900 }, extraHTTPHeaders: { 'X-OmniConv-Code': CODE } });
     const page = await context.newPage();
     await page.addInitScript(keepSocket);
-    await openEditor(page, app.url);
+    await openEditor(page, app.url.replace('127.0.0.1', 'phone.test'));
     await page.waitForFunction(() => window.__socket?.connected);
     await page.evaluate(() => {
         window.__events = 0;
@@ -196,7 +198,7 @@ async function isolation(browser, app, first) {
     const cancelled = await page.evaluate(taskId => fetch(`/api/pdf/edit/tasks/${taskId}/cancel`, { method: 'POST' }).then(r => r.json()).then(r => r.data.cancelled), task.id);
     check(!cancelled, 'second context cannot cancel the first one\'s task');
     await drive(first.page, { task_id: task.id, finish: 'done' });
-    await context.close();
+    await other.close();
 }
 
 async function phone(browser, app, theme, landscape = false) {
@@ -247,11 +249,11 @@ async function phone(browser, app, theme, landscape = false) {
 }
 
 (async () => {
-    const app = await startApp({ env: { OMNICONV_TEST_ROUTES: '1' } });
+    const app = await startApp({ env: { OMNICONV_TEST_ROUTES: '1', E2E_ACCESS_CODE: CODE } });
     const browser = await chromium.launch();
     try {
         const first = await desktop(browser, app);
-        await isolation(browser, app, first);
+        await isolation(app, first);
         await first.context.close();
         await linkedTasks(browser, app);
         const dark = await phone(browser, app, 'dark');

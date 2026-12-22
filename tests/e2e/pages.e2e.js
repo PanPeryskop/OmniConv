@@ -1,6 +1,6 @@
 const { chromium } = require('playwright');
 const path = require('path');
-const { startApp, check, FIXTURES } = require('./helpers');
+const { answerDialogs, startApp, check, FIXTURES } = require('./helpers');
 
 async function main() {
     const app = await startApp({ port: Number(process.env.E2E_PORT || 5071) });
@@ -43,7 +43,7 @@ async function main() {
             if (polls > 2) Object.assign(search, { ready: true, size: 0 });
             return route.fulfill(reply({ status: polls > 2 ? 'completed' : 'processing', progress: 40 }));
         });
-        page.on('dialog', dialog => dialog.accept());
+        await answerDialogs(page);
         await page.goto(`${app.url}/settings`);
         await page.waitForFunction(() => /damaged.*3\.5 GB/.test(document.querySelector('#searchStatus').textContent));
         check(await page.isVisible('#searchAction'), 'damaged search models can be downloaded again');
@@ -116,7 +116,7 @@ async function main() {
         await page.waitForFunction(() => /can use OmniConv/.test(document.getElementById('extensionHint').textContent));
         check(await send() === 200, 'it works after it is allowed');
         const retention = await page.getAttribute('#retentionSelect + .cselect-trigger', 'aria-label');
-        check(/^Keep results for.*:/.test(retention), `the list has a name (${retention})`);
+        check(/^Keep converted files for.*:/.test(retention), `the list has a name (${retention})`);
         check(!problems.length, `nothing was blocked (${problems.join('; ')})`);
     } finally {
         await browser.close();

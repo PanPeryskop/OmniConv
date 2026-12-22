@@ -5,8 +5,8 @@
     let capabilities = null;
     const desktopFirefox = /Firefox\//.test(navigator.userAgent) && !/Android|Mobile|Tablet/.test(navigator.userAgent) && matchMedia('(any-pointer: fine)').matches;
 
-    function clearStored(confirmKey, doneKey, clear) {
-        if (!confirm(t(confirmKey))) return;
+    async function clearStored(confirmKey, doneKey, clear) {
+        if (!await OmniDialog.confirm(t(confirmKey), { action: 'dialog_clear', danger: true })) return;
         clear();
         Toast.success(t(doneKey));
     }
@@ -36,16 +36,17 @@
     function renderServer() {
         if (!data) return;
         const select = $('retentionSelect');
-        select.replaceChildren(...data.retention_choices.map(hours => new Option(t('settings_hours', { hours }), hours)));
-        if (!data.retention_choices.includes(data.retention_hours)) {
-            select.append(new Option(t('settings_hours', { hours: data.retention_hours }), data.retention_hours));
-        }
+        const choices = new Set([...data.retention_choices, data.retention_hours]);
+        select.replaceChildren(...[...choices].map(hours => new Option(hours ? t('settings_hours', { hours }) : t('settings_keep_forever'), hours)));
         select.value = data.retention_hours;
         select.disabled = !data.local;
         $('resultsFolder').textContent = data.results_folder || '';
         $('resultsRow').classList.toggle('hidden', !data.local);
         $('settingsRemoteNote').classList.toggle('hidden', data.local);
 
+        const other = data.other_data;
+        $('adoptRow').classList.toggle('hidden', !other || !(other.jobs + other.decks + other.library));
+        if (other) i18n.set($('adoptHint'), 'settings_adopt_desc', other);
         renderExtensions();
     }
 
@@ -93,10 +94,23 @@
     }
 
     $('retentionSelect').addEventListener('change', async e => {
-        if (Number(e.target.value) < data.retention_hours && !confirm(t('settings_retention_confirm', { hours: e.target.value }))) return renderServer();
+        const hours = Number(e.target.value);
+        const shorter = hours && (!data.retention_hours || hours < data.retention_hours);
+        if (shorter && !await OmniDialog.confirm(t('settings_retention_confirm', { hours }), { danger: true })) return renderServer();
         try {
-            data = await OmniApi.post('/api/settings', { retention_hours: Number(e.target.value) });
+            data = await OmniApi.post('/api/settings', { retention_hours: hours });
             Toast.success(t('settings_saved'));
+        } catch (error) {
+            Toast.error(error.message);
+        }
+        renderServer();
+    });
+    $('adoptButton').addEventListener('click', async () => {
+        if (!await OmniDialog.confirm(t('settings_adopt_confirm'))) return;
+        try {
+            data = await OmniApi.post('/api/settings/adopt');
+            Toast.success(t('settings_adopt_done'));
+            OmniJobs.refresh();
         } catch (error) {
             Toast.error(error.message);
         }
@@ -142,17 +156,17 @@
         renderSearch();
     }
 
-    $('searchAction').addEventListener('click', () => {
+    $('searchAction').addEventListener('click', async () => {
         if (searchJob) return OmniSpeech.search.cancel(searchJob).catch(() => null);
-        if (confirm(t('search_model_ask', { size: OmniSpeech.size(searchState.size) }))) downloadSearch(0);
+        if (await OmniDialog.confirm(t('search_model_ask', { size: OmniSpeech.size(searchState.size) }), { action: 'dialog_download' })) downloadSearch(0);
     });
     $('networkOpen').addEventListener('click', () => openPhoneDialog());
     $('themeSelect').addEventListener('change', e => OmniTheme.choose(e.target.value));
     $('clearStatsBtn').addEventListener('click', () => clearStored('settings_clear_stats_confirm', 'settings_stats_cleared', () => OmniStats.clear()));
 
     $('clearAllBtn').addEventListener('click', async e => {
-        if (!confirm(t('settings_clear_all_confirm'))) return;
         const button = e.currentTarget;
+        if (!await OmniDialog.confirm(t('settings_clear_all_confirm'), { action: 'settings_clear_all_button', danger: true })) return;
         button.disabled = true;
         try {
             await OmniApi.request('/api/data', { method: 'DELETE' });

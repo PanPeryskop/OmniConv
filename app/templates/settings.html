@@ -83,8 +83,8 @@
         <h2 class="section-label" data-i18n="settings_results">Results</h2>
         <label class="settings-row">
             <span>
-                <strong data-i18n="settings_retention">Keep results for</strong>
-                <span class="settings-hint" data-i18n="settings_retention_desc">Older files are deleted automatically</span>
+                <strong data-i18n="settings_retention">Keep converted files for</strong>
+                <span class="settings-hint" data-i18n="settings_retention_desc">Applies to conversions and compressions. Everything else stays until you delete it</span>
             </span>
             <select class="settings-select" id="retentionSelect"></select>
         </label>
@@ -94,6 +94,13 @@
                 <span class="settings-hint settings-path" id="resultsFolder"></span>
             </div>
             <button type="button" class="btn btn-outline" id="openResults" data-i18n="settings_open_folder">Open</button>
+        </div>
+        <div class="settings-row hidden" id="adoptRow">
+            <div>
+                <strong data-i18n="settings_adopt">Data from other browsers</strong>
+                <span class="settings-hint" id="adoptHint"></span>
+            </div>
+            <button type="button" class="btn btn-outline" id="adoptButton" data-i18n="settings_adopt_button">Move here</button>
         </div>
         <p class="settings-hint hidden" id="settingsRemoteNote" data-i18n="network_remote_note">This can be changed only on the computer running OmniConv.</p>
     </div>

@@ -44,5 +44,5 @@ async function run(browser, url, name, options) {
     }
 })().catch(error => {
     console.error(error);
-    process.exitCode = 1;
+    process.exit(1);
 });

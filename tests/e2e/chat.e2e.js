@@ -1,6 +1,6 @@
 const path = require('path');
 const { chromium, devices } = require('playwright');
-const { startApp, startFakeLm, check, FIXTURES } = require('./helpers');
+const { answerDialogs, startApp, startFakeLm, check, FIXTURES } = require('./helpers');
 
 const FACT = 'The lighthouse was built in 1867 by two brothers from Gdansk.';
 const NOTES = `Chapter 1\n${'The coast is long and quiet in winter. '.repeat(40)}\n${FACT}\nChapter 2\n${'Fishing boats leave the harbour before dawn. '.repeat(40)}`;
@@ -21,7 +21,7 @@ async function run(browser, url, name, options) {
     const errors = [];
     const shot = step => process.env.SHOTS && page.screenshot({ path: path.join(process.env.SHOTS, `chat-${name}-${step}.png`) });
     page.on('pageerror', error => errors.push(error.message));
-    page.on('dialog', dialog => dialog.accept());
+    await answerDialogs(page);
     await page.addInitScript(() => localStorage.setItem('lang', 'pl'));
     await page.goto(`${url}/chat`);
     await shot(1);
@@ -95,8 +95,9 @@ async function run(browser, url, name, options) {
     await page.click('[data-library]');
     await page.waitForSelector('.chat-turn');
     await page.click('#libraryBack');
+    const before = await page.locator('[data-library-remove]').count();
     await page.click('[data-library-remove]');
-    await page.waitForSelector('#libraryBox', { state: 'hidden' });
+    await page.waitForFunction(count => document.querySelectorAll('[data-library-remove]').length === count - 1, before);
     check(true, `${name}: the collection is deleted`);
 
     await page.goto(`${url}/pdf`);
@@ -128,5 +129,5 @@ async function run(browser, url, name, options) {
     }
 })().catch(error => {
     console.error(error);
-    process.exitCode = 1;
+    process.exit(1);
 });

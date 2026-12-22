@@ -523,7 +523,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function removeTalk() {
-        if (!state.talk || !confirm(t('chat_talk_remove_confirm'))) return;
+        if (!state.talk || !await OmniDialog.confirm(t('chat_talk_remove_confirm'), { action: 'jobs_remove', danger: true })) return;
         const id = state.talk;
         try { await api(talkUrl(id), { method: 'DELETE' }); } catch (e) { return showAlert(e); }
         state.talks = state.talks.filter(talk => talk.id !== id);
@@ -601,7 +601,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function removeNote() {
-        if (!confirm(t('note_remove_confirm'))) return;
+        if (!await OmniDialog.confirm(t('note_remove_confirm'), { action: 'jobs_remove', danger: true })) return;
         const { id } = state.note;
         try { await api(noteUrl(id), { method: 'DELETE' }); } catch (e) { return showAlert(e); }
         state.notes = state.notes.filter(note => note.id !== id);
@@ -656,7 +656,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function removeLibrary(id) {
-        if (!confirm(t('library_remove_confirm'))) return;
+        if (!await OmniDialog.confirm(t('library_remove_confirm'), { action: 'jobs_remove', danger: true })) return;
         try { await api(libraryUrl(id), { method: 'DELETE' }); } catch (e) { return showAlert(e); }
         renderLibrary();
     }

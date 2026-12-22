@@ -1,5 +1,6 @@
 const Toast = {
-    durations: { success: 5000, info: 5000, warning: 9000, error: 0 },
+    durations: { success: 5000, info: 5000, warning: 9000, error: 12000 },
+    limit: 4,
     icons: {
         success: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         error: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
@@ -35,8 +36,20 @@ const Toast = {
         close.addEventListener('click', () => this.dismiss(toast));
         container.appendChild(toast);
 
-        if (duration > 0) setTimeout(() => this.dismiss(toast), duration);
+        [...container.children].slice(0, -this.limit).forEach(other => other.remove());
+        if (duration > 0) this.expire(toast, duration);
         return toast;
+    },
+
+    expire(toast, duration) {
+        let timer = null;
+        const start = () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => this.dismiss(toast), duration);
+        };
+        ['pointerenter', 'focusin'].forEach(name => toast.addEventListener(name, () => clearTimeout(timer)));
+        ['pointerleave', 'focusout'].forEach(name => toast.addEventListener(name, start));
+        start();
     },
 
     ask(message, actions) {

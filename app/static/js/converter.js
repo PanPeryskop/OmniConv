@@ -299,11 +299,23 @@
         error.show ? error.show($('errorText')) : i18n.set($('errorText'), 'err_conversion_failed');
         $('errorFormats').classList.toggle('hidden', !['err_unsupported_ext', 'unsupported_format'].includes(error.key));
         $('tryAgain').classList.toggle('hidden', !canRetry);
+        const scanned = error.key === 'err_pdf_no_text' && Boolean(state.file);
+        $('errorOcr').classList.toggle('hidden', !scanned);
+        if (scanned) $('tryAgain').classList.add('hidden');
         $('errorAnother').classList.toggle('btn-primary', !canRetry);
         $('errorAnother').classList.toggle('btn-ghost', canRetry);
         show('error');
-        focusNext(canRetry ? $('tryAgain') : $('errorAnother'));
+        focusNext(scanned ? $('errorOcr') : canRetry ? $('tryAgain') : $('errorAnother'));
     }
+
+    function recognizeInstead() {
+        const wanted = `ocr-${state.format}`;
+        selectFormat(state.file.output_formats.includes(wanted) ? wanted : 'ocr-txt');
+        show('setup');
+        $('convertBtn').focus();
+    }
+
+    $('errorOcr').addEventListener('click', recognizeInstead);
 
     function reset() {
         state.file = null;

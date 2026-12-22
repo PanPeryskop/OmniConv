@@ -323,10 +323,10 @@ const PdfEditor = (() => {
         return JSON.stringify(runs) !== ed.initial || !!ed.dx || !!ed.dy || ed.box.dataset.family !== ed.family || align !== ed.align;
     }
 
-    function close(force) {
+    async function close(force) {
         if (!s) return;
         if (!force && (s.ops.length || editorChanged(s.editor))) {
-            if (!confirm(t('pe_discard_confirm'))) return;
+            if (!await OmniDialog.confirm(t('pe_discard_confirm'), { action: 'dialog_discard', danger: true }) || !s) return;
             if (s.digest) PdfDrafts.remove(s.digest);
             clearTimeout(s.draftTimer);
         }
@@ -560,7 +560,8 @@ const PdfEditor = (() => {
             return;
         }
         const edits = new Set(s.ops.filter(op => op.page === id && op.type === 'text').map(op => op.g)).size;
-        if (edits && !confirm(t('pe_reocr_confirm', { count: edits }))) return;
+        if (edits && !await OmniDialog.confirm(t('pe_reocr_confirm', { count: edits }))) return;
+        if (s !== session) return;
         pushOp({ type: 'ocr', page: id, force: true, retry: Date.now() });
         Toast.info(t('pe_scan_wait'));
     }

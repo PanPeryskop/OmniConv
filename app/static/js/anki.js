@@ -362,7 +362,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const { ready, size } = await OmniSpeech.status();
             if (!ready) {
-                if (!confirm(t('speech_model_ask', { size: `${(size / 1e9).toLocaleString(i18n.currentLang, { maximumFractionDigits: 1 })} GB` }))) return;
+                if (!await OmniDialog.confirm(t('speech_model_ask', { size: OmniSpeech.size(size) }), { action: 'dialog_download' })) return;
                 const download = await api('/api/speech/model', { method: 'POST' });
                 await trackJob({ id: download.job_id, kind: 'speech_model' });
             }
@@ -718,7 +718,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const open = e.target.closest('[data-deck]');
         const remove = e.target.closest('[data-deck-remove]');
         if (open) return openDeck(open.dataset.deck);
-        if (!remove || !confirm(t('anki_deck_remove_confirm'))) return;
+        if (!remove || !await OmniDialog.confirm(t('anki_deck_remove_confirm'), { action: 'jobs_remove', danger: true })) return;
         await api(deckUrl(remove.dataset.deckRemove), { method: 'DELETE' }).catch(error => showAlert(error.code, error.details));
         renderDecks();
         OmniJobs.refresh();

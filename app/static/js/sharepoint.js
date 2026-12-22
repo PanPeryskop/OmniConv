@@ -287,7 +287,11 @@ async function uploadCookies(file) {
 }
 
 async function removeCookies() {
-    await fetch('/api/sharepoint/cookies', { method: 'DELETE' });
+    try {
+        await OmniApi.request('/api/sharepoint/cookies', { method: 'DELETE' });
+    } catch (error) {
+        return Toast.error(error.message);
+    }
     renderCookies({ present: false });
     Toast.info(t('sp_cookies_removed'));
 }

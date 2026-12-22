@@ -54,19 +54,15 @@ async function settle(page, id, test, timeout = 40000) {
         check((await settle(page, 0, text => text.includes('Poprawka'))).includes('Poprawka'), 'user edit is visible');
         const before = await page.evaluate(() => PdfEditor.bridge.ops().length);
 
-        let message = '';
-        page.once('dialog', dialog => {
-            message = dialog.message();
-            dialog.dismiss();
-        });
         await page.click('.pe-thumb[data-id="0"] [data-thumb="reocr"]');
-        for (let i = 0; i < 50 && !message; i++) await page.waitForTimeout(100);
+        const message = await page.textContent('.ask-dialog .ask-message');
+        await page.click('.ask-dialog [data-answer="no"]');
         await page.waitForTimeout(200);
         check(/1 earlier text change/.test(message), `confirmation names the replaced edits (${message})`);
         check(await page.evaluate(() => PdfEditor.bridge.ops().length) === before, 'dismissing the confirmation changes nothing');
 
-        page.once('dialog', dialog => dialog.accept());
         await page.click('.pe-thumb[data-id="0"] [data-thumb="reocr"]');
+        await page.click('.ask-dialog [data-answer="yes"]');
         await page.waitForFunction(n => PdfEditor.bridge.ops().length === n + 1, before);
         const last = await page.evaluate(() => PdfEditor.bridge.ops().pop());
         check(last.type === 'ocr' && last.force === true && last.page === 0 && last.retry > 0, 'forced OCR op is added');
@@ -99,8 +95,8 @@ async function settle(page, id, test, timeout = 40000) {
         const label = await pill.textContent();
         check(label.trim() === 'Recognize text again', `button is labelled (${label.trim()})`);
         const count = await page.evaluate(() => PdfEditor.bridge.ops().length);
-        page.once('dialog', dialog => dialog.accept());
         await pill.click();
+        await page.click('.ask-dialog [data-answer="yes"]');
         await page.waitForFunction(n => PdfEditor.bridge.ops().length === n + 1, count);
         check(await page.evaluate(() => { const op = PdfEditor.bridge.ops().pop(); return op.type === 'ocr' && op.force; }), 'page button starts recognition');
         check(await page.evaluate(() => PdfEditor.bridge.ops().filter(op => op.type === 'text').length) === 1, 'page button does not start a selection or remove edits');

@@ -7,6 +7,13 @@ const ROOT = path.resolve(__dirname, '../..');
 const PYTHON = process.env.E2E_PYTHON || (process.platform === 'win32' ? path.join(ROOT, '.venv', 'Scripts', 'python.exe') : path.join(ROOT, '.venv', 'bin', 'python'));
 const FIXTURES = path.join(ROOT, 'tests', 'fixtures');
 
+function answerDialogs(page, answer = 'yes') {
+    return page.addInitScript(choice => {
+        new MutationObserver(() => document.querySelector('.ask-dialog[open] [data-answer="' + choice + '"]')?.click())
+            .observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+    }, answer);
+}
+
 async function waitFor(url, timeout = 30000) {
     const until = Date.now() + timeout;
     while (Date.now() < until) {
@@ -25,6 +32,7 @@ function launch(args, env) {
     let errors = '';
     child.stderr.on('data', chunk => { errors = (errors + chunk).slice(-4000); });
     child.logs = () => errors;
+    process.on('exit', () => child.kill());
     return child;
 }
 
@@ -68,4 +76,4 @@ async function allowExtension(app, origin) {
     await fetch(`${app.url}/api/settings/extensions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"allow":true}' });
 }
 
-module.exports = { ROOT, PYTHON, allowExtension, FIXTURES, startApp, startFakeLm, openEditor, check, waitFor };
+module.exports = { answerDialogs, ROOT, PYTHON, allowExtension, FIXTURES, startApp, startFakeLm, openEditor, check, waitFor };

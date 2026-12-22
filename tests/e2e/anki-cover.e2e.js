@@ -88,5 +88,5 @@ async function run(browser, url, file, name, options) {
     }
 })().catch(error => {
     console.error(error);
-    process.exitCode = 1;
+    process.exit(1);
 });

@@ -1779,3 +1779,29 @@ button.cselect-trigger.is-open .cselect-chevron { transform: rotate(180deg); }
     .sub-nav { width: 100%; box-sizing: border-box; flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; scrollbar-width: none; padding: 0 var(--space-2); }
     .sub-nav a { padding: var(--space-2) var(--space-3); white-space: nowrap; font-size: 13px; }
 }
+
+.ask-dialog {
+    width: min(440px, calc(100vw - 32px));
+    margin: auto;
+    padding: var(--space-6);
+    color: var(--text-primary);
+    background: var(--bg-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+}
+
+.ask-dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
+
+.ask-message { line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+
+.ask-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-3);
+    margin-top: var(--space-6);
+}
+
+.btn-destructive { color: #fff; background: #c62828; border-color: #c62828; }
+
+.btn-destructive:hover { background: #a31f1f; border-color: #a31f1f; }

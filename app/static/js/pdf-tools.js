@@ -99,7 +99,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function postJson(url, body) {
         return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
-            .then(async res => ({ status: res.status, body: await res.json().catch(() => ({})) }));
+            .then(async res => ({ status: res.status, body: await res.json().catch(() => ({})) }), () => { throw new ToolError('err_connection'); });
     }
 
     function parseRanges(spec, count) {
@@ -205,26 +205,9 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(keepAlive, KEEPALIVE_MS);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAlive(); });
 
-    function uploadOne(f, onProgress) {
-        return new Promise((resolve, reject) => {
-            const formData = new FormData();
-            formData.append('file', f);
-            const xhr = new XMLHttpRequest();
-            xhr.open('POST', '/api/upload');
-            xhr.upload.addEventListener('progress', e => {
-                if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
-            });
-            xhr.addEventListener('load', () => {
-                let body;
-                try { body = JSON.parse(xhr.responseText); }
-                catch { return reject(new ToolError(xhr.status === 413 ? 'err_too_large' : 'err_upload_failed')); }
-                if (!body.success) return reject(apiError(body.error, null, 'err_upload_failed'));
-                resolve(body.data);
-            });
-            xhr.addEventListener('error', () => reject(new ToolError('err_upload_failed')));
-            xhr.send(formData);
-        });
-    }
+    const uploadOne = (f, onProgress, signal) => OmniApi.upload(f, { signal, onProgress: percent => onProgress?.(percent / 100) });
+
+    document.getElementById('pdfUploadCancel').addEventListener('click', () => state.upload?.abort());
 
     async function fetchInfo(fileId) {
         const { status, body } = await postJson('/api/pdf/info', { file_id: fileId });
@@ -246,12 +229,13 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         els.drop.classList.add('uploading');
+        state.upload = new AbortController();
         const total = files.reduce((sum, f) => sum + f.size, 0) || 1;
         let done = 0;
         try {
             const uploaded = [];
             for (const f of files) {
-                const data = await uploadOne(f, ratio => updateUpload((done + f.size * ratio) / total));
+                const data = await uploadOne(f, ratio => updateUpload((done + f.size * ratio) / total), state.upload.signal);
                 done += f.size;
                 uploaded.push(data);
             }
@@ -260,8 +244,10 @@ document.addEventListener('DOMContentLoaded', () => {
             startSession(infos);
             if (infos.length > 1) openTool('merge');
         } catch (err) {
-            Toast.error(err.message);
+            if (err instanceof JobCancelled) Toast.info(err.message);
+            else Toast.error(err.message);
         } finally {
+            state.upload = null;
             els.drop.classList.remove('uploading');
             els.input.value = '';
         }
@@ -525,7 +511,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     els.back.addEventListener('click', showTools);
-    els.change.addEventListener('click', resetAll);
+    els.change.addEventListener('click', async () => {
+        if (state.versions.length > 1 && !await OmniDialog.confirm(t('pdf_change_confirm'))) return;
+        resetAll();
+    });
     $('pdfExpiredReset').addEventListener('click', resetAll);
     els.resultBack.addEventListener('click', showTools);
     els.errorBack.addEventListener('click', () => {
@@ -909,16 +898,17 @@ document.addEventListener('DOMContentLoaded', () => {
             els.resultSize.textContent = '';
         }
 
-        let noteKey = null;
-        let noteVars = null;
-        if (data.compression_info?.kept_original) noteKey = 'note_kept_original';
-        else if (data.compression_info?.target_reached === false) noteKey = 'note_target_missed';
-        else if (data.ocr_info?.pages_ocr !== undefined) {
-            noteKey = data.ocr_info.pages_skipped ? 'pdf_ocr_result_skipped' : 'pdf_ocr_result';
-            noteVars = { count: data.ocr_info.pages_ocr, skipped: data.ocr_info.pages_skipped };
+        const lines = [];
+        const ocr = data.ocr_info || {};
+        if (data.compression_info?.kept_original) lines.push(['note_kept_original']);
+        else if (data.compression_info?.target_reached === false) lines.push(['note_target_missed']);
+        else if (ocr.pages_ocr !== undefined) {
+            lines.push([ocr.pages_skipped ? 'pdf_ocr_result_skipped' : 'pdf_ocr_result', { count: ocr.pages_ocr, skipped: ocr.pages_skipped }]);
         }
-        if (noteKey) i18n.set(els.resultNote, noteKey, noteVars);
-        els.resultNote.classList.toggle('hidden', !noteKey);
+        if (ocr.correction_failed) lines.push(['ocr_correction_failed']);
+        (data.notes || []).forEach(({ code, count }) => lines.push([code, { count }]));
+        els.resultNote.innerHTML = lines.map(([key, vars]) => i18n.html(key, vars)).join(' ');
+        els.resultNote.classList.toggle('hidden', !lines.length);
 
         els.resultThumbs.classList.add('hidden');
         let locked = false;
@@ -937,8 +927,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     els.resultThumbs.innerHTML = Array.from({ length: Math.min(4, info.pages) }, (_, i) => `<img loading="lazy" src="${pageUrl(info.file_id, i, 160)}" alt="">`).join('');
                     els.resultThumbs.classList.remove('hidden');
                 }
-                if (!noteKey) {
-                    i18n.set(els.resultNote, 'pdf_saved_as_version');
+                if (!lines.length) {
+                    els.resultNote.innerHTML = i18n.html('pdf_saved_as_version');
                     els.resultNote.classList.remove('hidden');
                 }
             } catch (err) {}

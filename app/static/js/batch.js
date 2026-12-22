@@ -288,10 +288,19 @@ const OmniBatch = (() => {
     async function speechReady(queue) {
         if (compressing || !queue.some(item => formatFor(item.group).startsWith('speech-'))) return true;
         try {
-            return await OmniSpeech.ready(percent => Toast.info(`${t('speech_model_loading')} ${percent}%`));
+            return await OmniSpeech.ready(percent => {
+                $('batchProgress').classList.remove('hidden');
+                $('batchActions').classList.add('hidden');
+                $('batchProgressCount').textContent = `${t('speech_model_loading')} ${percent}%`;
+                $('batchProgressBar').style.width = `${percent}%`;
+            }, id => { state.modelJob = id; });
         } catch (error) {
-            Toast.error(t(error.code || 'err_speech_download'));
+            if (error.code === 'err_cancelled') Toast.info(t('err_cancelled'));
+            else Toast.error(t(error.code || 'err_speech_download', error.details));
             return false;
+        } finally {
+            state.modelJob = null;
+            render();
         }
     }
 
@@ -320,6 +329,7 @@ const OmniBatch = (() => {
     }
 
     function stop() {
+        if (state.modelJob) return OmniSpeech.cancel(state.modelJob).catch(error => Toast.error(t(error.code)));
         state.stopped = true;
         $('stopBatch').disabled = true;
         state.items.filter(item => item.status === 'processing').forEach(item => {

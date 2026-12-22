@@ -45,7 +45,7 @@ const OmniSpeech = (() => {
         async function ready(onProgress, onStart) {
             const { ready: has, size: bytes } = await status();
             if (has) return true;
-            if (!confirm(t(`${name}_model_ask`, { size: size(bytes) }))) return false;
+            if (!await OmniDialog.confirm(t(`${name}_model_ask`, { size: size(bytes) }), { action: 'dialog_download' })) return false;
             await download(onProgress, onStart);
             return true;
         }
