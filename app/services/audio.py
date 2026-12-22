@@ -17,10 +17,17 @@ CODECS = {
 }
 COPY_CODECS = {'mp3': {'mp3'}, 'm4a': {'aac', 'alac'}, 'aac': {'aac'}, 'ogg': {'vorbis'}, 'flac': {'flac'}}
 HIGH_RES = {'wav': 'pcm_s24le', 'aiff': 'pcm_s24be'}
+COVER_CONTAINERS = {'mp3', 'ipod', 'flac'}
 LOSSY = {'mp3', 'm4a', 'aac', 'ogg'}
 DEFAULT_BITRATE = '192k'
 OGG_QUALITY = '6'
 OGG_MAX_QUALITY = '10'
+
+
+def cover_args(container: str, info: Dict[str, Any]) -> List[str]:
+    if info.get('cover') is None or container not in COVER_CONTAINERS:
+        return ['-vn']
+    return ['-map', f"0:{info['cover']}", '-c:v', 'copy', '-disposition:v', 'attached_pic']
 
 
 def encode_args(output_format: str, info: Dict[str, Any], options: Dict[str, Any], best_quality: bool = False) -> List[str]:
@@ -32,7 +39,7 @@ def encode_args(output_format: str, info: Dict[str, Any], options: Dict[str, Any
     if sample_rate is not None:
         if not str(sample_rate).isdigit() or not 8000 <= int(sample_rate) <= 192000:
             raise ConversionError('Invalid sample rate')
-    args = ['-vn', '-map', '0:a:0', '-map_metadata', '0']
+    args = ['-map', '0:a:0', *cover_args(container, info), '-map_metadata', '0']
     if bitrate is None and sample_rate is None and info['audio']['codec'] in COPY_CODECS.get(output_format, ()):
         return [*args, '-c:a', 'copy', '-f', container]
     if info['audio']['bits'] > 16:

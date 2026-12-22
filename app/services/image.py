@@ -92,6 +92,26 @@ def flatten(image: Image.Image) -> Image.Image:
     return image if image.mode == 'RGB' else image.convert('RGB')
 
 
+class LaterFrames:
+    def __init__(self, converter, source, options, count):
+        self.converter = converter
+        self.source = source
+        self.options = options
+        self.count = count
+        self.n_frames = count - 1
+        self.frame = None
+
+    def seek(self, index: int) -> None:
+        if self.converter.is_cancelled:
+            raise InterruptedError
+        self.source.seek(index + 1)
+        self.frame, _ = self.converter._ready(upright(self.source).convert('RGBA'), 'webp', self.options)
+        self.converter.report_progress(10 + int((index + 2) / self.count * 85))
+
+    def __getattr__(self, name):
+        return getattr(self.frame, name)
+
+
 class ImageConverter(BaseConverter):
     DEFAULT_QUALITY = 90
 
@@ -169,6 +189,8 @@ class ImageConverter(BaseConverter):
                 target.newFrame()
 
     def _save_animation(self, source, output_path, output_format, options) -> bool:
+        if output_format == 'webp':
+            return self._save_long_animation(source, output_path, options)
         images, times, saving = [], [], {}
         loop = source.info.get('loop', None if output_format == 'gif' else 1)
         for frame in self._frames(source, source.n_frames):
@@ -181,6 +203,17 @@ class ImageConverter(BaseConverter):
         if output_format == 'gif':
             extra['disposal'] = 2
         images[0].save(output_path, save_all=True, append_images=images[1:], duration=times, **extra, **saving)
+        return True
+
+    def _save_long_animation(self, source, output_path, options) -> bool:
+        times = [int(frame.info.get('duration') or 100) for frame in ImageSequence.Iterator(source)]
+        source.seek(0)
+        first, saving = self._ready(upright(source).convert('RGBA'), 'webp', options)
+        rest = LaterFrames(self, source, options, len(times))
+        try:
+            first.save(output_path, save_all=True, append_images=[rest], duration=times, loop=source.info.get('loop', 1), **saving)
+        except InterruptedError:
+            return False
         return True
 
     @staticmethod

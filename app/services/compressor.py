@@ -12,8 +12,8 @@ from typing import Any, Callable, Dict, List, Optional
 from PIL import Image, ImageOps, ImageSequence
 
 from . import ffmpeg
-from .audio import CODECS as AUDIO_CODECS
-from .image import eight_bit, flatten, has_transparency, open_picture, open_upright
+from .audio import CODECS as AUDIO_CODECS, cover_args
+from .image import eight_bit, flatten, has_transparency, kept_exif, open_picture, open_upright
 
 logger = logging.getLogger(__name__)
 
@@ -173,7 +173,7 @@ class AudioCompressor(BaseCompressor):
             wanted = target * 8 * 0.98 / media['duration'] / 1000
             bitrate = next((step for step in self.BITRATE_STEPS if step <= wanted), self.BITRATE_STEPS[-1])
             container, codec = AUDIO_CODECS.get(os.path.splitext(output_path)[1].lstrip('.').lower(), AUDIO_CODECS['mp3'])
-            args = ['-i', input_path, '-vn', '-map', '0:a:0', '-map_metadata', '0', '-c:a', codec, '-b:a', f'{bitrate}k']
+            args = ['-i', input_path, '-map', '0:a:0', *cover_args(container, media), '-map_metadata', '0', '-c:a', codec, '-b:a', f'{bitrate}k']
             if bitrate < self.MONO_BELOW:
                 args += ['-ac', '1', '-ar', '22050']
             done = ffmpeg.run([*args, '-f', container, output_path], media['duration'],
@@ -240,6 +240,7 @@ class ImageCompressor(BaseCompressor):
             wanted = 'auto'
         source_format = {'.jpeg': 'jpg'}.get(os.path.splitext(input_path)[1].lower(), os.path.splitext(input_path)[1].lower().lstrip('.'))
         self.report_progress(10)
+        self.exif = None
         if original <= target and wanted in ('auto', source_format):
             return self.keep_original(input_path, output_path)
 
@@ -248,6 +249,8 @@ class ImageCompressor(BaseCompressor):
         if frames > 1 and wanted in ('auto', 'webp'):
             result = self._compress_animation(input_path, _swap_extension(output_path, 'webp'), target)
         else:
+            with open_picture(input_path) as source:
+                self.exif = kept_exif(source)
             image = eight_bit(open_upright(input_path))
             transparent = has_transparency(image)
             if wanted == 'auto':
@@ -266,6 +269,8 @@ class ImageCompressor(BaseCompressor):
         profile = image.info.get('icc_profile') if image.mode in ('RGB', 'RGBA') else None
         base = flatten(image) if fmt == 'jpg' or not transparent else image.convert('RGBA')
         extra = {'icc_profile': profile} if profile else {}
+        if self.exif is not None:
+            extra['exif'] = self.exif
         smallest = None
         fitting = 1.0
         for step, scale in enumerate(self.SCALES):
@@ -275,7 +280,7 @@ class ImageCompressor(BaseCompressor):
                 continue
             picture = base if scale == 1.0 else base.resize(
                 (max(1, int(base.width * scale)), max(1, int(base.height * scale))), Image.Resampling.LANCZOS)
-            data = self._best_png(picture, target) if fmt == 'png' else self._best_lossy(picture, fmt, target, extra)
+            data = self._best_png(picture, target, extra) if fmt == 'png' else self._best_lossy(picture, fmt, target, extra)
             if smallest is None or len(data) < len(smallest):
                 smallest = data
             fitting = scale * (target / len(data)) ** 0.5 * SCALE_RESERVE
@@ -312,7 +317,7 @@ class ImageCompressor(BaseCompressor):
             image.save(buffer, 'JPEG', quality=quality, optimize=True, progressive=True, **extra)
         return buffer.getvalue()
 
-    def _best_png(self, image, target) -> bytes:
+    def _best_png(self, image, target, extra) -> bytes:
         data = b''
         variants = [image] + [None] * len(self.PNG_COLORS)
         for index, variant in enumerate(variants):
@@ -320,7 +325,7 @@ class ImageCompressor(BaseCompressor):
                 method = Image.Quantize.FASTOCTREE if image.mode == 'RGBA' else Image.Quantize.MEDIANCUT
                 variant = image.quantize(self.PNG_COLORS[index - 1], method=method)
             buffer = io.BytesIO()
-            variant.save(buffer, 'PNG', optimize=True)
+            variant.save(buffer, 'PNG', optimize=True, **extra)
             if not data or len(buffer.getvalue()) < len(data):
                 data = buffer.getvalue()
             if len(data) <= target or self.is_cancelled:

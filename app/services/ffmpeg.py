@@ -92,16 +92,22 @@ def durations(path: str) -> List[float]:
     return [value for value in streams if value] or [value for value in [_number(data.get('format', {}).get('duration'))] if value]
 
 
+COVER_CODECS = ('mjpeg', 'png')
+
+
 def probe(path: str) -> Dict[str, Any]:
     data = _probe_with_ffprobe(path) or _probe_with_ffmpeg(path)
     streams = data.get('streams', [])
     video = next((s for s in streams if s.get('codec_type') == 'video'
                   and not (s.get('disposition') or {}).get('attached_pic')), None)
     audio = next((s for s in streams if s.get('codec_type') == 'audio'), None)
+    cover = next((s['index'] for s in streams if s.get('codec_name') in COVER_CODECS
+                  and (s.get('disposition') or {}).get('attached_pic') and isinstance(s.get('index'), int)), None)
     container = data.get('format', {})
     duration = _number(container.get('duration')) or max((_number(s.get('duration')) for s in streams), default=0.0)
     return {
         'duration': duration,
+        'cover': cover,
         'bitrate': _number(container.get('bit_rate')),
         'audios': tracks(streams, 'audio'),
         'subtitles': tracks(streams, 'subtitle'),
