@@ -1,6 +1,6 @@
 const OmniBatch = (() => {
     const $ = id => document.getElementById(id);
-    const MAX_FILES = 20;
+    const MAX_FILES = 50;
     const PARALLEL = 2;
     const LEVELS = ['small', 'medium', 'large'];
     const PDF_LEVELS = { small: 'strong', medium: 'balanced', large: 'lossless' };
@@ -14,7 +14,12 @@ const OmniBatch = (() => {
         done: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
         error: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
     };
-    const state = { items: [], formats: {}, capabilities: null, running: false, starting: false, stopped: false, collapsed: new Set(), nextId: 1, open: false, onClose: () => null };
+    const GIF_FIELDS = [
+        { name: 'start', label: 'gif_start', value: 0, min: 0, step: 0.5 },
+        { name: 'max_duration', label: 'gif_length', value: 10, min: 0.5, max: 60, step: 0.5 },
+        { name: 'width', label: 'gif_width', value: 480, choices: [320, 480, 720, 1080] }
+    ];
+    const state = { items: [], formats: {}, options: {}, engines: null, capabilities: null, running: false, starting: false, stopped: false, collapsed: new Set(), nextId: 1, open: false, onClose: () => null };
 
     const ready = OmniApi.request('/api/capabilities').then(value => { state.capabilities = value; });
 
@@ -122,6 +127,59 @@ const OmniBatch = (() => {
         return select;
     }
 
+    function chosen(group) {
+        return state.options[`${group}:${formatFor(group)}`] ||= {};
+    }
+
+    function optionField(label, control, values, name, read) {
+        const field = element('label', 'file-group-option');
+        field.append(element('span', '', t(label)), control);
+        control.disabled = state.running;
+        control.addEventListener('change', () => {
+            if (control.checkValidity()) values[name] = read();
+            else control.reportValidity();
+        });
+        return field;
+    }
+
+    function renderOptions(group, format) {
+        const values = chosen(group);
+        const box = element('div', 'file-group-options');
+        if (format === 'gif' && group === 'video') {
+            box.append(...GIF_FIELDS.map(({ name, label, value, choices, ...limits }) => {
+                const control = element(choices ? 'select' : 'input', 'file-group-control');
+                if (choices) control.append(...choices.map(width => new Option(`${width} px`, width)));
+                else Object.assign(control, { type: 'number', ...limits });
+                values[name] ??= value;
+                control.value = values[name];
+                return optionField(label, control, values, name, () => Number(control.value));
+            }));
+        } else if (format.startsWith('speech-')) {
+            const control = element('select', 'file-group-control');
+            control.dataset.languages = $('speechLanguage').dataset.languages;
+            OmniSpeech.languageOptions(control);
+            values.speech_language ??= 'auto';
+            control.value = values.speech_language;
+            box.append(optionField('speech_language', control, values, 'speech_language', () => control.value));
+        } else if (format.startsWith('ocr-')) {
+            values.ocr_engine ??= 'rapid';
+            if (!state.engines) {
+                state.engines = { rapid: { available: true } };
+                OmniApi.request('/api/ocr/engines').then(found => { state.engines = found; render(); }).catch(() => null);
+            }
+            const control = element('select', 'file-group-control');
+            control.append(...['rapid', 'qwen'].map(id => {
+                const available = Boolean(state.engines[id]?.available);
+                const option = new Option(t(`ocr_engine_${id}`) + (available ? '' : ` (${t('ocr_unavailable')})`), id);
+                option.disabled = !available;
+                return option;
+            }));
+            control.value = values.ocr_engine;
+            box.append(optionField('ocr_engine', control, values, 'ocr_engine', () => control.value));
+        } else return null;
+        return box;
+    }
+
     function renderGroup(group, items) {
         const box = element('div', 'file-group');
         const collapsed = state.collapsed.has(group);
@@ -139,6 +197,8 @@ const OmniBatch = (() => {
         });
         header.append(toggle, group === 'other' ? element('span', 'queue-count', t('batch_no_conversion')) : renderSelect(group));
         const body = element('div', 'file-group-body');
+        const options = group !== 'other' && !compressing && renderOptions(group, formatFor(group));
+        if (options) body.append(options);
         body.append(...items.map(renderItem));
         box.append(header, body);
         return box;
@@ -261,7 +321,7 @@ const OmniBatch = (() => {
             progress(item, working, 30);
             const job = compressing
                 ? await OmniApi.post('/api/compress', compression(item, format), 'err_compress_failed')
-                : await OmniApi.post('/api/convert', { file_id: item.fileId, output_format: format }, 'err_conversion_failed');
+                : await OmniApi.post('/api/convert', { file_id: item.fileId, output_format: format, options: chosen(item.group) }, 'err_conversion_failed');
             item.jobId = job.job_id;
             if (state.stopped) OmniApi.cancel(item.jobId);
             OmniJobs.refresh();
@@ -341,6 +401,7 @@ const OmniBatch = (() => {
     function clear() {
         state.items = [];
         state.formats = {};
+        state.options = {};
         state.collapsed.clear();
         state.open = false;
         $('batchArea').classList.add('hidden');

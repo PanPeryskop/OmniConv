@@ -361,3 +361,7 @@
 .batch-progress-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4); font-size: var(--text-sm); color: var(--text-tertiary); }
 .result-icon.is-error { color: var(--color-error); }
 @media (prefers-reduced-motion: reduce) { .file-item-status.processing { animation-duration: 4s; } }
+
+.file-group-options { display: flex; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.file-group-option { display: grid; gap: var(--space-1); font-size: var(--text-xs); color: var(--text-secondary); }
+.file-group-control { min-width: 96px; padding: var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-tertiary); color: var(--text-primary); font: inherit; font-size: var(--text-sm); }
