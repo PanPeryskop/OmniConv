@@ -92,6 +92,9 @@
                     </a>
                 </div>
                 <div class="nav-tools">
+                    <button type="button" class="theme-switch" id="findOpen" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)" data-i18n-aria="find_button" data-i18n-title="find_button">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                    </button>
                     <a href="/settings" class="theme-switch {% if request.path == '/settings' %}active{% endif %}" aria-label="Settings" title="Settings" data-i18n-aria="settings_btn" data-i18n-title="settings_btn">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="12" cy="12" r="3"/>
@@ -208,6 +211,7 @@
     <script src="{{ url_for('static', filename='js/ocr-options.js') }}"></script>
     <script src="{{ url_for('static', filename='js/size-slider.js') }}"></script>
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/find.js') }}"></script>
     <script src="{{ url_for('static', filename='js/network.js') }}"></script>
     <script src="{{ url_for('static', filename='js/install.js') }}"></script>
     <script src="{{ url_for('static', filename='js/extension-access.js') }}"></script>

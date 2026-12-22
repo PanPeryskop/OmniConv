@@ -914,7 +914,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const query = new URLSearchParams(location.search);
         if (query.get('deck')) {
             history.replaceState(null, '', location.pathname);
-            return openDeck(query.get('deck'));
+            await openDeck(query.get('deck'));
+            if (state.cards.some(card => card.id === query.get('card'))) focusCard(query.get('card'));
+            if (query.get('source')) AnkiPages.showSource({ file_id: query.get('source'), unit: Number(query.get('unit')) }, query.get('quote') || '');
+            return;
         }
         const handoffs = query.get('job') ? [{ job_id: query.get('job') }] : (query.get('file') || '').split(',').filter(Boolean).map(id => ({ file_id: id }));
         if (handoffs.length) {

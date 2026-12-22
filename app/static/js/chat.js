@@ -820,6 +820,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (library) {
             await openLibrary(library, opened);
             if (query.get('problem') in translations.en) showAlert({ code: query.get('problem'), details: { model: query.get('model') || '' } });
+            if (query.get('source')) AnkiPages.showSource({ file_id: query.get('source'), unit: Number(query.get('unit')) }, query.get('quote') || '');
             return;
         }
         if (saved.library) return openLibrary(saved.library, saved);
