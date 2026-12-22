@@ -42,9 +42,24 @@ def text_field(data, key, limit):
     return value.strip()[:limit].strip() if isinstance(value, str) else ''
 
 
+ERROR_CODES = {
+    'NotFoundError': 'err_file_missing',
+    'FileNotFoundError': 'err_file_missing',
+    'NoFileError': 'err_no_file',
+    'UnsupportedFormatError': 'unsupported_format',
+    'UnsupportedError': 'unsupported_format',
+    'FileTooLargeError': 'err_too_large',
+    'UploadError': 'err_upload_failed',
+    'DownloadError': 'err_url_failed',
+    'ArchiveError': 'err_archive_failed',
+    'OCRError': 'err_ocr_failed',
+}
+
+
 def api_response(data=None, error=None, success=True):
-    if error and error.get('message'):
-        error = {**error, 'message': public_message(error['message'])}
+    if error and 'type' in error:
+        code = error.get('code') or ERROR_CODES.get(error['type'], 'err_generic')
+        error = {**error, 'code': code, 'message': public_message(error.get('message') or '')}
     return jsonify({'success': success, 'data': data, 'error': error})
 
 def output_name(path, kind, title=None):

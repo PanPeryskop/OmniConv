@@ -11,7 +11,9 @@ MIN_FREE_BYTES = 1024 ** 3
 
 
 class RemoteAddressError(ValueError):
-    pass
+    def __init__(self, message, code='err_url_forbidden'):
+        super().__init__(message)
+        self.code = code
 
 
 def private_urls_allowed():
@@ -37,7 +39,7 @@ def check_remote_url(url, require_dns=True):
     except (socket.gaierror, UnicodeError):
         if not require_dns:
             return
-        raise RemoteAddressError(f'Host not found: {parsed.hostname}')
+        raise RemoteAddressError(f'Host not found: {parsed.hostname}', 'err_url_host')
     for info in infos:
         check_address(info[4][0])
 

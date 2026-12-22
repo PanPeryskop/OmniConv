@@ -89,7 +89,7 @@ def upload_from_url():
     except DownloadStopped:
         return api_response(error={'type': 'CancelledError', 'code': 'err_cancelled', 'message': 'Cancelled'}, success=False), 409
     except ValueError as e:
-        return api_response(error={'type': 'InvalidRequestError', 'message': str(e)}, success=False), 400
+        return api_response(error={'type': 'InvalidRequestError', 'code': getattr(e, 'code', 'err_url_failed'), 'message': str(e)}, success=False), 400
     except Exception as e:
         return api_response(error={'type': 'DownloadError', 'message': str(e)}, success=False), 500
     finally:
@@ -287,7 +287,7 @@ def run_conversion(job, output_format, options, progress_callback):
 def cancel_job(job_id):
     job = conversion_jobs.owned(job_id)
     if not job:
-        return api_response(error={'type': 'NotFoundError', 'message': 'Job not found'}, success=False), 404
+        return api_response(error={'type': 'NotFoundError', 'code': 'err_job_gone', 'message': 'Job not found'}, success=False), 404
     if job.get('status') in ('completed', 'failed', 'cancelled'):
         return api_response(data={'job_id': job_id, 'status': job['status']})
     job['cancel_requested'] = True
@@ -339,7 +339,7 @@ def smart_rename():
 def get_status(job_id):
     job = conversion_jobs.owned(job_id)
     if not job:
-        return api_response(error={'type': 'NotFoundError', 'message': 'Job not found'}, success=False), 404
+        return api_response(error={'type': 'NotFoundError', 'code': 'err_job_gone', 'message': 'Job not found'}, success=False), 404
 
     response_data = {'job_id': job_id, 'status': job['status'], 'progress': job.get('progress', 0)}
     if job.get('waiting'):
@@ -365,7 +365,7 @@ def download_file(job_id):
     if not job:
         record = registry.get(job_id, client_id())
         if not record:
-            return api_response(error={'type': 'NotFoundError', 'message': 'Job not found'}, success=False), 404
+            return api_response(error={'type': 'NotFoundError', 'code': 'err_job_gone', 'message': 'Job not found'}, success=False), 404
         job = record
     kind = job.get('kind') or ('convert' if 'output_format' in job else '')
 

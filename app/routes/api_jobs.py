@@ -1,10 +1,8 @@
 import logging
 import os
-import tempfile
 import time
-import zipfile
 
-from flask import Blueprint, current_app, request, send_file
+from flask import Blueprint, Response, current_app, request, send_file
 
 from .api_common import IDLE_STATUSES, api_response, conversion_jobs, output_name, register_upload
 from ..services.anki_decks import decks
@@ -17,7 +15,7 @@ from ..utils.client import client_id
 from ..utils.cookies import delete_cookies
 from ..utils.doc_cache import previews
 from ..utils.file_handler import generate_file_id, get_file_extension
-from ..utils.remote import check_free_space
+from ..utils.zip_stream import zip_stream
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +25,7 @@ MAX_ZIP_JOBS = 200
 
 
 def not_found():
-    return api_response(error={'type': 'NotFoundError', 'message': 'Job not found'}, success=False), 404
+    return api_response(error={'type': 'NotFoundError', 'code': 'err_job_gone', 'message': 'Job not found'}, success=False), 404
 
 
 def reopen_files(job_id):
@@ -83,20 +81,9 @@ def download_jobs_zip():
             files.append((path, download_name(job, path)))
     if not files:
         return not_found()
-    check_free_space(tempfile.gettempdir(), sum(os.path.getsize(path) for path, _ in files))
-    bundle = tempfile.TemporaryFile()
-    used = set()
-    with zipfile.ZipFile(bundle, 'w', zipfile.ZIP_STORED) as archive:
-        for path, name in files:
-            stem, extension = os.path.splitext(name)
-            counter = 2
-            while name.lower() in used:
-                name = f'{stem}_{counter}{extension}'
-                counter += 1
-            used.add(name.lower())
-            archive.write(path, name)
-    bundle.seek(0)
-    return send_file(bundle, mimetype='application/zip', as_attachment=True, download_name='OmniConv.zip')
+    response = Response(zip_stream(files), mimetype='application/zip')
+    response.headers.set('Content-Disposition', 'attachment', filename='OmniConv.zip')
+    return response
 
 
 @jobs_bp.route('/jobs/<job_id>/download', methods=['GET'])
