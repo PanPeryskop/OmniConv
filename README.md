@@ -164,7 +164,7 @@ Formulas work, and you can cover the labels on a diagram to learn them one by on
 
 ### Lecture notes with a way back
 
-Add a recording and its slides to get one note. Every part links to the moment in the recording and to the page.
+Drop an audio file or a film on the Recordings page, with slides if you have them. You get one note, and every part links to the moment in the recording and to the page.
 
 <p align="center">
   <picture>
@@ -191,7 +191,7 @@ Open a set of files in the library. OmniConv makes a practice test from them, ch
 | | |
 |:--|:--|
 | **Search everything** | <kbd>Ctrl</kbd> + <kbd>K</kbd> finds a word or an idea in files, recordings, notes, cards and conversations, and opens the exact page or minute |
-| **Recordings** | Record a lecture with live text, cut out silence, tell speakers apart, make a PDF from the slides in a video, translate subtitles |
+| **Recordings** | Turn an audio file into a note or text, cut out silence, tell speakers apart, make a PDF from the slides in a video, translate subtitles, record a lecture with live text |
 | **Paper** | Turn photos into a clean scan, read handwriting together with formulas |
 | **Listen** | Make an MP3 with chapters from a document, read by a voice on your computer |
 | **Compare** | See what changed between two PDFs, side by side |
