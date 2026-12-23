@@ -168,7 +168,9 @@ def as_text(args, key, limit=pdf_ai.MAX_TEXT):
     value = args.get(key)
     if not isinstance(value, str) or not value.strip():
         raise ToolError('bad_args', f'"{key}" must be a non-empty text.')
-    return value.strip()[:limit]
+    if len(value.strip()) > limit:
+        raise ToolError('bad_args', f'"{key}" can have at most {limit} characters.')
+    return value.strip()
 
 
 def as_color(args, key, default):

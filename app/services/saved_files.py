@@ -16,6 +16,8 @@ def keep_copy(source, target):
     if os.path.exists(target):
         return
     try:
+        if not os.access(source, os.W_OK):
+            raise PermissionError(source)
         os.link(source, target)
     except OSError:
         shutil.copyfile(source, target)

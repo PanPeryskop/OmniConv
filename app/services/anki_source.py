@@ -213,7 +213,7 @@ def read_docx(path):
         for block in Document(path).iter_inner_content():
             if isinstance(block, Table):
                 for row in block.rows:
-                    cells = list(dict.fromkeys(cell.text.strip() for cell in row.cells))
+                    cells = [cell.text.strip() for cell in {cell._tc: cell for cell in row.cells}.values()]
                     blocks.append(' | '.join(cell for cell in cells if cell))
             else:
                 blocks.append(block.text)

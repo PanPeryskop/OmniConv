@@ -269,9 +269,9 @@ def compact_sound(path, target, stopped):
 
 
 def clock(seconds, millis=None):
-    whole = int(seconds)
+    whole, rest = divmod(round(seconds * 1000), 1000) if millis else (int(seconds), 0)
     text = f'{whole // 3600:02}:{whole % 3600 // 60:02}:{whole % 60:02}'
-    return text if millis is None else f'{text}{millis}{int(round((seconds - whole) * 1000)) % 1000:03}'
+    return f'{text}{millis}{rest:03}' if millis else text
 
 
 def short_clock(seconds):

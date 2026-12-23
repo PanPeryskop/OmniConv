@@ -5,7 +5,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
-from .llm import LLMService
+from .llm import LLMService, text_parts
 from .llm_queue import TurnCancelled
 
 MODES = {
@@ -86,17 +86,19 @@ def translate_prompt(language):
     return f'You are a professional translator. Translate the text into {language}. Preserve tone, numbers, names and line breaks. {RULES}'
 
 
+def ask_in_parts(system_prompt, text):
+    parts = text_parts(text or '', MAX_TEXT)
+    return ''.join((glue if number else '') + ask(system_prompt, part) for number, (glue, part) in enumerate(parts)) or text or ''
+
+
 def rewrite(text, mode, language=None):
-    text = (text or '')[:MAX_TEXT]
-    if not text.strip():
-        return text
     if mode == 'translate':
         if not language:
             raise AiError('err_ai_failed', 'Missing target language')
-        return ask(translate_prompt(language), text)
+        return ask_in_parts(translate_prompt(language), text)
     if mode not in MODES:
         raise AiError('err_ai_failed', 'Unknown mode')
-    return ask(f'You edit text taken from a PDF document. {MODES[mode]} {RULES}', text)
+    return ask_in_parts(f'You edit text taken from a PDF document. {MODES[mode]} {RULES}', text)
 
 
 def glossary_text(glossary):
@@ -336,7 +338,4 @@ def translate_page(layout, page, language, batch=12, context=None, blocks=None):
 def fix_text(text, language=None):
     if not language:
         return rewrite(text, 'fix')
-    text = (text or '')[:MAX_TEXT]
-    if not text.strip():
-        return text
-    return ask(f'You edit text taken from a PDF document written in {language}. {MODES["fix"]} {RULES}', text)
+    return ask_in_parts(f'You edit text taken from a PDF document written in {language}. {MODES["fix"]} {RULES}', text)
