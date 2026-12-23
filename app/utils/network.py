@@ -377,21 +377,23 @@ class LanServer:
                 return True
             self._stop_locked()
             ip = parse_ip(address)
-            if ip is None or ip.is_loopback:
-                return False
-            from werkzeug.serving import make_server
-            try:
-                server = make_server(address, port, app, threaded=True)
-            except (OSError, SystemExit) as error:
-                if self._failed != (address, port):
-                    logger.error('%s could not be started on %s:%s: %s', self.label, address, port, error)
-                self._failed = (address, port)
-                return False
-            self._failed = None
-            self._server, self.address, self.port = server, address, port
-            threading.Thread(target=server.serve_forever, daemon=True, name=self.label).start()
-            logger.info('%s is on at http://%s:%s', self.label, address, port)
+            started = ip is not None and not ip.is_loopback and self._start_locked(app, address, port)
         self._changed()
+        return started
+
+    def _start_locked(self, app, address, port):
+        from werkzeug.serving import make_server
+        try:
+            server = make_server(address, port, app, threaded=True)
+        except (OSError, SystemExit) as error:
+            if self._failed != (address, port):
+                logger.error('%s could not be started on %s:%s: %s', self.label, address, port, error)
+            self._failed = (address, port)
+            return False
+        self._failed = None
+        self._server, self.address, self.port = server, address, port
+        threading.Thread(target=server.serve_forever, daemon=True, name=self.label).start()
+        logger.info('%s is on at http://%s:%s', self.label, address, port)
         return True
 
     def _stop_locked(self):
