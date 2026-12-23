@@ -1,7 +1,7 @@
 import os
 from flask import Blueprint, current_app
 
-from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, unique_output_base, json_body
+from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, unique_output_base, json_body, known
 from ..utils.exceptions import ConversionError, public_message
 from ..utils.file_handler import generate_file_id
 from ..services import VideoCompressor, AudioCompressor, ImageCompressor, PdfCompressor
@@ -78,7 +78,7 @@ def start_compression():
     options = {}
     if kind == 'pdf':
         mode = data.get('mode', 'balanced')
-        if mode not in PDF_MODES:
+        if not known(mode, PDF_MODES):
             return api_response(error={'type': 'InvalidRequestError', 'message': f"mode must be one of: {', '.join(sorted(PDF_MODES))}"}, success=False), 400
         options = {
             'mode': mode,

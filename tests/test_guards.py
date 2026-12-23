@@ -16,6 +16,7 @@ from app.services.settings import SettingsStore
 from app.services.video_downloader import DownloadProgress
 from app.utils.guarded_proxy import GuardedProxy
 from app.utils.logs import LogFile, private_text
+from tests.test_anki import AppCase, pdf_bytes
 
 
 class Site(BaseHTTPRequestHandler):
@@ -133,6 +134,17 @@ class SettingsStoreTest(unittest.TestCase):
             restored = self.store()
         self.assertEqual((restored.get('retention_hours'), restored.get('access_code')), (72, code))
         self.assertEqual((self.folder / 'settings.json.broken').read_text(encoding='utf-8'), '{"broken')
+
+
+class OddValuesTest(AppCase):
+    def test_a_list_in_place_of_a_name_is_refused_kindly(self):
+        file_id = self.source('a.pdf', pdf_bytes(['Tekst na stronie.']))['file_id']
+        for path, data in (
+            ('/api/compress', {'mode': []}), ('/api/anki/generate', {'file_ids': [file_id], 'language': {}}), ('/api/anki/card', {'action': []}),
+            ('/api/pdf/private', {'kinds': 5}), ('/api/pdf/chapters', {'level': float('inf')}), ('/api/pdf/edit/ai', {'text': 'a', 'mode': []}),
+        ):
+            with self.subTest(path=path):
+                self.assertIn(self.client.post(path, json={'file_id': file_id, **data}).status_code, (400, 503))
 
 
 class ProgressTest(unittest.TestCase):

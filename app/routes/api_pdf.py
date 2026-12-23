@@ -113,7 +113,7 @@ def pdf_chapters_detect():
     source = data.get('source') if data.get('source') in ('auto', 'bookmarks', 'headings') else 'auto'
     try:
         result = pdf_chapters.detect(job['input_path'], data.get('level') or 1, source)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return api_response(error={'type': 'InvalidRequestError', 'message': 'Invalid level'}, success=False), 400
     except pdf_chapters.ChapterError as e:
         return api_response(error={'type': 'PdfToolError', 'code': e.code, 'message': str(e)}, success=False), 400
@@ -224,7 +224,7 @@ def pdf_edit_ai():
     TASKS.update(task.id, status='running')
     try:
         with pdf_ai.stoppable(lambda: task.cancelled):
-            text = pdf_ai.rewrite(str(data.get('text') or ''), data.get('mode'), str(data.get('language') or '')[:40])
+            text = pdf_ai.rewrite(str(data.get('text') or ''), str(data.get('mode') or ''), str(data.get('language') or '')[:40])
     except pdf_ai.AiError as e:
         task_failed(task, e.code, str(e))
         return ai_error_response(e)
@@ -247,7 +247,7 @@ def pdf_edit_translate():
     language = str(data.get('language') or '')[:40]
     try:
         page = int(data.get('page', 0))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return api_response(error={'type': 'InvalidRequestError', 'message': 'Invalid page'}, success=False), 400
     task = TASKS.create(client_id(), 'translate', data.get('file_id'), page)
     try:
@@ -270,7 +270,7 @@ def pdf_edit_translate():
             result = pdf_ai.translate_page(layout, page, language, context=context)
         cancel_point(task)
         TASKS.update(task.id, stage='ops', progress=0.9, detail={'blocks': len(layout.get('blocks') or []), 'ops': len(result)})
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         task_failed(task, 'err_pdf_edit', 'Invalid page')
         return api_response(error={'type': 'InvalidRequestError', 'message': 'Invalid page'}, success=False), 400
     except PdfToolError as e:
@@ -336,7 +336,7 @@ def pdf_edit_page():
         page = int(data.get('page', 0))
         width = min(3000, max(100, int(data.get('width', 800))))
         layout = pdf_editor.render_preview(job['input_path'], page, ops, width)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return api_response(error={'type': 'InvalidRequestError', 'message': 'Invalid page or width'}, success=False), 400
     except Exception as e:
         return api_response(error={'type': 'PdfToolError', 'code': 'err_pdf_edit', 'message': str(e)}, success=False), 400
