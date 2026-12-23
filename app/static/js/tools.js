@@ -3,13 +3,19 @@
     const choice = document.getElementById('toolChoice');
     const options = document.getElementById('stepsOptions');
     const tools = area.dataset.tools.split(',');
+    const query = new URLSearchParams(location.search);
     const forms = {};
     let catalogue = { byId: {} };
     let current = null;
+    const heading = document.querySelector('#stepsSource .drop-heading');
+    const dropKey = heading.dataset.i18n;
+    const hint = document.querySelector('#stepsProgress .job-bg-hint a');
+    const own = () => (current === 'lecture' ? OmniLecture.work : null);
 
     const runner = OmniStepsRun.create({
         accepts: () => (catalogue.byId[current] ? catalogue.byId[current].accepts : []),
         steps: () => (forms[current] ? [{ id: current, options: forms[current].values() }] : []),
+        own,
         onView: view => {
             choice.classList.toggle('hidden', !['source', 'setup'].includes(view) || tools.length < 2);
         }
@@ -28,6 +34,11 @@
         try { history.replaceState(null, '', `${location.pathname}?tool=${encodeURIComponent(id)}${location.hash}`); } catch (e) {}
         document.getElementById('stepsArea').classList.toggle('hidden', !step);
         if (!step) return;
+        const lecture = Boolean(own());
+        i18n.set(heading, lecture ? 'lecture_drop' : dropKey);
+        i18n.set(hint, lecture ? 'lecture_bg_link' : 'jobs_bg_hint_link');
+        hint.href = lecture ? '/chat' : '/jobs';
+        document.getElementById('stepsSetup').classList.toggle('is-own', lecture);
         forms[id] = forms[id] || OmniSteps.form(step, {}, () => runner.update());
         options.replaceChildren(forms[id].box);
         runner.refresh();
@@ -35,6 +46,7 @@
 
     try {
         catalogue = await OmniSteps.load();
+        if (tools.includes('lecture')) catalogue.byId.lecture = OmniLecture.step(catalogue);
     } catch (error) {
         return Toast.error(error.message);
     }
@@ -47,6 +59,8 @@
         const button = event.target.closest('[data-tool]');
         if (button) choose(button.dataset.tool);
     });
-    const wanted = new URLSearchParams(location.search).get('tool');
+    const wanted = query.get('tool');
+    const running = tools.includes('lecture') && !query.has('file') && [null, 'lecture'].includes(wanted) ? await OmniLecture.unfinished() : null;
     choose(tools.includes(wanted) ? wanted : tools[0]);
+    if (running && runner.view() === 'source') runner.resume(OmniLecture.work, running);
 })();

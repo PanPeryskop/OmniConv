@@ -92,8 +92,13 @@ def pdf_tools():
 
 @views_bp.route('/recordings')
 def recordings():
+    from ..services.anki_source import MEDIA_FORMATS, SUPPORTED_FORMATS
+    from ..services.formats import outputs_for
     from ..services.speech import LANGUAGES
-    return render_template('tools.html', page='recordings', drop='steps_drop_recording', tools=('transcript', 'slides', 'subtitles', 'silence', 'live'), speech_languages=LANGUAGES)
+    slides = [extension for extension in SUPPORTED_FORMATS if extension not in MEDIA_FORMATS and outputs_for(f'x.{extension}')]
+    return render_template(
+        'tools.html', page='recordings', drop='steps_drop_recording', tools=('lecture', 'transcript', 'slides', 'subtitles', 'silence', 'live'),
+        speech_languages=LANGUAGES, recordings=MEDIA_FORMATS, slides=slides)
 
 
 @views_bp.route('/recipes')

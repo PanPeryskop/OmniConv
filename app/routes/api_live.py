@@ -4,16 +4,14 @@ from datetime import datetime
 from flask import Blueprint, Response, current_app, request
 
 from ..services import anki_source, speech
-from ..services.lecture_note import LectureNote
-from ..services.library import library
 from ..services.live_lecture import checked_marks, live_lectures, marked_moments, wav_head
-from ..services.llm import LLMService
 from ..utils.client import client_id
 from ..utils.exceptions import CodedError
 from ..utils.file_handler import generate_file_id
 from ..utils.slots import heavy_slots
-from .api_anki import STATUS_ERRORS, handle_anki_error, keep_source, safe_name, start_job
+from .api_anki import handle_anki_error, keep_source, safe_name, start_job
 from .api_common import api_response, conversion_jobs, json_body, text_field
+from .api_lecture import LectureWorker
 
 live_bp = Blueprint('live', __name__)
 live_bp.register_error_handler(CodedError, handle_anki_error)
@@ -114,26 +112,16 @@ def begin_end(lecture_id, lecture, data, owner):
     name = f'{title}.m4a'
     path = os.path.join(str(current_app.config['UPLOAD_FOLDER']), f'{generate_file_id()}.m4a')
     draft = live_lectures.stop(lecture_id)
-    service, writer = speech.SpeechService(), LectureNote()
+    worker = LectureWorker(data.get('note') is not False)
     file_id = keep_source(path, name, anki_source.build_material('speech', {'seconds': round(live_lectures.seconds(lecture_id))}))['file_id']
-    model = LLMService.anki_model()
-    status = LLMService().model_status(model, max_age=2) if data.get('note') is not False else None
-    can_write = status == 'ok'
     app = current_app._get_current_object()
 
-    class Worker:
-        @staticmethod
-        def cancel():
-            service.cancel()
-            writer.cancel()
-
     def finish(job):
-        share = 60 if can_write else 100
-        service.on_progress = lambda **values: job.update(phase=f'live_{values.get("phase", "listening")}', progress=min(99, values.get('progress', 0) * share / 100))
+        worker.listening(job)
         try:
-            live_lectures.save_sound(lecture_id, path, service.stopped)
+            live_lectures.save_sound(lecture_id, path, worker.service.stopped)
             try:
-                found = service.transcribe(path, lecture['language'])
+                found = worker.service.transcribe(path, lecture['language'])
             except speech.SpeechError:
                 if not draft:
                     raise
@@ -141,23 +129,10 @@ def begin_end(lecture_id, lecture, data, owner):
         except speech.SpeechCancelled:
             return None
         with app.app_context():
-            return keep(job, found)
-
-    def keep(job, found):
-        source = conversion_jobs[file_id]
-        source['anki'] = anki_source.apply_speech(source['anki'], found)
-        library_id = library.create(owner, title)
-        library.set_files(library_id, [file_id], lambda _file_id: source)
-        note_id, problem = None, STATUS_ERRORS.get(status)
-        if can_write:
-            writer.on_progress = lambda **values: job.update({**values, 'phase': 'live_note', **({'progress': 60 + values['progress'] * 0.39} if 'progress' in values else {})})
-            try:
-                note = writer.write([{**source['anki'], 'name': name, 'id': file_id, 'path': source['input_path']}])
-                note['marks'] = marked_moments(lecture['marks'], source['anki'], found['cues'], name, file_id)
-                note_id = library.add_note(library_id, note['title'], note)
-            except CodedError as error:
-                problem = error.code
+            source = conversion_jobs[file_id]
+            source['anki'] = anki_source.apply_speech(source['anki'], found)
+            result = worker.keep(job, owner, title, {file_id: source}, lambda: marked_moments(lecture['marks'], source['anki'], found['cues'], name, file_id))
         live_lectures.drop(lecture_id)
-        return {'file_id': file_id, 'library_id': library_id, 'note_id': note_id, 'problem': problem, 'model': model}
+        return {'file_id': file_id, **result}
 
-    return start_job('live', Worker(), finish, slots=heavy_slots)
+    return start_job('live', worker, finish, slots=heavy_slots)

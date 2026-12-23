@@ -9,8 +9,8 @@
     <p class="hero-description" data-i18n="{{ page }}_desc"></p>
 </section>
 
-<section class="converter-area" id="toolsArea" data-tools="{{ tools|join(',') }}">
-    <div class="mode-grid tool-choice{{ ' is-five' if tools|length == 5 }} hidden" id="toolChoice" role="radiogroup" aria-label="Tools" data-i18n-aria="nav_pdf_tools"></div>
+<section class="converter-area" id="toolsArea" data-tools="{{ tools|join(',') }}"{% if 'lecture' in tools %} data-recordings="{{ recordings|join(',') }}" data-slides="{{ slides|join(',') }}"{% endif %}>
+    <div class="mode-grid tool-choice{{ ' is-six' if tools|length == 6 }} hidden" id="toolChoice" role="radiogroup" aria-label="Tools" data-i18n-aria="nav_pdf_tools"></div>
     <div id="stepsArea">{% include 'partials/steps_run.html' %}</div>
     {% if 'live' in tools %}{% include 'partials/live.html' %}{% endif %}
 </section>
@@ -25,7 +25,9 @@
 <script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
 <script src="{{ url_for('static', filename='js/steps-run.js') }}"></script>
 {% if 'live' in tools %}
+<script src="{{ url_for('static', filename='js/anki-strings.js') }}"></script>
 <script src="{{ url_for('static', filename='js/live-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/lecture.js') }}"></script>
 <script src="{{ url_for('static', filename='js/live.js') }}"></script>
 {% endif %}
 <script src="{{ url_for('static', filename='js/tools.js') }}"></script>

@@ -165,5 +165,94 @@ class LiveTest(AppCase):
         self.assertEqual(len(library.file_ids(job['result']['library_id'])), 1)
 
 
+class LectureNoteTest(AppCase):
+    def setUp(self):
+        super().setUp()
+        self.heard, self.read = [], []
+
+        def transcribe(_service, path, language='auto', hint=''):
+            self.heard.append((language, hint))
+            return HEARD
+
+        def write(_writer, sources):
+            self.read.extend((source['name'], bool(source['segments'])) for source in sources)
+            return dict(NOTE)
+        for patch in (
+            mock.patch.object(speech_models, 'usable', return_value='large-v3-turbo'), mock.patch.object(SpeechService, 'transcribe', transcribe),
+            mock.patch.object(LLMService, 'model_status', return_value='ok'), mock.patch.object(LectureNote, 'write', write),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def send(self, name, data):
+        response = self.client.post('/api/upload', data={'file': (io.BytesIO(data), name)}, content_type='multipart/form-data')
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return response.get_json()['data']['file_id']
+
+    def recording(self, name='Wykład 5.wav'):
+        made = io.BytesIO()
+        with wave.open(made, 'wb') as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(16000)
+            handle.writeframes(sound(3))
+        return self.send(name, made.getvalue())
+
+    def start(self, *file_ids, **data):
+        return self.client.post('/api/lecture-notes', json={'file_ids': file_ids, **data})
+
+    def library_of(self, job):
+        return self.client.get(f'/api/library/{job["result"]["library_id"]}').get_json()['data']
+
+    def run_note(self, *file_ids, **data):
+        return self.run_job('/api/lecture-notes', {'file_ids': file_ids, **data})
+
+    def test_a_recording_with_slides_becomes_a_note_in_the_library(self):
+        slides = self.send('Slajdy.md', 'Entropia Boltzmanna i entropia Shannona.'.encode())
+        job = self.run_note(slides, self.recording(), language='pl')
+        self.assertEqual(job['status'], 'completed', job)
+        opened = self.library_of(job)
+        self.assertEqual((opened['title'], [file['status'] for file in opened['files']]), ('Wykład 5', ['ready', 'ready']))
+        self.assertEqual([note['id'] for note in opened['notes']], [job['result']['note_id']])
+        self.assertEqual(self.read, [('Slajdy.md', True), ('Wykład 5.wav', True)])
+        self.assertEqual(self.heard[0][0], 'pl')
+        self.assertIn('Entropia', self.heard[0][1])
+        self.assertEqual(self.client.get(f'/api/anki/sources/{opened["files"][1]["file_id"]}/sound').status_code, 200)
+
+    def test_without_a_language_model_the_text_still_waits_in_the_library(self):
+        with mock.patch.object(LLMService, 'model_status', return_value='llm_offline'):
+            job = self.run_note(self.recording())
+        self.assertEqual((job['status'], job['result']['note_id'], job['result']['problem']), ('completed', None, 'err_anki_llm_offline'))
+        self.assertEqual(self.library_of(job)['files'][0]['status'], 'ready')
+
+    def test_a_cancelled_note_leaves_nothing_behind(self):
+        begun, go = threading.Event(), threading.Event()
+
+        def slow(writer, _sources):
+            begun.set()
+            go.wait(20)
+            writer.check_cancelled()
+        before = self.client.get('/api/library').get_json()['data']['items']
+        with mock.patch.object(LectureNote, 'write', slow):
+            job_id = self.start(self.recording()).get_json()['data']['job_id']
+            self.assertTrue(begun.wait(20))
+            self.client.post(f'/api/cancel/{job_id}')
+            go.set()
+            self.assertEqual(self.wait(f'/api/anki/jobs/{job_id}')['status'], 'cancelled')
+        end = time.time() + 10
+        while time.time() < end and self.client.get('/api/library').get_json()['data']['items'] != before:
+            time.sleep(0.05)
+        self.assertEqual(self.client.get('/api/library').get_json()['data']['items'], before)
+
+    def test_wrong_files_are_refused_at_once(self):
+        self.assertError(self.start(), 'err_anki_no_material')
+        self.assertError(self.start('none'), 'err_file_missing', 404)
+        self.assertError(self.start(self.send('pusty.md', b' ')), 'err_anki_empty')
+        recording = self.recording()
+        self.assertEqual(other_browser(self.app).post('/api/lecture-notes', json={'file_ids': [recording]}).status_code, 404)
+        with mock.patch.object(speech_models, 'usable', return_value=None):
+            self.assertError(self.start(recording), 'err_speech_model_missing')
+
+
 if __name__ == '__main__':
     unittest.main()

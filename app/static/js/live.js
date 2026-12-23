@@ -215,11 +215,10 @@
             const result = await OmniApi.follow(job, data => {
                 $('liveBar').style.width = `${data.progress}%`;
                 $('livePercent').textContent = `${Math.round(data.progress)}%`;
-                const phase = { live_waiting: 'live_waiting', live_note: 'live_note', live_listening: 'conv_status_listening', live_loading: 'conv_status_listening' }[data.phase];
-                i18n.set($('liveFinishState'), data.queued ? 'status_queued' : phase || 'live_sound');
+                i18n.set($('liveFinishState'), OmniLecture.status(data).key);
             });
             state.id = null;
-            location.href = `/chat?library=${encodeURIComponent(result.library_id)}&tab=${result.note_id ? 'note' : 'talk'}${result.problem ? `&problem=${encodeURIComponent(result.problem)}&model=${encodeURIComponent(result.model)}` : ''}`;
+            OmniLecture.open(result);
         } catch (error) {
             state.id = null;
             Toast.error(error.message);

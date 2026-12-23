@@ -46,7 +46,7 @@
         const one = files.length === 1;
         const choices = [];
         if (only('image')) choices.push(['scan', '/scan?tool=scan'], ['handwriting', '/scan?tool=handwriting']);
-        if (only('audio', 'video')) choices.push(['recordings', '/recordings?tool=transcript']);
+        if (only('audio', 'video')) choices.push(['lecture', '/recordings?tool=lecture'], ['recordings', '/recordings?tool=transcript']);
         if (every(['pdf'])) choices.push(['pdf', '/pdf']);
         if (one) choices.push(['convert', '/']);
         if (one && only('image', 'pdf', 'audio', 'video')) choices.push(['compress', '/compress']);

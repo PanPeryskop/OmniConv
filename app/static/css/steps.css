@@ -107,4 +107,5 @@
 .live-draft { color: var(--text-tertiary); }
 .live-name { margin-top: var(--space-3); }
 .live-name .text-input { width: 100%; max-width: none; padding: var(--space-3) var(--space-4); }
-@media (min-width: 641px) { .tool-choice.is-five { grid-template-columns: repeat(5, 1fr); } .tool-choice.is-five .mode-option { padding: var(--space-3); } }
+.is-own #stepsTonight { display: none; }
+@media (min-width: 641px) { .tool-choice.is-six { grid-template-columns: repeat(3, 1fr); } }

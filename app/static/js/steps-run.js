@@ -3,7 +3,7 @@ const OmniStepsRun = (() => {
     const VIEWS = { source: 'stepsSource', setup: 'stepsSetup', progress: 'stepsProgress', waiting: 'stepsWaiting', result: 'stepsResult', error: 'stepsError' };
     const REMOVE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
-    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null, job = null }) {
+    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null, job = null, own = () => null }) {
         const views = { ...VIEWS, ...(job ? { result: job.view } : {}) };
         const state = { files: [], view: 'source', uploading: 0, jobId: null, download: null, nightAt: null };
 
@@ -94,8 +94,11 @@ const OmniStepsRun = (() => {
 
         async function prepare(chosen, fileIds) {
             const { needs } = await OmniApi.post('/api/steps/check', { steps: chosen, file_ids: fileIds });
-            for (const { name, ready } of needs) {
-                if (ready || ['model', 'sight'].includes(name)) continue;
+            return download(needs.filter(({ name, ready }) => !ready && !['model', 'sight'].includes(name)).map(({ name }) => name));
+        }
+
+        async function download(names) {
+            for (const name of names) {
                 const model = OmniSpeech.model(name);
                 show('progress');
                 progress(0, { key: 'steps_model', vars: { progress: 0 } });
@@ -112,28 +115,14 @@ const OmniStepsRun = (() => {
             return true;
         }
 
-        async function run(tonight = false) {
-            if (state.jobId || $('stepsStart').disabled) return;
-            const chosen = steps();
-            const fileIds = state.files.map(file => file.id);
+        async function attempt(action) {
             $('stepsStart').disabled = true;
             $('stepsTonight').disabled = true;
             try {
-                if (job) return await runJob(fileIds);
-                if (!await prepare(chosen, fileIds)) return show('setup');
-                const started = await OmniApi.post('/api/steps/run', { steps: chosen, file_ids: fileIds, recipe: recipe(), tonight, ui_language: i18n.currentLang });
-                OmniJobs.refresh();
-                if (tonight && started.starts_at * 1000 > Date.now() + 60000) {
-                    i18n.set($('stepsWaitingText'), 'steps_waiting_text', { time: OmniSteps.time(started.starts_at) });
-                    return show('waiting');
-                }
-                state.jobId = started.job_id;
-                show('progress');
-                progress(0);
-                finish(await OmniApi.waitForJob(started.job_id, (value, queued, data) => progress(value, queued || (data?.phase && { key: data.phase }))));
+                await action();
             } catch (error) {
                 if (error instanceof JobCancelled) {
-                    show('setup');
+                    back();
                     Toast.info(t('err_cancelled'));
                 } else {
                     error.show($('stepsErrorText'));
@@ -145,6 +134,48 @@ const OmniStepsRun = (() => {
                 OmniJobs.refresh();
             }
         }
+
+        function run(tonight = false) {
+            if (state.jobId || $('stepsStart').disabled) return;
+            const chosen = steps();
+            const fileIds = state.files.map(file => file.id);
+            const work = own();
+            attempt(async () => {
+                if (job) return runJob(fileIds);
+                if (work) return runOwn(work, fileIds, chosen[0].options);
+                if (!await prepare(chosen, fileIds)) return show('setup');
+                const started = await OmniApi.post('/api/steps/run', { steps: chosen, file_ids: fileIds, recipe: recipe(), tonight, ui_language: i18n.currentLang });
+                OmniJobs.refresh();
+                if (tonight && started.starts_at * 1000 > Date.now() + 60000) {
+                    i18n.set($('stepsWaitingText'), 'steps_waiting_text', { time: OmniSteps.time(started.starts_at) });
+                    return show('waiting');
+                }
+                state.jobId = started.job_id;
+                show('progress');
+                progress(0);
+                finish(await OmniApi.waitForJob(started.job_id, (value, queued, data) => progress(value, queued || (data?.phase && { key: data.phase }))));
+            });
+        }
+
+        async function runOwn(work, fileIds, options) {
+            if (!await download(work.needs(state.files))) return show('setup');
+            await followOwn(work, await work.start(fileIds, options));
+        }
+
+        async function followOwn(work, id) {
+            state.jobId = id;
+            show('progress');
+            progress(0);
+            let result;
+            try {
+                result = await OmniApi.follow(id, data => progress(data.progress, work.status(data)));
+            } finally {
+                work.end();
+            }
+            work.open(result);
+        }
+
+        const back = () => show(state.files.length ? 'setup' : 'source');
 
         async function runJob(fileIds) {
             show('progress');
@@ -192,7 +223,7 @@ const OmniStepsRun = (() => {
             const id = state.jobId || state.download;
             if (id) OmniApi.cancel(id);
         });
-        $('stepsBack').addEventListener('click', () => show('setup'));
+        $('stepsBack').addEventListener('click', back);
         document.querySelectorAll('[data-steps-reset]').forEach(button => button.addEventListener('click', reset));
         if (!job) OmniSteps.offerNight($('stepsTonight'), () => run(true));
         OmniJobs.takeHandoffs().then(async files => {
@@ -202,7 +233,7 @@ const OmniStepsRun = (() => {
         }).catch(error => Toast.error(error.message));
         show('source');
 
-        return { show, refresh, add, accept, reset, update, files: () => state.files, view: () => state.view };
+        return { show, refresh, resume: (work, id) => attempt(() => followOwn(work, id)), add, accept, reset, update, files: () => state.files, view: () => state.view };
     }
 
     return { create };

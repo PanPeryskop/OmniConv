@@ -2,6 +2,7 @@ import json
 import os
 import re
 import sys
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -94,6 +95,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def completions(self, payload):
         step = scripted_step(payload.get('messages', []))
+        time.sleep(step.get('delay', 0))
         calls = [{'id': f'call_{uuid.uuid4().hex[:8]}', 'type': 'function',
                   'function': {'name': c['name'], 'arguments': json.dumps(c.get('args', {}), ensure_ascii=False)}}
                  for c in step.get('tool_calls', [])]

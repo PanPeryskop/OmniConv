@@ -11,6 +11,7 @@ from .api_pdf_agent import pdf_agent_bp
 from .api_pdf_tasks import pdf_tasks_bp
 from .api_jobs import jobs_bp
 from .api_documents import documents_bp
+from .api_lecture import lecture_bp
 from .api_live import live_bp
 from .api_local import local_bp
 from .api_steps import steps_bp
@@ -29,6 +30,7 @@ api_bp.register_blueprint(chat_bp)
 api_bp.register_blueprint(library_bp)
 api_bp.register_blueprint(steps_bp)
 api_bp.register_blueprint(study_bp)
+api_bp.register_blueprint(lecture_bp)
 api_bp.register_blueprint(live_bp)
 api_bp.register_blueprint(local_bp)
 api_bp.register_blueprint(documents_bp)

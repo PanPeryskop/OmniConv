@@ -1,4 +1,6 @@
 I18n.extend('en', {
+    share_lecture: 'Note',
+    share_lecture_desc: 'From the recording, with times',
     share_page_title: 'Shared files - OmniConv',
     share_title: 'What to do with it?',
     share_reading: 'Reading what you shared...',
@@ -32,6 +34,8 @@ I18n.extend('en', {
     share_download_desc: 'A film or sound from this link'
 });
 I18n.extend('pl', {
+    share_lecture: 'Notatka',
+    share_lecture_desc: 'Z nagrania, z minutami',
     share_page_title: 'Udostępnione pliki - OmniConv',
     share_title: 'Co z tym zrobić?',
     share_reading: 'Czytam, co udostępniasz...',
@@ -65,6 +69,8 @@ I18n.extend('pl', {
     share_download_desc: 'Film albo dźwięk z tego linku'
 });
 I18n.extend('de', {
+    share_lecture: 'Notiz',
+    share_lecture_desc: 'Aus der Aufnahme, mit Zeiten',
     share_page_title: 'Geteilte Dateien - OmniConv',
     share_title: 'Was soll damit passieren?',
     share_reading: 'Geteilte Inhalte werden gelesen...',
@@ -98,6 +104,8 @@ I18n.extend('de', {
     share_download_desc: 'Film oder Ton von diesem Link'
 });
 I18n.extend('es', {
+    share_lecture: 'Apunte',
+    share_lecture_desc: 'De la grabación, con minutos',
     share_page_title: 'Archivos compartidos - OmniConv',
     share_title: '¿Qué hacer con esto?',
     share_reading: 'Leyendo lo que has compartido...',

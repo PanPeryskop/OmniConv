@@ -1,7 +1,7 @@
 I18n.extend('en', {
     recordings_page_title: 'Recordings - OmniConv',
     recordings_title: 'Recordings',
-    recordings_desc: 'Lectures, meetings and films: text, slides, subtitles, less silence.',
+    recordings_desc: 'Lectures, meetings and films: a note, text, slides, subtitles.',
     scan_page_title: 'Scan - OmniConv',
     scan_title: 'Scan and handwriting',
     scan_desc: 'Turn photos of paper into a clean PDF or typed text.',
@@ -119,7 +119,7 @@ I18n.extend('en', {
 I18n.extend('pl', {
     recordings_page_title: 'Nagrania - OmniConv',
     recordings_title: 'Nagrania',
-    recordings_desc: 'Wykłady, spotkania i filmy: tekst, slajdy, napisy, mniej ciszy.',
+    recordings_desc: 'Wykłady, spotkania i filmy: notatka, tekst, slajdy, napisy.',
     scan_page_title: 'Skan - OmniConv',
     scan_title: 'Skan i pismo odręczne',
     scan_desc: 'Zdjęcia kartek zamień na czysty PDF albo na tekst.',
@@ -237,7 +237,7 @@ I18n.extend('pl', {
 I18n.extend('de', {
     recordings_page_title: 'Aufnahmen - OmniConv',
     recordings_title: 'Aufnahmen',
-    recordings_desc: 'Vorlesungen, Besprechungen und Filme: Text, Folien, Untertitel, weniger Pausen.',
+    recordings_desc: 'Vorlesungen, Besprechungen und Filme: Notiz, Text, Folien, Untertitel.',
     scan_page_title: 'Scan - OmniConv',
     scan_title: 'Scan und Handschrift',
     scan_desc: 'Aus Fotos von Papier wird ein sauberes PDF oder getippter Text.',
@@ -355,7 +355,7 @@ I18n.extend('de', {
 I18n.extend('es', {
     recordings_page_title: 'Grabaciones - OmniConv',
     recordings_title: 'Grabaciones',
-    recordings_desc: 'Clases, reuniones y películas: texto, diapositivas, subtítulos, menos silencio.',
+    recordings_desc: 'Clases, reuniones y películas: apunte, texto, diapositivas, subtítulos.',
     scan_page_title: 'Escaneo - OmniConv',
     scan_title: 'Escaneo y escritura a mano',
     scan_desc: 'Convierte fotos de papel en un PDF limpio o en texto.',

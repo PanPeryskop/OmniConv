@@ -1,4 +1,10 @@
 I18n.extend('en', {
+    err_lecture_failed: 'The note could not be written. Try again.',
+    step_lecture: 'Note from a recording',
+    step_lecture_desc: 'Add an audio file or a film. You get a clear note.',
+    lecture_drop: 'Drop a recording here, you can add slides',
+    lecture_reading: 'Reading the slides...',
+    lecture_bg_link: 'Chat with files',
     step_live: 'Record a lecture',
     step_live_desc: 'Live text, important moments, a note right after class.',
     live_hint: 'The sound is recognized and kept on this computer. After class you get a recording, its text and a note in the library.',
@@ -35,6 +41,12 @@ I18n.extend('en', {
     err_live_secure: 'The microphone works only on this computer or through an https address, for example Tailscale.'
 });
 I18n.extend('pl', {
+    err_lecture_failed: 'Nie udało się napisać notatki. Spróbuj jeszcze raz.',
+    step_lecture: 'Notatka z nagrania',
+    step_lecture_desc: 'Wgraj plik audio albo film. Dostaniesz gotową notatkę.',
+    lecture_drop: 'Upuść tu nagranie, możesz dodać też slajdy',
+    lecture_reading: 'Czytam slajdy...',
+    lecture_bg_link: 'Czacie z plikami',
     step_live: 'Nagraj wykład',
     step_live_desc: 'Tekst na żywo, ważne momenty, notatka zaraz po zajęciach.',
     live_hint: 'Dźwięk jest rozpoznawany i zostaje na tym komputerze. Po zajęciach w bibliotece czeka nagranie, tekst i notatka.',
@@ -71,6 +83,12 @@ I18n.extend('pl', {
     err_live_secure: 'Mikrofon działa tylko na tym komputerze albo przez adres https, na przykład z Tailscale.'
 });
 I18n.extend('de', {
+    err_lecture_failed: 'Die Notiz konnte nicht geschrieben werden. Versuche es noch einmal.',
+    step_lecture: 'Notiz aus einer Aufnahme',
+    step_lecture_desc: 'Audiodatei oder Film hochladen. Du bekommst eine fertige Notiz.',
+    lecture_drop: 'Aufnahme hier ablegen, Folien sind auch möglich',
+    lecture_reading: 'Folien werden gelesen...',
+    lecture_bg_link: 'Chat mit Dateien',
     step_live: 'Vorlesung aufnehmen',
     step_live_desc: 'Live-Text, wichtige Momente, eine Notiz direkt danach.',
     live_hint: 'Der Ton wird auf diesem Computer erkannt und bleibt hier. Danach warten Aufnahme, Text und Notiz in der Bibliothek.',
@@ -107,6 +125,12 @@ I18n.extend('de', {
     err_live_secure: 'Das Mikrofon funktioniert nur auf diesem Computer oder über eine https-Adresse, zum Beispiel mit Tailscale.'
 });
 I18n.extend('es', {
+    err_lecture_failed: 'No se ha podido escribir el apunte. Inténtalo de nuevo.',
+    step_lecture: 'Apunte de una grabación',
+    step_lecture_desc: 'Sube un audio o una película. Recibirás un apunte listo.',
+    lecture_drop: 'Suelta aquí una grabación, también puedes añadir diapositivas',
+    lecture_reading: 'Leyendo las diapositivas...',
+    lecture_bg_link: 'Chat con archivos',
     step_live: 'Grabar una clase',
     step_live_desc: 'Texto en directo, momentos importantes y una nota al terminar.',
     live_hint: 'El sonido se reconoce y se queda en este ordenador. Después de clase tendrás la grabación, el texto y una nota en la biblioteca.',
