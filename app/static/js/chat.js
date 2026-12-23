@@ -74,9 +74,9 @@ document.addEventListener('DOMContentLoaded', () => {
         saveTimer = setTimeout(save, 300);
     }
 
-    function showAlert(error) {
-        alertShown = error;
-        els.alertText.textContent = errorText(error);
+    function showAlert(...errors) {
+        alertShown = errors;
+        els.alertText.textContent = errors.map(errorText).join(' ');
         els.alert.classList.remove('hidden');
         els.alert.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
@@ -350,16 +350,22 @@ document.addEventListener('DOMContentLoaded', () => {
         study.use(data);
     }
 
-    async function addSource(source) {
-        const ids = [...state.sources.map(other => other.file_id), source.file_id];
-        if (state.library) useLibrary(await api(libraryUrl(), { method: 'PUT', json: { file_ids: ids } }));
-        else {
-            const { draft } = state;
-            Object.assign(state, blank(), { draft });
-            useLibrary(await api('/api/library', { json: { title: source.filename.replace(/\.[^.]+$/, ''), file_ids: ids } }));
+    async function addSource(source, place) {
+        const stayed = () => state.library === place.library;
+        let data;
+        if (place.library) {
+            const files = stayed() ? state.sources : (await api(libraryUrl(place.library))).files;
+            data = await api(libraryUrl(place.library), { method: 'PUT', json: { file_ids: [...files.map(other => other.file_id), source.file_id] } });
+        } else {
+            data = await api('/api/library', { json: { title: source.filename.replace(/\.[^.]+$/, ''), file_ids: [source.file_id] } });
+            if (stayed()) Object.assign(state, blank(), { draft: state.draft });
         }
+        if (stayed()) {
+            useLibrary(data);
+            save();
+        }
+        place.library = data.id;
         renderSources();
-        save();
     }
 
     async function whileUploading(work) {
@@ -382,12 +388,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const accepted = files.filter(file => formats.includes(extension(file)));
         const rejected = files.find(file => !accepted.includes(file));
         const failures = rejected ? [{ code: 'err_anki_format', details: { name: rejected.name, format: extension(rejected).toUpperCase() || '?' } }] : [];
+        const place = { library: state.library };
         await whileUploading(async () => {
             for (const [index, file] of accepted.entries()) {
                 els.uploadFill.style.width = `${Math.round((index + 0.5) / accepted.length * 100)}%`;
                 const body = new FormData();
                 body.append('file', file);
-                try { await addSource(await api('/api/anki/sources', { method: 'POST', body })); } catch (e) { failures.push(e); }
+                try { await addSource(await api('/api/anki/sources', { method: 'POST', body }), place); } catch (e) { failures.push(e); }
             }
         });
         els.input.value = '';
@@ -799,7 +806,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderNote();
         study.languageChanged();
         if (!state.library) renderLibrary();
-        if (alertShown) els.alertText.textContent = errorText(alertShown);
+        if (alertShown) els.alertText.textContent = alertShown.map(errorText).join(' ');
     });
     const keepAlive = () => state.sources.forEach(source => api(sourceUrl(source.file_id)).catch(() => {}));
     setInterval(keepAlive, KEEPALIVE_MS);
@@ -808,9 +815,10 @@ document.addEventListener('DOMContentLoaded', () => {
     async function openHandoff(handoffs) {
         goHome();
         let failure = null;
+        const place = { library: null };
         await whileUploading(async () => {
             for (const json of handoffs) {
-                try { await addSource(await api('/api/anki/sources', { json })); } catch (e) { failure = e; }
+                try { await addSource(await api('/api/anki/sources', { json }), place); } catch (e) { failure = e; }
             }
         });
         if (failure) showAlert(failure);
@@ -827,7 +835,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (handoffs.length) return openHandoff(handoffs);
         if (library) {
             await openLibrary(library, opened);
-            if (query.get('problem') in translations.en) showAlert({ code: query.get('problem'), details: { model: query.get('model') || '' } });
+            const problems = [
+                query.get('problem') in translations.en && { code: query.get('problem'), details: { model: query.get('model') || '' } },
+                query.get('skipped') && { code: 'err_lecture_skipped', details: { files: query.get('skipped') } }
+            ].filter(Boolean);
+            if (problems.length) showAlert(...problems);
             if (query.get('source')) AnkiPages.showSource({ file_id: query.get('source'), unit: Number(query.get('unit')) }, query.get('quote') || '');
             return;
         }

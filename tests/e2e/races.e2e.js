@@ -119,6 +119,41 @@ async function downloads(browser, url) {
     await page.close();
 }
 
+async function collections(browser, url) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.goto(`${url}/chat`);
+    const make = title => page.evaluate(async name => {
+        const post = (path, json) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }).then(res => res.json());
+        return (await post('/api/library', { title: name, file_ids: [] })).data.id;
+    }, title);
+    const first = await make('First');
+    const second = await make('Second');
+    const names = id => page.evaluate(async at => (await (await fetch(`/api/library/${at}`)).json()).data.files.map(file => file.filename), id);
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    let uploads = 0;
+    await page.route('**/api/anki/sources', async route => {
+        uploads += 1;
+        if (uploads === 1) await held;
+        return route.continue();
+    });
+    const open = async id => {
+        await page.click(`[data-library="${id}"]`);
+        await page.waitForSelector('#libraryOpen:not(.hidden)');
+    };
+    await page.reload();
+    await open(first);
+    await page.setInputFiles('#chatInput', ['one', 'two'].map(name => ({ name: `${name}.md`, mimeType: 'text/markdown', buffer: Buffer.from(`Text of the file ${name}.`) })));
+    await page.waitForFunction(() => document.querySelector('.uploading'));
+    await page.click('#libraryBack');
+    await open(second);
+    release();
+    await page.waitForFunction(() => !document.querySelector('.uploading'));
+    check((await names(first)).join() === 'one.md,two.md' && !(await names(second)).length, 'files land in the collection they were added to');
+    check(await page.inputValue('#libraryTitle') === 'Second' && !await page.locator('#chatSources .anki-source').count(), 'the other collection stays open and unchanged');
+    await page.close();
+}
+
 (async () => {
     const app = await startApp({ port: Number(process.env.E2E_PORT || 5115) });
     const browser = await chromium.launch();
@@ -128,7 +163,7 @@ async function downloads(browser, url) {
             page.setDefaultTimeout(12000);
             return page;
         })(browser.newPage);
-        const results = await Promise.allSettled([changedFile, editor, cards, downloads].map(test => test(browser, app.url)));
+        const results = await Promise.allSettled([changedFile, editor, cards, downloads, collections].map(test => test(browser, app.url)));
         const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
         errors.forEach(error => console.error(error));
         check(!errors.length, 'nothing goes wrong');
