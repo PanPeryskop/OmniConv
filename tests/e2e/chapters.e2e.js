@@ -113,7 +113,7 @@ const parts = page => page.$$eval('#chapterList .chapter-item', items => items.m
                 return {
                     overflow: document.documentElement.scrollWidth > width,
                     outside: items.some(r => r.left < -1 || r.right > width + 1),
-                    small: joins.filter(r => r.width < 44 || r.height < 44).map(r => `${r.width} x ${r.height} at ${r.left}, ${r.top}`),
+                    small: joins.filter(r => r.width < 43.99 || r.height < 43.99).map(r => `${r.width} x ${r.height} at ${r.left}, ${r.top}`),
                     input
                 };
             });

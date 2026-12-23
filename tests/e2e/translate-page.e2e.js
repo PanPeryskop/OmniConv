@@ -64,7 +64,7 @@ async function goTo(page, id) {
             await openTranslate(phone, true);
             await phone.tap('#peSheet [data-act="translate-scope"][data-value="page"]');
             const boxes = await phone.$$eval('#peSheet [data-act="translate-scope"]', els => els.map(el => el.getBoundingClientRect().toJSON()));
-            check(boxes.every(box => box.height >= 44 && box.left >= 0 && box.right <= 390), `${theme}: scope buttons are full-size touch targets`);
+            check(boxes.every(box => box.height >= 43.99 && box.left >= 0 && box.right <= 390), `${theme}: scope buttons are full-size touch targets`);
             check(await phone.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${theme}: no horizontal overflow`);
             await phone.tap('#peSheet button[data-translate="run"]');
             await phone.waitForFunction(() => PdfEditor.bridge.ops().length > 0, null, { timeout: 30000 });

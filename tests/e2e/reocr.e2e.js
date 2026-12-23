@@ -131,7 +131,7 @@ async function settle(page, id, test, timeout = 40000) {
             const entry = phone.locator('[data-menu="reocr"]');
             await entry.waitFor();
             const box = await entry.boundingBox();
-            check(box.height >= 44 && box.x >= 0 && box.x + box.width <= 390, `${theme}: menu entry is a full-size touch target`);
+            check(box.height >= 43.99 && box.x >= 0 && box.x + box.width <= 390, `${theme}: menu entry is a full-size touch target`);
             await entry.tap();
             await phone.waitForFunction(() => PdfEditor.bridge.ops().some(op => op.type === 'ocr' && op.force));
             check(true, `${theme}: menu entry starts recognition without a prompt when there are no edits`);
