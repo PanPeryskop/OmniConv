@@ -113,12 +113,12 @@ const parts = page => page.$$eval('#chapterList .chapter-item', items => items.m
                 return {
                     overflow: document.documentElement.scrollWidth > width,
                     outside: items.some(r => r.left < -1 || r.right > width + 1),
-                    small: joins.some(r => r.width < 44 || r.height < 44),
+                    small: joins.filter(r => r.width < 44 || r.height < 44).map(r => `${r.width} x ${r.height} at ${r.left}, ${r.top}`),
                     input
                 };
             });
             check(!layout.overflow && !layout.outside, `${theme}: parts fit the phone width`);
-            check(!layout.small, `${theme}: join buttons are full touch targets`);
+            check(!layout.small.length, `${theme}: join buttons are full touch targets (${layout.small.join('; ')})`);
             check(layout.input === '16px', `${theme}: title inputs do not zoom on focus`);
             await phone.screenshot({ path: path.join(SHOTS, `chapters-phone-${theme}.png`), fullPage: true });
             check(phoneErrors.length === 0, `${theme}: no page errors (${phoneErrors.join('; ')})`);
