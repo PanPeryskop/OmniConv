@@ -148,12 +148,12 @@ class Finder:
                 return
             present = self.present(owner)
             with closing(self.connect()) as db, db:
-                known = {row['key']: (row['stamp'], row['about']) for row in db.execute('SELECT key, stamp, about FROM found_items WHERE owner = ?', (owner,))}
-                for key in set(known) - set(present):
+                known = {row['key']: (row['stamp'], row['about'], row['owner']) for row in db.execute('SELECT key, stamp, about, owner FROM found_items')}
+                for key in {key for key, item in known.items() if item[2] == owner} - set(present):
                     self.drop(db, key)
                 for key, (stamp, about, rows) in present.items():
                     about = json.dumps(about, ensure_ascii=False)
-                    if known.get(key) == (stamp, about):
+                    if known.get(key) == (stamp, about, owner):
                         continue
                     if known.get(key, ('',))[0] != stamp:
                         if key in known:

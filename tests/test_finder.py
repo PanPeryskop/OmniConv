@@ -98,6 +98,24 @@ class FinderTest(LibraryCase):
         self.assertLess(len(shown['text']), 200)
         self.assertIn(shown['quote'], text)
 
+    def test_a_moved_collection_is_found_once(self):
+        context = self.app.app_context()
+        context.push()
+        self.addCleanup(context.pop)
+        owner = library.read('SELECT owner FROM library WHERE id = ?', self.made['id'])[0]['owner']
+        library.write('UPDATE library SET owner = ? WHERE id = ?', 'somebody', self.made['id'])
+        finder.sync('somebody', now=True)
+        library.write('UPDATE library SET owner = ? WHERE id = ?', owner, self.made['id'])
+        finder.synced.clear()
+        with closing(sqlite3.connect(finder.path)) as db:
+            before = db.execute('SELECT COUNT(*) FROM found_text').fetchone()[0]
+        found = finder.find(owner, 'entropia')['items']
+        self.assertEqual([item['count'] for item in found], [2])
+        finder.sync('somebody', now=True)
+        self.assertEqual([item['count'] for item in finder.find(owner, 'entropia')['items']], [2])
+        with closing(sqlite3.connect(finder.path)) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM found_text').fetchone()[0], before)
+
 
 if __name__ == '__main__':
     unittest.main()
