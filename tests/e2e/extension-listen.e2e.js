@@ -3,6 +3,15 @@ const { startApp, startFakeLm, check, allowExtension } = require('./helpers');
 const { startFirefox, sleep, ORIGIN } = require('./firefox');
 const { RULES, startFilms } = require('./films');
 
+async function hasSoundCard() {
+    const context = new AudioContext();
+    Promise.resolve(context.resume()).catch(() => null);
+    for (let step = 0; step < 30 && !context.currentTime; step += 1) await new Promise(done => setTimeout(done, 100));
+    const works = context.currentTime > 0;
+    context.close();
+    return works;
+}
+
 (async () => {
     const shot = (page, name) => (process.env.E2E_SHOTS ? page.shot(path.join(process.env.E2E_SHOTS, `listen-${name}.png`)) : null);
     const site = await startFilms();
@@ -27,33 +36,41 @@ const { RULES, startFilms } = require('./films');
         await panel.until(() => document.querySelector('.subject-title')?.textContent === 'Film o tonie');
         await panel.until(() => !document.querySelector('#useFilm').hidden);
         check(await text(panel, '#useFilm') === 'Posłuchaj filmu', 'a film without a file is offered for listening');
-        await page.run(() => window.media.play());
-        await panel.click('#useFilm');
-        await panel.until(() => /Słucham · 0:0[4-9]/.test(document.querySelector('#listenState').textContent));
-        await panel.until(() => document.querySelector('#listenText').textContent.length > 10);
-        await shot(panel, 'on');
-        check(process.env.FILM || /4[234]0 Hz/.test(await text(panel, '#listenText')), `words appear while the film plays (${await text(panel, '#listenText')})`);
-        await page.run(() => window.media.pause());
-        await panel.until(() => /Czekam na film/.test(document.querySelector('#listenHint').textContent));
-        const before = await text(panel, '#listenState');
-        await page.run(() => { window.media.currentTime = 11; return window.media.play(); });
-        await panel.until(old => document.querySelector('#listenState').textContent !== old, before);
-        await panel.until(() => document.querySelector('.subject-item small')?.textContent.startsWith('Nagranie'));
-        check(await panel.run(() => document.querySelector('#listen').hidden && document.querySelectorAll('.subject-item').length === 1 && document.querySelector('#otherTab').hidden), 'the film is kept by itself when it ends');
-        await shot(panel, 'kept');
-        const kept = await fx.control.run(async () => Object.values(await browser.storage.session.get()).find(value => value.items)?.items[0]);
-        check(kept.anchors.length === 2 && Math.abs(kept.anchors[1][1] - 11) < 1, `a jump in the film is remembered (${JSON.stringify(kept.anchors)})`);
-        if (process.env.FILM) return;
-        await ask(panel, 'Co słychać?');
-        await panel.until(() => document.querySelector('.turn .quote'));
-        check(/^0:1[234]$/.test(await text(panel, '.quote small')), `quote names the moment (${await text(panel, '.quote small')})`);
-        await panel.click('.quote');
-        check(await page.until(() => window.media.currentTime > 10 && !window.media.paused), 'quote plays the film from that moment');
+        const playFilm = async () => {
+            await page.run(() => window.media.play());
+            await panel.click('#useFilm');
+            await panel.until(() => /Słucham · 0:0[4-9]/.test(document.querySelector('#listenState').textContent));
+            await panel.until(() => document.querySelector('#listenText').textContent.length > 10);
+            await shot(panel, 'on');
+            check(process.env.FILM || /4[234]0 Hz/.test(await text(panel, '#listenText')), `words appear while the film plays (${await text(panel, '#listenText')})`);
+            await page.run(() => window.media.pause());
+            await panel.until(() => /Czekam na film/.test(document.querySelector('#listenHint').textContent));
+            const before = await text(panel, '#listenState');
+            await page.run(() => { window.media.currentTime = 11; return window.media.play(); });
+            await panel.until(old => document.querySelector('#listenState').textContent !== old, before);
+            await panel.until(() => document.querySelector('.subject-item small')?.textContent.startsWith('Nagranie'));
+            check(await panel.run(() => document.querySelector('#listen').hidden && document.querySelectorAll('.subject-item').length === 1 && document.querySelector('#otherTab').hidden), 'the film is kept by itself when it ends');
+            await shot(panel, 'kept');
+            const kept = await fx.control.run(async () => Object.values(await browser.storage.session.get()).find(value => value.items)?.items[0]);
+            check(kept.anchors.length === 2 && Math.abs(kept.anchors[1][1] - 11) < 1, `a jump in the film is remembered (${JSON.stringify(kept.anchors)})`);
+            if (process.env.FILM) return false;
+            await ask(panel, 'Co słychać?');
+            await panel.until(() => document.querySelector('.turn .quote'));
+            check(/^0:1[234]$/.test(await text(panel, '.quote small')), `quote names the moment (${await text(panel, '.quote small')})`);
+            await panel.click('.quote');
+            check(await page.until(() => window.media.currentTime > 10 && !window.media.paused), 'quote plays the film from that moment');
+            return true;
+        };
+        const sound = await page.run(hasSoundCard);
+        if (!sound) console.log('  skipped - playing the film, this computer has no sound card');
+        if (sound && !await playFilm()) return;
 
         const direct = await fx.open(`${site.url}/plik`);
         await direct.activate();
-        await panel.until(() => !document.querySelector('#newChat').hidden);
-        await panel.click('#newChat');
+        if (sound) {
+            await panel.until(() => !document.querySelector('#newChat').hidden);
+            await panel.click('#newChat');
+        }
         await panel.until(() => document.querySelector('#useFilm').textContent.trim() === 'Zapytaj o film' && !document.querySelector('#useFilm').hidden);
         await panel.click('#useFilm');
         await panel.until(() => document.querySelector('.subject-item small')?.textContent === 'Nagranie');
