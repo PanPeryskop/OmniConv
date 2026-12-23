@@ -995,6 +995,7 @@ translations.de = Object.assign({
         "err_speech_failed": "Die Aufnahme konnte nicht erkannt werden. Versuche es erneut.",
         "err_speech_model_missing": "Das Sprachmodell ist noch nicht geladen.",
         "err_speech_no_audio": "Diese Datei hat keinen Ton.",
+        "err_lecture_skipped": "Diese Dateien konnten nicht gelesen werden und fehlen hier: {files}.",
         "err_speech_none": "In dieser Aufnahme wurde keine Sprache gefunden.",
         "err_speech_download": "Das Sprachmodell konnte nicht geladen werden. Prüfe die Verbindung und versuche es erneut. Der Download wird fortgesetzt.",
         "err_no_audio": "Diese Datei hat keinen Ton.",

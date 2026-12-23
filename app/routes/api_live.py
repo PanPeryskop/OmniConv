@@ -10,7 +10,7 @@ from ..utils.exceptions import CodedError
 from ..utils.file_handler import generate_file_id
 from ..utils.slots import heavy_slots
 from .api_anki import handle_anki_error, keep_source, safe_name, start_job
-from .api_common import api_response, conversion_jobs, json_body, text_field
+from .api_common import api_response, conversion_jobs, json_body, known, text_field
 from .api_lecture import LectureWorker
 
 live_bp = Blueprint('live', __name__)
@@ -42,7 +42,7 @@ def start_live():
     if not speech.speech_models.usable():
         raise CodedError('err_speech_model_missing', 'The speech model is not downloaded yet')
     language = json_body().get('language')
-    lecture_id = live_lectures.start(client_id(), language if language in speech.LANGUAGES else 'auto')
+    lecture_id = live_lectures.start(client_id(), language if known(language, speech.LANGUAGES) else 'auto')
     live_lectures.listener(owned_lecture(lecture_id))
     return api_response(data={'id': lecture_id})
 

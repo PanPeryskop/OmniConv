@@ -101,7 +101,7 @@ def compare_files():
             result[side].update(file_id=file_id, name=file['name'])
         return result
 
-    return start_job('compare', context, run_in_context(context, work), slots=heavy_slots)
+    return start_job('compare', context, run_in_context(context, work), slots=heavy_slots, file_ids=[file['id'] for file in files])
 
 
 @documents_bp.route('/table', methods=['POST'])
@@ -151,7 +151,7 @@ def make_table():
             rows += [{'file': file['name'], 'cells': cells} for cells in found[number]['rows']]
         return {'columns': columns, 'rows': rows, 'failed': failed}
 
-    return start_job('table', context, run_in_context(context, work), slots=heavy_slots)
+    return start_job('table', context, run_in_context(context, work), slots=heavy_slots, file_ids=[file['id'] for file in files])
 
 
 @documents_bp.route('/table/export', methods=['POST'])
@@ -175,7 +175,8 @@ def find_private():
     file = owned_file(data.get('file_id'))
     if not file['name'].lower().endswith('.pdf'):
         raise CodedError('err_compare_type', 'This file is not a PDF', name=file['name'])
-    kinds = [kind for kind in personal_data.PATTERNS if kind in (data.get('kinds') or [])]
+    wanted = data.get('kinds') if isinstance(data.get('kinds'), list) else []
+    kinds = [kind for kind in personal_data.PATTERNS if kind in wanted]
     given = data.get('words') if isinstance(data.get('words'), list) else []
     phrases = [('word', ' '.join(word.split())[:200]) for word in given[:personal_data.MAX_WORDS] if isinstance(word, str) and word.strip()]
     smart = data.get('names') is True
@@ -208,4 +209,4 @@ def find_private():
         matches, truncated = personal_data.find(path, kinds, found, context.check)
         return {'file_id': file_id, 'matches': matches, 'truncated': truncated, 'problem': problem, 'details': details}
 
-    return start_job('private', context, run_in_context(context, work), slots=heavy_slots)
+    return start_job('private', context, run_in_context(context, work), slots=heavy_slots, file_ids=[file['id']])

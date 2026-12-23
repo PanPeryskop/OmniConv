@@ -995,6 +995,7 @@ translations.es = Object.assign({
         "err_speech_failed": "No se ha podido reconocer la grabación. Inténtalo de nuevo.",
         "err_speech_model_missing": "El modelo de voz todavía no está descargado.",
         "err_speech_no_audio": "Este archivo no tiene sonido.",
+        "err_lecture_skipped": "Estos archivos no se pudieron leer y se han omitido: {files}.",
         "err_speech_none": "No se ha encontrado voz en esta grabación.",
         "err_speech_download": "No se ha podido descargar el modelo de voz. Comprueba la conexión e inténtalo de nuevo. La descarga continúa donde se detuvo.",
         "err_no_audio": "Este archivo no tiene sonido.",

@@ -8,11 +8,11 @@ from ..services.lecture_note import LectureNote
 from ..services.library import library
 from ..services.llm import LLMService
 from ..utils.client import client_id
-from ..utils.exceptions import CodedError
+from ..utils.exceptions import CodedError, ConversionError
 from ..utils.file_handler import generate_file_id
 from ..utils.slots import heavy_slots
 from .api_anki import MAX_SOURCES, STATUS_ERRORS, handle_anki_error, source_from_file, start_job
-from .api_common import conversion_jobs, json_body, touch_file
+from .api_common import conversion_jobs, json_body, known, touch_file
 
 lecture_bp = Blueprint('lecture', __name__)
 lecture_bp.register_error_handler(CodedError, handle_anki_error)
@@ -78,7 +78,7 @@ def title_of(sources):
 @lecture_bp.route('/lecture-notes', methods=['POST'])
 def write_lecture_note():
     data, owner = json_body(), client_id()
-    language = data.get('language') if data.get('language') in speech.LANGUAGES else 'auto'
+    language = data.get('language') if known(data.get('language'), speech.LANGUAGES) else 'auto'
     sources, worker, folder = opened_sources(data.get('file_ids')), LectureWorker(), str(current_app.config['UPLOAD_FOLDER'])
     waiting = sorted((source for source in sources.values() if anki_source.status_of(source['anki']) in ('needs_ocr', 'needs_speech')), key=lambda source: source['anki']['kind'] == 'speech')
     app = current_app._get_current_object()
@@ -95,27 +95,34 @@ def write_lecture_note():
         if material:
             source['anki'] = material
 
+    def read(job, source, begin, width):
+        if source['anki']['kind'] == 'speech':
+            worker.listening(job, begin, width)
+            listen(source)
+        else:
+            look(job, source, begin, width)
+
     def write(job):
+        failed = {}
         for number, source in enumerate(waiting):
-            begin, width = number / len(waiting), 1 / len(waiting)
-            job['input_path'] = source['input_path']
-            if source['anki']['kind'] == 'speech':
-                worker.listening(job, begin, width)
-                try:
-                    listen(source)
-                except speech.SpeechCancelled:
-                    return None
-            else:
-                look(job, source, begin, width)
+            try:
+                read(job, source, number / len(waiting), 1 / len(waiting))
+            except speech.SpeechCancelled:
+                return None
+            except (CodedError, ConversionError) as error:
+                failed[id(source)] = error
             if job.get('cancel_requested'):
                 return None
+        ready = {file_id: source for file_id, source in sources.items() if id(source) not in failed}
+        if not ready:
+            raise next(iter(failed.values()))
         with app.app_context():
-            result = worker.keep(job, owner, title_of(sources), sources)
+            result = {**worker.keep(job, owner, title_of(ready), ready), 'skipped': [source['original_filename'] for source in waiting if id(source) in failed]}
             if job.get('cancel_requested'):
                 library.delete(result['library_id'], owner)
                 return None
-            for file_id in sources:
+            for file_id in ready:
                 touch_file(file_id)
         return result
 
-    return start_job('lecture', worker, write, slots=heavy_slots)
+    return start_job('lecture', worker, write, slots=heavy_slots, file_ids=sources)

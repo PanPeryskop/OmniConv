@@ -42,6 +42,10 @@ def text_field(data, key, limit):
     return value.strip()[:limit].strip() if isinstance(value, str) else ''
 
 
+def known(value, options):
+    return isinstance(value, str) and value in options
+
+
 ERROR_CODES = {
     'NotFoundError': 'err_file_missing',
     'FileNotFoundError': 'err_file_missing',

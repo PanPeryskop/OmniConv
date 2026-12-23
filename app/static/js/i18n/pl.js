@@ -1037,6 +1037,7 @@ translations.pl = Object.assign({
         "err_speech_failed": "Nie udało się rozpoznać nagrania. Spróbuj ponownie.",
         "err_speech_model_missing": "Model mowy nie jest jeszcze pobrany.",
         "err_speech_no_audio": "Ten plik nie ma dźwięku.",
+        "err_lecture_skipped": "Pominięto pliki, których nie udało się odczytać: {files}.",
         "err_speech_none": "W tym nagraniu nie znaleziono mowy.",
         "err_speech_download": "Nie udało się pobrać modelu mowy. Sprawdź połączenie i spróbuj ponownie. Pobieranie ruszy od miejsca, w którym się zatrzymało.",
         "err_no_audio": "Ten plik nie ma dźwięku.",

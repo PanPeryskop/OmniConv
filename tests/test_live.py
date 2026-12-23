@@ -8,11 +8,13 @@ from unittest import mock
 
 import numpy
 
+from app.routes.api_common import conversion_jobs
 from app.services import live_lecture
 from app.services.lecture_note import LectureNote, as_markdown
 from app.services.library import library
 from app.services.live_lecture import live_lectures, settled
 from app.services.llm import LLMService
+from app.services.scheduler import scheduled_cleanup
 from app.services.speech import SpeechError, SpeechService, speech_models
 from tests import other_browser
 from tests.test_anki import AppCase
@@ -28,6 +30,7 @@ for line in sys.stdin:
     print(json.dumps({'event': 'heard', 'segments': segments, 'language': 'pl'}), flush=True)
 '''
 HEARD = {'language': 'pl', 'duration': 60.0, 'cues': [{'start': 2.0, 'end': 9.0, 'text': 'Entropia mierzy nieporządek układu.'}, {'start': 40.0, 'end': 50.0, 'text': 'To będzie na kolokwium.'}]}
+DAY = 86400
 NOTE = {'title': 'Entropia', 'summary': 'Krótko.', 'sections': [{'title': 'A', 'text': 'B', 'places': [], 'check': []}], 'stressed': [], 'terms': [], 'files': []}
 
 
@@ -252,6 +255,37 @@ class LectureNoteTest(AppCase):
         self.assertEqual(other_browser(self.app).post('/api/lecture-notes', json={'file_ids': [recording]}).status_code, 404)
         with mock.patch.object(speech_models, 'usable', return_value=None):
             self.assertError(self.start(recording), 'err_speech_model_missing')
+
+    def test_recordings_waiting_for_their_turn_are_not_deleted(self):
+        first, second = self.recording('Część 1.wav'), self.recording('Część 2.wav')
+        seen = []
+
+        def listen(_service, path, *_rest):
+            if not seen:
+                for file_id in (first, second):
+                    conversion_jobs[file_id]['created_at'] -= DAY
+                    os.utime(conversion_jobs[file_id]['input_path'], (time.time() - DAY,) * 2)
+                with self.app.app_context():
+                    scheduled_cleanup(self.app)
+            seen.append(os.path.isfile(path))
+            return {'language': 'pl', 'cues': [{'start': 0.0, 'end': 2.0, 'text': 'Entropia rośnie.'}]}
+        with mock.patch.object(SpeechService, 'transcribe', listen):
+            job = self.run_note(first, second)
+        self.assertEqual((job['status'], seen), ('completed', [True, True]), job)
+
+    def test_one_silent_recording_does_not_end_the_whole_note(self):
+        silent, good = self.recording('Cisza.wav'), self.recording('Wykład.wav')
+        quiet = conversion_jobs[silent]['input_path']
+
+        def listen(_service, path, *_rest):
+            if path == quiet:
+                raise SpeechError('No speech was found', code='err_speech_none')
+            return {'language': 'pl', 'cues': [{'start': 0.0, 'end': 2.0, 'text': 'Entropia rośnie.'}]}
+        with mock.patch.object(SpeechService, 'transcribe', listen):
+            job = self.run_note(silent, good)
+            self.assertEqual((job['status'], job['result']['skipped']), ('completed', ['Cisza.wav']), job)
+            self.assertEqual([file['filename'] for file in self.library_of(job)['files']], ['Wykład.wav'])
+            self.assertEqual(self.run_note(silent)['status'], 'failed')
 
 
 if __name__ == '__main__':

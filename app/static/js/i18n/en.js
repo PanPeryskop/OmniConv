@@ -996,6 +996,7 @@ const translations = {
         "err_speech_failed": "The recording could not be recognized. Try again.",
         "err_speech_model_missing": "The speech model is not downloaded yet.",
         "err_speech_no_audio": "This file has no sound.",
+        "err_lecture_skipped": "These files could not be read and were left out: {files}.",
         "err_speech_none": "No speech was found in this recording.",
         "err_speech_download": "The speech model could not be downloaded. Check the connection and try again. The download continues where it stopped.",
         "err_no_audio": "This file has no sound.",

@@ -11,7 +11,7 @@ from ..services.library import library, new_id
 from ..services.scheduler import drop_old_indexes
 from ..utils.client import client_id
 from ..utils.file_handler import generate_file_id
-from .api_anki import MAX_LIBRARY_FILES, generation_sources, handle_anki_error, keep_text, owned_source, public_source, require_model, safe_name, start_job
+from .api_anki import MAX_LIBRARY_FILES, generation_sources, handle_anki_error, ids_of, keep_text, owned_source, public_source, require_model, safe_name, start_job
 from .api_common import api_response, conversion_jobs, json_body, text_field, touch_file, unique_output_base
 
 library_bp = Blueprint('library', __name__)
@@ -133,7 +133,7 @@ def write_note(library_id):
         note_id = library.add_note(library_id, note['title'], note)
         return note_id and {'note_id': note_id}
 
-    return start_job('note', writer, write)
+    return start_job('note', writer, write, file_ids=ids_of(sources))
 
 
 @library_bp.route('/library/notes/<note_id>', methods=['GET'])

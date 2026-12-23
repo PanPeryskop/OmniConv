@@ -6,8 +6,9 @@ const OmniLecture = (() => {
 
     const status = ({ queued, phase }) => ({ key: queued ? 'status_queued' : PHASES[phase] || 'live_sound' });
 
-    function open({ library_id: id, note_id: note, problem, model }) {
-        const failed = problem ? `&problem=${encodeURIComponent(problem)}&model=${encodeURIComponent(model)}` : '';
+    function open({ library_id: id, note_id: note, problem, model, skipped = [] }) {
+        const failed = (problem ? `&problem=${encodeURIComponent(problem)}&model=${encodeURIComponent(model)}` : '')
+            + (skipped.length ? `&skipped=${encodeURIComponent(skipped.join(', '))}` : '');
         location.href = `/chat?library=${encodeURIComponent(id)}&tab=${note ? 'note' : 'talk'}${failed}`;
     }
 

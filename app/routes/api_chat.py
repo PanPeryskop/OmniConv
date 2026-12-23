@@ -4,7 +4,7 @@ from ..utils.exceptions import CodedError
 from ..services.doc_chat import MAX_HISTORY, MAX_QUESTION, DocumentChat
 from ..services.library import library, new_id
 from ..utils.client import client_id
-from .api_anki import generation_sources, handle_anki_error, json_body, require_model, start_job
+from .api_anki import generation_sources, handle_anki_error, ids_of, json_body, require_model, start_job
 from .api_common import conversion_jobs
 
 chat_bp = Blueprint('chat', __name__)
@@ -53,7 +53,7 @@ def ask_document():
         return chat.answer(sources, question, history, saved)
 
     if not talk:
-        return start_job('chat', chat, ask)
+        return start_job('chat', chat, ask, file_ids=ids_of(sources))
     talk_id, turn_id = talk['id'] or library.start_talk(data['library_id'], question), new_id()
 
     def ask_and_keep(job):
@@ -72,4 +72,4 @@ def ask_document():
         library.end_turn(talk_id, turn_id, {**result, 'status': 'done'})
         return result
 
-    return start_job('chat', chat, ask_and_keep, details={'talk_id': talk_id, 'turn_id': turn_id})
+    return start_job('chat', chat, ask_and_keep, details={'talk_id': talk_id, 'turn_id': turn_id}, file_ids=ids_of(sources))

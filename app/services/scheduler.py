@@ -36,6 +36,14 @@ def active_input_paths():
     }
 
 
+def keep_sources_of_running_jobs():
+    from ..routes.api_common import conversion_jobs, IDLE_STATUSES, touch_file
+    for job in list(conversion_jobs.values()):
+        if job.get('status') not in IDLE_STATUSES:
+            for file_id in job.get('source_file_ids') or ():
+                touch_file(file_id)
+
+
 def fail_orphaned_jobs():
     from ..routes.api_common import conversion_jobs
     from ..routes.sharepoint import JOBS as sharepoint_jobs
@@ -106,7 +114,7 @@ def scheduled_cleanup(app):
     result_hours = max(app.config['UPLOAD_HOURS'], app.config['RESULT_RETENTION_HOURS'])
     steps = [lambda store=store: cleanup_job_store(store, lifetime_hours, result_hours)
              for store in (conversion_jobs, video_jobs, sharepoint_jobs)]
-    for step in (*steps, fail_orphaned_jobs, OCRService.release_idle_rapid, search_models.release_idle, drop_old_indexes, lambda: expire_cookies(app), lambda: run_cleanup(app)):
+    for step in (keep_sources_of_running_jobs, *steps, fail_orphaned_jobs, OCRService.release_idle_rapid, search_models.release_idle, drop_old_indexes, lambda: expire_cookies(app), lambda: run_cleanup(app)):
         try:
             step()
         except Exception:

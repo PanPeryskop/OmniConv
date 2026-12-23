@@ -25,7 +25,7 @@ from ..utils.client import client_id
 from ..utils.file_handler import generate_file_id, get_file_extension
 from ..utils.local import is_local_request, local_only
 from ..utils.slots import heavy_slots
-from .api_common import api_response, conversion_jobs, json_body, output_name, text_field, touch_file, unique_output_base
+from .api_common import api_response, conversion_jobs, json_body, known, output_name, text_field, touch_file, unique_output_base
 
 logger = logging.getLogger(__name__)
 
@@ -171,9 +171,9 @@ def get_source(file_id):
     return api_response(data={**public_source(file_id), **({'cues': [[round(cue['start'], 1), cue['text']] for cue in cues]} if cues else {})})
 
 
-def start_job(stage, worker, target, *args, input_path=None, deck=None, details=None, slots=None):
+def start_job(stage, worker, target, *args, input_path=None, deck=None, details=None, slots=None, file_ids=()):
     job_id = generate_file_id()
-    job = {'status': 'processing', 'job_id': job_id, 'stage': stage, 'progress': 0, 'anki_result': {}, '_worker': worker}
+    job = {'status': 'processing', 'job_id': job_id, 'stage': stage, 'progress': 0, 'anki_result': {}, '_worker': worker, 'source_file_ids': list(file_ids)}
     if input_path:
         job['input_path'] = input_path
     conversion_jobs[job_id] = job
@@ -256,7 +256,7 @@ def recognized_job(file_id):
 @anki_bp.route('/anki/sources/<file_id>/speech', methods=['POST'])
 def transcribe_source(file_id):
     source, data = recognized_job(file_id), json_body()
-    language = data.get('language') if data.get('language') in speech.LANGUAGES else 'auto'
+    language = data.get('language') if known(data.get('language'), speech.LANGUAGES) else 'auto'
     if not speech.speech_models.usable():
         raise CodedError('err_speech_model_missing', 'The speech model is not downloaded yet')
     helpers = [owned_source(other) for other in (data.get('file_ids') or [])[:MAX_SOURCES] if other != file_id] if isinstance(data.get('file_ids'), list) else []
@@ -375,6 +375,10 @@ def generation_sources(data):
     return sources
 
 
+def ids_of(sources):
+    return [source['id'] for source in sources if 'id' in source]
+
+
 def existing_cards(data):
     cards = data.get('existing') if isinstance(data.get('existing'), list) else []
     names = ('front', 'back', 'text', 'quote')
@@ -397,7 +401,7 @@ def generate_cards():
     card_type, language, count = data.get('card_type', 'basic'), data.get('language', 'auto'), data.get('count', 20)
     mode, only_gaps = data.get('mode', 'thorough'), data.get('only_gaps') is True
     reverse, visuals, occlusions = data.get('reverse') is True, data.get('visuals') is True, data.get('occlusions') is True
-    if card_type not in CARD_TYPES or language not in LANGUAGES or mode not in MODES:
+    if not known(card_type, CARD_TYPES) or not known(language, LANGUAGES) or not known(mode, MODES):
         raise CodedError('err_anki_options', 'Unknown card type or language')
     if count == 'auto' or only_gaps:
         count = None
@@ -423,7 +427,7 @@ def generate_cards():
         return generator.generate(sources, card_type, language, count, existing, instructions, mode, done, only_gaps, reverse, visuals, occlusions)
 
     deck = decks.owned(data['deck_id'], client_id()) if isinstance(data.get('deck_id'), str) else None
-    return start_job('generate', generator, generate, deck=deck)
+    return start_job('generate', generator, generate, deck=deck, file_ids=ids_of(sources))
 
 
 def card_passages(card):
@@ -445,7 +449,7 @@ def card_passages(card):
 def revise_card():
     data = json_body()
     card, action, language = data.get('card'), data.get('action'), data.get('language', 'auto')
-    if action not in ACTIONS or language not in LANGUAGES or anki_export.checked_card(card) is None:
+    if not known(action, ACTIONS) or not known(language, LANGUAGES) or anki_export.checked_card(card) is None:
         raise CodedError('err_anki_options', 'Unknown action or incomplete card')
     require_model()
     passages, generator = card_passages(card), CardGenerator()
@@ -536,7 +540,7 @@ def find_labels(file_id):
     kind, crop, page = source['anki']['kind'], anki_view.checked_crop(data.get('crop')), data.get('page')
     if kind not in anki_source.OCR_KINDS or not crop or not isinstance(page, int) or isinstance(page, bool):
         raise CodedError('err_anki_options', 'Choose a picture first')
-    language = data.get('language') if data.get('language') in LANGUAGES else 'auto'
+    language = data.get('language') if known(data.get('language'), LANGUAGES) else 'auto'
     model = LLMService.anki_model()
     sees = LLMService().model_status(model, max_age=2) == 'ok' and LLMService().sees_images(model) is not False
     touch_file(file_id)
