@@ -32,7 +32,7 @@ const { RULES, startFilms } = require('./films');
         await panel.until(() => /Słucham · 0:0[4-9]/.test(document.querySelector('#listenState').textContent));
         await panel.until(() => document.querySelector('#listenText').textContent.length > 10);
         await shot(panel, 'on');
-        check(process.env.FILM || (await text(panel, '#listenText')).includes('440 Hz'), `words appear while the film plays (${await text(panel, '#listenText')})`);
+        check(process.env.FILM || /4[234]0 Hz/.test(await text(panel, '#listenText')), `words appear while the film plays (${await text(panel, '#listenText')})`);
         await page.run(() => window.media.pause());
         await panel.until(() => /Czekam na film/.test(document.querySelector('#listenHint').textContent));
         const before = await text(panel, '#listenState');

@@ -21,6 +21,7 @@ const PREFS = {
     'browser.download.folderList': 2,
     'browser.download.useDownloadDir': true,
     'dom.disable_open_during_load': false,
+    'media.volume_scale': '0.0',
     'remote.log.level': 'Warn'
 };
 
