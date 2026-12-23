@@ -7,7 +7,7 @@
     --border-strong: rgba(255, 255, 255, 0.16);
     --text: #ffffff;
     --muted: #888888;
-    --faint: #555555;
+    --faint: #7a7a7a;
     --accent: #ffffff;
     --on-accent: #000000;
     --accent-soft: rgba(255, 255, 255, 0.07);
@@ -29,13 +29,13 @@
     --border-strong: rgba(0, 0, 0, 0.18);
     --text: #000000;
     --muted: #666666;
-    --faint: #aaaaaa;
+    --faint: #767676;
     --accent: #000000;
     --on-accent: #ffffff;
     --accent-soft: rgba(0, 0, 0, 0.05);
-    --ok: #28a745;
-    --warn: #ffc107;
-    --err: #dc3545;
+    --ok: #17742f;
+    --warn: #8a5a00;
+    --err: #b42318;
     --err-soft: rgba(220, 53, 69, 0.08);
     --shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
     --skeleton: linear-gradient(90deg, #f0f0f0 0%, #fafafa 50%, #f0f0f0 100%);
@@ -78,7 +78,7 @@ svg { flex: none; display: block; }
 .btn:disabled { opacity: .5; cursor: default; }
 .btn.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
 .btn.primary:hover:not(:disabled) { background: var(--accent); opacity: .85; }
-.btn.success { background: var(--ok); border-color: transparent; color: #fff; }
+.btn.success { background: var(--ok); border-color: transparent; color: var(--on-accent); }
 .btn.big { width: 100%; padding: 11px 16px; font-size: 13.5px; }
 .btn.small { padding: 5px 12px; font-size: 12px; }
 
@@ -129,7 +129,7 @@ svg { flex: none; display: block; }
     z-index: 10;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
-.toast.error { background: var(--err); color: #fff; }
+.toast.error { background: var(--err); color: var(--on-accent); }
 
 .popup {
     width: 380px;
@@ -624,9 +624,10 @@ button.action:hover { background: var(--hover); }
     white-space: nowrap;
     transition: background .15s, border-color .15s;
 }
-.pill:hover:not(:disabled) { background: var(--hover); border-color: var(--border-strong); }
+.pill:hover:not(:disabled, .solid) { background: var(--hover); border-color: var(--border-strong); }
 .pill:disabled { opacity: .4; cursor: default; }
 .pill.solid { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.pill.solid:hover:not(:disabled) { opacity: .85; }
 .pill svg { color: var(--muted); }
 
 .files { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }

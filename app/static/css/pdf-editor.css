@@ -476,7 +476,7 @@ textarea.pe-widget { padding-top: 0.15em; }
 .pe-hit.off { background: none; outline-style: dashed; outline-color: rgba(120, 120, 120, 0.7); }
 .pe-hit.flash { animation: pe-flash 0.9s ease 2; }
 @keyframes pe-flash { 50% { background: rgba(239, 68, 68, 0.65); } }
-.pe-notice > svg { width: 18px; height: 18px; flex: none; fill: none; stroke: #f59e0b; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pe-notice > svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--color-warning); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .pe-tool {
     display: flex;

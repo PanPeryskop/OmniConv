@@ -36,7 +36,7 @@
 }
 .sp-upload-btn svg { margin-right: 6px; }
 
-.sp-cookies.has-cookies .sp-step { background: var(--color-success); border-color: var(--color-success); color: #000; }
+.sp-cookies.has-cookies .sp-step { background: var(--color-success); border-color: var(--color-success); color: var(--bg-primary); }
 .sp-cookies.has-warning .sp-step { background: #ffd60a; border-color: #ffd60a; color: #000; }
 .sp-cookies.dragover { outline: 2px dashed var(--text-secondary); outline-offset: -6px; }
 
@@ -90,7 +90,7 @@
 .sp-format-row { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
 .sp-format-row code { font-size: var(--text-xs); color: var(--text-primary); }
 .sp-format-tag { color: var(--text-secondary); }
-.sp-format-tag.warn { color: #ffd60a; }
+.sp-format-tag.warn { color: var(--color-warning); }
 
 .sp-speed { font-size: var(--text-xs); color: var(--text-secondary); margin-top: var(--space-1); }
 

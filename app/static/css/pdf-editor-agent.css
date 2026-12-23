@@ -265,7 +265,7 @@
 .pa-card.is-applied { border-color: var(--color-success); }
 .pa-card.is-applied .pa-state { color: var(--text-primary); }
 .pa-card.is-applied .pa-state svg { color: var(--color-success); }
-.pa-card.is-rejected { opacity: 0.6; box-shadow: none; background: transparent; }
+.pa-card.is-rejected { opacity: 0.85; box-shadow: none; background: transparent; }
 .pa-card.is-rejected .pa-diff, .pa-card.is-rejected .pa-reason, .pa-card.is-rejected .pa-terms { display: none; }
 .pa-card.is-stale { border-style: dashed; box-shadow: none; }
 .pa-card.is-stale .pa-state svg { color: var(--color-warning); }

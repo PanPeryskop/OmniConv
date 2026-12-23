@@ -93,6 +93,43 @@ class TranslationTest(unittest.TestCase):
         self.assertEqual(sorted(wanted - known), [])
 
 
+def brightness(color):
+    parts = [int(color[at:at + 2], 16) / 255 for at in (1, 3, 5)]
+    red, green, blue = (part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4 for part in parts)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def contrast(first, second):
+    low, high = sorted((brightness(first), brightness(second)))
+    return (high + 0.05) / (low + 0.05)
+
+
+class ColorTest(unittest.TestCase):
+    APP, EXTENSION = 'app/static/css/styles.css', 'extensions/firefox/styles.css'
+
+    @staticmethod
+    def colors(path, block):
+        css = Path(path).read_text(encoding='utf-8')
+        body = css[css.index(block):]
+        return dict(re.findall(r'(--[\w-]+): (#[0-9a-f]{6});', body[:body.index('}')]))
+
+    def test_words_are_readable_in_both_themes(self):
+        words = {
+            self.APP: ('--bg-tertiary', ('--text-primary', '--text-secondary', '--text-tertiary', '--text-muted', '--color-success', '--color-warning', '--color-error', '--color-info')),
+            self.EXTENSION: ('--surface', ('--text', '--muted', '--ok', '--warn', '--err')),
+        }
+        for path, (back, names) in words.items():
+            for block in ('[data-theme="dark"] {', '[data-theme="light"] {'):
+                colors = self.colors(path, block)
+                for name in names:
+                    with self.subTest(path=path, block=block, name=name):
+                        self.assertGreaterEqual(contrast(colors[name], colors[back]), 4.5)
+
+    def test_a_chosen_option_keeps_its_colors_under_the_mouse(self):
+        self.assertIn('.choice:hover:not(:disabled, .active, .swatch)', Path('app/static/css/pdf-tools.css').read_text(encoding='utf-8'))
+        self.assertIn('.pill:hover:not(:disabled, .solid)', Path(self.EXTENSION).read_text(encoding='utf-8'))
+
+
 class PageTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

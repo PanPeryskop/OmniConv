@@ -115,12 +115,12 @@
     --accent-tertiary: #666666;
     --accent-glow: rgba(0, 0, 0, 0.05);
     
-    --color-success: #28a745;
+    --color-success: #17742f;
     --color-success-glow: rgba(40, 167, 69, 0.1);
-    --color-warning: #ffc107;
-    --color-error: #dc3545;
+    --color-warning: #8a5a00;
+    --color-error: #b42318;
     --color-error-glow: rgba(220, 53, 69, 0.1);
-    --color-info: #17a2b8;
+    --color-info: #0b6b7d;
     
     --gradient-primary: linear-gradient(135deg, #000000 0%, #444444 100%);
     --gradient-secondary: linear-gradient(135deg, #666666 0%, #999999 100%);
@@ -1400,7 +1400,7 @@ button.cselect-trigger.is-open .cselect-chevron { transform: rotate(180deg); }
     letter-spacing: 0.05em;
     border-radius: var(--radius-full);
     background: var(--color-success);
-    color: #000;
+    color: var(--bg-primary);
     vertical-align: middle;
 }
 
@@ -1613,7 +1613,6 @@ button.cselect-trigger.is-open .cselect-chevron { transform: rotate(180deg); }
 .result-panel > .btn { margin: 0 var(--space-1) var(--space-2); }
 .result-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-4); }
 .result-note { max-width: 440px; margin: 0 auto var(--space-6); font-size: var(--text-sm); color: var(--color-warning); text-align: center; }
-[data-theme="light"] .result-note { color: #8a5a00; }
 
 .file-icon-wrapper { flex-shrink: 0; overflow: hidden; }
 .file-details { min-width: 0; }
@@ -1784,12 +1783,10 @@ button.cselect-trigger.is-open .cselect-chevron { transform: rotate(180deg); }
 .install-qr { width: fit-content; margin: var(--space-4) auto 0; }
 .settings-state { overflow-wrap: anywhere; font-size: var(--text-sm); color: var(--text-secondary); }
 .settings-state.is-on { color: var(--color-success); }
-[data-theme="light"] .settings-state.is-on { color: #1a7f37; }
 .settings-models { list-style: none; margin-top: var(--space-3); display: grid; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-tertiary); }
 .settings-models li { display: flex; justify-content: space-between; gap: var(--space-3); overflow-wrap: anywhere; }
 .settings-models li > :last-child { flex-shrink: 0; overflow-wrap: normal; }
 .btn-danger { color: var(--color-error); }
-[data-theme="light"] .btn-danger { color: #b42318; }
 
 @media (prefers-reduced-motion: reduce) {
     .progress-bar.indeterminate { animation-duration: 4s; }
