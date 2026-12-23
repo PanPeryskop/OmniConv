@@ -15,6 +15,7 @@ from ..utils.processes import stop_tree
 from . import ffmpeg
 from .audio import CODECS as AUDIO_CODECS, cover_args
 from .image import eight_bit, flatten, has_transparency, kept_exif, open_picture, open_upright
+from .pdf_privacy import clear_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -404,6 +405,7 @@ class PdfCompressor(BaseCompressor):
             mode = 'balanced'
         grayscale = bool(options.get('grayscale'))
         strip_metadata = bool(options.get('strip_metadata'))
+        must_change = grayscale or strip_metadata
 
         original_size = os.path.getsize(input_path)
         target_bytes = target_size_mb * 1024 * 1024 if mode == 'target' else None
@@ -423,7 +425,7 @@ class PdfCompressor(BaseCompressor):
         self.report_progress(5)
 
         with tempfile.TemporaryDirectory(prefix='omniconv_pdf_') as tmp:
-            best_path, best_size = None, original_size
+            best_path, best_size = None, float('inf') if must_change else original_size
 
             def consider(path: Optional[str], label: str):
                 nonlocal best_path, best_size
@@ -436,9 +438,10 @@ class PdfCompressor(BaseCompressor):
                     best_path, best_size = path, size
                     self.info['engine'] = label
 
-            consider(self._structural(input_path, os.path.join(tmp, 'lossless.pdf'),
-                                      strip_metadata=strip_metadata, subset=True),
-                     'mupdf-lossless')
+            if not grayscale:
+                consider(self._structural(input_path, os.path.join(tmp, 'lossless.pdf'),
+                                          strip_metadata=strip_metadata, subset=True),
+                         'mupdf-lossless')
             self.report_progress(15)
 
             if mode == 'target':
@@ -481,6 +484,8 @@ class PdfCompressor(BaseCompressor):
             if best_path:
                 shutil.copyfile(best_path, output_path)
                 self.info['kept_original'] = False
+            elif must_change:
+                raise CompressionError('err_compress_failed', 'The file could not be changed')
             else:
                 shutil.copyfile(input_path, output_path)
                 self.info['kept_original'] = True
@@ -507,8 +512,7 @@ class PdfCompressor(BaseCompressor):
     @staticmethod
     def _save_structural(doc, out_path: str, strip_metadata: bool):
         if strip_metadata:
-            doc.set_metadata({})
-            doc.del_xml_metadata()
+            clear_metadata(doc)
         doc.save(
             out_path,
             garbage=4,
@@ -544,6 +548,8 @@ class PdfCompressor(BaseCompressor):
                     quality=quality,
                     set_to_gray=grayscale,
                 )
+                if grayscale:
+                    doc.recolor(1)
                 try:
                     doc.subset_fonts()
                 except Exception:

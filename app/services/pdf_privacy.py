@@ -37,6 +37,16 @@ class HiddenText:
         return False
 
 
+def clear_metadata(doc):
+    kind, value = doc.xref_get_key(-1, 'Info')
+    if kind == 'xref':
+        doc.update_object(int(value.split()[0]), '<<>>')
+    elif kind != 'null':
+        doc.xref_set_key(-1, 'Info', 'null')
+    doc.del_xml_metadata()
+    doc.init_doc()
+
+
 def attachments(doc):
     return doc.embfile_count() + sum(annot.type[1] == 'FileAttachment' for page in doc for annot in page.annots())
 
@@ -66,6 +76,7 @@ def forget_hidden(doc, hidden):
     described = any((doc.metadata or {}).get(key) for key in ('title', 'author', 'subject', 'keywords')) or bool(doc.get_xml_metadata())
     cleaned = {'metadata': int(described), 'attachments': attachments(doc), 'bookmarks': hide_bookmarks(doc, hidden)}
     hide_tag_texts(doc, hidden)
+    clear_metadata(doc)
     doc.scrub(
         attached_files=True, embedded_files=True, metadata=True, xml_metadata=True, thumbnails=True, clean_pages=False,
         hidden_text=False, javascript=False, redactions=False, remove_links=False, reset_fields=False, reset_responses=False,

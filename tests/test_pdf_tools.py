@@ -106,6 +106,23 @@ class PdfToolsTest(unittest.TestCase):
             self.assertEqual(doc.embfile_count(), 0)
         self.assertEqual({note['code'] for note in tools.notes}, {'note_redact_metadata', 'note_redact_attachments', 'note_redact_bookmarks'})
 
+    def test_the_author_is_gone_from_every_kind_of_pdf(self):
+        for packed in (0, 1):
+            source = self.path(f'packed{packed}.pdf')
+            with fitz.open() as doc:
+                doc.new_page().insert_text((72, 100), 'Pacjent: Zenon Kowalczyk')
+                doc.set_metadata({'title': 'Zenon Kowalczyk', 'author': 'Zenon Kowalczyk'})
+                doc.xref_set_key(int(doc.xref_get_key(-1, 'Info')[1].split()[0]), 'Company', '(Zenon Kowalczyk)')
+                doc.save(source, garbage=4, deflate=True, use_objstms=packed)
+            for tool, options in (
+                ('metadata', {'strip': True}), ('compress', {'mode': 'lossless', 'strip_metadata': True}),
+                ('edit', {'ops': [{'type': 'redact', 'page': 0, 'rect': [60, 85, 300, 105]}]}),
+                ('edit', {'ops': [{'type': 'sanitize', 'options': {'metadata': True}}]}),
+            ):
+                with self.subTest(tool=tool, packed=packed, options=options), fitz.open(self.run_tool(tool, [source], **options)) as doc:
+                    self.assertFalse(any(doc.metadata[key] for key in ('title', 'author')))
+                    self.assertFalse([xref for xref in range(1, doc.xref_length()) if 'Kowalczyk' in doc.xref_object(xref)])
+
     def test_changed_metadata_removes_old_xmp(self):
         source = make_pdf(self.path('a.pdf'), title='Old', xmp=True)
         with fitz.open(self.run_tool('metadata', [source], author='New author')) as doc:

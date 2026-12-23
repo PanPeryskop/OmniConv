@@ -11,7 +11,7 @@ from . import pdf_scan
 from .font_match import FontLibrary
 from .pdf_changes import apply_page_ops, ocr_able, page_images
 from .pdf_page import MOVABLE_ANNOTS, WIDGET_TYPES, bare_name, page_fonts, prepare_page, rect_of, text_blocks
-from .pdf_privacy import forget_hidden
+from .pdf_privacy import clear_metadata, forget_hidden
 from .pdf_search import MAX_MATCHES, search_page
 from .pdf_typeset import EditContext
 from .web_fonts import web_font_bytes
@@ -124,6 +124,8 @@ def sanitize(doc, options):
                 annot = page.load_annot(xref)
                 if annot:
                     page.delete_annot(annot)
+    if pick('metadata'):
+        clear_metadata(doc)
     doc.scrub(
         attached_files=pick('attachments'), embedded_files=pick('attachments'), hidden_text=pick('hidden_text'),
         javascript=pick('javascript'), metadata=pick('metadata'), xml_metadata=pick('metadata'),

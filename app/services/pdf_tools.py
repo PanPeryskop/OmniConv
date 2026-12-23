@@ -13,6 +13,7 @@ from ..utils.doc_cache import previews
 from . import pdf_text
 from .image import eight_bit, open_picture
 from .pdf_editor import apply_ops
+from .pdf_privacy import clear_metadata
 from .pdf_sign import SignError, sign_pdf
 
 logger = logging.getLogger(__name__)
@@ -604,8 +605,7 @@ class PdfTools:
     def tool_metadata(self, paths, out_base, options):
         with self.open(paths[0]) as doc:
             if options.get('strip'):
-                doc.set_metadata({})
-                doc.del_xml_metadata()
+                clear_metadata(doc)
             else:
                 meta = dict(doc.metadata or {})
                 for key in ('title', 'author', 'subject', 'keywords'):
