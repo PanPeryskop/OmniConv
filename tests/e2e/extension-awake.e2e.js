@@ -1,5 +1,5 @@
 const http = require('http');
-const { check } = require('./helpers');
+const { check, listen } = require('./helpers');
 const { startFirefox, sleep } = require('./firefox');
 
 const IDLE_MS = 8000;
@@ -13,7 +13,7 @@ function startServer() {
         req.resume();
         return req.on('end', () => setTimeout(() => res.writeHead(200, HEADERS).end(JSON.stringify({ success: true, data: { file_id: 'slow', chars: 100, status: 'ready' } })), delay));
     });
-    return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${server.address().port}`, stop: () => server.close() })));
+    return listen(server).then(url => ({ url, stop: () => server.close() }));
 }
 
 (async () => {

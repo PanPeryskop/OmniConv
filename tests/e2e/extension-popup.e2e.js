@@ -2,7 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
-const { check } = require('./helpers');
+const { check, listen } = require('./helpers');
 
 const FOLDER = path.resolve(__dirname, '../../extensions/firefox');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
@@ -58,8 +58,7 @@ const CASES = [
         res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
         fs.createReadStream(file).pipe(res);
     });
-    await new Promise(done => server.listen(0, '127.0.0.1', done));
-    const origin = `http://127.0.0.1:${server.address().port}`;
+    const origin = await listen(server);
     const browser = await chromium.launch();
     try {
         await Promise.all(CASES.map(async item => {

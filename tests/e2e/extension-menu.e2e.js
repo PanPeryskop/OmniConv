@@ -1,5 +1,5 @@
 const http = require('http');
-const { check } = require('./helpers');
+const { check, listen } = require('./helpers');
 const { startFirefox, sleep } = require('./firefox');
 
 const PAGE = `<!doctype html><title>Menu</title><style>a, img { display: block; width: 200px; height: 40px; margin: 0 }</style>
@@ -37,7 +37,7 @@ async function menuAt(fx, page, y) {
 
 (async () => {
     const site = http.createServer((req, res) => res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(PAGE));
-    await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
+    await listen(site);
     const fx = await startFirefox({ settings: { language: 'en', serverUrl: 'http://127.0.0.1:9' } });
     try {
         await fx.control.run(async () => { await OC.loadLanguage(); });

@@ -1,7 +1,7 @@
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
-const { startApp, startFakeLm, check, FIXTURES, allowExtension } = require('./helpers');
+const { startApp, startFakeLm, check, FIXTURES, allowExtension, listen } = require('./helpers');
 const { startFirefox, sleep, ORIGIN } = require('./firefox');
 
 const FACT = 'Latarnię zbudowali w 1867 roku dwaj bracia z Gdańska.';
@@ -37,7 +37,7 @@ function startSite() {
         if (pathname === '/notatki.txt') return res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end(`${FACT} ${FILLER}`);
         return res.writeHead(404).end();
     });
-    return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${server.address().port}`, stop: () => server.close() })));
+    return listen(server).then(url => ({ url, stop: () => server.close() }));
 }
 
 const jobs = control => control.run(async () => (await browser.storage.local.get('jobs')).jobs || []);

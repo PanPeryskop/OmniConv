@@ -1,5 +1,6 @@
 const fs = require('fs');
 const http = require('http');
+const { listen } = require('./helpers');
 
 const FILM = process.env.FILM ? fs.readFileSync(process.env.FILM) : tone(16, 440);
 const TYPE = process.env.FILM ? 'video/webm' : 'audio/wav';
@@ -35,7 +36,7 @@ function serve(pages) {
         const page = pages[pathname];
         return page ? res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page()) : res.writeHead(404).end();
     });
-    return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${server.address().port}`, stop: () => server.close() })));
+    return listen(server).then(url => ({ url, stop: () => server.close() }));
 }
 
 async function startFilms() {

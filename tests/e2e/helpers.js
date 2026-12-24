@@ -83,9 +83,23 @@ function check(condition, message) {
     console.log(`  ok - ${message}`);
 }
 
+function listen(server) {
+    return new Promise((resolve, reject) => {
+        const attempt = left => {
+            const failed = error => (left ? attempt(left - 1) : reject(error));
+            server.once('error', failed);
+            server.listen(20000 + Math.floor(Math.random() * 20000), '127.0.0.1', () => {
+                server.off('error', failed);
+                resolve(`http://127.0.0.1:${server.address().port}`);
+            });
+        };
+        attempt(20);
+    });
+}
+
 async function allowExtension(app, origin) {
     await fetch(`${app.url}/api/capabilities`, { headers: { Origin: origin } });
     await fetch(`${app.url}/api/settings/extensions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"allow":true}' });
 }
 
-module.exports = { answerDialogs, ROOT, PYTHON, allowExtension, FIXTURES, startApp, startFakeLm, openEditor, check, waitFor };
+module.exports = { answerDialogs, ROOT, PYTHON, allowExtension, FIXTURES, startApp, startFakeLm, openEditor, check, listen, waitFor };
