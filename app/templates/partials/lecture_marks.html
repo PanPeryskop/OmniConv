@@ -1,0 +1,14 @@
+<details class="lecture-marks hidden" id="lectureMarks">
+    <summary><span aria-hidden="true">★</span><span data-i18n="lecture_marks">Mark important moments</span><span class="lecture-marks-count" id="lectureMarksCount"></span></summary>
+    <p class="lecture-marks-hint" data-i18n="lecture_marks_hint"></p>
+    <select class="settings-select hidden" id="lectureFile" aria-label="Recording" data-i18n-aria="lecture_file"></select>
+    <audio class="lecture-sound" id="lectureSound" controls preload="metadata"></audio>
+    <p class="chat-note" id="lectureSoundState" aria-live="polite"></p>
+    <div class="lecture-marks-row">
+        <select class="settings-select" id="lectureSpeed" aria-label="Speed" data-i18n-aria="lecture_speed">
+            <option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option>
+        </select>
+        <button type="button" class="btn btn-secondary" id="lectureMark" title="W" data-i18n-title="live_important_hint">★ <span data-i18n="live_important">Important</span></button>
+    </div>
+    <ul class="live-marks" id="lectureMarkList"></ul>
+</details>

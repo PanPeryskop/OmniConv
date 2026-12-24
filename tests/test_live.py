@@ -92,14 +92,14 @@ class LiveTest(AppCase):
         lecture_id = self.call('post', '/api/live')['id']
         self.send(lecture_id, 0, sound(60))
         self.call('put', f'/api/live/{lecture_id}/marks', marks=[45])
-        with mock.patch.object(SpeechService, 'transcribe', return_value=HEARD), mock.patch.object(LLMService, 'model_status', return_value='ok'), mock.patch.object(LectureNote, 'write', return_value=dict(NOTE)):
+        with mock.patch.object(SpeechService, 'transcribe', return_value=HEARD), mock.patch.object(LLMService, 'model_status', return_value='ok'), mock.patch.object(LectureNote, 'summarize', return_value=dict(NOTE)):
             job = self.finish(lecture_id, title='Termodynamika / 3')
         self.assertEqual(job['status'], 'completed', job)
         opened = self.call('get', f'/api/library/{job["result"]["library_id"]}')
         self.assertEqual((opened['title'], opened['files'][0]['filename'], opened['files'][0]['status']), ('Termodynamika 3', 'Termodynamika 3.m4a', 'ready'))
         note = self.call('get', f'/api/library/notes/{job["result"]["note_id"]}')['body']
         self.assertEqual((note['marks'][0]['text'], note['marks'][0]['places'][0]['time']), ('To będzie na kolokwium.', 45))
-        self.assertIn('## Zaznaczone na zajęciach\n\n- *0:45* To będzie na kolokwium.', as_markdown(note, 'pl'))
+        self.assertIn('## Zaznaczone przez Ciebie\n\n- *0:45* To będzie na kolokwium.', as_markdown(note, 'pl'))
         self.assertEqual(self.client.get(f'/api/anki/sources/{opened["files"][0]["file_id"]}/sound').status_code, 200)
         self.assertEqual(self.call('get', '/api/live')['items'], [])
 
@@ -182,7 +182,7 @@ class LectureNoteTest(AppCase):
             return dict(NOTE)
         for patch in (
             mock.patch.object(speech_models, 'usable', return_value='large-v3-turbo'), mock.patch.object(SpeechService, 'transcribe', transcribe),
-            mock.patch.object(LLMService, 'model_status', return_value='ok'), mock.patch.object(LectureNote, 'write', write),
+            mock.patch.object(LLMService, 'model_status', return_value='ok'), mock.patch.object(LectureNote, 'summarize', write),
         ):
             patch.start()
             self.addCleanup(patch.stop)
@@ -227,6 +227,36 @@ class LectureNoteTest(AppCase):
             job = self.run_note(self.recording())
         self.assertEqual((job['status'], job['result']['note_id'], job['result']['problem']), ('completed', None, 'err_anki_llm_offline'))
         self.assertEqual(self.library_of(job)['files'][0]['status'], 'ready')
+
+    def test_moments_marked_in_an_old_recording_are_in_every_note(self):
+        slides, recording = self.send('Slajdy.md', b'Entropia.'), self.recording()
+        marks = {recording: [45, 45, 'x', True, 9999, -1], slides: [1], 'none': [2]}
+        with mock.patch.object(LLMService, 'model_status', return_value='llm_offline'):
+            job = self.run_note(slides, recording, marks=marks)
+        library_id = job['result']['library_id']
+        self.assertEqual((job['status'], job['result']['note_id']), ('completed', None), job)
+        heard = self.library_of(job)['files'][1]['file_id']
+        conversion_jobs.clear()
+        for _ in range(2):
+            again = self.run_job(f'/api/library/{library_id}/notes', {})
+            note = self.client.get(f'/api/library/notes/{again["result"]["note_id"]}').get_json()['data']['body']
+            self.assertEqual([(item['text'], item['places'][0]['time'], item['places'][0]['file_id']) for item in note['marks']], [('To będzie na kolokwium.', 45, heard)])
+        recording = self.recording()
+        for odd in ([45], 'x', {recording: 'x'}, {recording: None}, {recording: [float('inf'), float('nan')]}):
+            self.assertEqual(self.run_note(recording, marks=odd)['status'], 'completed')
+
+    def test_a_recording_can_be_heard_before_the_note(self):
+        recording, slides = self.recording(), self.send('Slajdy.md', b'Entropia.')
+        url = f'/api/lecture-notes/sound/{recording}'
+        whole, part = self.client.get(url), self.client.get(url, headers={'Range': 'bytes=0-9'})
+        self.assertEqual((whole.status_code, whole.mimetype, part.status_code, part.data), (200, 'audio/mp4', 206, whole.data[:10]))
+        made = conversion_jobs[recording]['sound_path']
+        self.client.get(url)
+        self.assertEqual(conversion_jobs[recording]['sound_path'], made)
+        self.assertEqual(other_browser(self.app).get(url).status_code, 404)
+        for wrong in (slides, 'none'):
+            self.assertEqual(self.client.get(f'/api/lecture-notes/sound/{wrong}').status_code, 404)
+        self.assertEqual(self.client.get(f'/api/lecture-notes/sound/{self.send("zły.wma", b"x" * 500)}').get_json()['error']['code'], 'err_speech_failed')
 
     def test_a_cancelled_note_leaves_nothing_behind(self):
         begun, go = threading.Event(), threading.Event()

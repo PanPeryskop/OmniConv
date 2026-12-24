@@ -67,9 +67,49 @@ async function main() {
         await page.waitForSelector('.anki-dialog[open]');
         check(true, 'the place in the recording opens');
 
+        await page.goto(`${app.url}/recordings?tool=live`);
+        await page.waitForSelector('#liveUpload');
+        await shot('live-upload');
+        await page.selectOption('#liveLanguage', 'de');
+        await page.setInputFiles('#liveFiles', [lecture, { ...lecture, name: 'Wykład 6.wav' }]);
+        await page.waitForSelector('#lectureMarks[open]');
+        check(await page.getAttribute('[data-tool="lecture"]', 'aria-checked') === 'true', 'a recording from a voice recorder is taken where lectures are recorded');
+        check(await page.inputValue('#stepsOptions [data-option="language"] select') === 'de', 'the chosen language goes with the recording');
+        await page.waitForSelector('#lectureMark:not([disabled])');
+        await page.evaluate(() => { document.getElementById('lectureSound').currentTime = 4.2; });
+        await page.click('#lectureMark');
+        await page.evaluate(() => { document.getElementById('lectureSound').currentTime = 1; });
+        await page.click('#lectureMark');
+        await page.keyboard.press('w');
+        check((await page.locator('#lectureMarkList [data-go]').allTextContents()).join() === '▶ 0:01,▶ 0:04', 'the star keeps moments in order, once each');
+        await page.selectOption('#lectureFile', '1');
+        await page.waitForSelector('#lectureMark:not([disabled])');
+        check(await page.locator('#lectureMarkList li').count() === 0 && await page.textContent('#lectureMarksCount') === '2', 'each recording has its own moments');
+        await page.selectOption('#lectureFile', '0');
+        await page.click('#lectureMarkList [data-drop="0"]');
+        await page.click('#lectureMarkList [data-go="0"]');
+        check(Math.abs(await page.evaluate(() => document.getElementById('lectureSound').currentTime) - 4.2) < 1, 'a moment can be heard again');
+        await shot('lecture-marks');
+        await page.click('[data-tool="transcript"]');
+        check(await page.isHidden('#lectureMarks') && await page.evaluate(() => document.getElementById('lectureSound').paused), 'other tools have no moments and the sound stops');
+        await page.click('[data-tool="lecture"]');
+        await page.waitForSelector('#stepsStart:not([disabled])');
+        await page.click('#stepsStart');
+        await page.waitForURL('**/chat**', { timeout: 30000 });
+        await page.waitForSelector('.note-stressed');
+        check(/Zaznaczone przez Ciebie/.test(await page.textContent('.note-stressed')) && (await page.locator('.note-stressed .note-place').allTextContents()).join() === '▶ 0:04', 'the moment is in the note');
+        await shot('lecture-marks-note');
+
+        await page.goto(`${app.url}/recordings`);
+        await page.setInputFiles('#stepsInput', { name: 'dyktafon.wma', mimeType: 'audio/x-ms-wma', buffer: Buffer.alloc(3000, 7) });
+        await page.click('#lectureMarks summary');
+        await page.waitForFunction(() => /odtworzyć/.test(document.getElementById('lectureSoundState').textContent));
+        check(await page.isDisabled('#lectureMark'), 'a recording that cannot be played says so');
+
         await page.goto(`${app.url}/recordings`);
         await page.setInputFiles('#stepsInput', lecture);
         await page.waitForSelector('#stepsStart:not([disabled])');
+        check(await page.evaluate(() => !document.getElementById('lectureMarks').open), 'marking does not get in the way');
         await page.click('#stepsStart');
         await page.waitForFunction(() => /notatk/i.test(document.getElementById('stepsStatus').textContent));
         await page.click('#stepsCancel');
@@ -90,6 +130,16 @@ async function main() {
         await page.waitForSelector('#toolChoice .mode-option');
         check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page fits on a phone');
         await shot('lecture-phone');
+        await page.setInputFiles('#stepsInput', lecture);
+        await page.click('#lectureMarks summary');
+        await page.waitForSelector('#lectureMark:not([disabled])');
+        await page.click('#lectureMark');
+        check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'marking fits on a phone');
+        await shot('lecture-marks-phone');
+        const asked = [];
+        page.on('dialog', async dialog => { asked.push(dialog.type()); await dialog.accept(); });
+        await page.goto(`${app.url}/recordings`);
+        check(asked.join() === 'beforeunload', 'leaving with unsaved moments asks first');
         check(!problems.length, `no errors on the page (${problems.join('; ')})`);
     } finally {
         await browser.close();

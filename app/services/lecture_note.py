@@ -19,6 +19,10 @@ MATCHED_SHARE = 0.25
 MAX_TERMS = 40
 SUMMARY_CHARS = 14000
 NUMBER_RE = re.compile(r'\d+(?:[.,]\d+)*')
+MAX_MARKS = 200
+MAX_MARK_CHARS = 600
+MARK_BEFORE = 20
+MARK_AFTER = 8
 
 PLACED = {'type': 'array', 'items': {'type': 'integer'}}
 
@@ -172,8 +176,29 @@ def clean(text):
     return restore_math(MARK_RE.sub('', text)).strip()
 
 
+def checked_marks(raw, seconds):
+    if not isinstance(raw, list):
+        return []
+    times = {round(float(value), 1) for value in raw if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= seconds + 60}
+    return sorted(times)[:MAX_MARKS]
+
+
+def marked_moments(source):
+    moments = []
+    for at in source.get('marks', []):
+        said = ' '.join(cue['text'].strip() for cue in source.get('cues', []) if cue['end'] > at - MARK_BEFORE and cue['start'] < at + MARK_AFTER)
+        segment = next((segment for segment in reversed(source['segments']) if segment.get('time', 0) <= at), None)
+        if said and segment:
+            place = {'file': source['name'], 'file_id': source.get('id'), 'page': None, 'chapter': '', 'unit': segment['unit'], 'time': round(at)}
+            moments.append({'text': said[:MAX_MARK_CHARS], 'places': [place]})
+    return moments
+
+
 class LectureNote(DocumentChat):
     def write(self, sources):
+        return {**self.summarize(sources), 'marks': [moment for source in sources for moment in marked_moments(source)]}
+
+    def summarize(self, sources):
         blocks = lecture_blocks(sources, context_room())
         if not blocks:
             raise CodedError('err_anki_no_material', 'There is no text to work with')
@@ -218,10 +243,10 @@ class LectureNote(DocumentChat):
 
 
 LABELS = {
-    'pl': ('W skrócie', 'Na to zwrócić uwagę', 'Najważniejsze pojęcia', 'slajd/strona', 'Zaznaczone na zajęciach'),
-    'de': ('Kurz gesagt', 'Besonders wichtig', 'Wichtige Begriffe', 'Folie/Seite', 'In der Stunde markiert'),
-    'es': ('En resumen', 'Presta atención a esto', 'Términos clave', 'diapositiva/página', 'Marcado en clase'),
-    'en': ('In short', 'Pay attention to this', 'Key terms', 'slide/page', 'Marked in class'),
+    'pl': ('W skrócie', 'Na to zwrócić uwagę', 'Najważniejsze pojęcia', 'slajd/strona', 'Zaznaczone przez Ciebie'),
+    'de': ('Kurz gesagt', 'Besonders wichtig', 'Wichtige Begriffe', 'Folie/Seite', 'Von dir markiert'),
+    'es': ('En resumen', 'Presta atención a esto', 'Términos clave', 'diapositiva/página', 'Marcado por ti'),
+    'en': ('In short', 'Pay attention to this', 'Key terms', 'slide/page', 'Marked by you'),
 }
 
 

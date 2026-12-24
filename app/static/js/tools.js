@@ -16,10 +16,26 @@
         accepts: () => (catalogue.byId[current] ? catalogue.byId[current].accepts : []),
         steps: () => (forms[current] ? [{ id: current, options: forms[current].values() }] : []),
         own,
+        onFiles: files => { if (tools.includes('lecture')) OmniLecture.files(files); },
+        onTake: () => {
+            if (current !== 'live') return true;
+            choose('lecture');
+            if (current !== 'lecture') return false;
+            useLanguage(document.getElementById('liveLanguage').value);
+            OmniLecture.openMarks();
+            return true;
+        },
         onView: view => {
             choice.classList.toggle('hidden', !['source', 'setup'].includes(view) || tools.length < 2);
         }
     });
+
+    function useLanguage(language) {
+        const field = forms.lecture.box.querySelector('[data-option="language"] select');
+        if (language === 'auto') return;
+        field.value = language;
+        field.dispatchEvent(new Event('change'));
+    }
 
     function choose(id) {
         if (window.OmniLive?.busy()) return Toast.info(t('live_leave'));
@@ -59,6 +75,7 @@
         const button = event.target.closest('[data-tool]');
         if (button) choose(button.dataset.tool);
     });
+    document.addEventListener('recordings', event => runner.add(event.detail.files));
     const wanted = query.get('tool');
     const running = tools.includes('lecture') && !query.has('file') && [null, 'lecture'].includes(wanted) ? await OmniLecture.unfinished() : null;
     choose(tools.includes(wanted) ? wanted : tools[0]);

@@ -3,7 +3,7 @@ const OmniStepsRun = (() => {
     const VIEWS = { source: 'stepsSource', setup: 'stepsSetup', progress: 'stepsProgress', waiting: 'stepsWaiting', result: 'stepsResult', error: 'stepsError' };
     const REMOVE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
-    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null, job = null, own = () => null }) {
+    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null, onTake = () => true, job = null, own = () => null }) {
         const views = { ...VIEWS, ...(job ? { result: job.view } : {}) };
         const state = { files: [], view: 'source', uploading: 0, jobId: null, download: null, nightAt: null };
 
@@ -58,6 +58,7 @@ const OmniStepsRun = (() => {
 
         async function add(list) {
             if (['progress'].includes(state.view)) return Toast.info(t('intake_busy'));
+            if (!onTake()) return;
             const wanted = [...list].filter(file => {
                 if (supported(file.name)) return true;
                 Toast.error(t('steps_wrong_file', { name: file.name }));
@@ -75,6 +76,7 @@ const OmniStepsRun = (() => {
                 try {
                     const data = await OmniApi.upload(entry.source, { signal: entry.upload.signal, onProgress: value => { entry.progress = value; renderFiles(); } });
                     entry.id = data.file_id;
+                    onFiles(state.files);
                 } catch (error) {
                     if (!(error instanceof JobCancelled)) Toast.error(`${entry.name}: ${error.message}`);
                     drop(entry);

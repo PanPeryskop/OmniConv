@@ -41,10 +41,7 @@ IDLE_SECONDS = 300
 MAX_FAILURES = 3
 REMOVE_TRIES = 20
 MAX_SECONDS = 6 * 3600
-MAX_MARKS = 200
 CONTEXT_CHARS = 200
-MARK_BEFORE = 20
-MARK_AFTER = 8
 
 
 def settled(segments, begin, end):
@@ -251,24 +248,6 @@ class LiveLectures(SavedStore):
 
 def wav_head(size):
     return struct.pack('<4sI4s4sIHHIIHH4sI', b'RIFF', 36 + size, b'WAVE', b'fmt ', 16, 1, 1, SAMPLE_RATE, SECOND, 2, 16, b'data', size)
-
-
-def checked_marks(raw, seconds):
-    if not isinstance(raw, list):
-        return []
-    times = {round(float(value), 1) for value in raw if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= seconds + 60}
-    return sorted(times)[:MAX_MARKS]
-
-
-def marked_moments(marks, material, cues, name, file_id):
-    moments = []
-    for at in marks:
-        said = ' '.join(cue['text'].strip() for cue in cues if cue['end'] > at - MARK_BEFORE and cue['start'] < at + MARK_AFTER)
-        segment = next((segment for segment in reversed(material['segments']) if segment.get('time', 0) <= at), None)
-        if said and segment:
-            place = {'file': name, 'file_id': file_id, 'page': None, 'chapter': '', 'unit': segment['unit'], 'time': round(at)}
-            moments.append({'text': said[:600], 'places': [place]})
-    return moments
 
 
 live_lectures = LiveLectures()

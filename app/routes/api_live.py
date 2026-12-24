@@ -4,7 +4,8 @@ from datetime import datetime
 from flask import Blueprint, Response, current_app, request
 
 from ..services import anki_source, speech
-from ..services.live_lecture import checked_marks, live_lectures, marked_moments, wav_head
+from ..services.lecture_note import checked_marks
+from ..services.live_lecture import live_lectures, wav_head
 from ..utils.client import client_id
 from ..utils.exceptions import CodedError
 from ..utils.file_handler import generate_file_id
@@ -130,8 +131,8 @@ def begin_end(lecture_id, lecture, data, owner):
             return None
         with app.app_context():
             source = conversion_jobs[file_id]
-            source['anki'] = anki_source.apply_speech(source['anki'], found)
-            result = worker.keep(job, owner, title, {file_id: source}, lambda: marked_moments(lecture['marks'], source['anki'], found['cues'], name, file_id))
+            source['anki'] = anki_source.apply_speech({**source['anki'], 'marks': lecture['marks']}, found)
+            result = worker.keep(job, owner, title, {file_id: source})
         live_lectures.drop(lecture_id)
         return {'file_id': file_id, **result}
 

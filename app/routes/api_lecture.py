@@ -1,10 +1,12 @@
 import os
+import threading
 from pathlib import Path
 
-from flask import Blueprint, current_app
+from flask import Blueprint, current_app, send_file
 
 from ..services import anki_source, speech
-from ..services.lecture_note import LectureNote
+from ..services.ffmpeg import FFmpegError
+from ..services.lecture_note import LectureNote, checked_marks
 from ..services.library import library
 from ..services.llm import LLMService
 from ..utils.client import client_id
@@ -18,6 +20,8 @@ lecture_bp = Blueprint('lecture', __name__)
 lecture_bp.register_error_handler(CodedError, handle_anki_error)
 
 LISTENING_SHARE = 60
+LONGEST = 7 * 86400
+preparing = threading.Lock()
 
 
 class LectureWorker:
@@ -36,7 +40,7 @@ class LectureWorker:
         self.service.on_progress = lambda **values: job.update(
             phase=f'live_{values.get("phase", "listening")}', progress=min(99, (begin + width * values.get('progress', 0) / 100) * self.share))
 
-    def keep(self, job, owner, title, sources, marks=None):
+    def keep(self, job, owner, title, sources):
         library_id = library.create(owner, title)
         library.set_files(library_id, list(sources), sources.get)
         note_id, problem = None, STATUS_ERRORS.get(self.status)
@@ -45,15 +49,13 @@ class LectureWorker:
                 **values, 'phase': 'live_note', **({'progress': self.share + values['progress'] * (99 - self.share) / 100} if 'progress' in values else {})})
             try:
                 note = self.writer.write([{**source['anki'], 'name': source['original_filename'], 'id': file_id, 'path': source['input_path']} for file_id, source in sources.items()])
-                if marks:
-                    note['marks'] = marks()
                 note_id = library.add_note(library_id, note['title'], note)
             except CodedError as error:
                 problem = error.code
         return {'library_id': library_id, 'note_id': note_id, 'problem': problem, 'model': self.model}
 
 
-def opened_sources(file_ids):
+def opened_sources(file_ids, marks):
     wanted = list(dict.fromkeys(file_id for file_id in file_ids if isinstance(file_id, str))) if isinstance(file_ids, list) else []
     if not wanted:
         raise CodedError('err_anki_no_material', 'Add a recording')
@@ -66,7 +68,9 @@ def opened_sources(file_ids):
             raise CodedError('err_anki_empty', 'The file has no text', name=made['filename'])
         if made['status'] == 'needs_speech' and not speech.speech_models.usable():
             raise CodedError('err_speech_model_missing', 'The speech model is not downloaded yet')
-        sources[made['file_id']] = conversion_jobs[made['file_id']]
+        source = sources[made['file_id']] = conversion_jobs[made['file_id']]
+        if source['anki']['kind'] == 'speech' and file_id in marks:
+            source['anki'] = {**source['anki'], 'marks': checked_marks(marks[file_id], source['anki'].get('seconds') or LONGEST)}
     return sources
 
 
@@ -75,11 +79,28 @@ def title_of(sources):
     return Path(first['original_filename']).stem
 
 
+@lecture_bp.route('/lecture-notes/sound/<file_id>', methods=['GET'])
+def recording_sound(file_id):
+    job = conversion_jobs.owned(file_id)
+    if not job or not os.path.isfile(job.get('input_path', '')) or anki_source.source_kind(job['original_filename']) != 'speech':
+        raise CodedError('err_file_missing', 'File not found')
+    touch_file(file_id)
+    with preparing:
+        if not os.path.isfile(job.get('sound_path', '')):
+            target = os.path.join(str(current_app.config['UPLOAD_FOLDER']), f'{generate_file_id()}.m4a')
+            try:
+                job['sound_path'] = speech.compact_sound(job['input_path'], target, lambda: False)
+            except FFmpegError as error:
+                raise CodedError('err_speech_failed', 'The sound cannot be read') from error
+    return send_file(job['sound_path'], conditional=True, max_age=0)
+
+
 @lecture_bp.route('/lecture-notes', methods=['POST'])
 def write_lecture_note():
     data, owner = json_body(), client_id()
     language = data.get('language') if known(data.get('language'), speech.LANGUAGES) else 'auto'
-    sources, worker, folder = opened_sources(data.get('file_ids')), LectureWorker(), str(current_app.config['UPLOAD_FOLDER'])
+    marks = data.get('marks') if isinstance(data.get('marks'), dict) else {}
+    sources, worker, folder = opened_sources(data.get('file_ids'), marks), LectureWorker(), str(current_app.config['UPLOAD_FOLDER'])
     waiting = sorted((source for source in sources.values() if anki_source.status_of(source['anki']) in ('needs_ocr', 'needs_speech')), key=lambda source: source['anki']['kind'] == 'speech')
     app = current_app._get_current_object()
 

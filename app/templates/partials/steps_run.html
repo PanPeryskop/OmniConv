@@ -16,6 +16,7 @@
     <ul class="steps-files" id="stepsFiles"></ul>
     <button type="button" class="btn btn-ghost btn-sm" id="stepsAdd" data-i18n="steps_add">Add files</button>
     <div id="stepsOptions"></div>
+    {% if recordings is defined %}{% include 'partials/lecture_marks.html' %}{% endif %}
     <div class="steps-actions">
         <button type="button" class="btn btn-primary" id="stepsStart" disabled><span data-i18n="steps_start">Start</span></button>
         <button type="button" class="btn btn-ghost hidden" id="stepsTonight" disabled><span></span></button>

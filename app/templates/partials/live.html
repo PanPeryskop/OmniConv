@@ -9,6 +9,8 @@
         </div>
         <div class="steps-actions">
             <button type="button" class="btn btn-primary" id="liveStart"><i class="live-dot" aria-hidden="true"></i><span data-i18n="live_start">Start recording</span></button>
+            <button type="button" class="btn btn-secondary" id="liveUpload" data-i18n="live_upload">I already have a recording</button>
+            <input type="file" id="liveFiles" class="hidden" multiple accept=".{{ (recordings|list + slides)|join(',.') }}" aria-label="Choose files" data-i18n-aria="choose_files">
         </div>
         <p class="live-hint" id="liveIdleState" aria-live="polite"></p>
         <p class="live-hint" data-i18n="live_hint"></p>

@@ -173,6 +173,8 @@ Drop an audio file or a film on the Recordings page, with slides if you have the
   </picture>
 </p>
 
+Already recorded on a voice recorder? Add the file, listen as fast as you like and press the star where it matters. Your moments get their own part in the note, the same as when you record a lecture live.
+
 Click a time in the note and the recording starts there, with the words that were said.
 
 <p align="center">

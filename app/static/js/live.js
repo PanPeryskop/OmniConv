@@ -243,6 +243,12 @@
     }
 
     $('liveStart').addEventListener('click', start);
+    $('liveUpload').addEventListener('click', () => $('liveFiles').click());
+    $('liveFiles').addEventListener('change', event => {
+        const files = [...event.target.files];
+        event.target.value = '';
+        if (files.length) document.dispatchEvent(new CustomEvent('recordings', { detail: { files } }));
+    });
     $('liveMark').addEventListener('click', mark);
     $('livePause').addEventListener('click', () => pause());
     $('liveEnd').addEventListener('click', end);
