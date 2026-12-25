@@ -61,6 +61,7 @@ class StepJobs:
         self.outputs = None
         self.night_slots = JobSlots(1)
         self.generation = 0
+        self.lock = threading.Lock()
         self.announce = lambda kind, name: None
 
     def init_app(self, app):
@@ -107,7 +108,7 @@ class StepJobs:
         starts_at = night_start() if tonight else None
         registry.start(job_id, owner, 'steps', title, src=items[0]['name'].rsplit('.', 1)[-1].lower(), dst=label or steps[0]['id'])
         if tonight:
-            job['starts_at'] = starts_at
+            job.update(starts_at=starts_at, night='waiting')
             self.query('INSERT INTO night_jobs (id, owner, title, label, steps, files, language, starts_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                        job_id, owner, title, label, json.dumps(steps), json.dumps(items), language, starts_at)
         self.start(job, steps, language)
@@ -137,7 +138,7 @@ class StepJobs:
             self.forget(row['id'])
             return
         job = self.new_job(row['id'], row['owner'], row['title'], items)
-        job['starts_at'] = row['starts_at']
+        job.update(starts_at=row['starts_at'], night='waiting')
         conversion_jobs[row['id']] = job
         steps = json.loads(row['steps'])
         registry.start(row['id'], row['owner'], 'steps', row['title'], src=items[0]['name'].rsplit('.', 1)[-1].lower(), dst=row['label'] or steps[0]['id'])
@@ -153,28 +154,46 @@ class StepJobs:
     @staticmethod
     def wait_for_night(job):
         while job.get('starts_at') and time.time() < job['starts_at']:
-            if job.get('cancel_requested'):
+            if job.get('cancel_requested') or job.get('kept'):
                 return False
             time.sleep(min(1, max(0.05, job['starts_at'] - time.time())))
         return not job.get('cancel_requested')
 
+    def begin(self, job):
+        with self.lock:
+            if job.get('kept'):
+                return False
+            if job.get('night'):
+                job['night'] = 'started'
+            return True
+
+    def keep_night_jobs(self):
+        from ..routes.api_common import conversion_jobs
+        with self.lock:
+            for job in list(conversion_jobs.values()):
+                if job.get('night') and job.get('status') == 'processing':
+                    job['kept'] = True
+
     def work(self, job, steps, language):
-        nightly, entered = bool(job.get('starts_at')), []
+        entered = []
         try:
             ready = self.wait_for_night(job)
             job.pop('starts_at', None)
-            for slots in ((self.night_slots, heavy_slots) if nightly else (heavy_slots,)):
-                if not ready or not slots.enter(lambda: bool(job.get('cancel_requested')), lambda position: job.update(waiting=position)):
+            for slots in ((self.night_slots, heavy_slots) if job.get('night') else (heavy_slots,)):
+                if not ready or not slots.enter(lambda: bool(job.get('cancel_requested') or job.get('kept')), lambda position: job.update(waiting=position)):
                     ready = False
                     break
                 entered.append(slots)
             job.pop('waiting', None)
-            if not ready:
+            if not ready or not self.begin(job):
                 raise engine.StepsStopped()
             self.run(job, steps, language)
         except engine.StepsStopped:
-            self.finish(job, 'cancelled', 'err_cancelled')
+            if not job.get('kept'):
+                self.finish(job, 'cancelled', 'err_cancelled')
         except Exception as error:
+            if job.get('kept'):
+                return
             code = 'err_cancelled' if job.get('cancel_requested') else getattr(error, 'code', None)
             if not code:
                 logger.exception('Steps failed')
@@ -183,7 +202,10 @@ class StepJobs:
             for slots in reversed(entered):
                 slots.leave()
             job.pop('_worker', None)
-            self.forget(job['job_id'])
+            if job.get('kept') and job['status'] != 'completed':
+                job['status'] = 'cancelled'
+            else:
+                self.forget(job['job_id'])
 
     @staticmethod
     def finish(job, status, code, message=None, details=None):
@@ -205,6 +227,7 @@ class StepJobs:
             emit_progress(job['job_id'], job['progress'], status='processing')
 
         folder = os.path.join(self.folder, job['job_id'], 'work')
+        shutil.rmtree(folder, ignore_errors=True)
         os.makedirs(folder, exist_ok=True)
         context = engine.Context(folder, language, job['owner'], report)
         job['_worker'] = context

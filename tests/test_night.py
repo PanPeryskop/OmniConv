@@ -1,0 +1,132 @@
+import os
+import threading
+import time
+import unittest
+from datetime import datetime
+from unittest import mock
+
+import run
+from app.routes.api_common import conversion_jobs
+from app.services import steps as engine
+from app.services.settings import settings
+from app.services.shutdown import stop_jobs, unfinished_work
+from app.services.step_jobs import step_jobs
+from tests.test_anki import png_bytes
+from tests.test_steps import StepsCase
+
+
+class NightCase(StepsCase):
+    def setUp(self):
+        super().setUp()
+        settings.update(night_hour=(datetime.now().hour + 2) % 24)
+        self.addCleanup(settings.update, night_hour=23)
+        self.addCleanup(self.drop_night_jobs)
+
+    def drop_night_jobs(self):
+        for row in self.rows():
+            self.client.delete(f'/api/jobs/{row["id"]}')
+            step_jobs.forget(row['id'])
+
+    @staticmethod
+    def rows():
+        return step_jobs.query('SELECT * FROM night_jobs')
+
+    def night_job(self):
+        file_id = self.upload('noc.png', png_bytes('noc'))
+        return self.call('post', '/api/convert', file_id=file_id, output_format='jpg', tonight=True)['job_id']
+
+    def start_again(self):
+        for job_id in [row['id'] for row in self.rows()]:
+            conversion_jobs.pop(job_id, None)
+        step_jobs.init_app(self.app)
+
+    def now(self):
+        for row in self.rows():
+            step_jobs.query('UPDATE night_jobs SET starts_at = ? WHERE id = ?', time.time() - 1, row['id'])
+            if row['id'] in conversion_jobs:
+                conversion_jobs[row['id']]['starts_at'] = time.time() - 1
+
+    def wait_for(self, check, seconds=15):
+        end = time.time() + seconds
+        while time.time() < end:
+            if check():
+                return
+            time.sleep(0.05)
+        self.fail('Nothing happened')
+
+    def stuck(self):
+        entered = threading.Event()
+
+        def run_steps(steps, items, context):
+            entered.set()
+            while True:
+                context.check()
+                time.sleep(0.02)
+        return entered, mock.patch.object(engine, 'run_steps', run_steps)
+
+
+class CloseTest(NightCase):
+    def test_a_waiting_night_job_survives_closing(self):
+        job_id = self.night_job()
+        self.assertEqual(unfinished_work(), {'stopped': 0, 'night_started': 0, 'night_waiting': 1})
+        stop_jobs(2)
+        time.sleep(1.2)
+        self.assertEqual([row['id'] for row in self.rows()], [job_id])
+        self.start_again()
+        self.assertGreater(self.client.get(f'/api/status/{job_id}').get_json()['data']['starts_at'], time.time() + 1800)
+        self.now()
+        self.assertEqual(self.finished(job_id)['result_names'], ['noc.jpg'])
+        self.wait_for(lambda: not self.rows())
+
+    def test_a_started_night_job_comes_back_after_closing(self):
+        entered, blocked = self.stuck()
+        first, second = self.night_job(), self.night_job()
+        with blocked:
+            self.now()
+            self.assertTrue(entered.wait(10))
+            self.assertEqual(unfinished_work(), {'stopped': 0, 'night_started': 1, 'night_waiting': 1})
+            entered.clear()
+            stop_jobs(5)
+            time.sleep(1.2)
+            self.assertFalse(entered.is_set())
+        self.assertEqual({row['id'] for row in self.rows()}, {first, second})
+        self.start_again()
+        for job_id in (first, second):
+            self.finished(job_id)
+        self.wait_for(lambda: not self.rows())
+
+    def test_a_started_night_job_can_still_be_cancelled(self):
+        entered, blocked = self.stuck()
+        job_id = self.night_job()
+        with blocked:
+            self.now()
+            self.assertTrue(entered.wait(10))
+            self.call('post', f'/api/cancel/{job_id}')
+            self.finished(job_id, 'cancelled')
+        self.wait_for(lambda: not self.rows() and not os.listdir(step_jobs.folder))
+
+
+class QuestionTest(unittest.TestCase):
+    def asked(self, quitting, **work):
+        found = {'stopped': 0, 'night_started': 0, 'night_waiting': 0, **work}
+        with mock.patch('app.services.shutdown.unfinished_work', return_value=found), mock.patch.object(run, 'show_message', return_value=True) as shown:
+            self.assertTrue(run.agreed_to_close(quitting))
+        return shown.call_args[0][0] if shown.called else None
+
+    def test_the_question_tells_what_happens(self):
+        self.assertIsNone(self.asked(True))
+        self.assertIsNone(self.asked(False, night_waiting=2))
+        text = self.asked(True, night_waiting=2)
+        self.assertIn(run.tr('close_night_waiting', count=2), text)
+        self.assertNotIn(run.tr('close_stopped', count=0), text)
+        text = self.asked(False, stopped=1, night_started=3)
+        self.assertIn(run.tr('close_stopped', count=1), text)
+        self.assertIn(run.tr('close_night_started', count=3), text)
+
+    def test_a_refusal_keeps_everything_running(self):
+        with mock.patch('app.services.shutdown.unfinished_work', return_value={'stopped': 1}), mock.patch.object(run, 'show_message', return_value=False):
+            self.assertFalse(run.agreed_to_close(True))
+
+
+if __name__ == '__main__':
+    unittest.main()

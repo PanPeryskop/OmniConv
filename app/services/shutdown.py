@@ -10,10 +10,20 @@ def active_jobs():
     from ..routes.sharepoint import JOBS as sharepoint_jobs
     from ..routes.youtube import JOBS as video_jobs
     finished = IDLE_STATUSES
-    return [job for store in (conversion_jobs, video_jobs, sharepoint_jobs) for job in list(store.values()) if job.get('status') not in finished]
+    return [job for store in (conversion_jobs, video_jobs, sharepoint_jobs) for job in list(store.values()) if job.get('status') not in finished and job.get('night') != 'waiting']
+
+
+def unfinished_work():
+    from ..routes.api_common import conversion_jobs
+    running = active_jobs()
+    started = sum(job.get('night') == 'started' for job in running)
+    waiting = sum(job.get('night') == 'waiting' and job.get('status') == 'processing' for job in list(conversion_jobs.values()))
+    return {'stopped': len(running) - started, 'night_started': started, 'night_waiting': waiting}
 
 
 def stop_jobs(seconds=STOP_SECONDS):
+    from .step_jobs import step_jobs
+    step_jobs.keep_night_jobs()
     for job in active_jobs():
         job['cancel_requested'] = True
         worker = job.get('_worker')

@@ -75,7 +75,10 @@ TEXTS = {
         'wait': 'OmniConv jeszcze się uruchamia. Otworzę przeglądarkę, gdy będzie gotowy.',
         'autostart_failed': 'Nie udało się zmienić autostartu.',
         'server_failed': 'Serwer nie wystartował. Szczegóły w logach.',
-        'jobs_running': 'Trwające zadania: {count}. Jeśli teraz zamkniesz OmniConv, zostaną przerwane. Zamknąć?',
+        'close_stopped': 'Trwające zadania: {count}. Jeśli teraz zamkniesz OmniConv, zostaną przerwane.',
+        'close_night_started': 'Rozpoczęte zadania nocne: {count}. Zaczną się od nowa, gdy znowu włączysz OmniConv.',
+        'close_night_waiting': 'Zadania czekające na noc: {count}. Nie znikną, ale ruszą dopiero, gdy OmniConv będzie włączony.',
+        'close_question': 'Zamknąć?',
         'port_taken': 'Port {port} zajmuje inny program, więc OmniConv nie może wystartować. Zamknij ten program albo ustaw inny port w pliku .env, na przykład OMNICONV_PORT=5050.',
     },
     'en': {
@@ -105,7 +108,10 @@ TEXTS = {
         'wait': 'OmniConv is still starting. The browser will open when it is ready.',
         'autostart_failed': 'Could not change the autostart setting.',
         'server_failed': 'The server did not start. See the logs for details.',
-        'jobs_running': 'Jobs in progress: {count}. Closing OmniConv now will stop them. Close it?',
+        'close_stopped': 'Jobs in progress: {count}. Closing OmniConv now will stop them.',
+        'close_night_started': 'Night jobs already started: {count}. They will begin again when you open OmniConv.',
+        'close_night_waiting': 'Jobs waiting for the night: {count}. They are kept, but they start only while OmniConv is open.',
+        'close_question': 'Close it?',
         'port_taken': 'Another program uses port {port}, so OmniConv cannot start. Close that program or set another port in the .env file, for example OMNICONV_PORT=5050.',
     },
     'de': {
@@ -135,7 +141,10 @@ TEXTS = {
         'wait': 'OmniConv startet noch. Der Browser öffnet sich, sobald es bereit ist.',
         'autostart_failed': 'Der Autostart konnte nicht geändert werden.',
         'server_failed': 'Der Server ist nicht gestartet. Einzelheiten stehen im Protokoll.',
-        'jobs_running': 'Laufende Aufgaben: {count}. Wenn du OmniConv jetzt schließt, werden sie abgebrochen. Schließen?',
+        'close_stopped': 'Laufende Aufgaben: {count}. Wenn du OmniConv jetzt schließt, werden sie abgebrochen.',
+        'close_night_started': 'Begonnene Nachtaufgaben: {count}. Sie beginnen von vorn, wenn du OmniConv wieder öffnest.',
+        'close_night_waiting': 'Aufgaben, die auf die Nacht warten: {count}. Sie bleiben erhalten, starten aber nur, wenn OmniConv geöffnet ist.',
+        'close_question': 'Schließen?',
         'port_taken': 'Port {port} wird von einem anderen Programm benutzt, deshalb kann OmniConv nicht starten. Schließe das Programm oder stelle in der Datei .env einen anderen Port ein, zum Beispiel OMNICONV_PORT=5050.',
     },
     'es': {
@@ -165,7 +174,10 @@ TEXTS = {
         'wait': 'OmniConv todavía se está iniciando. El navegador se abrirá cuando esté listo.',
         'autostart_failed': 'No se ha podido cambiar el inicio automático.',
         'server_failed': 'El servidor no se ha iniciado. Los detalles están en los registros.',
-        'jobs_running': 'Tareas en curso: {count}. Si cierras OmniConv ahora, se detendrán. ¿Cerrarlo?',
+        'close_stopped': 'Tareas en curso: {count}. Si cierras OmniConv ahora, se detendrán.',
+        'close_night_started': 'Tareas nocturnas ya iniciadas: {count}. Empezarán de nuevo cuando vuelvas a abrir OmniConv.',
+        'close_night_waiting': 'Tareas que esperan a la noche: {count}. No se pierden, pero solo empiezan con OmniConv abierto.',
+        'close_question': '¿Cerrarlo?',
         'port_taken': 'Otro programa usa el puerto {port}, así que OmniConv no puede iniciarse. Cierra ese programa o indica otro puerto en el archivo .env, por ejemplo OMNICONV_PORT=5050.',
     },
 }
@@ -273,6 +285,15 @@ def show_message(text, question=False):
         return True
     kind = 0x4 | 0x20 | 0x100 if question else 0x30
     return ctypes.windll.user32.MessageBoxW(None, text, 'OmniConv', kind | 0x10000 | 0x40000) in (1, 6)
+
+
+def agreed_to_close(quitting):
+    from app.services.shutdown import unfinished_work
+    found = {name: count for name, count in unfinished_work().items() if count}
+    if not found or (not quitting and set(found) == {'night_waiting'}):
+        return True
+    lines = [tr(f'close_{name}', count=count) for name, count in found.items()]
+    return show_message('\n\n'.join([*lines, tr('close_question')]), question=True)
 
 
 def wait_until(predicate, timeout, interval=0.3):
@@ -652,18 +673,17 @@ class TrayApp:
             self.notify(tr('autostart_failed'))
         self.icon.update_menu()
 
-    def may_close(self):
+    def may_close(self, quitting):
         if not self.app:
             return True
-        from app.services.shutdown import active_jobs, stop_jobs
-        count = len(active_jobs())
-        if count and not show_message(tr('jobs_running', count=count), question=True):
+        from app.services.shutdown import stop_jobs
+        if not agreed_to_close(quitting):
             return False
         stop_jobs()
         return True
 
     def restart(self):
-        if not self.may_close():
+        if not self.may_close(quitting=False):
             return
         if FROZEN:
             cmd = [sys.executable, '--wait-port', '--no-browser']
@@ -673,7 +693,7 @@ class TrayApp:
         self.close()
 
     def quit(self):
-        if self.may_close():
+        if self.may_close(quitting=True):
             self.close()
 
     def close(self):
