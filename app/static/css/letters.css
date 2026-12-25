@@ -13,6 +13,7 @@
 .letter-warned small, .letter-terms small { display: block; color: var(--text-tertiary); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .letter-terms li { padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); line-height: 1.5; }
 .letter-terms b { display: block; }
+.letter-main .invoice-card .letter-advice { margin-top: var(--space-4); }
 .letter-form { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
 .letter-form > .btn { justify-self: start; }
 .letter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-3); align-items: end; }

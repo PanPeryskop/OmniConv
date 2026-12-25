@@ -201,7 +201,7 @@
         const counted = plan.received && (plan.items.some(item => item.event === 'receipt') || plan.undelivered);
         if (plan.state === 'ask' || state.asking || plan.undelivered) parts.push(askForm(view));
         else if (counted) parts.push(button(t('letters_change_day'), 'ghost', async () => { state.asking = true; render(); }));
-        node.append(...parts, make('p', 'letter-small', t('letters_note')));
+        node.append(...parts, make('p', 'letter-small letter-advice', t('letters_note')));
         node.id = 'letterWhen';
         node.tabIndex = -1;
         return node;
