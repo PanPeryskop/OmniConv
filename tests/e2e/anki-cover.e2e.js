@@ -17,7 +17,8 @@ async function run(browser, url, file, name, options) {
     await page.goto(`${url}/anki`);
     await page.setInputFiles('#ankiInput', file);
     await page.waitForSelector('[data-cover]');
-    await page.waitForSelector('#ankiOcclusionsRow');
+    await page.waitForSelector('#ankiOcclusionsRow', { state: 'attached' });
+    await page.click('#ankiSetupMore summary');
     check(await page.isVisible('#ankiVisualsRow'), `${name}: the option is offered for a file with pictures`);
     await page.click('[data-cover]');
     await page.waitForSelector('dialog[open] [data-crop]');

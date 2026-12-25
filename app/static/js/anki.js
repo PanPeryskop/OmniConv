@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const els = {
         alert: $('ankiAlert'), alertText: $('ankiAlertText'), setup: $('ankiSetup'), drop: $('ankiDrop'), input: $('ankiInput'),
         uploadFill: $('ankiUploadFill'), sources: $('ankiSources'), ocr: $('ankiOcr'), ocrTitle: $('ankiOcrTitle'), ocrText: $('ankiOcrText'), ocrSkip: $('ankiOcrSkip'), ocrEngine: $('ankiOcrEngine'),
-        text: $('ankiText'), type: $('ankiType'), language: $('ankiLanguage'), count: $('ankiCount'), generate: $('ankiGenerate'), toReview: $('ankiToReview'),
+        text: $('ankiText'), more: $('ankiSetupMore'), type: $('ankiType'), language: $('ankiLanguage'), count: $('ankiCount'), generate: $('ankiGenerate'), toReview: $('ankiToReview'),
         progress: $('ankiProgress'), progressTitle: $('ankiProgressTitle'), progressPercent: $('ankiProgressPercent'), progressFill: $('ankiProgressFill'),
         progressDetail: $('ankiProgressDetail'), cancel: $('ankiCancel'), finish: $('ankiFinish'),
         review: $('ankiReview'), cardCount: $('ankiCardCount'), mode: $('ankiMode'), notes: $('ankiNotes'), undo: $('ankiUndo'), cards: $('ankiCards'),
@@ -45,6 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     const state = blank();
     const DECK_SAVE_MS = 1500;
+    const MORE_KEY = 'omniconv_anki_options';
     const KEEPALIVE_BYTES = 60000;
     const PAGE_SIZE = 20;
     const view = { query: '', filter: 'all', page: 0, openId: null };
@@ -189,7 +190,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const {
-        learnRate, loadEngines, materialChars, ocrSources, paintChapters, renderEstimate, renderLanguages, renderSetup,
+        learnRate, loadEngines, materialChars, ocrSources, paintChapters, renderChosen, renderEstimate, renderLanguages, renderSetup,
         renderSources
     } = AnkiSources({
         $, FILE_ICON, GRAPHIC_SECONDS, IMAGE_ICON, LONG_SHARE, LONG_SIZE, RATES, RATES_KEY,
@@ -417,6 +418,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const count = Number(input.value);
         if (Number.isInteger(count) && count >= 1 && count <= maxCount) return count;
         showAlert('err_anki_count', { max: maxCount });
+        if (els.more.contains(input)) els.more.open = true;
         input.focus();
         return null;
     }
@@ -695,7 +697,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderSources();
         save();
     });
-    instructionFields.forEach(field => field.addEventListener('input', () => { state.instructions = field.value; saveSoon(); }));
+    instructionFields.forEach(field => field.addEventListener('input', () => { state.instructions = field.value; renderChosen(); saveSoon(); }));
     els.text.addEventListener('input', () => { state.text = els.text.value; renderEstimate(); saveSoon(); });
     for (const [group, name] of [[els.type, 'type'], [els.amount, 'amount'], [els.pace, 'pace']]) {
         group.addEventListener('click', e => {
@@ -707,10 +709,12 @@ document.addEventListener('DOMContentLoaded', () => {
             save();
         });
     }
+    els.more.open = localStorage.getItem(MORE_KEY) === 'open';
+    els.more.addEventListener('toggle', () => { try { localStorage.setItem(MORE_KEY, els.more.open ? 'open' : 'closed'); } catch (e) {} });
     els.reverse.addEventListener('change', () => { state.reverse = els.reverse.checked; save(); });
     els.occlusions.addEventListener('change', () => { state.occlusions = els.occlusions.checked; renderEstimate(); save(); });
     els.visuals.addEventListener('change', () => { state.visuals = els.visuals.checked; renderEstimate(); save(); });
-    els.language.addEventListener('change', () => { state.language = els.language.value; save(); });
+    els.language.addEventListener('change', () => { state.language = els.language.value; renderChosen(); save(); });
     els.count.addEventListener('input', () => { state.count = els.count.value; renderEstimate(); saveSoon(); });
     els.generate.addEventListener('click', () => {
         const count = state.amount === 'auto' ? 'auto' : readCount(els.count);

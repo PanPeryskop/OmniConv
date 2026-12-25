@@ -4,6 +4,8 @@ const AnkiSources = host => {
         REMOVE_ICON, START_SECONDS, api, app, els, renderDecks, state
     } = host;
 
+    const TEXT_ROWS = 5;
+
     function sourceMeta(source) {
         if (source.status === 'needs_speech') return t('anki_meta_needs_speech', { length: OmniSpeech.clock(source.seconds || 0) });
         if (source.status === 'needs_ocr' || source.status === 'empty') return t(`anki_meta_${source.status}`);
@@ -98,6 +100,16 @@ const AnkiSources = host => {
         else i18n.set(els.estimate, 'anki_estimate_minutes', { minutes: Math.round(seconds / 60) });
         $('ankiVisualsRow').classList.toggle('hidden', !graphicPages());
         $('ankiOcclusionsRow').classList.toggle('hidden', !graphicPages());
+        els.text.rows = state.sources.length && !state.text ? 1 : TEXT_ROWS;
+        renderChosen();
+    }
+
+    function renderChosen() {
+        const picked = group => group.querySelector('.choice.active .choice-title').textContent;
+        $('ankiChosen').textContent = [
+            picked(els.type), els.language.selectedOptions[0]?.textContent, state.amount === 'auto' ? picked(els.amount) : t('anki_deck_cards', { count: Number(state.count) }),
+            state.instructions.trim() && t('anki_chosen_instructions'), graphicPages() && !state.visuals && !state.occlusions && t('anki_chosen_pictures')
+        ].filter(Boolean).join(' · ');
     }
 
     function pageList(pages) {
@@ -167,6 +179,7 @@ const AnkiSources = host => {
                 choice.setAttribute('aria-pressed', active);
             });
         }
+        renderChosen();
         els.countField.classList.toggle('hidden', state.amount === 'auto');
         els.paceField.classList.toggle('hidden', state.amount !== 'auto');
         $('ankiReverseRow').classList.toggle('hidden', state.type !== 'basic');
@@ -191,5 +204,5 @@ const AnkiSources = host => {
         host.rapidOptions.setVisible(els.ocrEngine.value === 'rapid');
     }
 
-    return { learnRate, loadEngines, materialChars, ocrSources, paintChapters, renderEstimate, renderLanguages, renderSetup, renderSources };
+    return { learnRate, loadEngines, materialChars, ocrSources, paintChapters, renderChosen, renderEstimate, renderLanguages, renderSetup, renderSources };
 };

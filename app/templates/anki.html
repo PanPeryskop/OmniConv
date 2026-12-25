@@ -55,44 +55,49 @@
         </div>
 
         <div class="panel anki-box hidden" id="ankiOptions">
-            <div class="field">
-                <span class="field-label" data-i18n="anki_type">Card type</span>
-                <div class="choice-grid two" id="ankiType" role="group" aria-label="Card type" data-i18n-aria="anki_type">
-                    <button type="button" class="choice active" data-value="basic" aria-pressed="true"><span class="choice-title" data-i18n="anki_type_basic">Question and answer</span><span class="choice-desc" data-i18n="anki_type_basic_desc">A question on the front, the answer on the back</span></button>
-                    <button type="button" class="choice" data-value="cloze" aria-pressed="false"><span class="choice-title" data-i18n="anki_type_cloze">Cloze</span><span class="choice-desc" data-i18n="anki_type_cloze_desc">A sentence with hidden key words</span></button>
-                </div>
-            </div>
-            <label class="field">
-                <span class="field-label" data-i18n="anki_language">Card language</span>
-                <select class="select-input" id="ankiLanguage"></select>
-            </label>
-            <div class="field">
-                <span class="field-label" data-i18n="anki_count">Number of cards</span>
-                <div class="choice-grid two" id="ankiAmount" role="group" aria-label="Number of cards" data-i18n-aria="anki_count">
-                    <button type="button" class="choice active" data-value="auto" aria-pressed="true"><span class="choice-title" data-i18n="anki_amount_auto">Auto</span><span class="choice-desc" data-i18n="anki_amount_auto_desc">As many as the material needs</span></button>
-                    <button type="button" class="choice" data-value="manual" aria-pressed="false"><span class="choice-title" data-i18n="anki_amount_manual">My own number</span><span class="choice-desc" data-i18n="anki_amount_manual_desc">The most important facts first</span></button>
-                </div>
-                <div class="hidden" id="ankiCountField"><input type="number" class="text-input" id="ankiCount" min="1" max="{{ max_count }}" value="20" inputmode="numeric" aria-label="Number of cards" data-i18n-aria="anki_count"></div>
-            </div>
-            <div class="field" id="ankiPaceField">
-                <span class="field-label" data-i18n="anki_pace">Accuracy</span>
-                <div class="choice-grid two" id="ankiPace" role="group" aria-label="Accuracy" data-i18n-aria="anki_pace">
-                    <button type="button" class="choice active" data-value="thorough" aria-pressed="true"><span class="choice-title" data-i18n="anki_pace_thorough">Thorough</span><span class="choice-desc" data-i18n="anki_pace_thorough_desc">Also looks for skipped facts</span></button>
-                    <button type="button" class="choice" data-value="fast" aria-pressed="false"><span class="choice-title" data-i18n="anki_pace_fast">Fast</span><span class="choice-desc" data-i18n="anki_pace_fast_desc">Reads the material once</span></button>
-                </div>
-            </div>
-            <div class="anki-extras">
-                <label class="anki-check" id="ankiReverseRow"><input type="checkbox" id="ankiReverse"><span><span data-i18n="anki_reverse">Add reversed cards</span><span class="option-hint" data-i18n="anki_reverse_desc">For definitions: the description on the front, the term on the back.</span></span></label>
-                <label class="anki-check hidden" id="ankiVisualsRow"><input type="checkbox" id="ankiVisuals"><span><span data-i18n="anki_visuals">Add cards from charts and diagrams</span><span class="option-hint" data-i18n="anki_visuals_desc">The model reads the pictures. These cards are marked, because they cannot be checked against the text.</span></span></label>
-                <label class="anki-check hidden" id="ankiOcclusionsRow"><input type="checkbox" id="ankiOcclusions"><span><span data-i18n="anki_occlusions">Cover the labels on diagrams</span><span class="option-hint" data-i18n="anki_occlusions_desc">Each covered label becomes a card: you see the place and recall its name.</span></span></label>
-            </div>
-            <label class="field">
-                <span class="field-label" data-i18n="anki_instructions">Instructions (optional)</span>
-                <textarea class="text-input" id="ankiInstructions" rows="2" maxlength="1000" data-instructions data-i18n="anki_instructions_placeholder" placeholder="For example: only chapter 2, focus on dates"></textarea>
-            </label>
             <button type="button" class="btn btn-primary anki-run" id="ankiGenerate" data-i18n="anki_generate">Create flashcards</button>
             <p class="option-hint anki-estimate hidden" id="ankiEstimate"></p>
             <button type="button" class="btn btn-ghost anki-run hidden" id="ankiToReview"></button>
+            <details class="anki-setup-more" id="ankiSetupMore">
+                <summary><span data-i18n="anki_options">Options</span><span class="option-hint" id="ankiChosen"></span></summary>
+                <div class="anki-setup-more-body">
+                    <div class="field">
+                        <span class="field-label" data-i18n="anki_type">Card type</span>
+                        <div class="choice-grid two" id="ankiType" role="group" aria-label="Card type" data-i18n-aria="anki_type">
+                            <button type="button" class="choice active" data-value="basic" aria-pressed="true"><span class="choice-title" data-i18n="anki_type_basic">Question and answer</span><span class="choice-desc" data-i18n="anki_type_basic_desc">A question on the front, the answer on the back</span></button>
+                            <button type="button" class="choice" data-value="cloze" aria-pressed="false"><span class="choice-title" data-i18n="anki_type_cloze">Cloze</span><span class="choice-desc" data-i18n="anki_type_cloze_desc">A sentence with hidden key words</span></button>
+                        </div>
+                    </div>
+                    <label class="field">
+                        <span class="field-label" data-i18n="anki_language">Card language</span>
+                        <select class="select-input" id="ankiLanguage"></select>
+                    </label>
+                    <div class="field">
+                        <span class="field-label" data-i18n="anki_count">Number of cards</span>
+                        <div class="choice-grid two" id="ankiAmount" role="group" aria-label="Number of cards" data-i18n-aria="anki_count">
+                            <button type="button" class="choice active" data-value="auto" aria-pressed="true"><span class="choice-title" data-i18n="anki_amount_auto">Auto</span><span class="choice-desc" data-i18n="anki_amount_auto_desc">As many as the material needs</span></button>
+                            <button type="button" class="choice" data-value="manual" aria-pressed="false"><span class="choice-title" data-i18n="anki_amount_manual">My own number</span><span class="choice-desc" data-i18n="anki_amount_manual_desc">The most important facts first</span></button>
+                        </div>
+                        <div class="hidden" id="ankiCountField"><input type="number" class="text-input" id="ankiCount" min="1" max="{{ max_count }}" value="20" inputmode="numeric" aria-label="Number of cards" data-i18n-aria="anki_count"></div>
+                    </div>
+                    <div class="field" id="ankiPaceField">
+                        <span class="field-label" data-i18n="anki_pace">Accuracy</span>
+                        <div class="choice-grid two" id="ankiPace" role="group" aria-label="Accuracy" data-i18n-aria="anki_pace">
+                            <button type="button" class="choice active" data-value="thorough" aria-pressed="true"><span class="choice-title" data-i18n="anki_pace_thorough">Thorough</span><span class="choice-desc" data-i18n="anki_pace_thorough_desc">Also looks for skipped facts</span></button>
+                            <button type="button" class="choice" data-value="fast" aria-pressed="false"><span class="choice-title" data-i18n="anki_pace_fast">Fast</span><span class="choice-desc" data-i18n="anki_pace_fast_desc">Reads the material once</span></button>
+                        </div>
+                    </div>
+                    <div class="anki-extras">
+                        <label class="anki-check" id="ankiReverseRow"><input type="checkbox" id="ankiReverse"><span><span data-i18n="anki_reverse">Add reversed cards</span><span class="option-hint" data-i18n="anki_reverse_desc">For definitions: the description on the front, the term on the back.</span></span></label>
+                        <label class="anki-check hidden" id="ankiVisualsRow"><input type="checkbox" id="ankiVisuals"><span><span data-i18n="anki_visuals">Add cards from charts and diagrams</span><span class="option-hint" data-i18n="anki_visuals_desc">The model reads the pictures. These cards are marked, because they cannot be checked against the text.</span></span></label>
+                        <label class="anki-check hidden" id="ankiOcclusionsRow"><input type="checkbox" id="ankiOcclusions"><span><span data-i18n="anki_occlusions">Cover the labels on diagrams</span><span class="option-hint" data-i18n="anki_occlusions_desc">Each covered label becomes a card: you see the place and recall its name.</span></span></label>
+                    </div>
+                    <label class="field">
+                        <span class="field-label" data-i18n="anki_instructions">Instructions (optional)</span>
+                        <textarea class="text-input" id="ankiInstructions" rows="2" maxlength="1000" data-instructions data-i18n="anki_instructions_placeholder" placeholder="For example: only chapter 2, focus on dates"></textarea>
+                    </label>
+                </div>
+            </details>
         </div>
 
         <div class="panel anki-box hidden" id="ankiDecks">
