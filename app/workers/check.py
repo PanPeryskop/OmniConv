@@ -2,6 +2,7 @@ import json
 import logging
 import sys
 import time
+import warnings
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -24,6 +25,7 @@ def reporter():
 
 
 def main():
+    warnings.filterwarnings('ignore')
     from app.services import sending
     from app.utils.exceptions import CodedError
     logging.disable(logging.CRITICAL)

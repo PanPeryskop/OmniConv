@@ -6,6 +6,8 @@ from pathlib import Path
 
 import openpyxl
 from docx import Document
+from docx.oxml import parse_xml
+from docx.shared import RGBColor
 from PIL import Image
 from pptx import Presentation
 
@@ -76,6 +78,36 @@ class SendingOfficeTest(unittest.TestCase):
             self.assertEqual(len(media), 1)
             with Image.open(io.BytesIO(package.read(media[0]))) as image:
                 self.assertEqual(image.size, (260, 300))
+
+    def test_white_text_is_found_only_where_nobody_can_see_it(self):
+        def maker(path):
+            doc = Document()
+
+            def white(paragraph, text, color='FFFFFF'):
+                paragraph.add_run(text).font.color.rgb = RGBColor.from_string(color)
+            line = doc.add_paragraph('Jawne slowa ')
+            white(line, 'bialenabialym')
+            white(doc.add_paragraph(), 'prawiebiale', 'FEFEFE')
+            white(doc.add_paragraph(), 'czerwone', 'FF0000')
+            dark = doc.add_paragraph()
+            white(dark, 'biale na granatowym')
+            dark._p.get_or_add_pPr().append(parse_xml(f'<w:shd {files.W} w:val="clear" w:fill="1F3864"/>'))
+            plain = doc.add_table(1, 2)
+            for number, fill in enumerate(('1F3864', 'FFFFFF')):
+                cell = plain.cell(0, number)
+                cell._tc.get_or_add_tcPr().append(parse_xml(f'<w:shd {files.W} w:val="clear" w:fill="{fill}"/>'))
+                white(cell.paragraphs[0], f'komorka{number}')
+            styled = doc.add_table(1, 1, style='Medium Shading 1 Accent 1')
+            white(styled.cell(0, 0).paragraphs[0], 'naglowekstylu')
+            doc.save(path)
+        path = self.made(maker, 'a.docx')
+        kinds, found = self.look(path)
+        self.assertEqual([(item['quote'], item['label']) for item in kinds['hidden_text']['items']], [('bialenabialym', 'white'), ('prawiebiale', 'white'), ('komorka1', 'white')])
+        self.assertEqual(found.unchecked, [{'code': 'unseen_white', 'count': 1}])
+        target, _result = self.clean(path, 'hidden_text')
+        self.assertGone(target, 'bialenabialym', 'prawiebiale', 'komorka1')
+        self.assertIn(b'naglowekstylu', raw(target))
+        self.assertIn(b'komorka0', raw(target))
 
     def test_changes_can_go_while_comments_stay(self):
         target, _result = self.clean(self.made(files.word, 'a.docx'), 'changes')
