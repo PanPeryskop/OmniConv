@@ -15,6 +15,7 @@ class Border:
     score: float
     signs: list = field(default_factory=list)
     source: str = 'rule'
+    doubt: str = ''
 
     @property
     def cut(self):
@@ -55,7 +56,7 @@ def number_signs(old, new):
     elif old.total:
         yield 'page_unfinished', -2.5, {'number': old.number, 'total': old.total}
     elif new.number > 1:
-        yield 'page_later', -1.5, {'number': new.number}
+        yield 'page_later', -3 if new.number == 2 and not old.number else -1.5, {'number': new.number}
 
 
 def heading_signs(old, new):

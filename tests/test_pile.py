@@ -111,6 +111,13 @@ class FactsTests(unittest.TestCase):
 
 
 class BorderTests(unittest.TestCase):
+    def between(self, old, new):
+        pages = [reading.PageRead(index, (595, 842)) for index in (0, 1)]
+        return borders.border(*pages, [facts.Facts(**old), facts.Facts(**new)])
+
+    def test_sheet_two_goes_on_after_a_first_sheet_without_a_number(self):
+        self.assertFalse(self.between({'last': 'Koniec.'}, {'number': 2, 'title': 'Rozdział', 'big': True}).cut)
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
