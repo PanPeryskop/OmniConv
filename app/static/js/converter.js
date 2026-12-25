@@ -276,6 +276,39 @@
         }
     }
 
+    const layoutModels = OmniSpeech.model('ocr');
+
+    async function renderLayout() {
+        const format = state.format;
+        const engine = $('ocrSelect').value || 'rapid';
+        const shown = engine === 'rapid' && format !== 'ocr-pdf';
+        $('ocrLayout').classList.toggle('hidden', !shown);
+        if (!shown || state.layoutBusy) return;
+        const found = await layoutModels.status().catch(() => null);
+        if (!found || state.layoutBusy || state.format !== format) return;
+        const tables = format === 'ocr-xlsx';
+        const missing = tables ? 'ocr_layout_needed' : 'ocr_layout_missing';
+        const kept = tables ? 'ocr_layout_tables' : $('useLLM').checked ? 'ocr_layout_corrected' : 'ocr_layout_ready';
+        const tip = !found.ready && ['ocr-md', 'ocr-html', 'ocr-docx'].includes(format) && state.engines?.qwen?.available;
+        $('ocrLayoutHint').textContent = [t(found.ready ? kept : missing), tip && t('ocr_tip_structure')].filter(Boolean).join(' ');
+        i18n.set($('ocrLayoutButton'), 'ocr_layout_download', { size: OmniSpeech.size(found.size) });
+        $('ocrLayoutButton').classList.toggle('hidden', found.ready);
+    }
+
+    async function downloadLayout() {
+        if (state.layoutBusy) return;
+        state.layoutBusy = true;
+        $('ocrLayoutButton').disabled = true;
+        try {
+            await layoutModels.ready(percent => { $('ocrLayoutHint').textContent = `${t('ocr_model_loading')} ${percent}%`; });
+        } catch (error) {
+            if (error.code !== 'err_cancelled') Toast.error(t(error.code || 'err_page_model_download', error.details));
+        }
+        state.layoutBusy = false;
+        $('ocrLayoutButton').disabled = false;
+        renderOcr();
+    }
+
     const isSpeech = format => format.startsWith('speech-');
 
     async function speechReady() {
@@ -351,12 +384,12 @@
         }
         const previous = $('ocrSelect').value || 'rapid';
         $('ocrSelect').replaceChildren(...['rapid', 'qwen'].map(id => {
-            const available = Boolean(state.engines[id]?.available);
+            const available = Boolean(state.engines[id]?.available) && !(id === 'qwen' && state.format === 'ocr-xlsx');
             const option = new Option(t(`ocr_engine_${id}`) + (available ? '' : ` (${t('ocr_unavailable')})`), id);
             option.disabled = !available;
             return option;
         }));
-        $('ocrSelect').value = state.engines[previous]?.available ? previous : 'rapid';
+        $('ocrSelect').value = state.engines[previous]?.available && state.format !== 'ocr-xlsx' ? previous : 'rapid';
         renderOcr();
     }
 
@@ -364,8 +397,8 @@
         const engine = $('ocrSelect').value;
         const correction = state.engines.correction || { available: false, reason: 'llm_offline' };
         const rapid = engine === 'rapid';
+        const correctable = rapid && state.format !== 'ocr-xlsx';
         const hints = engine ? [t(`ocr_engine_${engine}_desc`)] : [];
-        if (rapid && ['ocr-md', 'ocr-html', 'ocr-docx'].includes(state.format) && state.engines.qwen?.available) hints.push(t('ocr_tip_structure'));
         ['rapid', 'qwen'].forEach(id => {
             const info = state.engines[id];
             if (info && !info.available) hints.push(`${t(`ocr_engine_${id}`)}: ${t(`ocr_reason_${info.reason}`, { model: info.model || '' })}`);
@@ -374,14 +407,15 @@
         state.rapid ??= OcrRapidOptions.init(document.querySelector('#ocrOptions [data-ocr-rapid]'));
         state.rapid?.setVisible(rapid);
 
-        $('useLLM').closest('.check-row').classList.toggle('hidden', !rapid);
-        $('ocrCorrectHint').classList.toggle('hidden', !rapid);
+        $('useLLM').closest('.check-row').classList.toggle('hidden', !correctable);
+        $('ocrCorrectHint').classList.toggle('hidden', !correctable);
         $('useLLM').disabled = !correction.available;
         if (!correction.available) $('useLLM').checked = false;
         $('ocrCorrectHint').textContent = correction.available
             ? t('ocr_ai_correction_desc') : t(`ocr_reason_${correction.reason}`, { model: correction.model || '' });
 
         $('ocrThemeContainer').classList.toggle('hidden', state.format !== 'ocr-html');
+        renderLayout();
     }
 
     function ocrValues() {
@@ -419,6 +453,7 @@
         i18n.set($('conversionStatus'), 'conv_status_cancelling');
         OmniApi.cancel(state.jobId);
     });
+    $('ocrLayoutButton').addEventListener('click', downloadLayout);
     ['ocrSelect', 'useLLM'].forEach(id => $(id).addEventListener('change', renderOcr));
     document.addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'Enter') convert(); });
     document.addEventListener('languagechange', () => {

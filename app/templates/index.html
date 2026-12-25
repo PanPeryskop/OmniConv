@@ -122,6 +122,10 @@
                 {% with select_class='preset-dropdown', hint_class='preset-hint' %}{% include 'partials/ocr_rapid_options.html' %}{% endwith %}
                 <label class="check-row"><input type="checkbox" id="useLLM"><span data-i18n="ocr_ai_correction">Fix the text with AI</span></label>
                 <p class="preset-hint" id="ocrCorrectHint"></p>
+                <div class="hidden" id="ocrLayout">
+                    <p class="preset-hint" id="ocrLayoutHint" role="status"></p>
+                    <button type="button" class="btn btn-ghost hidden" id="ocrLayoutButton"></button>
+                </div>
 
                 <div id="ocrThemeContainer" class="ocr-theme hidden">
                     <select id="ocrThemeSelect" class="preset-dropdown" aria-label="Theme" data-i18n-aria="ocr_theme">
