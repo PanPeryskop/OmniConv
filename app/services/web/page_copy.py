@@ -11,7 +11,8 @@ from ..translation.html_file import declared
 
 MARKS = (b'\xef\xbb\xbf', b'\xff\xfe', b'\xfe\xff')
 MAX_PAGE = 60 * 1024 * 1024
-ACTIVE = ('script', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'base', 'link', 'audio', 'video', 'source', 'track', 'portal', 'template', 'noscript')
+ACTIVE = ('script', 'iframe', 'frame', 'frameset', 'object', 'applet', 'base', 'link', 'audio', 'video', 'portal', 'template', 'noscript')
+EMPTY = ('embed', 'source', 'track')
 WITHOUT_LOOK = ('style', 'svg', 'math', 'button', 'input', 'select', 'textarea')
 ADDRESSES = ('src', 'srcset', 'data', 'poster', 'background', 'action', 'formaction', 'ping', 'xlink:href', 'href', 'longdesc', 'cite', 'manifest')
 SAFE_LINK = re.compile(r'(?:https?://|mailto:|#)', re.I)
@@ -72,6 +73,8 @@ def quieted(soup):
     from bs4 import Stylesheet
     for tag in soup(ACTIVE):
         tag.decompose()
+    for tag in soup(EMPTY):
+        tag.unwrap()
     for tag in soup('meta'):
         tag.decompose()
     for style in soup('style'):

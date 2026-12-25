@@ -76,6 +76,15 @@ class WebPageTest(unittest.TestCase):
         self.assertIn('[linkiem](https://example.com/x), plikiem i skryptem.', marked)
         self.assertIn('| Łódź | 1,50 |', marked)
 
+    def test_an_empty_tag_takes_only_itself_away(self):
+        picture = 'data:image/png;base64,' + base64.b64encode(b'x').decode()
+        for tag in ('<embed src="a.swf">', '<source srcset="a.webp">', '<track src="a.vtt">'):
+            with self.subTest(tag=tag):
+                page = page_copy.load_text(f'<body><p>first</p><div>{tag}<img src="{picture}" alt="x"></div><p>last</p></body>')
+                self.assertIn('last', page.body)
+                self.assertIn(picture, page.whole)
+                self.assertNotIn(tag[1:6], page.whole)
+
     def test_word_and_book_have_the_picture(self):
         document = Document(self.change('docx')[0])
         self.assertEqual((len(document.inline_shapes), document.tables[0].cell(1, 0).text), (1, 'Łódź'))
