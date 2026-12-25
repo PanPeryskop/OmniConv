@@ -496,7 +496,7 @@ class PhotoTest(StepsCase):
                 path, rows = self.bent(size)
                 today = scan_photo.scan(path)[0]
                 unbender = unbend.PageUnbender.__new__(unbend.PageUnbender)
-                with mock.patch.object(unbender, 'flat', side_effect=lambda page: cv2.resize(rows, page.shape[1::-1]), create=True), mock.patch.object(unbender, 'reading', side_effect=readings, create=True):
+                with mock.patch.object(unbender, 'flat', side_effect=lambda page, rows=rows: cv2.resize(rows, page.shape[1::-1]), create=True), mock.patch.object(unbender, 'reading', side_effect=readings, create=True):
                     found = scan_photo.scan(path, 'color', unbender)[0]
                 self.assertEqual(numpy.array_equal(found, today), not better)
                 self.assertEqual(scan_photo.waviness(found) < scan_photo.waviness(today) / 2, better)
