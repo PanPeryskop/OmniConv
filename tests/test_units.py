@@ -108,6 +108,21 @@ class ResumeTest(UnitsCase):
         self.wait_for(lambda: not self.kept() and not os.listdir(step_jobs.folder))
         self.assertEqual(self.call('post', f'/api/jobs/{job_id}/resume', 404)['code'], 'err_job_gone')
 
+    def test_a_failed_job_can_go_on_as_soon_as_it_is_shown(self):
+        seen, stop = [], step_jobs.stop
+        self.work.breaks = {4: RuntimeError('broken')}
+
+        def watched(job_id, code=None):
+            seen.append(conversion_jobs[job_id]['status'])
+            stop(job_id, code)
+        with mock.patch.object(step_jobs, 'stop', watched):
+            job_id = self.begin()
+            self.finished(job_id, 'failed')
+        self.assertEqual(seen, ['processing'])
+        self.work.breaks = {}
+        self.call('post', f'/api/jobs/{job_id}/resume')
+        self.finished(job_id)
+
     def test_closing_the_program_keeps_the_day_job(self):
         job_id = self.stopped_at(3)
         stop_jobs(5)

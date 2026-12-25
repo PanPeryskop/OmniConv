@@ -335,19 +335,18 @@ class StepJobs:
                     registry.fail(job['job_id'], error_code='err_cancelled', cancelled=True)
                 else:
                     self.stop(job['job_id'])
-            elif self.can_go_on(job):
-                self.stop(job['job_id'], job.get('error_code'))
-            else:
+            elif job['status'] != 'failed' or not self.can_go_on(job):
                 self.forget(job['job_id'])
 
     def can_go_on(self, job):
-        return job['status'] == 'failed' and job.get('durable') and (job.get('resumed') or self.units(job['job_id']).any())
+        return job.get('durable') and (job.get('resumed') or self.units(job['job_id']).any())
 
-    @staticmethod
-    def finish(job, status, code, message=None, details=None):
+    def finish(self, job, status, code, message=None, details=None):
         from ..routes.websocket import emit_error
-        job.update(status=status, error=message or ('Cancelled' if status == 'cancelled' else code), error_code=code, error_details=details or {})
         registry.fail(job['job_id'], message, code, cancelled=status == 'cancelled')
+        if status == 'failed' and self.can_go_on(job):
+            self.stop(job['job_id'], code)
+        job.update(status=status, error=message or ('Cancelled' if status == 'cancelled' else code), error_code=code, error_details=details or {})
         emit_error(job['job_id'], job['error'])
         if job.get('on_fail') and status == 'failed':
             job['on_fail']()
