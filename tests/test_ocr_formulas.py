@@ -1,3 +1,4 @@
+import io
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -9,12 +10,14 @@ import numpy
 from docx import Document as WordDocument
 
 from app.services.formulas import FormulaError, mathml, omml, parse, reading
-from app.services.ocr import build, doubts, formula, latex
+from app.services.ocr import OCRService, build, doubts, formula, latex
 from app.services.ocr.equations import Equations
 from app.services.ocr.layout import Region
 from app.services.ocr.tables import Place
 from app.services.pages import Block, Cell, Document, DocumentStore, Page, Span, text
 from app.services.pages.write_docx import write_docx
+from tests.fakes import page_files
+from tests.test_ocr_review import OcrCase, Seer
 
 BAYES = r'P(x) = \frac{1}{4} \cdot \frac{2}{4} = 0{,}125'
 KNOWN = 'P(x)=⟨1¦4⟩·⟨2¦4⟩=0,125'
@@ -179,6 +182,35 @@ class PageTests(unittest.TestCase):
     def test_an_unsure_formula_is_a_question(self):
         document, _ = self.written()
         self.assertIn('digits', [doubt.reason for doubt in doubts.find_doubts(document.pages[0])])
+
+
+class JobTests(OcrCase):
+    def formula(self, answer, target='docx', loaded=True):
+        built = OCRService._built_page
+
+        def with_formula(index, frame, items, store, *others, **more):
+            page, name = built(index, frame, items, store, *others, **more), store.add_picture('p1-f0.png', cv2.imencode('.png', drawn())[1].tobytes())
+            page.blocks.append(Block('f', 'formula', box=(60, 700, 300, 740), picture=name, spans=[Span('P = 3/8 + 1', outline='P=⟨3¦8⟩+1', box=(60, 700, 300, 740), score=0.6)]))
+            return page
+
+        with mock.patch.object(OCRService, '_built_page', side_effect=with_formula):
+            job_id, state = self.convert('umowa.png', page_files.picture_of(page_files.contract()), target, seer=Seer(answer, loaded))
+        return state, self.result(job_id)
+
+    def test_the_model_writes_a_formula_that_can_be_edited(self):
+        state, data = self.formula(r'P = \frac{3}{8} + 1')
+        self.assertEqual(state['reviews'], [])
+        self.assertEqual(len(WordDocument(io.BytesIO(data)).element.body.findall(f'.//{MATH}f')), 1)
+
+    def test_a_wrong_answer_leaves_the_picture(self):
+        state, data = self.formula(r'P = \frac{3}{9} + 1')
+        word = WordDocument(io.BytesIO(data))
+        self.assertEqual((state['reviews'], len(word.element.body.findall(f'.//{MATH}f')), len(word.inline_shapes)), ([], 0, 1))
+
+    def test_plain_text_asks_about_an_unsure_formula(self):
+        state, data = self.formula('', 'txt', loaded=False)
+        self.assertEqual(len(state['reviews']), 1)
+        self.assertIn('P = 3/8 + 1', data.decode('utf-8'))
 
 
 class StrangerTests(unittest.TestCase):
