@@ -59,6 +59,7 @@ async function run(browser, url, name, options, first) {
     await shot('home');
     await page.click('#libraryAll');
     await page.waitForSelector('#chatForm:not(.hidden)');
+    await page.waitForLoadState('networkidle');
     if (await page.locator('#chatClear').isVisible()) await page.click('#chatClear');
     check(await page.locator('#libraryTabs button:visible').count() === 2 && await page.isHidden('#chatDrop') && await page.isHidden('#chatSources') && await page.isVisible('#chatAllHint'), `${name}: only the question is on the screen`);
     check((await page.getAttribute('#chatQuestion', 'placeholder')).includes('wszystkie'), `${name}: the field says what it searches`);
