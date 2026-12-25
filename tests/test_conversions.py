@@ -1,3 +1,4 @@
+import json
 import io
 import os
 import re
@@ -113,7 +114,13 @@ def make_open(path, _extension=None):
     Path(path).write_bytes(rb'{\rtf1\ansi\ansicpg1250 Za\'bf\'f3\'b3\'e6\par}')
 
 
+def make_notebook(path, _extension=None):
+    cells = [{'cell_type': 'markdown', 'source': '# Zażółć'}, {'cell_type': 'code', 'source': 'print(1)', 'outputs': [{'output_type': 'stream', 'text': '1'}]}]
+    Path(path).write_text(json.dumps({'nbformat': 4, 'metadata': {}, 'cells': cells}), encoding='utf-8')
+
+
 MAKERS = {
+    'notebook': make_notebook,
     'text': make_text,
     'open': make_open,
     'page': make_page,
@@ -195,7 +202,7 @@ class OfferedConversionsTest(ConversionCase):
             self.run_pairs(pairs)
 
     def test_every_offered_output_works(self):
-        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md'), ('word', 'docx'), ('slides', 'pptx'), ('ebook', 'epub'), ('sheet', 'xlsx'), ('page', 'html'), ('text', 'txt'), ('open', 'rtf')):
+        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md'), ('word', 'docx'), ('slides', 'pptx'), ('ebook', 'epub'), ('sheet', 'xlsx'), ('page', 'html'), ('text', 'txt'), ('open', 'rtf'), ('notebook', 'ipynb')):
             uploaded = self.upload(self.prepare(group, [source])[0][1])
             targets = [target for target in uploaded['output_formats'] if not formats.split_target(target)[0] and target != formats.TRANSLATE]
             self.assertEqual(set(targets) | set(formats.OUTPUTS[group]), set(formats.OUTPUTS[group]))

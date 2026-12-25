@@ -1205,6 +1205,14 @@ const translations = {
         "err_page_timeout": "The browser did not finish the page in time. Try another format, for example Word.",
         "batch_group_text": "Text files",
         "batch_group_open": "LibreOffice and RTF",
-        "err_text_binary": "This file is not text, even though its name says so."
+        "err_text_binary": "This file is not text, even though its name says so.",
+        "batch_group_notebook": "Notebooks",
+        "fmt_py": "Python",
+        "fmt_py_desc": "Only the code, ready to run",
+        "fmt_html_notebook_desc": "One page with results and charts",
+        "note_widgets": "Interactive charts left out: {count}. They work only inside the notebook.",
+        "note_formulas_text": "Formulas are written as text, for example \\frac{a}{b}.",
+        "err_notebook_damaged": "This notebook is damaged and cannot be read.",
+        "err_notebook_language": "This notebook is written in {language}, so there is no Python code in it. Choose HTML or PDF."
     }
 };

@@ -1258,5 +1258,13 @@ translations.pl = Object.assign({
         "err_page_timeout": "Przeglądarka nie zdążyła przygotować strony. Wybierz inny format, na przykład Word.",
         "batch_group_text": "Pliki tekstowe",
         "batch_group_open": "LibreOffice i RTF",
-        "err_text_binary": "Ten plik nie jest tekstem, choć tak mówi jego nazwa."
+        "err_text_binary": "Ten plik nie jest tekstem, choć tak mówi jego nazwa.",
+        "batch_group_notebook": "Notatniki Jupyter",
+        "fmt_py": "Python",
+        "fmt_py_desc": "Sam kod, gotowy do uruchomienia",
+        "fmt_html_notebook_desc": "Jedna strona z wynikami i wykresami",
+        "note_widgets": "Pominięte interaktywne wykresy: {count}. Działają tylko w notatniku.",
+        "note_formulas_text": "Wzory są zapisane tekstem, na przykład \\frac{a}{b}.",
+        "err_notebook_damaged": "Ten notatnik jest uszkodzony i nie da się go odczytać.",
+        "err_notebook_language": "Ten notatnik jest napisany w {language}, więc nie ma w nim kodu Python. Wybierz HTML albo PDF."
 }, translations.pl);

@@ -1204,5 +1204,13 @@ translations.de = Object.assign({
         "err_page_timeout": "Der Browser wurde mit der Seite nicht rechtzeitig fertig. Versuche ein anderes Format, zum Beispiel Word.",
         "batch_group_text": "Textdateien",
         "batch_group_open": "LibreOffice und RTF",
-        "err_text_binary": "Diese Datei ist kein Text, auch wenn ihr Name das sagt."
+        "err_text_binary": "Diese Datei ist kein Text, auch wenn ihr Name das sagt.",
+        "batch_group_notebook": "Notebooks",
+        "fmt_py": "Python",
+        "fmt_py_desc": "Nur der Code, bereit zum Starten",
+        "fmt_html_notebook_desc": "Eine Seite mit Ergebnissen und Diagrammen",
+        "note_widgets": "Ausgelassene interaktive Diagramme: {count}. Sie funktionieren nur im Notebook.",
+        "note_formulas_text": "Formeln stehen als Text da, zum Beispiel \\frac{a}{b}.",
+        "err_notebook_damaged": "Dieses Notebook ist beschädigt und kann nicht gelesen werden.",
+        "err_notebook_language": "Dieses Notebook ist in {language} geschrieben und enthält keinen Python-Code. Wähle HTML oder PDF."
 }, translations.de);

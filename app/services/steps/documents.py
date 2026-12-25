@@ -19,7 +19,7 @@ REPAIR_WORKER = WORKER.with_name('repair.py')
 IMAGES = tuple(INPUTS['image'])
 MEDIA = tuple(INPUTS['audio'] + INPUTS['video'])
 READABLE = ('pdf', 'docx', 'doc', 'pptx', 'ppt', 'epub', 'txt', 'md', 'markdown')
-FORMATS = tuple(dict.fromkeys(name for group in ('pdf', 'word', 'slides', 'ebook', 'markdown', 'sheet', 'page', 'text', 'open', 'image', 'audio', 'video') for name in OUTPUTS[group] if not split_target(name)[0]))
+FORMATS = tuple(dict.fromkeys(name for group in ('pdf', 'word', 'slides', 'ebook', 'markdown', 'sheet', 'page', 'text', 'open', 'notebook', 'image', 'audio', 'video') for name in OUTPUTS[group] if not split_target(name)[0]))
 CONVERTIBLE = tuple(dict.fromkeys(name for names in INPUTS.values() for name in names))
 LEVELS = {'balanced': 0.5, 'strong': 0.25}
 

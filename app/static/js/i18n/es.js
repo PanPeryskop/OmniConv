@@ -1204,5 +1204,13 @@ translations.es = Object.assign({
         "err_page_timeout": "El navegador no terminó la página a tiempo. Prueba otro formato, por ejemplo Word.",
         "batch_group_text": "Archivos de texto",
         "batch_group_open": "LibreOffice y RTF",
-        "err_text_binary": "Este archivo no es texto, aunque su nombre lo diga."
+        "err_text_binary": "Este archivo no es texto, aunque su nombre lo diga.",
+        "batch_group_notebook": "Cuadernos",
+        "fmt_py": "Python",
+        "fmt_py_desc": "Solo el código, listo para ejecutar",
+        "fmt_html_notebook_desc": "Una página con resultados y gráficos",
+        "note_widgets": "Gráficos interactivos omitidos: {count}. Solo funcionan en el cuaderno.",
+        "note_formulas_text": "Las fórmulas están escritas como texto, por ejemplo \\frac{a}{b}.",
+        "err_notebook_damaged": "Este cuaderno está dañado y no se puede leer.",
+        "err_notebook_language": "Este cuaderno está escrito en {language}, así que no tiene código Python. Elige HTML o PDF."
 }, translations.es);

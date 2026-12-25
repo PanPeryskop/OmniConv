@@ -8,7 +8,7 @@ const OmniBatch = (() => {
     const MEGABYTE = 1048576;
     const compressing = $('batchArea').dataset.mode === 'compress';
     const COMPRESSIBLE = ['pdf', 'image', 'audio', 'video'];
-    const GROUP_ORDER = ['pdf', 'word', 'slides', 'ebook', 'markdown', 'open', 'text', 'sheet', 'page', 'captions', 'image', 'audio', 'video', 'other'];
+    const GROUP_ORDER = ['pdf', 'word', 'slides', 'ebook', 'markdown', 'open', 'text', 'notebook', 'sheet', 'page', 'captions', 'image', 'audio', 'video', 'other'];
     const STATUS_ICONS = {
         processing: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>',
         done: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',

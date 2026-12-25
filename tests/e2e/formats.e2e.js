@@ -48,6 +48,10 @@ async function main() {
         const read = await convert(old, 'html');
         check(read.data.toString('utf8').includes('Zażółć gęślą'), 'old Polish letters are recognised');
 
+        const notebook = JSON.stringify({ nbformat: 4, metadata: {}, cells: [{ cell_type: 'markdown', source: '# Zeszyt' }, { cell_type: 'code', source: '%time\nprint(1)', outputs: [] }] });
+        const code = await convert(text('zeszyt.ipynb', notebook, 'application/json'), 'py', () => look('ipynb-options'));
+        check(code.name === 'zeszyt.py' && /# %time\r?\nprint\(1\)/.test(code.data.toString('utf8')), 'a notebook becomes a Python file');
+
         await page.goto(app.url);
         await page.setInputFiles('#fileInput', [text('a.csv', TABLE), text('b.tsv', TABLE.replaceAll(';', '\t'))]);
         await page.waitForFunction(() => document.querySelectorAll('.file-item').length === 2);

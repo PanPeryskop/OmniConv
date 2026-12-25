@@ -15,6 +15,7 @@ from lxml import etree
 from . import markdown_doc, office, office_text, pdf_health, story_pdf
 from .converter import BaseConverter
 from .formats import DOCUMENT_GROUPS, INPUTS, OUTPUTS, group_of, split_target
+from .notebooks import reader as notebook_reader, writing as notebook_writing
 from .office_links import UnsafeDocument
 from .open_docs import odf, plain_text, rtf_reader, rtf_tokens
 from .sheets.convert import convert_sheet
@@ -44,7 +45,7 @@ class DocumentConverter(BaseConverter):
         output_format = output_format.lower()
         group = group_of(input_path)
         handlers = self._markdown_handlers() if group == 'markdown' else {
-            name: functools.partial({'sheet': self._from_sheet, 'page': self._from_page, 'text': self._from_text, 'open': self._from_open}.get(group, self._from_office), name) for name in OUTPUTS[group]
+            name: functools.partial({'sheet': self._from_sheet, 'page': self._from_page, 'text': self._from_text, 'open': self._from_open, 'notebook': self._from_notebook}.get(group, self._from_office), name) for name in OUTPUTS[group]
         } if group != 'pdf' else {
             'docx': self._pdf_to_docx,
             'txt': self._pdf_to_text,
@@ -97,12 +98,15 @@ class DocumentConverter(BaseConverter):
         page = page_copy.load(input_path)
         self.note('note_page_files', page.outside)
         self.report_progress(30)
+        return self._print_or_write(output_format, page, page.whole, page.title or self._title(output_path, options), output_path, options)
+
+    def _print_or_write(self, output_format, page, whole, title, output_path, options):
         if output_format == 'pdf':
-            printed = browser.print_page(page.whole, output_path, lambda: self.is_cancelled)
+            printed = browser.print_page(whole, output_path, lambda: self.is_cancelled)
             if printed or printed is None:
                 return output_path if printed else None
             self.note('note_page_layout')
-        return self._from_body(output_format, page.body, page.title or self._title(output_path, options), output_path, options)
+        return self._from_body(output_format, page.body, title, output_path, options)
 
     def _from_text(self, output_format, input_path, output_path, options):
         text, sure = plain_text.read_text(input_path)
@@ -149,6 +153,34 @@ class DocumentConverter(BaseConverter):
             self.note('note_simple_layout')
         return self._from_body(output_format, body, self._title(output_path, options), output_path, options)
 
+    def _from_notebook(self, output_format, input_path, output_path, options):
+        notebook = notebook_reader.read_notebook(input_path)
+        if not any(cell.source.strip() or cell.outputs for cell in notebook.cells):
+            raise ConversionError('The notebook is empty', code='err_document_empty')
+        if output_format == 'py':
+            return self._write(output_path, notebook_writing.as_python(notebook))
+        self.note('note_widgets', sum(notebook_writing.lost(output) for cell in notebook.cells for output in cell.outputs))
+        if output_format == 'md':
+            return self._write(output_path, notebook_writing.as_markdown(notebook))
+        title = notebook.title or self._title(output_path, options)
+        page = page_copy.load_text(notebook_writing.page(notebook, title))
+        self.note('note_page_files', page.outside)
+        self.report_progress(30)
+        whole = page.whole
+        formulas = notebook_writing.has_formulas(notebook)
+        if output_format == 'docx':
+            self.note('note_formulas_text', int(formulas))
+        elif formulas or notebook_writing.has_wide_table(notebook):
+            ready = browser.prepared(notebook_writing.with_marks(whole), formulas, lambda: self.is_cancelled)
+            if ready is None:
+                return None
+            self.note('note_formulas_text', int(formulas and not ready))
+            whole = page_copy.load_text(ready).whole if ready else whole
+            self.report_progress(60)
+        if output_format == 'html':
+            return self._write(output_path, whole)
+        return self._print_or_write(output_format, page, whole, title, output_path, options)
+
     def _from_office(self, output_format, input_path, output_path, options):
         extension = office.extension(input_path)
         if output_format == 'pdf' and extension == 'epub':
@@ -181,6 +213,7 @@ class DocumentConverter(BaseConverter):
         if output_format == 'md':
             self.note('note_images', body.count('<img'))
         text = office_text.as_markdown(office_text.guarded(body), images)
+        text = markdown_doc.FORMULA.sub(lambda found: found[0].replace('\\_', '_').replace('\\*', '*'), text)
         if output_format == 'md':
             return self._write(output_path, text)
         with tempfile.TemporaryDirectory(prefix='omniconv_text_') as folder:

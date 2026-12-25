@@ -118,7 +118,11 @@ def plain_body(soup):
 
 
 def load(path):
-    soup = parsed(read_page(path))
+    return load_text(read_page(path))
+
+
+def load_text(text):
+    soup = parsed(text)
     scripted, outside = bool(soup('script')), outside_files(soup)
     title = ' '.join(soup.title.get_text().split()) if soup.title else ''
     soup = quieted(soup)
