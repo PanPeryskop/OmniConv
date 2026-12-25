@@ -214,8 +214,8 @@ class PdfTools:
         return doc
 
     @staticmethod
-    def save(doc: pymupdf.Document, out_path: str, **kwargs):
-        doc.save(out_path, garbage=3, deflate=True, use_objstms=1, **kwargs)
+    def save(doc: pymupdf.Document, out_path: str, thorough: bool = False, **kwargs):
+        doc.save(out_path, garbage=3 if thorough else 2, deflate=True, use_objstms=1, **kwargs)
 
     @staticmethod
     def info(path: str) -> Dict[str, Any]:
@@ -397,7 +397,7 @@ class PdfTools:
                         while filename in used:
                             filename = filename.replace('.pdf', '_.pdf')
                         used.add(filename)
-                        zf.writestr(filename, part.tobytes(garbage=3, deflate=True))
+                        zf.writestr(filename, part.tobytes(garbage=2, deflate=True, use_objstms=1))
                     self.report_progress(5 + n / len(groups) * 90)
                 for filename, data in extras.contents():
                     zf.writestr(f'attachments/{filename}', data)
@@ -473,10 +473,9 @@ class PdfTools:
             permissions |= pymupdf.PDF_PERM_MODIFY | pymupdf.PDF_PERM_ANNOTATE | pymupdf.PDF_PERM_FORM | pymupdf.PDF_PERM_ASSEMBLE
         with self._source(paths[0]) as doc:
             out_path = out_base + '.pdf'
-            doc.save(out_path, garbage=3, deflate=True,
-                     encryption=pymupdf.PDF_ENCRYPT_AES_256,
-                     owner_pw=secrets.token_urlsafe(24) if require_open else password, user_pw=password if require_open else '',
-                     permissions=permissions)
+            self.save(doc, out_path, encryption=pymupdf.PDF_ENCRYPT_AES_256,
+                      owner_pw=secrets.token_urlsafe(24) if require_open else password, user_pw=password if require_open else '',
+                      permissions=permissions)
         return out_path
 
     def tool_unlock(self, paths, out_base, options):
@@ -487,7 +486,7 @@ class PdfTools:
             self._require_pages(doc)
             self._note_damage(doc)
             out_path = out_base + '.pdf'
-            doc.save(out_path, garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_NONE)
+            self.save(doc, out_path, encryption=pymupdf.PDF_ENCRYPT_NONE)
         return out_path
 
     @staticmethod
@@ -635,7 +634,7 @@ class PdfTools:
                 except Exception:
                     logger.debug('Font subsetting failed', exc_info=True)
             self.report_progress(85)
-            self.save(doc, out_path)
+            self.save(doc, out_path, thorough=True)
             self.report_progress(90 if certificate else 95)
         if certificate and not info['signature']:
             os.remove(out_path)
@@ -667,7 +666,7 @@ class PdfTools:
                 doc.set_metadata(meta)
                 doc.del_xml_metadata()
             out_path = out_base + '.pdf'
-            self.save(doc, out_path)
+            self.save(doc, out_path, thorough=True)
         return out_path
 
     def tool_extract_images(self, paths, out_base, options):

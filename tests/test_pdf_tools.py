@@ -306,6 +306,49 @@ class PdfToolsTest(unittest.TestCase):
                 if ghostscript:
                     self.assertGreater(sizes[0], sizes[1] * 1.2)
 
+    def everything_in(self, path):
+        with pymupdf.open(path) as doc:
+            streams = [doc.xref_stream(xref) for xref in range(1, doc.xref_length()) if doc.xref_is_stream(xref)]
+            objects = [doc.xref_object(xref).encode() for xref in range(1, doc.xref_length())]
+        with open(path, 'rb') as handle:
+            return b'\n'.join([handle.read(), *streams, *objects])
+
+    def test_removed_content_is_not_left_in_the_file(self):
+        source = self.path('private.pdf')
+        with pymupdf.open() as doc:
+            for text in ('Page one', 'Kowalczyk'):
+                doc.new_page().insert_text((72, 100), text)
+            doc.set_toc([[1, 'Start', 1], [1, 'Kowalczyk', 2]])
+            doc.set_metadata({'author': 'Kowalczyk'})
+            doc.save(source, deflate=False)
+        hidden = (b'Kowalczyk', b'Kowalczyk'.hex().encode(), b'Kowalczyk'.hex().upper().encode())
+        self.assertTrue(any(word in self.everything_in(source) for word in hidden))
+        with pymupdf.open(source) as doc:
+            doc.set_metadata({})
+            doc.save(self.path('nameless.pdf'), deflate=False)
+        nameless = self.path('nameless.pdf')
+        redact = {'type': 'redact', 'page': 1, 'rect': [60, 80, 300, 110]}
+        for tool, path, options in (
+            ('edit', source, {'ops': [redact]}), ('edit', nameless, {'ops': [{'type': 'page', 'action': 'delete', 'page': 1}]}),
+            ('organize', nameless, {'pages': [{'src': 0, 'index': 0}]}), ('split', nameless, {'mode': 'extract', 'ranges': '1'}),
+        ):
+            with self.subTest(tool=tool, path=os.path.basename(path)):
+                left = self.everything_in(self.run_tool(tool, [path], **options))
+                self.assertFalse([word for word in hidden if word in left])
+
+    def test_tools_that_remove_data_clean_the_file_fully(self):
+        source = make_pdf(self.path('a.pdf'), title='Old')
+        save, seen = pymupdf.Document.save, []
+        with mock.patch.object(pymupdf.Document, 'save', lambda doc, *args, **options: (seen.append(options['garbage']), save(doc, *args, **options))[1]):
+            for tool, options in (
+                ('edit', {'ops': [{'type': 'redact', 'page': 0, 'rect': [60, 60, 200, 80]}]}), ('edit', {'ops': [{'type': 'sanitize', 'options': {'metadata': True}}]}),
+                ('metadata', {'strip': True}), ('metadata', {'title': 'New'}), ('compress', {'mode': 'lossless', 'strip_metadata': True}),
+            ):
+                with self.subTest(tool=tool, options=options):
+                    seen.clear()
+                    self.run_tool(tool, [source], **options)
+                    self.assertTrue(seen and min(seen) >= 3)
+
     def test_changed_metadata_removes_old_xmp(self):
         source = make_pdf(self.path('a.pdf'), title='Old', xmp=True)
         with pymupdf.open(self.run_tool('metadata', [source], author='New author')) as doc:
