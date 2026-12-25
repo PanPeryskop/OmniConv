@@ -259,6 +259,37 @@ class SoundTest(StepsCase):
             cues, missed = subtitles.SubtitleTranslator().translate(HEARD['cues'], 'en')
         self.assertEqual((missed, cues[0]['text']), (2, 'Czym jest entropia?'))
 
+    def burned_area(self, size, turned=False):
+        path, made = self.folder / 'plain.mp4', self.folder / 'burned.mp4'
+        ffmpeg.run(['-f', 'lavfi', '-i', f'color=c=0x204060:s={size}:r=5:d=1', '-pix_fmt', 'yuv420p', str(path)])
+        if turned:
+            path, flat = self.folder / 'turned.mp4', path
+            ffmpeg.run(['-display_rotation', '90', '-i', str(flat), '-c', 'copy', str(path)])
+        words = 'Konstantynopolitańczykowianeczka przyszła wczoraj na uczelnię i powiedziała coś ważnego'
+        srt = subtitles.write_srt([{'start': 0, 'end': 1, 'text': words}], str(self.folder / 'burned.srt'))
+        subtitles.burn(str(path), srt, str(made), ['-c:v', 'libx264'], 1, lambda _share: None, lambda: False)
+        film = cv2.VideoCapture(str(made))
+        frame = film.read()[1]
+        film.release()
+        rows, columns = numpy.nonzero(frame.min(axis=2) > 200)
+        height, width = frame.shape[:2]
+        return width > height, columns.min() / width, columns.max() / width, (rows.max() - rows.min()) / height
+
+    def test_burned_subtitles_fit_a_vertical_film(self):
+        for size, turned in (('720x1280', False), ('1280x720', True), ('720x900', False)):
+            with self.subTest(size=size, turned=turned):
+                wide, left, right, share = self.burned_area(size, turned)
+                self.assertFalse(wide)
+                self.assertGreater(left, 0.02)
+                self.assertLess(right, 0.98)
+                self.assertLess(share, 0.19)
+
+    def test_burned_subtitles_keep_their_size_in_a_wide_film(self):
+        path = self.folder / 'wide.mp4'
+        ffmpeg.run(['-f', 'lavfi', '-i', 'color=c=0x204060:s=1280x720:r=5:d=1', '-pix_fmt', 'yuv420p', str(path)])
+        self.assertIn('FontSize=16.00,', subtitles.style(str(path)))
+        self.assertIn('FontSize=16.00,', subtitles.style(str(self.folder / 'missing.mp4')))
+
     def test_burned_subtitles_change_the_picture(self):
         context = self.context()
         context.folder = str(self.folder / "O'Neil, [a]; b")
