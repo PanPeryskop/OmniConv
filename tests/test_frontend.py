@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / 'app' / 'static'
 TEMPLATES = ROOT / 'app' / 'templates'
 LANGUAGES = ('en', 'pl', 'de', 'es')
+USED_ONLY_WHERE_LOADED = {('jobs.js', 'OmniSteps'), ('tools.js', 'OmniLecture')}
 SERVER_ONLY_CODES = {'err_access_code', 'err_access_host', 'err_access_origin', 'err_access_lan_off'}
 PLURAL = re.compile(r'_(one|few|many|other)$')
 PAGES = ('/', '/compress', '/youtube', '/sharepoint', '/pdf', '/chat', '/anki', '/recordings', '/recipes', '/scan', '/listen', '/compare', '/table', '/review/x', '/share', '/jobs', '/dashboard', '/settings', '/about', '/api/docs')
@@ -136,6 +137,17 @@ class PageTest(unittest.TestCase):
         app = create_app()
         app.config['TESTING'] = True
         cls.client = app.test_client()
+
+    def test_pages_load_every_module_they_use(self):
+        scripts = {path.name: read(path) for path in own_scripts()}
+        homes = {name: file for file, text in scripts.items() for name in re.findall(r'^const (Omni\w+)|^window\.(Omni\w+) =', text, re.M) for name in name if name}
+        for address in PAGES:
+            page = self.client.get(address).get_data(as_text=True)
+            loaded = {name for name in re.findall(r'js/([\w-]+\.js)', page) if name in scripts}
+            for file in loaded:
+                used = {name for name in re.findall(r'(?<![\w.?])(Omni\w+)\.', scripts[file]) if name in homes}
+                missing = {name for name in used if homes[name] not in loaded and (file, name) not in USED_ONLY_WHERE_LOADED}
+                self.assertEqual(missing, set(), f'{address}: {file}')
 
     def test_pages_render_without_outside_resources(self):
         for page in PAGES:
