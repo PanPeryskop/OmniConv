@@ -29,13 +29,16 @@ def put(writer, x, y, text):
     writer.append((x, y), text, font=FONT, fontsize=SIZE)
 
 
-def justified(writer, x, y, width, text):
+def justified(writer, x, y, width, text, column=None):
     lines = [[]]
     for word in text.split():
         if lines[-1] and length(' '.join([*lines[-1], word])) > width:
             lines.append([])
         lines[-1].append(word)
+    top = y
     for number, words in enumerate(lines):
+        if column and number == column[0]:
+            x, y = x + column[1], top
         last = number == len(lines) - 1
         gap = length(' ') if last or len(words) < 2 else (width - sum(map(length, words))) / (len(words) - 1)
         at = x
@@ -85,6 +88,14 @@ class ParagraphTest(unittest.TestCase):
             justified(writer, 50, 60, 230, FIRST)
             justified(writer, 294, 60, 230, SECOND)
         self.assertEqual(self.texts(draw), [FIRST, SECOND])
+
+    def test_paragraph_broken_between_columns_keeps_its_last_line(self):
+        for rows in range(3, 8):
+            def draw(_page, writer, rows=rows):
+                justified(writer, 50, 60, 180, FIRST, column=(rows, 200))
+            with self.subTest(rows=rows):
+                found = self.texts(draw)
+                self.assertEqual((len(found), ' '.join(found)), (2, FIRST))
 
     def test_justified_table_cells_are_not_mixed(self):
         def draw(page, writer):
