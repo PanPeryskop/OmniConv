@@ -1,0 +1,132 @@
+import io
+import zipfile
+
+from docx import Document
+from docx.enum.text import WD_COLOR_INDEX
+from docx.oxml import parse_xml
+from docx.shared import RGBColor
+from PIL import Image
+
+W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+NAMES = (
+    f'{W} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" '
+    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" '
+    'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+    'xmlns:v="urn:schemas-microsoft-com:vml"'
+)
+FOOTNOTES = (
+    f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:footnotes {NAMES}><w:footnote w:type="separator" w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>'
+    '<w:footnote w:type="continuationSeparator" w:id="1"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote><w:footnote w:id="2"><w:p><w:r><w:rPr>'
+    '<w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> Regulamin z </w:t></w:r><w:r><w:rPr><w:b/></w:rPr>'
+    '<w:t>2024 r.</w:t></w:r></w:p></w:footnote></w:footnotes>'
+)
+BOX = (
+    '<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="2160000" cy="500000"/>'
+    '<wp:docPr id="77" name="Pole 1"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/>'
+    '<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2160000" cy="500000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent>'
+    '<w:p><w:r><w:t>Ważna uwaga w ramce</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice>'
+    '<mc:Fallback><w:pict><v:shape style="width:170pt;height:40pt"><v:textbox><w:txbxContent><w:p><w:r><w:t>Ważna uwaga w ramce</w:t></w:r></w:p></w:txbxContent></v:textbox>'
+    '</v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>'
+)
+
+
+def raw(text):
+    at = min(place for place in (text.find('>'), text.find('/>')) if place >= 0)
+    return parse_xml(f'{text[:at]} {NAMES}{text[at:]}')
+
+
+def add(paragraph, *items):
+    for item in items:
+        paragraph._p.append(raw(item))
+    return paragraph
+
+
+def run(text, look=''):
+    return f'<w:r>{f"<w:rPr>{look}</w:rPr>" if look else ""}<w:t xml:space="preserve">{text}</w:t></w:r>'
+
+
+def mark(kind):
+    return f'<w:r><w:fldChar w:fldCharType="{kind}"/></w:r>'
+
+
+def command(text):
+    return f'<w:r><w:instrText xml:space="preserve"> {text} </w:instrText></w:r>'
+
+
+def field(text, result):
+    return [mark('begin'), command(text), mark('separate'), result, mark('end')]
+
+
+def picture():
+    data = io.BytesIO()
+    Image.new('RGB', (200, 60), 'navy').save(data, 'PNG')
+    data.seek(0)
+    return data
+
+
+def word_file(path, changes=True):
+    doc = Document()
+    section = doc.sections[0]
+    head = section.header.paragraphs[0]
+    head.add_run('Umowa najmu — ')
+    head.add_run('wersja robocza').italic = True
+    add(add(section.footer.paragraphs[0], run('Strona ')), '<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>', run(' z dokumentu'))
+    entry = lambda place, title, page: (
+        f'<w:hyperlink w:anchor="{place}"><w:r><w:t>{title}</w:t></w:r><w:r><w:tab/></w:r>{mark("begin")}{command(f"PAGEREF {place}")}{mark("separate")}'
+        f'<w:r><w:t>{page}</w:t></w:r>{mark("end")}</w:hyperlink>')
+    add(doc.add_paragraph(), mark('begin'), command('TOC \\o "1-3" \\h'), mark('separate'), entry('_Toc1', 'Postanowienia ogólne', 1))
+    add(doc.add_paragraph(), entry('_Toc2', 'Opłaty', 1), mark('end'))
+    title = doc.add_heading('Postanowienia ogólne', 1)
+    title._p.insert(1, raw('<w:bookmarkStart w:id="7" w:name="_Toc1"/>'))
+    add(title, '<w:bookmarkEnd w:id="7"/>')
+    lease = doc.add_paragraph('Najemca zapłaci ')
+    lease.add_run('1 250,50 zł').bold = True
+    lease.add_run(' do dnia ')
+    date = lease.add_run('10 stycznia')
+    date.italic, date.font.color.rgb = True, RGBColor(200, 0, 0)
+    lease.add_run(' na kon')
+    lease.add_run('to wynajmującego')
+    lease.add_run(', zgodnie z ')
+    link = doc.part.relate_to('https://example.com/regulamin?a=1&b=2', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink', is_external=True)
+    blue = '<w:color w:val="0000FF"/><w:u w:val="single"/>'
+    add(lease, f'<w:hyperlink r:id="{link}">{run("regulaminem ", blue)}{run("budynku", f"<w:b/>{blue}")}</w:hyperlink>',
+        '<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="2"/></w:r>')
+    lease.add_run('. Powierzchnia: 45 m')
+    lease.add_run('2').font.superscript = True
+    lease.add_run('.')
+    second = doc.add_heading('Opłaty', 1)
+    second._p.insert(1, raw('<w:bookmarkStart w:id="8" w:name="_Toc2"/>'))
+    add(second, '<w:bookmarkEnd w:id="8"/>')
+    add(doc.add_paragraph('Wzór na odsetki: '), '<m:oMath><m:r><m:t>o=k·r·t</m:t></m:r></m:oMath>', run(' gdzie k to kwota.'))
+    fee = doc.add_paragraph('Opłata ')
+    if changes:
+        add(fee, '<w:del w:id="21" w:author="A" w:date="2026-01-01T00:00:00Z"><w:r><w:delText xml:space="preserve">stara </w:delText></w:r></w:del>',
+            '<w:ins w:id="22" w:author="A" w:date="2026-01-01T00:00:00Z"><w:r><w:t xml:space="preserve">nowa </w:t></w:r></w:ins>')
+    fee.add_run('obowiązuje od lutego.')
+    for text in ('Pierwszy obowiązek najemcy', 'Drugi obowiązek najemcy'):
+        doc.add_paragraph(text, style='List Number')
+    table = doc.add_table(rows=2, cols=2, style='Table Grid')
+    table.cell(0, 0).paragraphs[0].add_run('Pozycja').bold = True
+    table.cell(0, 1).paragraphs[0].add_run('Kwota').bold = True
+    rent = table.cell(1, 0).paragraphs[0]
+    rent.add_run('Czynsz ')
+    rent.add_run('podstawowy').font.highlight_color = WD_COLOR_INDEX.YELLOW
+    table.cell(1, 1).text = '1 250,50'
+    caption = add(doc.add_paragraph(), '<w:bookmarkStart w:id="9" w:name="_Ref55"/>', run('Rysunek '), *field('SEQ Rysunek', run('1')), '<w:bookmarkEnd w:id="9"/>', run(' plan mieszkania '))
+    caption.add_run().add_picture(picture())
+    add(doc.add_paragraph('Plan pokazuje '), *field('REF _Ref55 \\h', run('Rysunek 1')), run(', a szczegóły '), *field('HYPERLINK "https://example.com/plan"', run('są tutaj', blue)), run('.'))
+    add(doc.add_paragraph('Podpis: '), '<w:sdt><w:sdtPr><w:alias w:val="Imię"/></w:sdtPr><w:sdtContent><w:r><w:t>wpisz imię</w:t></w:r></w:sdtContent></w:sdt>', run(' na końcu'))
+    add(doc.add_paragraph(), BOX)
+    doc.add_comment(lease.runs[1], text='Proszę sprawdzić kwotę', author='A')
+    draft = io.BytesIO()
+    doc.save(draft)
+    with zipfile.ZipFile(draft) as source, zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as made:
+        for name in source.namelist():
+            data = source.read(name)
+            if name == '[Content_Types].xml':
+                data = data.replace(b'</Types>', b'<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/></Types>')
+            if name == 'word/_rels/document.xml.rels':
+                data = data.replace(b'</Relationships>', b'<Relationship Id="rIdFn" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/></Relationships>')
+            made.writestr(name, data)
+        made.writestr('word/footnotes.xml', FOOTNOTES)
+    return path
