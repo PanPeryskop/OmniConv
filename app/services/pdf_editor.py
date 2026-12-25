@@ -274,6 +274,7 @@ def build_preview(path, index, ops, width):
         layout['words'] = pdf_order.order_words(layout['words'], written)
         layout['collisions'] = {str(i): hits for i, hits in pdf_collisions.report(page, written).items()}
         layout['overflow'] = {str(i): by for (number, i), by in ctx.overflow.items() if number == index and str(i) in layout['collisions']}
+        layout['shrunk'] = {str(i): scale for (number, i), scale in ctx.shrunk.items() if number == index}
         zoom = max(0.05, min(5.0, width / max(1.0, page.rect.width)))
         pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
         layout['image'] = 'data:image/jpeg;base64,' + base64.b64encode(pix.tobytes(output='jpeg', jpg_quality=85)).decode()

@@ -10,6 +10,7 @@ from .pdf_page import GENERIC_FONTS, family_of, glyph_has_ink, page_fonts, rect_
 from .pdf_privacy import HiddenText
 
 logger = logging.getLogger(__name__)
+SMALLEST = 0.5
 
 
 class EditContext:
@@ -24,6 +25,7 @@ class EditContext:
         self.profiles = {}
         self.matches = {}
         self.overflow = {}
+        self.shrunk = {}
         self.written = {}
         self.drawn = {}
         self.current = None
@@ -315,14 +317,23 @@ def typeset(page, op, tokens, scale=1.0):
         if index:
             baseline += lh * size
         placed.append((line, last, baseline))
-    return {'rect': rect, 'width': width, 'lines': placed, 'bottom': baseline + size * 0.25, 'size': first['size']}
+    return {'rect': rect, 'width': width, 'lines': placed, 'bottom': baseline + size * 0.25, 'size': first['size'], 'scale': scale}
 
 
-def fitted(page, op, tokens):
+def readable_scale(op):
+    return op['fit'] if isinstance(op['fit'], float) and SMALLEST < op['fit'] < 1 else SMALLEST
+
+
+def fitted(page, op, tokens, spill=None):
     layout = typeset(page, op, tokens)
     if not op.get('fit') or layout['bottom'] <= layout['rect'].y1:
         return layout
-    low, high, best = 0.5, 1.0, typeset(page, op, tokens, 0.5)
+    limit = readable_scale(op)
+    if spill and limit > SMALLEST:
+        readable = typeset(page, op, tokens, limit)
+        if readable['bottom'] > readable['rect'].y1 and not spill(rough_words(readable, op.get('align') or 'left')):
+            return readable
+    low, high, best = SMALLEST, 1.0, typeset(page, op, tokens, SMALLEST)
     for _ in range(8):
         middle = (low + high) / 2
         candidate = typeset(page, op, tokens, middle)
@@ -446,11 +457,13 @@ def roomiest(page, op, tokens, judge):
     return layout, False
 
 
-def write_text(page, op, picker, ctx, judge=None):
+def write_text(page, op, picker, ctx, judge=None, spill=None):
     tokens = layout_runs(op, picker)
     if not any(t and not t['space'] for t in tokens):
         return 0.0, []
-    layout, beyond = roomiest(page, op, tokens, judge)
+    layout, beyond = (fitted(page, op, tokens, spill), False) if op.get('fit') else roomiest(page, op, tokens, judge)
+    if layout['scale'] < 1:
+        ctx.shrunk[ctx.current] = round(layout['scale'], 3)
     text = ''.join(str(run.get('t') or '') for run in op.get('runs') or [])
     words = draw_layout(page, layout, op.get('align') or 'left', ctx, shaping.mostly_rtl(text))
     overflow = layout['size'] if beyond else layout['bottom'] - layout['rect'].y1

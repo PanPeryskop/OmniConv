@@ -90,25 +90,26 @@ def forget_written(ctx, page, rects):
 
 
 def with_room(ctx, page, op, others):
-    if not op.get('grow'):
-        return op, None
+    if not op.get('grow') and not isinstance(op.get('fit'), float):
+        return op, None, None
     size = max((float(run.get('s') or 12) for run in op['runs']), default=12)
     rules = pdf_collisions.page_rules(ctx.drawings(page))
     words = page.get_text('words') + [(*rect, '', -1, number, 0) for number, rect in enumerate(others)]
     *room, cell = pdf_collisions.side_room(page, rect_of(op['rect']), size, rules, [pymupdf.Rect(word[:4]) for word in words])
     limited = {**op, 'room': room, 'cell': cell}
-    if cell or op.get('fit'):
-        return limited, None
     home = [rect_of(r) for r in op.get('remove') or []]
-    return limited, lambda placed: pdf_collisions.score(page, {'words': placed, 'home': home, 'rules': []}, words, pdf_collisions.page_images(page), rules)
+    judge = lambda placed: pdf_collisions.score(page, {'words': placed, 'home': home, 'rules': []}, words, pdf_collisions.page_images(page), rules)
+    if op.get('fit'):
+        return limited, None, judge
+    return limited, None if cell else judge, None
 
 
 def place_text(ctx, page, op, left, others=()):
     marker, carried = left
     if op.get('runs') and op.get('rect'):
         previous = set(page.get_contents())
-        limited, judge = with_room(ctx, page, op, others)
-        overflow, words = write_text(page, limited, ctx.picker(page), ctx, judge)
+        limited, judge, spill = with_room(ctx, page, op, others)
+        overflow, words = write_text(page, limited, ctx.picker(page), ctx, judge, spill)
         rules = pdf_marks.place(page, carried, words)
         if rules:
             ctx.drawn.pop(page.number, None)

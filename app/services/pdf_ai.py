@@ -37,6 +37,7 @@ MAX_GLOSSARY_TERMS = 40
 MAX_TERM = 80
 RESTYLE_RATIO = 0.5
 MAX_MARKS = 12
+READABLE = 0.9
 STOPPED = ContextVar('stopped', default=None)
 
 
@@ -447,7 +448,7 @@ def block_op(page, block, text, runs=None):
         'type': 'text', 'page': page,
         'remove': [r for line in block['lines'] for r in line['rects']] + (block.get('extra') or []),
         'rect': block['bbox'], 'baseline': block['baseline'], 'lh': block['lh'], 'align': block['align'],
-        'family': 'original', 'grow': all(line['brk'] for line in block['lines']), 'fit': True, 'runs': restyle(block, text) if runs is None else runs,
+        'family': 'original', 'grow': all(line['brk'] for line in block['lines']), 'fit': READABLE, 'runs': restyle(block, text) if runs is None else runs,
     }
 
 

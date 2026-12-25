@@ -55,6 +55,19 @@ class CollisionTest(unittest.TestCase):
     def row(self, y, *cells):
         return [((x, y), cell) for x, cell in zip((55, 205, 265), cells)]
 
+    def test_letters_stay_readable_when_there_is_free_room_below(self):
+        self.build([((50, 60), 'Krótki wiersz'), ((50, 300), 'Stopka strony')])
+        free = self.change('Krótki', SENTENCE * 3, fit=0.9)
+        self.assertEqual((free['shrunk'], free['collisions']), ({'0': 0.9}, {}))
+        self.assertLess(self.change('Krótki', SENTENCE * 3, fit=True)['shrunk']['0'], 0.6)
+        self.assertEqual(self.change('Krótki', 'Inny wiersz', fit=0.9)['shrunk'], {})
+
+    def test_letters_shrink_as_before_when_text_is_right_below(self):
+        self.build([((50, 60), 'Krótki wiersz'), ((50, 74), 'Dwa'), ((50, 100), 'Następny akapit, który zaczyna się zaraz pod spodem')])
+        crowded = self.change('Krótki', SENTENCE * 2, fit=0.9)
+        self.assertEqual(crowded['shrunk'], self.change('Krótki', SENTENCE * 2, fit=True)['shrunk'])
+        self.assertLess(crowded['shrunk']['0'], 0.9)
+
     def test_long_cell_wraps_inside_its_cell(self):
         for height, expected in ((60, set()), (18, {'line', 'text'})):
             self.build([*self.row(53, 'Krzesło', '4', '250,00'), *self.row(53 + height, 'Biurko', '1', '899,00')], self.grid(height))
