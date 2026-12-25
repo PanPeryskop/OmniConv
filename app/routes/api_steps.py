@@ -5,6 +5,7 @@ from flask import Blueprint
 from ..services import abilities
 from ..services import recipes as recipe_service
 from ..services import steps as engine
+from ..services.ocr.models import page_models
 from ..services.recipes import Planner, recipes
 from ..services.sound_models import SOUND_PACKS
 from ..services.speech import SpeechService
@@ -20,6 +21,7 @@ steps_bp = Blueprint('steps', __name__)
 steps_bp.register_error_handler(CodedError, handle_anki_error)
 
 MAX_FILES = 200
+MODEL_PACKS = {**SOUND_PACKS, 'ocr': page_models}
 UI_LANGUAGES = ('en', 'pl', 'de', 'es')
 
 
@@ -128,3 +130,18 @@ def download_pack(name):
         return {'ready': True} if ready else None
 
     return start_job('sound_model', worker, fetch)
+
+
+@steps_bp.route('/models', methods=['GET'])
+@local_only
+def list_packs():
+    return api_response(data={'models': [{'name': name, 'size': pack.status()['size']} for name, pack in MODEL_PACKS.items() if pack.ready()]})
+
+
+@steps_bp.route('/models/<name>', methods=['DELETE'])
+@local_only
+def delete_pack(name):
+    if name not in MODEL_PACKS:
+        raise CodedError('err_file_missing', 'There is no such model')
+    MODEL_PACKS[name].remove()
+    return list_packs()

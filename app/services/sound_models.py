@@ -1,7 +1,6 @@
 import shutil
 import tarfile
 import tempfile
-import threading
 from pathlib import Path
 
 from ..utils.exceptions import ConversionError
@@ -38,18 +37,16 @@ class PackError(ConversionError):
     code = 'err_sound_model_download'
 
 
-class SoundPack:
+class SoundPack(model_files.ModelPack):
+    failure = PackError
+
     def __init__(self, name):
+        super().__init__(f'sound-{name}')
         self.name = name
-        self.folder = None
-        self.lock = threading.Lock()
 
     @property
     def parts(self):
         return PACKS[self.name]
-
-    def init_app(self, app):
-        self.folder = Path(app.config['DATA_FOLDER'], 'models', f'sound-{self.name}')
 
     def ready(self):
         return self.folder is not None and (self.folder / READY).is_file()
@@ -59,27 +56,15 @@ class SoundPack:
             raise PackError('The model is not downloaded yet', code=f'err_{self.name}_model_missing')
         return str(self.folder / name)
 
-    def status(self):
-        return {'ready': self.ready(), 'size': sum(part['size'] for part in self.parts)}
-
     def download(self, on_progress, stopped):
-        with self.lock:
-            if self.ready():
-                return True
-            self.folder.mkdir(parents=True, exist_ok=True)
-            total, done = sum(part['size'] for part in self.parts), 0
-            for part in self.parts:
-                before = done
-                if not self.fetch(part, lambda have, start=before: on_progress((start + have) * 100 / total), stopped):
-                    return False
-                done += part['size']
-            (self.folder / READY).touch()
-        return True
+        return self.ready() or super().download(on_progress, stopped)
+
+    def finish(self):
+        (self.folder / READY).touch()
 
     def fetch(self, part, on_bytes, stopped):
         if 'file' in part:
-            target = self.folder / part['file']
-            return target.is_file() or model_files.fetch(part['address'], target, part, on_bytes, stopped, PackError)
+            return super().fetch(part, on_bytes, stopped)
         if all((self.folder / name).is_file() for name in part['keep']):
             return True
         packed = self.folder / 'pack.tar.bz2'

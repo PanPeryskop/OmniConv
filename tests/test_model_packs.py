@@ -1,6 +1,5 @@
 import hashlib
 import io
-import json
 import tarfile
 import tempfile
 import threading
@@ -13,7 +12,10 @@ from unittest import mock
 from app.services import sound_models
 from app.services.ocr import models as page_layout
 from app.services.ocr.models import PageModelError, PageModels
-from app.services.sound_models import PackError, SoundPack
+from app.services.sound_models import SOUND_PACKS, PackError, SoundPack
+from app.utils.exceptions import CodedError
+from tests import other_browser
+from tests.test_anki import AppCase
 
 
 def packed(names):
@@ -113,6 +115,44 @@ class KeptBehaviourTest(DownloadCase):
         self.assertEqual(sorted(path.name for path in pack.folder.iterdir()), ['LICENSE', 'embedding.onnx', 'model.onnx', 'ready'])
         self.assertEqual((pack.folder.name, round(seen[-1])), ('sound-speakers', 100))
         self.assertEqual(Path(pack.file('model.onnx')).read_bytes(), b'model')
+
+
+class RemovalTest(DownloadCase):
+    def test_a_removed_model_is_gone_and_can_be_downloaded_again(self):
+        for pack in (self.page_models(), self.sound_pack()):
+            with self.subTest(pack=pack.folder_name):
+                pack.remove()
+                self.assertTrue(pack.download(lambda _value: None, lambda: False))
+                pack.remove()
+                self.assertFalse(pack.ready())
+                self.assertEqual([path.name for path in pack.folder.parent.iterdir() if path.name.startswith(pack.folder_name)], [])
+                self.assertTrue(pack.download(lambda _value: None, lambda: False))
+
+    def test_a_model_is_not_removed_during_its_download(self):
+        pack = self.sound_pack()
+        pack.download(lambda _value: None, lambda: False)
+        with pack.lock, self.assertRaises(CodedError) as caught:
+            pack.remove()
+        self.assertEqual((caught.exception.code, pack.ready()), ('err_model_in_use', True))
+
+    def test_a_model_in_use_stays_whole(self):
+        pack = self.sound_pack()
+        pack.download(lambda _value: None, lambda: False)
+        with mock.patch('os.replace', side_effect=PermissionError), self.assertRaises(CodedError) as caught:
+            pack.remove()
+        self.assertEqual((caught.exception.code, pack.ready()), ('err_model_in_use', True))
+
+
+class PackPagesTest(AppCase):
+    def test_only_this_computer_sees_and_removes_models(self):
+        pack = SOUND_PACKS['unbend']
+        pack.folder.mkdir(parents=True)
+        (pack.folder / 'ready').touch()
+        self.assertEqual(self.client.get('/api/models').get_json()['data'], {'models': [{'name': 'unbend', 'size': 31664242}]})
+        self.assertEqual((other_browser(self.app).get('/api/models').status_code, other_browser(self.app).delete('/api/models/unbend').status_code), (403, 403))
+        self.assertEqual(self.client.delete('/api/models/other').get_json()['error']['code'], 'err_file_missing')
+        self.assertEqual(self.client.delete('/api/models/unbend').get_json()['data'], {'models': []})
+        self.assertFalse(pack.ready())
 
 
 if __name__ == '__main__':

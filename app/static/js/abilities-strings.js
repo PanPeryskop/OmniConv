@@ -79,7 +79,16 @@ I18n.extend('en', {
     err_lm_start: 'LM Studio did not start. Open it yourself and turn on the server.',
     ability_translate: 'Translation of documents',
     ability_translate_card: 'Uses the model {model}.',
-    ability_translate_slow: 'Uses the model {model}. It does not fit on the graphics card, so it is slow.'
+    ability_translate_slow: 'Uses the model {model}. It does not fit on the graphics card, so it is slow.',
+    packs_title: 'Downloaded extra models',
+    packs_desc: 'Small models that some tools need. You can delete them and download them again later.',
+    packs_size: 'Takes up {size}.',
+    packs_delete: 'Delete',
+    packs_delete_ask: 'Delete this model? It frees {size}. The tool will ask to download it again.',
+    packs_deleted: 'The model was deleted.',
+    packs_ocr: 'Layout of pages in scans and photos',
+    ability_do_cancel: 'Cancel ({progress}%)',
+    err_model_in_use: 'This model is in use or being downloaded right now. Try again in a moment.'
 });
 
 I18n.extend('pl', {
@@ -163,7 +172,16 @@ I18n.extend('pl', {
     err_lm_start: 'Nie udało się włączyć LM Studio. Otwórz je i włącz w nim serwer.',
     ability_translate: 'Tłumaczenie dokumentów',
     ability_translate_card: 'Używa modelu {model}.',
-    ability_translate_slow: 'Używa modelu {model}. Nie mieści się na karcie graficznej, więc działa wolno.'
+    ability_translate_slow: 'Używa modelu {model}. Nie mieści się na karcie graficznej, więc działa wolno.',
+    packs_title: 'Pobrane dodatkowe modele',
+    packs_desc: 'Małe modele, których potrzebują niektóre narzędzia. Możesz je usunąć i pobrać ponownie później.',
+    packs_size: 'Zajmuje {size}.',
+    packs_delete: 'Usuń',
+    packs_delete_ask: 'Usunąć ten model? Zwolni to {size}. Narzędzie zapyta o ponowne pobranie.',
+    packs_deleted: 'Model został usunięty.',
+    packs_ocr: 'Układ stron na skanach i zdjęciach',
+    ability_do_cancel: 'Anuluj ({progress}%)',
+    err_model_in_use: 'Ten model jest teraz używany albo pobierany. Spróbuj za chwilę.'
 });
 
 I18n.extend('de', {
@@ -247,7 +265,16 @@ I18n.extend('de', {
     err_lm_start: 'LM Studio ist nicht gestartet. Öffne es selbst und schalte den Server ein.',
     ability_translate: 'Übersetzung von Dokumenten',
     ability_translate_card: 'Nutzt das Modell {model}.',
-    ability_translate_slow: 'Nutzt das Modell {model}. Es passt nicht auf die Grafikkarte und ist langsam.'
+    ability_translate_slow: 'Nutzt das Modell {model}. Es passt nicht auf die Grafikkarte und ist langsam.',
+    packs_title: 'Geladene Zusatzmodelle',
+    packs_desc: 'Kleine Modelle, die manche Werkzeuge brauchen. Du kannst sie löschen und später erneut laden.',
+    packs_size: 'Belegt {size}.',
+    packs_delete: 'Löschen',
+    packs_delete_ask: 'Dieses Modell löschen? Das gibt {size} frei. Das Werkzeug fragt dann erneut nach dem Download.',
+    packs_deleted: 'Das Modell wurde gelöscht.',
+    packs_ocr: 'Layout von Seiten in Scans und Fotos',
+    ability_do_cancel: 'Abbrechen ({progress}%)',
+    err_model_in_use: 'Dieses Modell wird gerade benutzt oder geladen. Versuche es gleich noch einmal.'
 });
 
 I18n.extend('es', {
@@ -331,5 +358,14 @@ I18n.extend('es', {
     err_lm_start: 'LM Studio no se inició. Ábrelo tú y activa el servidor.',
     ability_translate: 'Traducción de documentos',
     ability_translate_card: 'Usa el modelo {model}.',
-    ability_translate_slow: 'Usa el modelo {model}. No cabe en la tarjeta gráfica, así que va lento.'
+    ability_translate_slow: 'Usa el modelo {model}. No cabe en la tarjeta gráfica, así que va lento.',
+    packs_title: 'Modelos adicionales descargados',
+    packs_desc: 'Modelos pequeños que necesitan algunas herramientas. Puedes borrarlos y descargarlos de nuevo más tarde.',
+    packs_size: 'Ocupa {size}.',
+    packs_delete: 'Borrar',
+    packs_delete_ask: '¿Borrar este modelo? Libera {size}. La herramienta volverá a pedir la descarga.',
+    packs_deleted: 'El modelo se ha borrado.',
+    packs_ocr: 'Diseño de páginas en escaneos y fotos',
+    ability_do_cancel: 'Cancelar ({progress}%)',
+    err_model_in_use: 'Este modelo se está usando o descargando ahora. Inténtalo de nuevo en un momento.'
 });

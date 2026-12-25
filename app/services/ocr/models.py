@@ -1,7 +1,6 @@
 import gc
 import importlib.util
 import threading
-from pathlib import Path
 
 from ...utils.exceptions import ConversionError
 from .. import model_files
@@ -29,37 +28,20 @@ class PageModelError(ConversionError):
     code = 'err_page_model_download'
 
 
-class PageModels:
+class PageModels(model_files.ModelPack):
+    failure = PageModelError
+
     def __init__(self):
-        self.folder = None
-        self.lock = threading.Lock()
+        super().__init__('page-layout')
         self.busy = threading.RLock()
         self.loaded = {}
 
-    def init_app(self, app):
-        self.folder = Path(app.config['DATA_FOLDER'], 'models', 'page-layout')
-
-    def ready(self):
-        return self.folder is not None and all((self.folder / name).is_file() for name in FILES)
+    @property
+    def parts(self):
+        return [{**part, 'file': name} for name, part in FILES.items()]
 
     def reads_tables(self):
         return self.ready() and importlib.util.find_spec('lynxtsr') is not None
-
-    def status(self):
-        return {'ready': self.ready(), 'size': sum(part['size'] for part in FILES.values())}
-
-    def download(self, on_progress, stopped):
-        with self.lock:
-            self.folder.mkdir(parents=True, exist_ok=True)
-            total, done = sum(part['size'] for part in FILES.values()), 0
-            for name, part in FILES.items():
-                target = self.folder / name
-                if not target.is_file() and not model_files.fetch(
-                    part['address'], target, part, lambda have, start=done: on_progress((start + have) * 100 / total), stopped, PageModelError,
-                ):
-                    return False
-                done += part['size']
-        return True
 
     def layout(self):
         import onnxruntime

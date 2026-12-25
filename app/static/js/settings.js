@@ -251,7 +251,10 @@
     }
 
     window.addEventListener('hashchange', renderMenu);
-    document.addEventListener('abilitieschange', () => { if (local) loadModels(); });
+    document.addEventListener('abilitieschange', () => {
+        renderMenu();
+        if (local) loadModels();
+    });
 
     function renderTheme() {
         $('themeSelect').value = OmniTheme.chosen();

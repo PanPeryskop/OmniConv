@@ -33,13 +33,25 @@ const OmniAbilities = (() => {
     }
 
     async function download(button, offer, onDone) {
+        const model = OmniSpeech.model(offer.name);
+        const stop = event => {
+            event.stopImmediatePropagation();
+            button.disabled = true;
+            model.cancel(button.dataset.job).catch(error => Toast.error(error.message));
+        };
         button.disabled = true;
         try {
-            const done = await OmniSpeech.model(offer.name).ready(progress => { button.textContent = `${progress}%`; });
+            const done = await model.ready(progress => i18n.set(button, 'ability_do_cancel', { progress }), id => {
+                button.dataset.job = id;
+                button.disabled = false;
+                i18n.set(button, 'ability_do_cancel', { progress: 0 });
+                button.addEventListener('click', stop, true);
+            });
             if (done) return onDone();
         } catch (error) {
-            Toast.error(t(error.code && error.code in translations.en ? error.code : 'err_generic', error.details));
+            if (error.code !== 'err_cancelled') Toast.error(t(error.code && error.code in translations.en ? error.code : 'err_generic', error.details));
         }
+        button.removeEventListener('click', stop, true);
         button.disabled = false;
         i18n.set(button, 'ability_do_download', { size: OmniSpeech.size(offer.size) });
     }

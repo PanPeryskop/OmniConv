@@ -39,10 +39,47 @@
         $('abilitiesList').replaceChildren(...found.abilities.map(row));
     }
 
+    function pack({ name, size }) {
+        const item = document.createElement('div');
+        item.className = 'settings-row ability-row';
+        item.dataset.pack = name;
+        const about = document.createElement('div');
+        const title = document.createElement('strong');
+        i18n.set(title, name === 'ocr' ? 'packs_ocr' : `ability_${name}`);
+        const text = document.createElement('span');
+        text.className = 'settings-hint';
+        const vars = { size: OmniSpeech.size(size) };
+        i18n.set(text, 'packs_size', vars);
+        about.append(title, text);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-outline btn-danger';
+        i18n.set(button, 'packs_delete');
+        button.addEventListener('click', async () => {
+            if (!await OmniDialog.confirm(t('packs_delete_ask', vars), { action: 'packs_delete', danger: true })) return;
+            try {
+                await OmniApi.request(`/api/models/${name}`, { method: 'DELETE' });
+                Toast.success(t('packs_deleted'));
+            } catch (error) {
+                Toast.error(error.message);
+            }
+            load();
+        });
+        item.append(about, button);
+        return item;
+    }
+
+    async function loadPacks() {
+        const { models } = await OmniApi.request('/api/models');
+        $('packs').classList.toggle('hidden', !models.length);
+        $('packsList').replaceChildren(...models.map(pack));
+    }
+
     async function load(refresh = false) {
         $('abilitiesRefresh').disabled = true;
         try {
             render(await (refresh === true ? OmniApi.post('/api/abilities/refresh') : OmniApi.request('/api/abilities')));
+            if (found.computer) await loadPacks();
             document.dispatchEvent(new CustomEvent('abilitieschange'));
         } catch (error) {
             if (found) Toast.error(error.message);
