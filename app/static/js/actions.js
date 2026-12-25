@@ -14,6 +14,7 @@ const OmniActions = (() => {
         { id: 'forms', url: '/forms', takes: ['pdf', 'word', 'image'], needs: ['forms'], several: true },
         { id: 'invoices', url: '/invoices', takes: ['xml', 'pdf', 'image'], several: true },
         { id: 'repair', url: '/repair', takes: [...DOCUMENTS, 'sheet', 'image'], several: true },
+        { id: 'check', url: '/check', takes: ['pdf', 'word', 'slides', 'sheet', 'image'], several: true, formats: ['pdf', 'docx', 'xlsx', 'pptx', 'jpg', 'jpeg', 'png', 'webp', 'tiff', 'tif', 'heic', 'heif', 'gif'] },
         { id: 'ask', url: '/chat', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
         { id: 'cards', url: '/anki', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
         { id: 'edit', url: '/pdf?tool=edit', takes: ['pdf'] },
@@ -114,7 +115,8 @@ const OmniActions = (() => {
     function forFiles(names) {
         const groups = names.map(groupOf);
         const counts = action => (action.exactly ? names.length === action.exactly : names.length < 2 || action.several);
-        const fits = LIST.filter(action => counts(action) && groups.every(group => action.takes.includes(group)));
+        const known = action => !action.formats || names.every(file => action.formats.includes(OmniFormats.extension(file)));
+        const fits = LIST.filter(action => counts(action) && known(action) && groups.every(group => action.takes.includes(group)));
         const best = (names.length > 1 ? FIRST_TOGETHER : FIRST[groups[0]] || []).map(id => fits.find(action => action.id === id)).filter(Boolean);
         return [...best, ...fits.filter(action => !best.includes(action))];
     }
@@ -185,8 +187,9 @@ const OmniActions = (() => {
     function after(job) {
         const done = action => action.id === job.dst || new URLSearchParams(action.url.split('?')[1]).get('tool') === job.dst || action.url === location.pathname;
         const fits = forFiles([job.output_name]).filter(action => !done(action) && !action.url.startsWith('/?') && !['convert', 'recipes'].includes(action.id) && works(action, known));
-        const convert = LIST.find(action => action.id === 'convert');
-        return [...fits.slice(0, NEXT), ...(job.open_in.includes('convert') ? [convert] : [])];
+        const [check, convert] = ['check', 'convert'].map(actionOf);
+        const first = fits.filter(action => action !== check).slice(0, fits.includes(check) ? NEXT - 1 : NEXT);
+        return [...first, ...(fits.includes(check) ? [check] : []), ...(job.open_in.includes('convert') ? [convert] : [])];
     }
 
     const works = (action, abilities) => (missing(action, abilities)?.state || 'download') === 'download';

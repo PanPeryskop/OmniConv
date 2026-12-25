@@ -264,6 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (tool === 'edit') return openEditor();
         if (tool === 'flashcards') return openFlashcards();
         if (tool === 'repair') return void (location.href = OmniApi.repairLink(file().file_id));
+        if (tool === 'check') return void (location.href = `/check?${new URLSearchParams({ file: file().file_id, start: 1 })}`);
         state.tool = tool;
         clearFieldErrors();
         i18n.set(els.title, `pdf_tool_${tool}`);

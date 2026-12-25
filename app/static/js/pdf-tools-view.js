@@ -18,12 +18,13 @@ const PdfToolView = host => {
         page_numbers: '<path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15h2v6M17 21h4"/>',
         metadata: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
         repair: '<path d="M14.7 6.3a4 4 0 00-5.4 5.1L3 17.7V21h3.3l6.3-6.3a4 4 0 005.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+        check: '<path d="M22 3 11 14"/><path d="M22 3l-7 18-4-7-7-4z"/>',
         flashcards: '<rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 012 2v12"/>',
         extract_images: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>'
     };
     const GROUPS = [
         { key: 'pdf_group_edit', tools: ['watermark', 'page_numbers', 'hide', 'protect', 'unlock', 'metadata'] },
-        { key: 'pdf_group_save', tools: ['ocr', 'extract_images', 'flashcards', 'repair'] }
+        { key: 'pdf_group_save', tools: ['ocr', 'extract_images', 'flashcards', 'repair', 'check'] }
     ];
     const COMMON_TOOLS = ['edit', 'organize', 'split', 'merge', 'compress', 'convert'];
     const STRIP_PAGES = 200;
