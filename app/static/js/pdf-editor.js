@@ -283,9 +283,9 @@ const PdfEditor = (() => {
         });
     }
 
-    function offerFit(op) {
+    function offerFit(op, hit) {
         showBanner({
-            key: 'pe_overflow', op,
+            key: hit ? `pe_hits_${hit}` : 'pe_overflow', op,
             actions: [{ key: 'pe_fit', primary: true, run: () => { op.fit = true; touch(op.page); storeDraft(); } }],
             dismiss: () => s.dismissed.add(op)
         });

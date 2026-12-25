@@ -285,7 +285,7 @@ const PdfEditorPages = host => {
         if (data.scanned && !host.s.banner && !host.s.scansDismissed.has(page.i) && !host.s.ops.some(op => op.type === 'ocr' && op.page === page.i)) offerOcr(page);
         Object.keys(data.overflow || {}).forEach(i => {
             const op = sent[Number(i)];
-            if (op && !op.fit && !host.s.dismissed.has(op) && host.s.ops.includes(op)) offerFit(op);
+            if (op && !op.fit && !host.s.dismissed.has(op) && host.s.ops.includes(op)) offerFit(op, data.collisions?.[i]?.[0]?.kind);
         });
     }
 
