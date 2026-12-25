@@ -9,6 +9,7 @@ from ..utils.xml_lock import one_at_a_time
 from . import anki_bold, markdown_doc, office, office_text, pdf_chapters
 from .formats import INPUTS
 from .ocr import IMAGE_EXTENSIONS, OCRService
+from .repair.text_encoding import decode
 
 IMAGE_FORMATS = tuple(sorted(ext.lstrip('.') for ext in IMAGE_EXTENSIONS))
 SUPPORTED_FORMATS = ('pdf', 'docx', 'pptx', 'epub', 'txt', 'md', 'markdown', 'doc', 'ppt') + IMAGE_FORMATS
@@ -232,10 +233,7 @@ def read_text(path):
         return data.decode('utf-16', 'replace')
     if b'\x00' in data:
         raise CodedError('err_anki_damaged', 'This is not a text file')
-    try:
-        return data.decode('utf-8-sig')
-    except UnicodeDecodeError:
-        return data.decode('cp1250', 'replace')
+    return decode(data)[0]
 
 
 def read_txt(path):

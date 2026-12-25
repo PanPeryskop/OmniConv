@@ -10,6 +10,7 @@ from markdown_it import MarkdownIt
 
 from ..utils.language import guess_language
 from ..utils.xml_lock import one_at_a_time
+from .repair.text_encoding import decode
 
 FORMULA = re.compile(r'\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$|\$(?=[^\s$])[^$\n]*?[^\s$\\]\$(?!\d)|\$[^\s$]\$(?!\d)', re.S)
 CSS = (
@@ -32,12 +33,7 @@ EMBEDDED_IMAGE = re.compile(r'(data:image/(?:gif|png|jpeg|webp);base64,)([A-Za-z
 def read_markdown(path: str) -> str:
     with open(path, 'rb') as handle:
         data = handle.read()
-    for encoding in ('utf-8-sig', 'cp1250'):
-        try:
-            return data.decode(encoding)
-        except UnicodeDecodeError:
-            continue
-    return data.decode('utf-8', 'replace')
+    return decode(data)[0]
 
 
 def _formula(state, silent):
