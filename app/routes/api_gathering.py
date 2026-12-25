@@ -1,9 +1,9 @@
 from flask import Blueprint, current_app
 
-from ..services.gathering import sheet_print, work
+from ..services.gathering import pages, sheet_print, work
 from ..services.gathering.drafts import drafts
 from ..services.job_registry import registry
-from ..services.library import library, new_id
+from ..services.library import ALL, all_of, library, new_id
 from ..services.llm import LLMService
 from ..utils.client import client_id
 from ..utils.exceptions import CodedError
@@ -15,6 +15,10 @@ gathering_bp = Blueprint('gathering', __name__)
 gathering_bp.register_error_handler(CodedError, handle_anki_error)
 
 PRINTED = ('docx', 'pdf')
+
+
+def sheet_title(kind, data):
+    return pages.LABELS[language_of(data)].get(kind, '')
 
 
 def owned_gathering(study_id):
@@ -48,12 +52,13 @@ def start(study_id, library_id, kind):
 @gathering_bp.route('/library/<library_id>/gather', methods=['POST'])
 def gather(library_id):
     data = json_body()
-    kind, collection = data.get('kind'), owned_library(library_id)
-    if kind not in work.KINDS:
+    kind, everything = data.get('kind'), library_id == ALL
+    if kind not in (work.WITH_ALL if everything else work.KINDS):
         raise CodedError('err_anki_options', 'Unknown options')
-    files = files_wanted(library_id, data.get('file_ids'))
-    study_id = work.begin(library_id, kind, collection['title'], {'files': files})
-    return start(study_id, library_id, kind)
+    title = '' if everything else owned_library(library_id)['title']
+    files = None if everything else files_wanted(library_id, data.get('file_ids'))
+    place = all_of(client_id()) if everything else library_id
+    return start(work.begin(place, kind, title, {'files': files}), place, kind)
 
 
 @gathering_bp.route('/library/gathered/<study_id>', methods=['GET'])
@@ -74,7 +79,7 @@ def carry_on(study_id):
     found = owned_gathering(study_id)
     if found['body']['state'] == work.WORKING:
         raise CodedError('err_gather_busy', 'This is still being prepared')
-    return start(study_id, found['library_id'], found['kind'])
+    return start(study_id, all_of(client_id()) if found['library_id'] == ALL else found['library_id'], found['kind'])
 
 
 def chosen_items(body, wanted):
@@ -99,7 +104,7 @@ def print_gathering(study_id):
     file_format = data.get('format')
     if file_format not in PRINTED or 'files' not in found['body']:
         raise CodedError('err_anki_options', 'Unknown export format')
-    title = safe_name(found['title']) or 'sheet'
+    title = safe_name(found['title'] or sheet_title(found['kind'], data)) or 'sheet'
     target = unique_output_base(str(current_app.config['OUTPUT_FOLDER']), title, found['kind'], tuple(f'.{name}' for name in PRINTED)) + f'.{file_format}'
     work.write_file(found, file_format, target, language_of(data))
     job_id, name = new_id(), f'{title}.{file_format}'

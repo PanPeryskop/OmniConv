@@ -1,9 +1,10 @@
 from ..library import library
-from . import sheet, sheet_print
+from . import checks, pages, sheet, sheet_print
 from .drafts import drafts
 from .writer import Gatherer
 
-KINDS = ('sheet',)
+KINDS = ('sheet', 'check')
+WITH_ALL = ('check',)
 WORKING, STOPPED, DONE = 'working', 'stopped', 'done'
 
 
@@ -19,7 +20,12 @@ def make_sheet(writer, owner, library_id, request, with_model, _known):
     return {**made, **material.about(), 'chosen': sheet_print.first_choice(made['items'], labels, with_model)}
 
 
-MAKERS = {'sheet': make_sheet}
+def make_check(writer, owner, _library_id, request, with_model, _known):
+    material = writer.collect(owner, request['files'])
+    return {**checks.make(writer, material, with_model), **material.about()}
+
+
+MAKERS = {'sheet': make_sheet, 'check': make_check}
 
 
 def running(body, jobs):
@@ -57,11 +63,19 @@ def carry_out(study_id, owner, library_id, kind, with_model, job, writer):
     return {'study_id': study_id} if saved else None
 
 
+def forgotten(kind, body, held):
+    if kind == 'check' and 'pairs' in body:
+        return {**body, 'pairs': [pair for pair in body['pairs'] if all(side['place']['file_id'] in held for side in pair['sides'])], 'files': [file for file in body['files'] if file['file_id'] in held]}
+    return body
+
+
 def new_writer():
     return Gatherer()
 
 
 def write_file(study, file_format, target, language):
+    if study['kind'] != 'sheet':
+        return pages.write_file(study, file_format, target, language)
     labels, body = sheet_print.LABELS[language], study['body']
     items = [item for item in body['items'] if item['id'] in set(body['chosen'])]
     write = sheet_print.write_docx if file_format == 'docx' else sheet_print.write_pdf

@@ -142,6 +142,20 @@ class LibraryStore(SavedStore):
                 kept = [turn if files_told(turn) <= held[owner] else {'id': turn['id'], 'question': turn['question'], 'answer': '', 'status': 'gone'} for turn in turns]
                 if kept != turns:
                     self.write('UPDATE library_talks SET turns = ?, updated_at = ? WHERE id = ?', json.dumps(kept, ensure_ascii=False), time.time(), row['id'])
+            self.forget_studies(held)
+
+    def forget_studies(self, held):
+        from .gathering.drafts import drafts
+        from .gathering.work import forgotten
+        for row in self.read('SELECT id, library_id, kind, body FROM library_studies WHERE library_id LIKE ?', f'{ALL}:%'):
+            owner = row['library_id'].partition(':')[2]
+            if owner not in held:
+                held[owner] = {found['file_id'] for found in self.read(HELD_FILES, owner, owner)}
+            body = json.loads(row['body'])
+            kept = forgotten(row['kind'], body, held[owner])
+            if kept != body:
+                self.write('UPDATE library_studies SET body = ? WHERE id = ?', json.dumps(kept, ensure_ascii=False), row['id'])
+                drafts.drop(row['id'])
 
     def move_owner(self, owner, target):
         super().move_owner(owner, target)
