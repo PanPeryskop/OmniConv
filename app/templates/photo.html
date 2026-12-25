@@ -33,18 +33,20 @@
         </div>
         <div class="photo-stage" id="photoStage">
             <canvas id="photoCanvas" role="img" tabindex="0" aria-label="The photo" data-i18n-aria="photo_stage"></canvas>
-            <div class="photo-zoom">
-                <button type="button" id="photoZoomOut" aria-label="Zoom out" data-i18n-aria="photo_zoom_out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-                <button type="button" id="photoZoomFit" aria-label="Whole photo" data-i18n-aria="photo_zoom_fit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-                <button type="button" id="photoZoomIn" aria-label="Zoom in" data-i18n-aria="photo_zoom_in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
-            </div>
             <div class="photo-busy hidden" id="photoBusy">
                 <p id="photoBusyText" role="status"></p>
                 <div class="progress-track large"><div class="progress-bar" id="photoBusyBar"></div></div>
                 <button type="button" class="btn btn-ghost btn-sm" id="photoCancel" data-i18n="cancel">Cancel</button>
             </div>
         </div>
-        <label class="photo-compare" id="photoCompareRow"><span data-i18n="photo_compare">Before and after</span><input type="range" id="photoCompare" min="0" max="100" value="0"></label>
+        <div class="photo-under">
+            <label class="photo-compare" id="photoCompareRow"><span data-i18n="photo_compare">Before and after</span><input type="range" id="photoCompare" min="0" max="100" value="0"></label>
+            <div class="photo-zoom">
+                <button type="button" id="photoZoomOut" aria-label="Zoom out" data-i18n-aria="photo_zoom_out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+                <button type="button" id="photoZoomFit" aria-label="Whole photo" data-i18n-aria="photo_zoom_fit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+                <button type="button" id="photoZoomIn" aria-label="Zoom in" data-i18n-aria="photo_zoom_in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+            </div>
+        </div>
         <div class="photo-options step-form">
             <div class="settings-row" id="photoBackdropRow">
                 <label for="photoBackdrop"><strong data-i18n="photo_backdrop">New background</strong></label>
