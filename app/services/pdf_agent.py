@@ -18,6 +18,7 @@ MAX_STEPS = 12
 MAX_TOOL_CALLS = 40
 MAX_PROPOSALS = 60
 MAX_EMPTY_STEPS = 3
+EMPTY_NOTE = {'role': 'user', 'content': 'Your last answer was empty. Continue the task: call the next tool, or call finish with the answer for the user.'}
 TOOL_RESULT_CHARS = RESULT_CHARS
 FIRST_KEYS = ('error', 'message', 'truncated')
 CONTEXT_BUDGET = int(os.environ.get('AGENT_CONTEXT_TOKENS', 24000))
@@ -287,7 +288,7 @@ class AgentTurn:
                 self.emit('delta', {'text': piece})
 
             try:
-                step = self.provider.step([{'role': 'system', 'content': SYSTEM_PROMPT}] + messages, self.tools, on_delta, self.stopped)
+                step = self.provider.step([{'role': 'system', 'content': SYSTEM_PROMPT}] + messages + [EMPTY_NOTE] * bool(self.empty), self.tools, on_delta, self.stopped)
             except StepStopped:
                 break
             except ProviderError as e:
@@ -298,6 +299,7 @@ class AgentTurn:
                 if self.empty >= MAX_EMPTY_STEPS:
                     return self.fail('err_agent_failed', 'The model gave an empty answer')
                 continue
+            self.empty = 0
             messages.append({
                 'role': 'assistant', 'content': step.text,
                 'tool_calls': [{'id': c.id, 'name': c.name, 'args': c.args} for c in step.tool_calls],

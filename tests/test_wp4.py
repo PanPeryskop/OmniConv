@@ -294,6 +294,11 @@ class RunTurnTest(DummyTools, unittest.TestCase):
         self.assertIn(('message', {'role': 'assistant', 'text': 'Gotowe'}), self.events)
         self.assertTrue(all(message.get('content') or message.get('tool_calls') for message in self.session.messages))
         self.events.clear()
+        _, provider = self.turn([{'text': ''}, {'text': ''}, {'tool_calls': [call('read_page', page=1)]}, {'text': ''}, {'text': 'Gotowe'}])
+        self.assertIn(('message', {'role': 'assistant', 'text': 'Gotowe'}), self.events)
+        self.assertEqual([seen[-1] == pdf_agent.EMPTY_NOTE for seen in provider.seen], [False, True, True, False, True])
+        self.assertNotIn(pdf_agent.EMPTY_NOTE, self.session.messages)
+        self.events.clear()
         self.turn([{'text': ''}])
         self.assertEqual((self.events[-1][0], self.events[-1][1]['code']), ('error', 'err_agent_failed'))
 
