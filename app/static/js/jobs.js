@@ -168,9 +168,10 @@ const OmniJobs = (() => {
         box.classList.add('hidden');
         box.dataset.job = jobId;
         await load().catch(() => null);
-        const links = openLinks(state.jobs.find(job => job.id === jobId) || {});
-        if (box.dataset.job !== jobId || !links) return;
-        box.innerHTML = `<span data-i18n="jobs_open_in">${escapeHtml(t('jobs_open_in'))}</span>${links}`;
+        const job = state.jobs.find(({ id }) => id === jobId);
+        if (box.dataset.job !== jobId || !job?.open_in?.length) return;
+        const links = OmniActions.after(job).map(action => `<a href="${escapeHtml(OmniActions.link(action, { job: jobId }))}" data-action="${action.id}" data-i18n="action_${action.id}">${escapeHtml(OmniActions.name(action))}</a>`).join('');
+        box.innerHTML = `<span data-i18n="action_then">${escapeHtml(t('action_then'))}</span>${links || openLinks(job)}`;
         box.classList.remove('hidden');
     }
 

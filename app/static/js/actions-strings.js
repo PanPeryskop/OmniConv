@@ -1,5 +1,6 @@
 I18n.extend('en', {
     find_actions: 'What you can do',
+    action_then: 'What next?',
     action_next: 'Choose a file. Next: {name}',
     start_wish: 'What do you want to do?',
     start_example: 'for example: join, password, translate',
@@ -100,6 +101,7 @@ I18n.extend('en', {
 });
 I18n.extend('pl', {
     find_actions: 'Co możesz zrobić',
+    action_then: 'Co dalej?',
     action_next: 'Wybierz plik. Potem: {name}',
     start_wish: 'Co chcesz zrobić?',
     start_example: 'na przykład: połącz, hasło, tłumacz',
@@ -200,6 +202,7 @@ I18n.extend('pl', {
 });
 I18n.extend('de', {
     find_actions: 'Was du tun kannst',
+    action_then: 'Wie weiter?',
     action_next: 'Wähle eine Datei. Danach: {name}',
     start_wish: 'Was möchtest du tun?',
     start_example: 'zum Beispiel: verbinden, Passwort, übersetzen',
@@ -300,6 +303,7 @@ I18n.extend('de', {
 });
 I18n.extend('es', {
     find_actions: 'Qué puedes hacer',
+    action_then: '¿Y ahora?',
     action_next: 'Elige un archivo. Después: {name}',
     start_wish: '¿Qué quieres hacer?',
     start_example: 'por ejemplo: unir, contraseña, traducir',

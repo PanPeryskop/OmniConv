@@ -59,6 +59,7 @@ const OmniActions = (() => {
     const LONG = 4;
     const SHORT = 3;
     const ENDING = 2;
+    const NEXT = 3;
 
     const fold = text => text.toLowerCase().replace(/ł/g, 'l').replace(/ß/g, 'ss').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
     const split = text => fold(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -124,16 +125,27 @@ const OmniActions = (() => {
         if (wanted) i18n.set(document.querySelector('.hero-description'), 'action_next', { name: name(wanted) });
     }
 
+    let known = {};
     async function load() {
         const { abilities } = await OmniApi.request('/api/abilities').catch(() => ({ abilities: [] }));
-        return Object.fromEntries(abilities.map(ability => [ability.id, ability]));
+        known = Object.fromEntries(abilities.map(ability => [ability.id, ability]));
+        return known;
     }
 
     function missing(action, abilities) {
         return (action.needs || []).map(id => abilities[id]).find(ability => ability && !['ready', 'limited'].includes(ability.state)) || null;
     }
 
+    function after(job) {
+        const done = action => action.id === job.dst || new URLSearchParams(action.url.split('?')[1]).get('tool') === job.dst || action.url === location.pathname;
+        const fits = forFiles([job.output_name]).filter(action => !done(action) && !action.url.startsWith('/?') && !['convert', 'recipes'].includes(action.id) && works(action, known));
+        const convert = LIST.find(action => action.id === 'convert');
+        return [...fits.slice(0, NEXT), ...(job.open_in.includes('convert') ? [convert] : [])];
+    }
+
     const works = (action, abilities) => (missing(action, abilities)?.state || 'download') === 'download';
 
-    return { all: () => LIST, announce, find, fold, forFiles, link, load, missing, name, works };
+    if (document.querySelector('.next-steps')) load();
+
+    return { after, all: () => LIST, announce, find, fold, forFiles, link, load, missing, name, works };
 })();
