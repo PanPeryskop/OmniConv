@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import sys
 import tempfile
 import time
@@ -11,7 +12,11 @@ from app import create_app
 from app.config import Config
 from app.services.file_table import FileTable
 from app.services.invoices import reading
+from app.services.llm import DEFAULT_API_URL
 from app.services.steps.core import Context
+
+os.environ.setdefault('LMSTUDIO_API_URL', DEFAULT_API_URL)
+
 from tests.invoice_files import BUYER_NIP, OTHER_ACCOUNT, SELLER_NIP, paper_pdf, paper_text
 
 ACCOUNT = '61109010140000071219812874'

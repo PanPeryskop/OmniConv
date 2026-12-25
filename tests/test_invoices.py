@@ -1,8 +1,10 @@
 import os
+import subprocess
 import sys
 import unittest
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 import cv2
 import numpy
@@ -367,6 +369,17 @@ class PaymentTest(unittest.TestCase):
         pay = files.payment('').replace('</Platnosc>', f'<RachunekBankowyFaktora><NrRB>{files.OTHER_ACCOUNT}</NrRB></RachunekBankowyFaktora></Platnosc>')
         transfer = self.transfer(files.invoice_xml(third=third, pay=pay))
         self.assertEqual((transfer.name, transfer.account, transfer.notes[0], transfer.code[:4]), ('Faktor Testowy', f'PL{files.OTHER_ACCOUNT}', 'factor', '|PL|'))
+
+
+class QualityScriptTest(unittest.TestCase):
+    def address(self, **given):
+        kept = {name: value for name, value in os.environ.items() if name != 'LMSTUDIO_API_URL'}
+        code = "import os, runpy; runpy.run_path('scripts/invoices_quality.py'); print(os.environ['LMSTUDIO_API_URL'])"
+        return subprocess.run([sys.executable, '-c', code], cwd=Path(__file__).parents[1], env={**kept, **given}, capture_output=True, text=True, check=True, timeout=120).stdout.split()[-1]
+
+    def test_the_script_asks_the_real_model_and_not_the_closed_door_of_the_tests(self):
+        self.assertEqual(self.address(), 'http://127.0.0.1:1234/api/v1/chat')
+        self.assertEqual(self.address(LMSTUDIO_API_URL='http://other.test/chat'), 'http://other.test/chat')
 
 
 if __name__ == '__main__':

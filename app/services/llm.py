@@ -14,6 +14,7 @@ from .settings import settings
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_API_URL = 'http://127.0.0.1:1234/api/v1/chat'
 DEFAULT_OCR_MODEL = model_plan.DEFAULT_OCR_MODEL
 DEFAULT_MODEL = model_plan.DEFAULT_MODEL
 IMAGE_REQUEST_CHARS = 8000
@@ -80,7 +81,7 @@ class LLMService:
 
     def __init__(self, api_url=None, stopped=None):
         self.stopped = stopped
-        url = api_url or os.environ.get('LMSTUDIO_API_URL', 'http://127.0.0.1:1234/api/v1/chat')
+        url = api_url or os.environ.get('LMSTUDIO_API_URL', DEFAULT_API_URL)
         self.api_url = url.replace('//localhost', '//127.0.0.1', 1)
 
     @staticmethod
