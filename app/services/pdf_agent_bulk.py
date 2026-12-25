@@ -14,7 +14,7 @@ MAX_FAILED_IN_ROW = 3
 MAX_WARNINGS = 8
 MAX_BEFORE = 4000
 MAX_REPLACEMENT = 500
-READ_ROOM = int(LONG_RESULTS['read_document'] * 0.85)
+READ_ROOM = int(LONG_RESULTS['summarize_document'] * 0.85)
 READ_PART = 24000
 NOTE_CHARS = 1500
 NOTE_TOKENS = 800
@@ -126,28 +126,34 @@ def notes_for(ctx, question, texts):
         parts, notes = packed(texts, READ_PART), []
         for number, part in enumerate(parts):
             if first:
-                progress(ctx, 'read_document', number, len(parts))
+                progress(ctx, 'summarize_document', number, len(parts))
             prompt = NOTES_PROMPT.format(question=json.dumps(question, ensure_ascii=False), limit=NOTE_CHARS)
             notes.append(pdf_ai.ask(prompt, part, NOTE_TOKENS)[:NOTE_CHARS * 3])
         if first:
-            progress(ctx, 'read_document', len(parts), len(parts))
+            progress(ctx, 'summarize_document', len(parts), len(parts))
         texts, first = notes, False
     return '\n\n'.join(texts)
 
 
 @tool(
-    'read_document',
-    'Read many pages in one call. Use it to summarize the document or to answer a question about the whole of it, instead of calling '
-    'read_page again and again. To look for one fact call find_passages first, it is faster. Returns the text of a short document or notes from every part of a long one, with page numbers and without '
-    'block ids. Example: {"question": "Summarize the document in five sentences"}',
+    'summarize_document',
+    'Read all pages in one call, to summarize the document or to collect something from every part of it, instead of calling read_page again '
+    'and again. Slow on long documents. Not for a question about one fact, name, number or place: that is find_passages. Returns the text of a '
+    'short document or notes from every part of a long one, with page numbers and without block ids. '
+    'Example: {"work": "summary", "what": "everything"} or {"work": "collect", "what": "deadline from every chapter"}',
     {
-        'question': {'type': 'string', 'description': 'What the user wants to know, in full. The notes keep only what matters for it.'},
+        'work': {'type': 'string', 'enum': ['summary', 'collect']},
+        'what': {'type': 'string', 'description': 'For collect: what to note from every part. For summary: what the user cares about, or "everything".'},
         'pages': PAGES,
     },
-    ['question'],
+    ['work', 'what'],
 )
-def read_document(ctx, args):
-    question = as_text(args, 'question', 1000)
+def summarize_document(ctx, args):
+    work = str(args.get('work') or '').strip().lower()
+    if work not in ('summary', 'collect'):
+        raise ToolError('bad_args', '"work" must be summary or collect.')
+    what = squash(args.get('what') or '')[:1000] or 'everything important'
+    question = f'{"Collect from every part" if work == "collect" else "Summarize the document, the user cares about"}: {what}'
     pages = as_pages(ctx, args.get('pages'))
     texts, unread = page_texts(ctx, pages)
     labelled = [f'[page {page + 1}]\n{texts[page].strip()}' for page in pages if (texts.get(page) or '').strip()]
