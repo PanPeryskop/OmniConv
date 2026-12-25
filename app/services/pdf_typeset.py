@@ -2,7 +2,7 @@ import hashlib
 import logging
 import re
 
-import fitz
+import pymupdf
 
 from . import pdf_scan, pdf_text, shaping
 from .font_match import FontLibrary, family_key, pdf_font_profile
@@ -42,7 +42,7 @@ class EditContext:
             try:
                 _name, ext, _type, buffer = self.doc.extract_font(xref)
                 if buffer and ext != 'n/a':
-                    self.programs[xref] = (fitz.Font(fontbuffer=buffer), hashlib.blake2b(buffer, digest_size=16).digest())
+                    self.programs[xref] = (pymupdf.Font(fontbuffer=buffer), hashlib.blake2b(buffer, digest_size=16).digest())
             except Exception:
                 logger.debug('Embedded font could not be read', exc_info=True)
         return self.programs[xref]
@@ -156,7 +156,7 @@ class FontPicker:
     def generic(self, kind, bold, italic):
         code = GENERIC_FONTS[kind if kind in GENERIC_FONTS else 'sans'][int(bold) + 2 * int(italic)]
         if code not in self.cache:
-            self.cache[code] = fitz.Font(code)
+            self.cache[code] = pymupdf.Font(code)
         return self.cache[code]
 
 
@@ -358,14 +358,14 @@ def draw_layout(page, layout, align, ctx, rtl=False):
             y = baseline - token['rise']
             if token['space']:
                 for text, font, source, _glyphs in token['pieces']:
-                    writer = writers.setdefault((color, source), fitz.TextWriter(page.rect))
+                    writer = writers.setdefault((color, source), pymupdf.TextWriter(page.rect))
                     fonts.setdefault(writer, set()).add(font)
                     writer.append((x, y), text, font=font, fontsize=token['size'])
                 x += token['width'] + gap_extra
                 continue
             pieces = token['pieces'][::-1] if rtl and any(shaping.is_rtl(p[0]) for p in token['pieces']) else token['pieces']
             for text, font, source, glyphs in pieces:
-                writer = writers.setdefault((color, source), fitz.TextWriter(page.rect))
+                writer = writers.setdefault((color, source), pymupdf.TextWriter(page.rect))
                 fonts.setdefault(writer, set()).add(font)
                 if glyphs is not None:
                     x += shaping.append(writer, (x, y), font, token['size'], glyphs, token['cs'])

@@ -7,11 +7,11 @@ const { answerDialogs, startApp, startFakeLm, check, PYTHON } = require('./helpe
 
 const SHOTS = process.env.E2E_SHOTS;
 const MAKE = `
-import sys, fitz
+import sys, pymupdf
 folder = sys.argv[1]
 lines = [f'Paragraf {n}. Strony ustalaja warunki numer {n * 7} oraz zasady wspolpracy w tym zakresie.' for n in range(1, 80)]
 def make(name, lines, extra=()):
-    doc = fitz.open()
+    doc = pymupdf.open()
     for start in range(0, len(lines), 28):
         page = doc.new_page()
         for row, line in enumerate(lines[start:start + 28]):
@@ -112,7 +112,7 @@ async function main() {
         await shot('private-done');
         const [clean] = await Promise.all([page.waitForEvent('download'), page.click('#pdfResultDownload')]);
         await clean.saveAs(file('clean.pdf'));
-        const text = execFileSync(PYTHON, ['-c', 'import sys, fitz; print(fitz.open(sys.argv[1])[0].get_text())', file('clean.pdf')]).toString();
+        const text = execFileSync(PYTHON, ['-c', 'import sys, pymupdf; print(pymupdf.open(sys.argv[1])[0].get_text())', file('clean.pdf')]).toString();
         check(!/Kowalski|44051401359|Lipowa/.test(text) && /601 202 303/.test(text), 'the data is gone from the file');
 
         check(!problems.length, `no errors on the pages (${problems.join('; ')})`);

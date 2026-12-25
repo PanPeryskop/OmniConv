@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-import fitz
+import pymupdf
 
 from app.services import pdf_agent_tools as tools
 from app.services import pdf_ai, pdf_translate
@@ -128,7 +128,7 @@ class DocumentContextTest(unittest.TestCase):
         pdf_translate.GLOSSARIES.items.clear()
 
     def test_neighbours_come_from_adjacent_pages(self):
-        with fitz.open(self.path) as doc:
+        with pymupdf.open(self.path) as doc:
             before, after = pdf_translate.neighbours(doc, 1)
             first = pdf_translate.neighbours(doc, 0)
             last = pdf_translate.neighbours(doc, doc.page_count - 1)

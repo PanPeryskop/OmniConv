@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 import cv2
-import fitz
+import pymupdf
 import numpy
 
 from app.routes.api_common import conversion_jobs
@@ -112,7 +112,7 @@ class RunTest(StepsCase):
         self.assertEqual(state['result_names'], ['kartka_mniejszy.pdf'])
         listed = next(item for item in self.client.get('/api/jobs').get_json()['data']['jobs'] if item['id'] == job['job_id'])
         self.assertEqual((listed['kind'], listed['dst'], listed['file_available']), ('steps', 'many:2', True))
-        with fitz.open(stream=self.client.get(f'/api/download/{job["job_id"]}').data) as doc:
+        with pymupdf.open(stream=self.client.get(f'/api/download/{job["job_id"]}').data) as doc:
             self.assertEqual(doc.page_count, 1)
             self.assertAlmostEqual(doc[0].rect.height / doc[0].rect.width, 1.41, delta=0.06)
         self.assertEqual(os.listdir(step_jobs.folder), [])
@@ -300,7 +300,7 @@ class SlidesTest(StepsCase):
         said = {**HEARD, 'cues': [{'start': 1, 'end': 3, 'text': 'Pusta tablica.'}, {'start': 8, 'end': 10, 'text': 'Kolorowe pasy.'}]}
         with mock.patch.object(SpeechService, 'transcribe', return_value=said):
             made = run_steps(checked_steps([{'id': 'slides'}]), [Item(str(whole), 'whole.mp4')], self.context())[0]
-        with fitz.open(made.path) as doc:
+        with pymupdf.open(made.path) as doc:
             texts = [page.get_text() for page in doc]
         self.assertEqual(len(texts), 2)
         self.assertIn('Pusta tablica.', texts[0])
@@ -317,7 +317,7 @@ class SlidesTest(StepsCase):
             return second != 4 and taken(source, second, target)
         with mock.patch.object(SpeechService, 'transcribe', return_value=said), mock.patch.object(slides_video, 'find_slides', return_value=found), mock.patch.object(slides_video, 'picture_at', picture):
             made = run_steps(checked_steps([{'id': 'slides'}]), [Item(str(path), 'tall.mp4')], self.context())[0]
-        with fitz.open(made.path) as doc:
+        with pymupdf.open(made.path) as doc:
             texts = [page.get_text() for page in doc]
         self.assertEqual(len(texts), 2)
         self.assertTrue('Pierwszy.' in texts[0] and 'Drugi.' in texts[0] and 'Trzeci.' in texts[1], texts)
@@ -327,10 +327,10 @@ class SlidesTest(StepsCase):
         cv2.imwrite(str(picture), numpy.full((1600, 900, 3), 120, numpy.uint8))
         target = self.folder / 'tall.pdf'
         slides_video.write_slides(str(target), [{'start': 0, 'end': 5, 'picture': 1}], [{'start': 1, 'end': 2, 'text': 'Pionowy obraz.'}], [str(picture)], lambda: False)
-        with fitz.open(target) as doc:
+        with pymupdf.open(target) as doc:
             self.assertEqual(len(doc), 1)
             self.assertIn('Pionowy obraz.', doc[0].get_text())
-            self.assertTrue(doc[0].rect.contains(fitz.Rect(doc[0].get_image_info()[0]['bbox'])))
+            self.assertTrue(doc[0].rect.contains(pymupdf.Rect(doc[0].get_image_info()[0]['bbox'])))
 
 
 class ReadingTest(StepsCase):
@@ -341,7 +341,7 @@ class ReadingTest(StepsCase):
         self.assertTrue(all(len(part) <= read_aloud.MAX_PART for part in read_aloud.speech_parts('słowo ' * 200)))
 
     def test_a_document_becomes_sound_with_chapters(self):
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             for text in FACTS[:4]:
                 doc.new_page().insert_text((50, 80), text)
             doc.set_toc([[1, 'Start', 1], [1, 'Koniec', 3]])

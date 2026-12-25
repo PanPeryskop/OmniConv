@@ -6,7 +6,7 @@ import unittest
 import io
 from unittest import mock
 
-import fitz
+import pymupdf
 from fontTools.ttLib import TTFont
 
 from app.services import font_match as fm
@@ -41,10 +41,10 @@ def line_fonts(blocks, needle, resolve=lambda f: f):
 
 def saved(path, ops):
     out = path + '.out.pdf'
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         pe.apply_ops(doc, ops)
         doc.save(out, garbage=3, deflate=True)
-    return fitz.open(out)
+    return pymupdf.open(out)
 
 
 class PdfEditorTest(unittest.TestCase):
@@ -81,7 +81,7 @@ class PdfEditorTest(unittest.TestCase):
         images = self.layout(IMAGE_PAGE)['images']
         photo = images[2]
         target = [photo['bbox'][0], photo['bbox'][1] + 300, photo['bbox'][2], photo['bbox'][3] + 300]
-        with fitz.open(self.path) as doc:
+        with pymupdf.open(self.path) as doc:
             digest = next(i['digest'] for i in doc[IMAGE_PAGE].get_image_info(xrefs=True) if i['xref'] == photo['xref'])
             stored = len(doc[IMAGE_PAGE].get_images())
         with saved(self.path, [{'type': 'image', 'page': IMAGE_PAGE, 'xref': photo['xref'], 'remove': photo['bbox'], 'rect': target}]) as doc:
@@ -134,7 +134,7 @@ class PdfEditorTest(unittest.TestCase):
         ops = [text_op(TEXT_PAGE, first, 'Shift every new xref'), *once, text_op(ANNOT_PAGE, edited, 'Edited twice')]
         preview = self.layout(ANNOT_PAGE, [o for o in ops if o['page'] == ANNOT_PAGE])
         expected = line_fonts(preview['blocks'], 'Edited twice')
-        with fitz.open(self.path) as original, saved(self.path, ops) as doc:
+        with pymupdf.open(self.path) as original, saved(self.path, ops) as doc:
             limit = original.xref_length()
             fonts = {name: xref for name, xref, _subset in pdf_page.page_fonts(original[ANNOT_PAGE])}
             actual = line_fonts(pe.page_layout(doc[ANNOT_PAGE])['blocks'], 'Edited twice')
@@ -191,7 +191,7 @@ class PdfEditorTest(unittest.TestCase):
         self.assertTrue(any('Liberation' in f for f in fonts), fonts)
 
     def test_embedded_cff_font_becomes_web_font_with_real_glyphs_only(self):
-        with fitz.open(self.path) as doc:
+        with pymupdf.open(self.path) as doc:
             xref = next(x for x, ext, _type, name, *_ in doc[TEXT_PAGE].get_fonts() if ext == 'cid' and 'Sans Regular' in name)
             name, ext, _type, buffer = doc.extract_font(xref)
         data = web_font_bytes(buffer, ext, 'Test')
@@ -250,14 +250,14 @@ class PdfEditorTest(unittest.TestCase):
             self.assertEqual([a.type[1] for a in doc[ANNOT_PAGE].annots()], [])
 
     def fake_ocr(self, page, wait=True):
-        with fitz.open(self.path) as original:
+        with pymupdf.open(self.path) as original:
             source = original[TEXT_PAGE]
             lines = []
             for block in source.get_text('dict')['blocks'][:3]:
                 for line in block.get('lines', []):
                     text = ''.join(span['text'] for span in line['spans']).strip()
                     x0, y0, x1, y1 = line['bbox']
-                    lines.append(('\uff2e' + text[1:] if text.startswith('N') else text, fitz.Point(x0, y1 - (y1 - y0) * 0.2), fitz.Point(x1, y1 - (y1 - y0) * 0.2), y1 - y0))
+                    lines.append(('\uff2e' + text[1:] if text.startswith('N') else text, pymupdf.Point(x0, y1 - (y1 - y0) * 0.2), pymupdf.Point(x1, y1 - (y1 - y0) * 0.2), y1 - y0))
         return lines
 
     def test_scanned_page_is_detected_and_recognized(self):
@@ -275,10 +275,10 @@ class PdfEditorTest(unittest.TestCase):
         with mock.patch.object(pdf_scan.OCR, 'lines', self.fake_ocr):
             block = pe.render_preview(self.scan, 0, [{'type': 'ocr', 'page': 0}], 200)['blocks'][0]
             op = text_op(0, block, 'Nowy', align='left')
-            with fitz.open(self.scan) as doc:
+            with pymupdf.open(self.scan) as doc:
                 ctx = pdf_typeset.EditContext(doc)
                 page = pdf_changes.apply_page_ops(ctx, doc[0], [{'type': 'ocr', 'page': 0}, op])
-                pixels = pdf_scan.raster(page, fitz.Rect(block['bbox']))
+                pixels = pdf_scan.raster(page, pymupdf.Rect(block['bbox']))
         right = pixels[:, pixels.shape[1] // 2:]
         self.assertGreater(right.min(), 150)
 
@@ -404,8 +404,8 @@ class DigitalSignatureTest(unittest.TestCase):
             {'type': 'digital_sign', 'page': FORM_PAGE, 'rect': [300, 700, 520, 760], 'reason': 'Akceptacja'},
         ]
         out = PdfTools(lambda _p: None).run('edit', [path], os.path.join(folder, 'out'), {'ops': ops, 'certificate': (self_signed_p12(), 'tajne')})
-        with fitz.open(out) as doc:
-            widgets = [w for w in doc[0].widgets() if w.field_type == fitz.PDF_WIDGET_TYPE_SIGNATURE]
+        with pymupdf.open(out) as doc:
+            widgets = [w for w in doc[0].widgets() if w.field_type == pymupdf.PDF_WIDGET_TYPE_SIGNATURE]
             self.assertEqual(len(widgets), 1)
             self.assertAlmostEqual(widgets[0].rect.y0, 700, delta=1)
         from pyhanko.pdf_utils.reader import PdfFileReader
@@ -424,7 +424,7 @@ class SecondSignatureTest(unittest.TestCase):
         from app.services.pdf_sign import sign_pdf
         folder = tempfile.mkdtemp()
         paths = [os.path.join(folder, f'{number}.pdf') for number in range(3)]
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             doc.new_page()
             doc.save(paths[0])
         for number in range(2):
@@ -439,7 +439,7 @@ class OcrFailureTest(unittest.TestCase):
         from unittest import mock
         from app.services import pdf_scan
         cache = pdf_scan.OcrCache()
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             page = doc.new_page()
             with mock.patch.object(pdf_scan, 'render_orientations', side_effect=RuntimeError('boom')):
                 for _ in range(2):
@@ -482,7 +482,7 @@ class TaggedTextTest(unittest.TestCase):
                     walk(block['blocks'], block['raw'])
                 elif block['type'] == 0:
                     found.append((tag, ''.join(s['text'] for l in block['lines'] for s in l['spans']).strip()))
-        walk(page.get_text('dict', flags=fitz.TEXT_COLLECT_STRUCTURE)['blocks'])
+        walk(page.get_text('dict', flags=pymupdf.TEXT_COLLECT_STRUCTURE)['blocks'])
         return found
 
     def test_edited_paragraph_keeps_its_tag(self):

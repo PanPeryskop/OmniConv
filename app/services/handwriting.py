@@ -38,8 +38,8 @@ def pictures(item, context):
         scan_photo.save(picture, path)
         yield 1, 1, path
         return
-    import fitz
-    with fitz.open(item.path) as doc:
+    import pymupdf
+    with pymupdf.open(item.path) as doc:
         if doc.needs_pass:
             raise CodedError('err_pdf_password', 'PDF is password protected')
         for page in doc:

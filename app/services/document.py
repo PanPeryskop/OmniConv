@@ -124,16 +124,16 @@ class DocumentConverter(BaseConverter):
         return '', office_text.docx_html(source)
 
     def _book_to_pdf(self, input_path, output_path):
-        import fitz
+        import pymupdf
         office_text.open_book(input_path).close()
-        with fitz.open(input_path) as book:
-            book.layout(rect=fitz.paper_rect('a4'), fontsize=11)
+        with pymupdf.open(input_path) as book:
+            book.layout(rect=pymupdf.paper_rect('a4'), fontsize=11)
             self.report_progress(30)
             outline = book.get_toc()
             data = book.convert_to_pdf()
         if self.is_cancelled:
             return None
-        with fitz.open('pdf', data) as result:
+        with pymupdf.open('pdf', data) as result:
             result.set_toc(self._nested_outline(outline))
             result.save(output_path, garbage=3, deflate=True)
         return output_path
@@ -175,8 +175,8 @@ class DocumentConverter(BaseConverter):
     @staticmethod
     @contextlib.contextmanager
     def _open_pdf(path: str, options: Dict[str, Any]):
-        import fitz
-        with fitz.open(path) as doc:
+        import pymupdf
+        with pymupdf.open(path) as doc:
             if doc.needs_pass:
                 password = options.get('password')
                 if not password:
@@ -244,8 +244,8 @@ class DocumentConverter(BaseConverter):
             converter.close()
 
     def _with_pictures(self, path, options, pages, target):
-        import fitz
-        with self._open_pdf(path, options) as doc, fitz.open() as result:
+        import pymupdf
+        with self._open_pdf(path, options) as doc, pymupdf.open() as result:
             for index, page in enumerate(doc):
                 if index in pages:
                     result.new_page(width=page.rect.width, height=page.rect.height).insert_image(
@@ -330,16 +330,16 @@ class DocumentConverter(BaseConverter):
 
     @staticmethod
     def _image_bytes(doc, image):
-        import fitz
+        import pymupdf
         xref, mask = image[0], image[1]
         if mask:
             with contextlib.suppress(Exception):
-                picture = fitz.Pixmap(doc, xref)
+                picture = pymupdf.Pixmap(doc, xref)
                 if picture.colorspace and picture.colorspace.n > 3:
-                    picture = fitz.Pixmap(fitz.csRGB, picture)
+                    picture = pymupdf.Pixmap(pymupdf.csRGB, picture)
                 if picture.alpha:
-                    picture = fitz.Pixmap(picture, 0)
-                return 'png', fitz.Pixmap(picture, fitz.Pixmap(doc, mask)).tobytes('png')
+                    picture = pymupdf.Pixmap(picture, 0)
+                return 'png', pymupdf.Pixmap(picture, pymupdf.Pixmap(doc, mask)).tobytes('png')
         data = doc.extract_image(xref)
         return data['ext'], data['image']
 
@@ -423,10 +423,10 @@ class DocumentConverter(BaseConverter):
         return output_path
 
     def _pdf_to_cbz(self, input_path, output_path, options):
-        import fitz
+        import pymupdf
         with self._open_pdf(input_path, options) as doc, zipfile.ZipFile(output_path, 'w', zipfile.ZIP_STORED) as archive:
             for index, page in self._pages(doc):
-                archive.writestr(f'{index:04d}.jpg', page.get_pixmap(matrix=fitz.Matrix(2, 2)).tobytes('jpg'))
+                archive.writestr(f'{index:04d}.jpg', page.get_pixmap(matrix=pymupdf.Matrix(2, 2)).tobytes('jpg'))
         return None if self.is_cancelled else output_path
 
     def _md_to_pdf(self, input_path, output_path, options):

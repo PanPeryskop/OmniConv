@@ -10,8 +10,8 @@ const PAGES = 2500;
 function bigPdf() {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wp3-')), 'big.pdf');
     execFileSync(PYTHON, ['-c', `
-import sys, fitz
-doc = fitz.open()
+import sys, pymupdf
+doc = pymupdf.open()
 for i in range(${PAGES}):
     doc.new_page().insert_text((50, 60), '\\n'.join(f'Line {j} of page {i} lorem ipsum dolor sit amet' for j in range(40)), fontsize=11)
 doc.save(sys.argv[1], garbage=3, deflate=True)

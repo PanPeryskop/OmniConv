@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-import fitz
+import pymupdf
 from PIL import Image, ImageDraw, ImageFont
 
 from app.config import Config
@@ -59,7 +59,7 @@ def scope_reply(limited=False, ranges=(), terms=()):
 
 
 def book_bytes():
-    with fitz.open() as doc:
+    with pymupdf.open() as doc:
         for text in FACTS:
             doc.new_page().insert_text((50, 80), text)
         doc.set_toc([[1, 'Start', 1], [1, 'Middle', 3], [1, 'End', 5]])
@@ -67,16 +67,16 @@ def book_bytes():
 
 
 def pdf_bytes(pages, password=None):
-    with fitz.open() as doc:
+    with pymupdf.open() as doc:
         for text in pages:
             page = doc.new_page()
             if text is None:
-                image = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 60, 80), False)
+                image = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 60, 80), False)
                 image.clear_with(200)
                 page.insert_image(page.rect, pixmap=image)
             elif text:
                 page.insert_textbox(page.rect + (40, 40, -40, -40), text)
-        options = {'encryption': fitz.PDF_ENCRYPT_AES_256, 'user_pw': password, 'owner_pw': password} if password else {}
+        options = {'encryption': pymupdf.PDF_ENCRYPT_AES_256, 'user_pw': password, 'owner_pw': password} if password else {}
         return doc.tobytes(**options)
 
 

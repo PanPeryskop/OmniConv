@@ -2,7 +2,7 @@ import os
 import shutil
 import tempfile
 
-import fitz
+import pymupdf
 from flask import Blueprint, current_app
 
 from ..services import anki_source, file_table, pdf_compare, personal_data
@@ -39,12 +39,12 @@ def model_status():
 
 
 def scanned(path):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         if doc.needs_pass:
             raise CodedError('err_pdf_password', 'The PDF is protected with a password')
         for page in doc:
             area = abs(page.rect.width * page.rect.height) or 1
-            if not page.get_text().strip() and any(fitz.Rect(info['bbox']).get_area() / area > COVERED for info in page.get_image_info()):
+            if not page.get_text().strip() and any(pymupdf.Rect(info['bbox']).get_area() / area > COVERED for info in page.get_image_info()):
                 return True
     return False
 

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import fitz
+import pymupdf
 
 from app.services import scheduler
 from app.services.document import DocumentConverter
@@ -118,13 +118,13 @@ class ScanTest(unittest.TestCase):
 
     def pdf(self, *kinds):
         path = self.folder / 'a.pdf'
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             for kind in kinds:
                 page = doc.new_page()
                 if kind == 'text':
                     page.insert_text((72, 72), 'Zwykly tekst na stronie')
                 else:
-                    pixels = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 60, 60), False)
+                    pixels = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 60, 60), False)
                     pixels.clear_with(120)
                     page.insert_image(page.rect, pixmap=pixels)
             doc.save(path)
@@ -159,7 +159,7 @@ class ScanTest(unittest.TestCase):
             return original(page, **settings)
 
         path = self.folder / 'b.pdf'
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             for text in ('Pierwsza', 'Druga', 'Trzecia'):
                 doc.new_page().insert_text((72, 72), text)
             doc.save(path)

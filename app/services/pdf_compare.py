@@ -4,7 +4,7 @@ from bisect import bisect_left
 from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 
-import fitz
+import pymupdf
 
 MAX_CHANGES = 2000
 SHINGLE = 3
@@ -37,7 +37,7 @@ def page_lines(page, number):
     lines = defaultdict(list)
     for x0, y0, x1, y1, text, block, line, _word in page.get_text('words'):
         if key_of(text).strip():
-            lines[block, line].append((text, (number, share(fitz.Rect(x0, y0, x1, y1), page))))
+            lines[block, line].append((text, (number, share(pymupdf.Rect(x0, y0, x1, y1), page))))
     return list(lines.values())
 
 
@@ -211,7 +211,7 @@ def moved(changes):
 
 
 def picture_look(page, box):
-    look = page.get_pixmap(clip=box, matrix=fitz.Matrix(PICTURE_SIDE / box.width, PICTURE_SIDE / box.height), colorspace=fitz.csGRAY, alpha=False)
+    look = page.get_pixmap(clip=box, matrix=pymupdf.Matrix(PICTURE_SIDE / box.width, PICTURE_SIDE / box.height), colorspace=pymupdf.csGRAY, alpha=False)
     rows = [look.samples[row * look.stride:row * look.stride + PICTURE_SIDE] for row in range(min(PICTURE_SIDE, look.height))]
     return b''.join(row.ljust(PICTURE_SIDE, b'\xff') for row in rows).ljust(PICTURE_SIDE ** 2, b'\xff')
 
@@ -222,7 +222,7 @@ def pictures(doc, check):
         check()
         area = abs(page.rect.width * page.rect.height) or 1
         for info in page.get_image_info():
-            box = fitz.Rect(info['bbox']) & page.cropbox
+            box = pymupdf.Rect(info['bbox']) & page.cropbox
             if not box.is_empty and PICTURE_AREA[0] < box.width * box.height / area < PICTURE_AREA[1]:
                 found.append({'page': number, 'box': share(box, page), 'look': picture_look(page, box), 'shape': box.width / box.height})
     return found
@@ -257,7 +257,7 @@ def sheets(doc):
 
 
 def compare(first, second, on_progress=lambda _share: None, check=lambda: None):
-    with fitz.open(first) as old, fitz.open(second) as new:
+    with pymupdf.open(first) as old, pymupdf.open(second) as new:
         left = words_of(old, check)
         on_progress(0.25)
         right = words_of(new, check)

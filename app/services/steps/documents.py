@@ -85,16 +85,16 @@ def merge(items, _options, context):
 
 
 def as_pdf(pictures, target):
-    import fitz
-    with fitz.open() as doc:
+    import pymupdf
+    with pymupdf.open() as doc:
         for path in pictures:
-            with fitz.open(path) as image:
+            with pymupdf.open(path) as image:
                 width, height = image[0].rect.width, image[0].rect.height
             upright = height >= width
-            sheet = fitz.paper_rect('a4' if upright else 'a4-l')
+            sheet = pymupdf.paper_rect('a4' if upright else 'a4-l')
             ratio = height / width
             if abs(ratio - sheet.height / sheet.width) > 0.06:
-                sheet = fitz.Rect(0, 0, sheet.width, sheet.width * ratio)
+                sheet = pymupdf.Rect(0, 0, sheet.width, sheet.width * ratio)
             doc.new_page(width=sheet.width, height=sheet.height).insert_image(sheet, filename=path)
         doc.save(target, garbage=3, deflate=True)
 

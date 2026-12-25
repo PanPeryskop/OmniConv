@@ -5,7 +5,7 @@ import time
 import unittest
 from datetime import datetime
 
-import fitz
+import pymupdf
 import openpyxl
 
 from app import create_app
@@ -18,7 +18,7 @@ LINES = [f'To jest akapit numer {number} opisujący warunki współpracy stron u
 
 def pdf(folder, name, lines, header=None, per_page=30):
     path = os.path.join(folder, name)
-    with fitz.open() as doc:
+    with pymupdf.open() as doc:
         for start in range(0, len(lines), per_page):
             page = doc.new_page()
             if header:
@@ -71,10 +71,10 @@ class CompareTest(unittest.TestCase):
 
     def test_new_picture_is_found(self):
         paths = [pdf(self.folder, name, LINES[:20]) for name in ('a.pdf', 'b.pdf')]
-        picture = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 80, 80), False)
+        picture = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 80, 80), False)
         picture.clear_with(40)
-        with fitz.open(paths[1]) as doc:
-            doc[0].insert_image(fitz.Rect(100, 600, 300, 800), pixmap=picture)
+        with pymupdf.open(paths[1]) as doc:
+            doc[0].insert_image(pymupdf.Rect(100, 600, 300, 800), pixmap=picture)
             doc.saveIncr()
         self.assertEqual(pdf_compare.compare(*paths)['counts'], {'picture_added': 1})
 
@@ -232,7 +232,7 @@ class DocumentRoutesTest(unittest.TestCase):
                 break
             time.sleep(0.05)
         answer = self.client.get(f'/api/jobs/{started["job_id"]}/download')
-        with fitz.open(stream=answer.data, filetype='pdf') as doc:
+        with pymupdf.open(stream=answer.data, filetype='pdf') as doc:
             text = doc[0].get_text()
         answer.close()
         for secret in ('Kowalsk', '44051401359', '601', 'Tajny'):

@@ -10,9 +10,9 @@ const SHOTS = process.env.E2E_SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'wp
 function multiScan(pages) {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wp2-')), 'scans.pdf');
     execFileSync(PYTHON, ['-c', [
-        'import sys, fitz',
-        'src = fitz.open(sys.argv[1])',
-        'out = fitz.open()',
+        'import sys, pymupdf',
+        'src = pymupdf.open(sys.argv[1])',
+        'out = pymupdf.open()',
         'for _ in range(int(sys.argv[3])): out.insert_pdf(src)',
         'out.save(sys.argv[2])'
     ].join('\n'), path.join(FIXTURES, 'pe_scan.pdf'), file, String(pages)]);

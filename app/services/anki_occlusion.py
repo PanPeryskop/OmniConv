@@ -2,7 +2,7 @@ import os
 import re
 import tempfile
 
-import fitz
+import pymupdf
 
 from ..utils.doc_cache import previews
 from .anki_view import crop_rect, open_document, render_page
@@ -90,12 +90,12 @@ def printed_words(path, index, crop):
             return [], 1, 1
         page = document[index]
         area = crop_rect(page.rect, crop)
-        words = [word[:5] for word in page.get_text('words') if fitz.Rect(word[:4]).intersect(area).get_area() > 0.6 * fitz.Rect(word[:4]).get_area()]
+        words = [word[:5] for word in page.get_text('words') if pymupdf.Rect(word[:4]).intersect(area).get_area() > 0.6 * pymupdf.Rect(word[:4]).get_area()]
     return [(x0 - area.x0, y0 - area.y0, x1 - area.x0, y1 - area.y0, text) for x0, y0, x1, y1, text in words], area.width, area.height
 
 
 def read_words(path, index, crop, service):
-    picture = fitz.Pixmap(render_page(path, index, OCR_WIDTH, crop=crop))
+    picture = pymupdf.Pixmap(render_page(path, index, OCR_WIDTH, crop=crop))
     with tempfile.TemporaryDirectory(prefix='omniconv_labels_', ignore_cleanup_errors=True) as folder:
         target = os.path.join(folder, 'picture.png')
         picture.save(target)

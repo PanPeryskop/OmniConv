@@ -93,10 +93,10 @@ class FilesTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, 'err_document_too_large')
 
     def test_pdf_book_takes_language_and_titles_from_the_document(self):
-        import fitz
+        import pymupdf
         from ebooklib import epub
         source, target = self.folder / 'a.pdf', self.folder / 'Wykład 1.epub'
-        doc = fitz.open()
+        doc = pymupdf.open()
         for _ in range(3):
             doc.new_page().insert_text((72, 72), 'To jest wyklad i nie jest to test, bo tekst jest po polsku oraz ma wiele stron')
         doc.save(source)

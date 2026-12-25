@@ -3,7 +3,7 @@ import statistics
 from collections import Counter
 from dataclasses import dataclass
 
-import fitz
+import pymupdf
 
 MAX_PAGES = 3000
 SAMPLE_PAGES = 80
@@ -43,7 +43,7 @@ class Line:
 def page_lines(page):
     height = page.rect.height or 1
     lines = []
-    for block in page.get_text('dict', flags=fitz.TEXT_MEDIABOX_CLIP)['blocks']:
+    for block in page.get_text('dict', flags=pymupdf.TEXT_MEDIABOX_CLIP)['blocks']:
         for line in block.get('lines', []):
             if tuple(round(v) for v in line.get('dir', (1, 0))) != (1, 0):
                 continue
@@ -174,7 +174,7 @@ def ranges(starts, page_count):
 
 def detect(path, level=1, source='auto'):
     try:
-        doc = fitz.open(path)
+        doc = pymupdf.open(path)
     except Exception as e:
         raise ChapterError('err_pdf_damaged', 'The PDF could not be opened') from e
     with doc:

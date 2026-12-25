@@ -427,13 +427,13 @@ class OCRService(BaseConverter):
 
     @staticmethod
     def _page_lines(items, to_page, offset, zoom) -> list:
-        import fitz
+        import pymupdf
         lines = []
         for text, _, (x0, y0, x1, y1) in items:
             height = y1 - y0
             baseline = y1 - height * 0.18
-            start = (fitz.Point(x0, baseline) + offset) * to_page
-            end = (fitz.Point(x1, baseline) + offset) * to_page
+            start = (pymupdf.Point(x0, baseline) + offset) * to_page
+            end = (pymupdf.Point(x1, baseline) + offset) * to_page
             lines.append((text, start, end, height / zoom))
         return lines
 
@@ -446,28 +446,28 @@ class OCRService(BaseConverter):
             return []
 
     def _ocr_pdf_page(self, page, engine: str, output_format: str, options: Dict[str, Any], temp_path: str, with_layout: bool = False) -> OcrPage:
-        import fitz
+        import pymupdf
         zoom = (self.rapid_dpi if engine == 'rapid' else OCR_DPI) / 72.0
         if engine != 'rapid':
-            matrix = fitz.Matrix(zoom, zoom)
+            matrix = pymupdf.Matrix(zoom, zoom)
             pix = page.get_pixmap(matrix=matrix)
             pix.save(temp_path)
             result = self.recognize(temp_path, engine, output_format, options)
             if with_layout and result.text.strip():
                 items = self._layout_items(temp_path, result.text)
                 if items:
-                    result.layout = (items, ~matrix * page.derotation_matrix, fitz.Point(pix.x, pix.y), zoom)
+                    result.layout = (items, ~matrix * page.derotation_matrix, pymupdf.Point(pix.x, pix.y), zoom)
             return result
 
         best = None
         for angle in (0, 90, 270):
-            matrix = fitz.Matrix(zoom, zoom).prerotate(angle)
+            matrix = pymupdf.Matrix(zoom, zoom).prerotate(angle)
             pix = page.get_pixmap(matrix=matrix)
             pix.save(temp_path)
             items = self._rapid_raw(temp_path)
             quality, vertical_ratio = self._orientation_quality(items)
             if best is None or quality > best[0]:
-                best = (quality, items, matrix, fitz.Point(pix.x, pix.y))
+                best = (quality, items, matrix, pymupdf.Point(pix.x, pix.y))
             if angle == 0 and (not items or vertical_ratio < 0.3):
                 break
 
@@ -516,11 +516,11 @@ class OCRService(BaseConverter):
         return text.strip()
 
     def _iter_ocr_pages(self, input_path: str, engine: str, output_format: str, options: Dict[str, Any], temp_dir: str, pages: Optional[set] = None):
-        import fitz
+        import pymupdf
         if Path(input_path).suffix.lower() in IMAGE_EXTENSIONS:
             yield 0, 1, self.recognize(input_path, engine, output_format, options)
             return
-        with fitz.open(input_path) as doc:
+        with pymupdf.open(input_path) as doc:
             if doc.needs_pass:
                 raise OCRError("PDF is password protected", code='err_pdf_password')
             total = doc.page_count
@@ -671,17 +671,17 @@ class OCRService(BaseConverter):
         document.save(output_path)
 
     def _make_searchable_pdf(self, input_path: str, output_path: str, options: Dict[str, Any]) -> str:
-        import fitz
+        import pymupdf
         engine, correct = self._resolve_engine(options)
         force = bool(options.get('ocr_force'))
-        font = fitz.Font('helv')
+        font = pymupdf.Font('helv')
         ext = Path(input_path).suffix.lower()
 
         if ext in IMAGE_EXTENSIONS:
-            with fitz.open(input_path) as img:
-                doc = fitz.open('pdf', img.convert_to_pdf())
+            with pymupdf.open(input_path) as img:
+                doc = pymupdf.open('pdf', img.convert_to_pdf())
         else:
-            doc = fitz.open(input_path)
+            doc = pymupdf.open(input_path)
             if doc.needs_pass:
                 doc.close()
                 raise OCRError("PDF is password protected", code='err_pdf_password')
@@ -734,7 +734,7 @@ class OCRService(BaseConverter):
     @staticmethod
     def _place_lines(page, lines, font):
         import math
-        import fitz
+        import pymupdf
         for text, start, end, height in lines:
             dx, dy = end.x - start.x, end.y - start.y
             width = math.hypot(dx, dy)
@@ -745,17 +745,17 @@ class OCRService(BaseConverter):
             if length > 0:
                 fontsize = max(height * 0.4, min(height * 1.3, fontsize * width / length))
             angle = math.degrees(math.atan2(dy, dx))
-            writer = fitz.TextWriter(page.rect)
+            writer = pymupdf.TextWriter(page.rect)
             writer.append(start, text, font=font, fontsize=fontsize)
-            morph = (start, fitz.Matrix(-angle)) if abs(angle) > 0.5 else None
+            morph = (start, pymupdf.Matrix(-angle)) if abs(angle) > 0.5 else None
             pdf_text.write(writer, page, font, render_mode=3, morph=morph)
 
     @staticmethod
     def _place_block(page, text, font):
-        import fitz
-        rect = fitz.Rect(page.rect * page.derotation_matrix).normalize() + (24, 24, -24, -24)
+        import pymupdf
+        rect = pymupdf.Rect(page.rect * page.derotation_matrix).normalize() + (24, 24, -24, -24)
         for fontsize in (10, 8, 6, 4, 3):
-            writer = fitz.TextWriter(page.rect)
+            writer = pymupdf.TextWriter(page.rect)
             overflow = writer.fill_textbox(rect, text, font=font, fontsize=fontsize)
             if not overflow or fontsize == 3:
                 pdf_text.write(writer, page, font, render_mode=3)

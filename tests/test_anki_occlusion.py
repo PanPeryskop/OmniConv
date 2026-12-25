@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from unittest import mock
 
-import fitz
+import pymupdf
 
 from app.services import anki_export, anki_occlusion, anki_visual
 from app.services.anki_cards import CardGenerator
@@ -24,12 +24,12 @@ class NoReading:
 
 
 def scheme(rows=LABELS):
-    with fitz.open() as doc:
+    with pymupdf.open() as doc:
         page = doc.new_page()
         page.insert_text((60, 60), FACTS[0])
-        page.draw_oval(fitz.Rect(200, 250, 400, 500), color=(1, 0, 0), fill=(1, 0.8, 0.8))
+        page.draw_oval(pymupdf.Rect(200, 250, 400, 500), color=(1, 0, 0), fill=(1, 0.8, 0.8))
         for number in range(5):
-            page.draw_oval(fitz.Rect(220, 270 + number * 40, 290, 300 + number * 40), color=(0, 0, 1), fill=(0.8, 0.8, 1))
+            page.draw_oval(pymupdf.Rect(220, 270 + number * 40, 290, 300 + number * 40), color=(0, 0, 1), fill=(0.8, 0.8, 1))
         for number, text in enumerate(rows):
             page.draw_line((300, 290 + number * 50), (430, 290 + number * 50))
             page.insert_text((432, 294 + number * 50), text)
@@ -45,9 +45,9 @@ class LabelTest(AppCase):
 
     def test_whole_labels_are_inside_the_found_picture(self):
         path, crop = self.picture()
-        with fitz.open(path) as doc:
+        with pymupdf.open(path) as doc:
             page = doc[0]
-            area = fitz.Rect(crop[0] * page.rect.width, crop[1] * page.rect.height, crop[2] * page.rect.width, crop[3] * page.rect.height)
+            area = pymupdf.Rect(crop[0] * page.rect.width, crop[1] * page.rect.height, crop[2] * page.rect.width, crop[3] * page.rect.height)
             for text in LABELS:
                 self.assertTrue(area.contains(page.search_for(text)[0]), text)
 

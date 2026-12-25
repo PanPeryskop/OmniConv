@@ -98,13 +98,13 @@ def said_between(cues, start, end):
 
 
 def write_slides(path, slides, cues, pictures, stopped):
-    import fitz
-    with fitz.open() as doc:
+    import pymupdf
+    with pymupdf.open() as doc:
         outline = []
         for number, (slide, picture) in enumerate(zip(slides, pictures, strict=True), 1):
             if stopped():
                 return False
-            with fitz.open(picture) as image:
+            with pymupdf.open(picture) as image:
                 shape = image[0].rect
             width = min(PAGE_WIDTH - 2 * MARGIN, MAX_PICTURE * shape.width / shape.height)
             height = width * shape.height / shape.width
@@ -113,36 +113,36 @@ def write_slides(path, slides, cues, pictures, stopped):
             body = f'<p class="t">{number}. {short_clock(slide["start"])} - {short_clock(slide["end"])}</p>' + ''.join(f'<p>{html.escape(block["text"])}</p>' for block in spoken)
             page_height = 842 if spoken else height + 2 * MARGIN + 24
             page = doc.new_page(width=PAGE_WIDTH, height=page_height)
-            page.insert_image(fitz.Rect(left, MARGIN, left + width, MARGIN + height), filename=picture)
+            page.insert_image(pymupdf.Rect(left, MARGIN, left + width, MARGIN + height), filename=picture)
             outline.append([1, f'{number}. {short_clock(slide["start"])}', page.number + 1])
-            write_text(doc, page, body, fitz.Rect(MARGIN, MARGIN + height + 10, PAGE_WIDTH - MARGIN, page_height - MARGIN + (20 if not spoken else 0)))
+            write_text(doc, page, body, pymupdf.Rect(MARGIN, MARGIN + height + 10, PAGE_WIDTH - MARGIN, page_height - MARGIN + (20 if not spoken else 0)))
         doc.set_toc(outline)
         doc.save(path, garbage=3, deflate=True)
     return True
 
 
 def write_text(doc, page, body, box):
-    import fitz
-    story = fitz.Story(html=body, user_css=CSS)
+    import pymupdf
+    story = pymupdf.Story(html=body, user_css=CSS)
     more, first = True, True
     while more:
-        with fitz.open() as part:
-            more, _ = story.place(fitz.Rect(0, 0, box.width, box.height))
+        with pymupdf.open() as part:
+            more, _ = story.place(pymupdf.Rect(0, 0, box.width, box.height))
             made = story_page(story, box.width, box.height)
-            with fitz.open('pdf', made) as written:
+            with pymupdf.open('pdf', made) as written:
                 part.insert_pdf(written)
             target = page if first else doc.new_page(width=PAGE_WIDTH, height=842)
             target.show_pdf_page(box, part, 0)
-        first, box = False, fitz.Rect(MARGIN, MARGIN, PAGE_WIDTH - MARGIN, 842 - MARGIN)
+        first, box = False, pymupdf.Rect(MARGIN, MARGIN, PAGE_WIDTH - MARGIN, 842 - MARGIN)
 
 
 def story_page(story, width, height):
     import io
 
-    import fitz
+    import pymupdf
     buffer = io.BytesIO()
-    writer = fitz.DocumentWriter(buffer)
-    device = writer.begin_page(fitz.Rect(0, 0, width, height))
+    writer = pymupdf.DocumentWriter(buffer)
+    device = writer.begin_page(pymupdf.Rect(0, 0, width, height))
     story.draw(device)
     writer.end_page()
     writer.close()

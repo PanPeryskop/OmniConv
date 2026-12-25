@@ -1,7 +1,7 @@
 import re
 import statistics
 
-import fitz
+import pymupdf
 
 from . import pdf_scan
 
@@ -16,13 +16,13 @@ BULLETS = set('\u2022\u25aa\u25e6\u25cf\u25cb\u25a0\u25a1\u2013-*\u00b7\u27a2\u2
 MARKUP_KINDS = ('highlight', 'underline', 'strikeout', 'squiggly')
 MOVABLE_ANNOTS = {'FreeText', 'Square', 'Circle', 'Text', 'Stamp', 'FileAttachment'}
 WIDGET_TYPES = {
-    fitz.PDF_WIDGET_TYPE_TEXT: 'text',
-    fitz.PDF_WIDGET_TYPE_CHECKBOX: 'checkbox',
-    fitz.PDF_WIDGET_TYPE_RADIOBUTTON: 'radio',
-    fitz.PDF_WIDGET_TYPE_COMBOBOX: 'combo',
-    fitz.PDF_WIDGET_TYPE_LISTBOX: 'list',
+    pymupdf.PDF_WIDGET_TYPE_TEXT: 'text',
+    pymupdf.PDF_WIDGET_TYPE_CHECKBOX: 'checkbox',
+    pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON: 'radio',
+    pymupdf.PDF_WIDGET_TYPE_COMBOBOX: 'combo',
+    pymupdf.PDF_WIDGET_TYPE_LISTBOX: 'list',
 }
-KEEP_GRAPHICS = dict(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE)
+KEEP_GRAPHICS = dict(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
 
 
 def hex_color(value):
@@ -38,7 +38,7 @@ def rgb(value, default=(0, 0, 0)):
 
 
 def rect_of(value):
-    return fitz.Rect(*[float(v) for v in value[:4]])
+    return pymupdf.Rect(*[float(v) for v in value[:4]])
 
 
 def bare_name(name):
@@ -139,7 +139,7 @@ def collapse_tracking(span):
 
 def raw_lines(page):
     blocks = []
-    for block in page.get_text('rawdict', flags=fitz.TEXT_PRESERVE_WHITESPACE | fitz.TEXT_MEDIABOX_CLIP)['blocks']:
+    for block in page.get_text('rawdict', flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP)['blocks']:
         if block['type'] != 0:
             continue
         lines = []
@@ -155,9 +155,9 @@ def raw_lines(page):
                 while spans and not spans[0]['text'].strip():
                     spans = spans[1:]
             if spans:
-                bbox = fitz.Rect(spans[0]['bbox'])
+                bbox = pymupdf.Rect(spans[0]['bbox'])
                 for span in spans[1:]:
-                    bbox |= fitz.Rect(span['bbox'])
+                    bbox |= pymupdf.Rect(span['bbox'])
                 lines.append({'bbox': tuple(bbox), 'spans': spans, 'bullet': bullet})
         if lines:
             blocks.append(lines)
@@ -237,9 +237,9 @@ def text_blocks(page, fonts, ctx):
     pixels = pdf_scan.raster(page) if any(scanned) else None
     scan_font = ctx.scan_font(page, pixels) if pixels is not None else None
     for lines in paragraphs:
-        bbox = fitz.Rect(lines[0]['bbox'])
+        bbox = pymupdf.Rect(lines[0]['bbox'])
         for line in lines[1:]:
-            bbox |= fitz.Rect(line['bbox'])
+            bbox |= pymupdf.Rect(line['bbox'])
         baselines = [line_baseline(l) for l in lines]
         size = statistics.median(s['size'] for l in lines for s in l['spans'])
         deltas = [b - a for a, b in zip(baselines, baselines[1:]) if b - a > size * 0.5]
@@ -288,9 +288,9 @@ def glyph_has_ink(font, digest, char):
     if key not in INK_CACHE:
         if len(INK_CACHE) >= INK_CACHE_LIMIT:
             INK_CACHE.clear()
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             page = doc.new_page(width=40, height=40)
-            writer = fitz.TextWriter(page.rect)
+            writer = pymupdf.TextWriter(page.rect)
             writer.append((8, 30), char, font=font, fontsize=24)
             writer.write_text(page)
             INK_CACHE[key] = min(page.get_pixmap(alpha=False).samples) < 160

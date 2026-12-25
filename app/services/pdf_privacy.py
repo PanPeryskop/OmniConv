@@ -1,6 +1,6 @@
 import re
 
-import fitz
+import pymupdf
 
 HIDDEN_TITLE = '\u2588\u2588\u2588'
 SHORT_PHRASE = 6
@@ -19,7 +19,7 @@ class HiddenText:
     def add(self, page, rects):
         words = page.get_text('words')
         for rect in rects:
-            text = ' '.join(word[4] for word in words if fitz.Rect(word[:4]).intersects(rect))
+            text = ' '.join(word[4] for word in words if pymupdf.Rect(word[:4]).intersects(rect))
             if words_of(text):
                 self.phrases.append(words_of(text))
 

@@ -1,6 +1,6 @@
 import re
 
-import fitz
+import pymupdf
 
 MAX_MATCHES = 2000
 AROUND = 40
@@ -92,7 +92,7 @@ PATTERNS = {
 
 def page_chars(page):
     text, boxes = [], []
-    for block in page.get_text('rawdict', flags=fitz.TEXT_PRESERVE_WHITESPACE | fitz.TEXT_MEDIABOX_CLIP)['blocks']:
+    for block in page.get_text('rawdict', flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP)['blocks']:
         if block['type'] != 0:
             continue
         for line in block['lines']:
@@ -112,7 +112,7 @@ def match_rects(boxes, start, end):
     for box in boxes[start:end]:
         if box is None:
             continue
-        rect = fitz.Rect(box)
+        rect = pymupdf.Rect(box)
         last = rects[-1] if rects else None
         if last and abs(last.y0 - rect.y0) < 1 and abs(last.y1 - rect.y1) < 1 and rect.x0 - last.x1 < rect.height:
             rects[-1] = last | rect

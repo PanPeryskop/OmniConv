@@ -6,7 +6,7 @@ const path = require('path');
 const { answerDialogs, startApp, check, PYTHON } = require('./helpers');
 
 const SHOTS = process.env.E2E_SHOTS;
-const MAKE = "import sys, fitz; doc = fitz.open(); page = doc.new_page(); page.insert_text((60, 90), 'Umowa najmu'); page.get_pixmap().save(sys.argv[1] + '/kartka.png'); doc.save(sys.argv[1] + '/umowa.pdf')";
+const MAKE = "import sys, pymupdf; doc = pymupdf.open(); page = doc.new_page(); page.insert_text((60, 90), 'Umowa najmu'); page.get_pixmap().save(sys.argv[1] + '/kartka.png'); doc.save(sys.argv[1] + '/umowa.pdf')";
 
 async function shareTo(page, files, words = '') {
     await page.evaluate(({ files, words }) => {

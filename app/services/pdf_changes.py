@@ -1,7 +1,7 @@
 import re
 from collections import Counter
 
-import fitz
+import pymupdf
 import pymupdf.mupdf as mupdf
 from pymupdf import _make_PdfFilterOptions
 
@@ -13,11 +13,11 @@ from .pdf_typeset import write_text
 def shrink(rect):
     r = rect_of(rect)
     pad = r.height * 0.25
-    return fitz.Rect(r.x0 + 0.3, r.y0 + pad, r.x1 - 0.3, r.y1 - pad)
+    return pymupdf.Rect(r.x0 + 0.3, r.y0 + pad, r.x1 - 0.3, r.y1 - pad)
 
 
 def baked_background(page, area, before):
-    after = page.get_pixmap(clip=area, matrix=fitz.Matrix(2, 2), alpha=False)
+    after = page.get_pixmap(clip=area, matrix=pymupdf.Matrix(2, 2), alpha=False)
     a, b = after.samples, before.samples
     if len(a) != len(b) or not a:
         return None
@@ -32,9 +32,9 @@ def baked_background(page, area, before):
 
 def apply_own_redactions(page, rects, fill, **options):
     doc = page.parent
-    pending = [xref for xref, kind, _id in page.annot_xrefs() if kind == fitz.PDF_ANNOT_REDACT]
+    pending = [xref for xref, kind, _id in page.annot_xrefs() if kind == pymupdf.PDF_ANNOT_REDACT]
     if pending:
-        keep = [xref for xref, kind, _id in page.annot_xrefs() if kind != fitz.PDF_ANNOT_REDACT]
+        keep = [xref for xref, kind, _id in page.annot_xrefs() if kind != pymupdf.PDF_ANNOT_REDACT]
         doc.xref_set_key(page.xref, 'Annots', annots_array(keep))
         page = doc.reload_page(page)
     for rect in rects:
@@ -56,11 +56,11 @@ def remove_text(ctx, page, op):
     marker = None
     if removes:
         before = pdf_tags.text_ids(pdf_tags.contents(page)[1]) if pdf_tags.is_tagged(ctx.doc, page) else {}
-        area = fitz.Rect(removes[0])
+        area = pymupdf.Rect(removes[0])
         for r in removes[1:]:
             area |= r
         area = (area + (-1, -1, 1, 1)) & page.rect
-        snapshot = page.get_pixmap(clip=area, matrix=fitz.Matrix(2, 2), alpha=False)
+        snapshot = page.get_pixmap(clip=area, matrix=pymupdf.Matrix(2, 2), alpha=False)
         page = apply_own_redactions(page, [shrink(r) for r in removes], False, **KEEP_GRAPHICS)
         if before:
             marker = pdf_tags.detach(page, before)
@@ -92,7 +92,7 @@ def rect_distance(a, b):
 
 
 def image_draws(page, drop=None, capture=None):
-    pdfpage = fitz._as_pdf_page(page)
+    pdfpage = pymupdf._as_pdf_page(page)
     page_matrix = mupdf.FzMatrix()
     mupdf.pdf_page_transform(pdfpage, mupdf.FzRect(), page_matrix)
     unit = mupdf.FzRect(mupdf.FzRect.Fixed_UNIT)
@@ -108,7 +108,7 @@ def image_draws(page, drop=None, capture=None):
             ctm = mupdf.FzMatrix(ctm)
             box = mupdf.fz_transform_rect(unit, mupdf.fz_concat(ctm, page_matrix))
             draws.append({
-                'bbox': fitz.Rect(box.x0, box.y0, box.x1, box.y1),
+                'bbox': pymupdf.Rect(box.x0, box.y0, box.x1, box.y1),
                 'upright': abs(ctm.b) < 1e-6 and abs(ctm.c) < 1e-6 and ctm.a > 0 and ctm.d > 0,
                 'mask': bool(image.imagemask),
             })
@@ -128,8 +128,8 @@ def page_images(page):
     draws, _ = image_draws(page)
     infos = page.get_image_info(xrefs=True)
     for draw in draws:
-        match = min(infos, key=lambda info: rect_distance(fitz.Rect(info['bbox']), draw['bbox']), default=None)
-        close = match is not None and rect_distance(fitz.Rect(match['bbox']), draw['bbox']) < 1
+        match = min(infos, key=lambda info: rect_distance(pymupdf.Rect(info['bbox']), draw['bbox']), default=None)
+        close = match is not None and rect_distance(pymupdf.Rect(match['bbox']), draw['bbox']) < 1
         draw['xref'] = match['xref'] if close else 0
         draw['movable'] = draw['upright'] and not draw['mask']
     return draws
@@ -143,9 +143,9 @@ def find_image(images, xref, bbox):
 
 
 def decoded_pixmap(image):
-    pix = fitz.Pixmap(mupdf.fz_get_pixmap_from_image(image, mupdf.FzIrect(mupdf.fz_infinite_irect), mupdf.FzMatrix())[0])
+    pix = pymupdf.Pixmap(mupdf.fz_get_pixmap_from_image(image, mupdf.FzIrect(mupdf.fz_infinite_irect), mupdf.FzMatrix())[0])
     if pix.colorspace and pix.colorspace.n > 3:
-        pix = fitz.Pixmap(fitz.csRGB, pix)
+        pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
     return pix
 
 
@@ -219,7 +219,7 @@ def op_annot(ctx, page, op):
         annot.set_colors(stroke=color, fill=color)
         annot.set_border(width=width)
         if kind == 'arrow':
-            annot.set_line_ends(fitz.PDF_ANNOT_LE_NONE, fitz.PDF_ANNOT_LE_CLOSED_ARROW)
+            annot.set_line_ends(pymupdf.PDF_ANNOT_LE_NONE, pymupdf.PDF_ANNOT_LE_CLOSED_ARROW)
     elif kind == 'note':
         x, y = [float(v) for v in op['rect'][:2]]
         annot = page.add_text_annot((x, y), str(op.get('text') or ''), icon='Comment')
@@ -262,7 +262,7 @@ def clone_annot(page, annot, dx, dy):
         copy.set_line_ends(*annot.line_ends)
     elif kind in ('Highlight', 'Underline', 'StrikeOut', 'Squiggly') and len(vertices) >= 4:
         points = shifted(vertices, dx, dy)
-        quads = [fitz.Quad(*points[i:i + 4]) for i in range(0, len(points) - 3, 4)]
+        quads = [pymupdf.Quad(*points[i:i + 4]) for i in range(0, len(points) - 3, 4)]
         copy = getattr(page, f'add_{kind.lower()}_annot')(quads)
     elif kind == 'Text':
         copy = page.add_text_annot(rect.tl, annot.info.get('content', ''), icon='Comment')
@@ -293,13 +293,13 @@ def op_annot_edit(ctx, page, op):
 
 def hidden_spans(page):
     found, visible = [], False
-    for block in page.get_text('rawdict', flags=fitz.TEXT_MEDIABOX_CLIP)['blocks']:
+    for block in page.get_text('rawdict', flags=pymupdf.TEXT_MEDIABOX_CLIP)['blocks']:
         for line in block.get('lines', []):
             for span in line['spans']:
                 if not ''.join(c['c'] for c in span.get('chars', [])).strip():
                     continue
                 if span.get('alpha', 255) == 0:
-                    found.append(fitz.Rect(span['bbox']))
+                    found.append(pymupdf.Rect(span['bbox']))
                 else:
                     visible = True
     return found, visible
@@ -321,7 +321,7 @@ def strip_hidden_text(page):
         return page
     for rect in rects:
         page.add_redact_annot(rect, fill=False, cross_out=False)
-    page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE, text=fitz.PDF_REDACT_TEXT_REMOVE)
+    page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE, text=pymupdf.PDF_REDACT_TEXT_REMOVE)
     return page.parent.reload_page(page)
 
 
@@ -388,7 +388,7 @@ def op_redact(ctx, page, op, fill=(0, 0, 0)):
         annot = page.load_annot(xref)
         if annot:
             page.delete_annot(annot)
-    for link in [link for link in page.get_links() if hits(fitz.Rect(link['from']))]:
+    for link in [link for link in page.get_links() if hits(pymupdf.Rect(link['from']))]:
         page.delete_link(link)
     return apply_own_redactions(page, rects, fill)
 

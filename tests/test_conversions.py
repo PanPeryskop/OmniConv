@@ -56,17 +56,17 @@ def make_image(path, extension):
 
 
 def make_pdf(path, extension=None):
-    import fitz
+    import pymupdf
     picture = io.BytesIO()
     Image.new('RGB', (30, 30), (0, 90, 200)).save(picture, 'PNG')
-    with fitz.open() as doc:
+    with pymupdf.open() as doc:
         page = doc.new_page()
         page.insert_text((72, 72), 'Hello table')
         for row in range(3):
             for column in range(2):
-                page.draw_rect(fitz.Rect(72 + column * 100, 100 + row * 20, 172 + column * 100, 120 + row * 20))
+                page.draw_rect(pymupdf.Rect(72 + column * 100, 100 + row * 20, 172 + column * 100, 120 + row * 20))
                 page.insert_text((76 + column * 100, 114 + row * 20), '=1+1' if (row, column) == (1, 1) else f'c{row}{column}')
-        page.insert_image(fitz.Rect(72, 200, 102, 230), stream=picture.getvalue())
+        page.insert_image(pymupdf.Rect(72, 200, 102, 230), stream=picture.getvalue())
         doc.save(path)
 
 
@@ -258,9 +258,9 @@ class ConversionDetailsTest(ConversionCase):
         data = self.result(job)
         self.assertTrue(data.startswith(b'\xef\xbb\xbf'))
         self.assertIn(b"'=1+1", data)
-        import fitz
+        import pymupdf
         plain = self.samples / 'plain.pdf'
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             doc.new_page().insert_text((72, 72), 'no tables')
             doc.save(plain)
         status = self.wait(self.convert(self.upload(plain)['file_id'], 'csv'))
@@ -307,14 +307,14 @@ class ConversionDetailsTest(ConversionCase):
         self.assertEqual(status['status'], 'failed')
 
     def test_one_broken_image_does_not_stop_the_others(self):
-        import fitz
+        import pymupdf
         path = self.samples / 'images.pdf'
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             page = doc.new_page()
             for index, colour in enumerate(((255, 0, 0), (0, 255, 0))):
-                picture = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 20, 20))
+                picture = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 20, 20))
                 picture.set_rect(picture.irect, colour)
-                page.insert_image(fitz.Rect(10, 10 + 100 * index, 60, 60 + 100 * index), pixmap=picture)
+                page.insert_image(pymupdf.Rect(10, 10 + 100 * index, 60, 60 + 100 * index), pixmap=picture)
             xref = page.get_images()[0][0]
             doc.update_stream(xref, b'rubbish', compress=False)
             doc.xref_set_key(xref, 'Filter', '/JPXDecode')
@@ -359,7 +359,7 @@ class ConversionDetailsTest(ConversionCase):
         self.assertFalse((self.samples / 'stopped.pdf').exists())
 
     def test_markdown_pdf_keeps_all_text(self):
-        import fitz
+        import pymupdf
         from app.services.document import DocumentConverter
         words = lambda count: [f's{number}' for number in range(count)]
         table = lambda cells, value: f"|{'|'.join(cells)}|\n|{'---|' * len(cells)}\n|{'|'.join([value] * len(cells))}|\n"
@@ -377,9 +377,9 @@ class ConversionDetailsTest(ConversionCase):
                 source.write_text(text, encoding='utf-8')
                 DocumentConverter().convert(str(source), str(target), 'pdf')
                 shown = ''
-                with fitz.open(target) as doc:
+                with pymupdf.open(target) as doc:
                     for page in doc:
-                        shown += ''.join(word[4] + ' ' for word in page.get_text('words') if fitz.Rect(word[:4]) in page.rect + (50, 50, -50, -50))
+                        shown += ''.join(word[4] + ' ' for word in page.get_text('words') if pymupdf.Rect(word[:4]) in page.rect + (50, 50, -50, -50))
                 found = set(re.findall(r's\d+', shown.replace('\u200b', '')))
                 self.assertEqual(set(re.findall(r's\d+', text)) - found, set())
                 if name == 'address':

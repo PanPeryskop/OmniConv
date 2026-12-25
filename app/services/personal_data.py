@@ -1,6 +1,6 @@
 import re
 
-import fitz
+import pymupdf
 
 from .doc_chat import MARK_RE, DocumentChat, schema
 from .lecture_note import listed
@@ -54,17 +54,17 @@ class PersonalData(DocumentChat):
 
 
 def read_texts(path):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         return [page_chars(page)[0] for page in doc]
 
 
 def find(path, kinds, phrases, check=lambda: None):
     results = []
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         for number, page in enumerate(doc):
             check()
             for match in search_page(page, kinds=kinds, phrases=phrases):
-                results.append({**match, 'page': number, 'boxes': [share(fitz.Rect(rect), page) for rect in match['rects']]})
+                results.append({**match, 'page': number, 'boxes': [share(pymupdf.Rect(rect), page) for rect in match['rects']]})
                 if len(results) >= MAX_FOUND:
                     return results, True
     return results, False

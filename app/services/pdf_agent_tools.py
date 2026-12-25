@@ -6,7 +6,7 @@ import secrets
 from dataclasses import dataclass, field
 from typing import Callable
 
-import fitz
+import pymupdf
 
 from . import pdf_ai, pdf_editor, pdf_page, pdf_translate
 from .doc_search import SearchIndex, build_passages
@@ -199,7 +199,7 @@ def rounded(box):
 
 
 def page_count(path):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         return doc.page_count
 
 
@@ -449,7 +449,7 @@ def search(ctx, args):
 def page_texts(ctx, pages):
     count, _order, _blanks = structure(ctx)
     edited = {op.get('page') for op in ctx.working_ops}
-    with fitz.open(ctx.path) as doc:
+    with pymupdf.open(ctx.path) as doc:
         texts = {page: doc[page].get_text() for page in pages if page < count and page not in edited}
     rendered = [page for page in pages if not texts.get(page, '').strip()]
     for page in rendered[:MAX_LIST_PAGES]:

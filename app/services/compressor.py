@@ -397,7 +397,7 @@ class PdfCompressor(BaseCompressor):
         target_size_mb: float,
         options: Optional[Dict[str, Any]] = None
     ) -> str:
-        import fitz
+        import pymupdf
 
         options = options or {}
         mode = options.get('mode', 'balanced')
@@ -410,7 +410,7 @@ class PdfCompressor(BaseCompressor):
         original_size = os.path.getsize(input_path)
         target_bytes = target_size_mb * 1024 * 1024 if mode == 'target' else None
 
-        with fitz.open(input_path) as doc:
+        with pymupdf.open(input_path) as doc:
             if doc.needs_pass:
                 raise CompressionError('err_pdf_password', "PDF is password protected - remove the password first")
             page_count = doc.page_count
@@ -499,12 +499,12 @@ class PdfCompressor(BaseCompressor):
 
     @staticmethod
     def _is_valid(path: str, page_count: int) -> bool:
-        import fitz
+        import pymupdf
         try:
-            with fitz.open(path) as doc:
+            with pymupdf.open(path) as doc:
                 if doc.page_count != page_count:
                     return False
-                doc[0].get_pixmap(matrix=fitz.Matrix(0.2, 0.2))
+                doc[0].get_pixmap(matrix=pymupdf.Matrix(0.2, 0.2))
             return True
         except Exception:
             return False
@@ -524,9 +524,9 @@ class PdfCompressor(BaseCompressor):
 
     def _structural(self, in_path: str, out_path: str, strip_metadata: bool,
                     subset: bool) -> Optional[str]:
-        import fitz
+        import pymupdf
         try:
-            with fitz.open(in_path) as doc:
+            with pymupdf.open(in_path) as doc:
                 if subset:
                     try:
                         doc.subset_fonts()
@@ -539,9 +539,9 @@ class PdfCompressor(BaseCompressor):
 
     def _mupdf_images(self, in_path: str, out_path: str, dpi: int, quality: int,
                       grayscale: bool, strip_metadata: bool) -> Optional[str]:
-        import fitz
+        import pymupdf
         try:
-            with fitz.open(in_path) as doc:
+            with pymupdf.open(in_path) as doc:
                 doc.rewrite_images(
                     dpi_threshold=int(dpi * 1.1),
                     dpi_target=dpi,

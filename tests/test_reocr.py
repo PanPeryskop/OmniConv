@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-import fitz
+import pymupdf
 from flask import Flask, g
 
 from app.services import pdf_changes
@@ -28,7 +28,7 @@ class ReOcrTest(unittest.TestCase):
         cls.digital = build(os.path.join(cls.tmp, 'pe.pdf'))
         cls.scan = build_scan(os.path.join(cls.tmp, 'scan.pdf'), cls.digital)
         cls.layered = os.path.join(cls.tmp, 'layered.pdf')
-        with fitz.open(cls.scan) as doc:
+        with pymupdf.open(cls.scan) as doc:
             page = doc[0]
             for i in range(3):
                 page.insert_text((80, 120 + i * 30), f'{OLD} {i}', fontsize=12, render_mode=3)
@@ -71,12 +71,12 @@ class ReOcrTest(unittest.TestCase):
         self.assertTrue(all(b['scan'] for b in layout['blocks']))
 
     def test_forced_ocr_keeps_the_scan_image(self):
-        with fitz.open(self.layered) as doc:
-            before = doc[0].get_pixmap(matrix=fitz.Matrix(0.5, 0.5)).samples
-        with fitz.open(self.layered) as doc:
+        with pymupdf.open(self.layered) as doc:
+            before = doc[0].get_pixmap(matrix=pymupdf.Matrix(0.5, 0.5)).samples
+        with pymupdf.open(self.layered) as doc:
             page = pdf_changes.strip_hidden_text(doc[0])
             self.assertFalse(pdf_changes.hidden_spans(page)[0])
-            self.assertEqual(page.get_pixmap(matrix=fitz.Matrix(0.5, 0.5)).samples, before)
+            self.assertEqual(page.get_pixmap(matrix=pymupdf.Matrix(0.5, 0.5)).samples, before)
 
     def test_forced_ocr_is_ignored_on_digital_pages(self):
         layout = self.preview(self.digital, [dict(FORCE)])

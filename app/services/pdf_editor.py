@@ -5,7 +5,7 @@ import os
 import threading
 from collections import OrderedDict
 
-import fitz
+import pymupdf
 
 from . import pdf_scan
 from .font_match import FontLibrary
@@ -44,12 +44,12 @@ def page_layout(page, ctx=None):
         widgets.append({
             'name': widget.field_name, 'kind': kind, 'rect': [round(v, 2) for v in widget.rect],
             'value': widget.field_value if kind not in ('checkbox', 'radio') else widget.field_value not in (False, 'Off', '', None),
-            'options': widget.choice_values or [], 'multiline': bool(widget.field_flags & fitz.PDF_TX_FIELD_IS_MULTILINE),
-            'readonly': bool(widget.field_flags & fitz.PDF_FIELD_IS_READ_ONLY),
+            'options': widget.choice_values or [], 'multiline': bool(widget.field_flags & pymupdf.PDF_TX_FIELD_IS_MULTILINE),
+            'readonly': bool(widget.field_flags & pymupdf.PDF_FIELD_IS_READ_ONLY),
         })
-    words = [[round(w[0], 1), round(w[1], 1), round(w[2], 1), round(w[3], 1), w[5], w[6]] for w in page.get_text('words', flags=fitz.TEXT_MEDIABOX_CLIP)]
+    words = [[round(w[0], 1), round(w[1], 1), round(w[2], 1), round(w[3], 1), w[5], w[6]] for w in page.get_text('words', flags=pymupdf.TEXT_MEDIABOX_CLIP)]
     blocks = text_blocks(page, fonts, ctx)
-    covered = sum((fitz.Rect(i['bbox']) & page.rect).get_area() for i in images)
+    covered = sum((pymupdf.Rect(i['bbox']) & page.rect).get_area() for i in images)
     return {
         'width': round(page.rect.width, 2), 'height': round(page.rect.height, 2),
         'blocks': blocks, 'images': images, 'annots': annots, 'widgets': widgets, 'words': words,
@@ -176,7 +176,7 @@ def apply_ops(doc, ops, progress=None):
 
 
 def search_document(path, ops, query, kinds, whole_word=False, progress=None, pages=None):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         if doc.needs_pass:
             return [], False
         ctx = EditContext(doc, wait=False)
@@ -244,7 +244,7 @@ def render_preview(path, index, ops, width):
 
 
 def build_preview(path, index, ops, width):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         if doc.needs_pass or index < 0:
             return None
         ctx = EditContext(doc, wait=False)
@@ -262,13 +262,13 @@ def build_preview(path, index, ops, width):
         layout['ocr_able'] = able
         layout['overflow'] = {str(i): by for (number, i), by in ctx.overflow.items() if number == index}
         zoom = max(0.05, min(5.0, width / max(1.0, page.rect.width)))
-        pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
         layout['image'] = 'data:image/jpeg;base64,' + base64.b64encode(pix.tobytes(output='jpeg', jpg_quality=85)).decode()
         return layout
 
 
 def web_font(path, xref):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         if xref <= 0 or xref >= doc.xref_length():
             return None
         try:
@@ -282,7 +282,7 @@ def web_font(path, xref):
 
 
 def page_sizes(path):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         sizes = []
         for page in doc:
             rect = page.rect
@@ -291,11 +291,11 @@ def page_sizes(path):
 
 
 def scan_pages(path):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         found, unread = [], []
         for page in doc:
             area = page.rect.get_area()
-            cover = sum((fitz.Rect(info['bbox']) & page.rect).get_area() for info in page.get_image_info())
+            cover = sum((pymupdf.Rect(info['bbox']) & page.rect).get_area() for info in page.get_image_info())
             if area and cover >= area * 0.5:
                 found.append(page.number)
                 if not page.get_text().strip():
