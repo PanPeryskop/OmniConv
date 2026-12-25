@@ -433,6 +433,15 @@ class ConversionDetailsTest(ConversionCase):
             self.assertEqual(markdown_doc.render(whole), whole)
         self.assertLess(seen[0], 200)
 
+    def test_links_and_line_breaks_stay_in_their_table_cell(self):
+        path = self.samples / 'cells.docx'
+        markdown_doc.write_docx('Before [here](https://example.com/a).\n\n| A | [B](https://example.com/b) |\n|---|---|\n| [**x** y](https://example.com/x) z | one<br>two [m](mailto:a@b.pl) |\n\nAfter\n', str(path))
+        document = Document(str(path))
+        self.assertEqual([paragraph.text for paragraph in document.paragraphs], ['Before here (https://example.com/a).', 'After'])
+        self.assertEqual([[cell.text for cell in row.cells] for row in document.tables[0].rows], [
+            ['A', 'B (https://example.com/b)'], ['x y (https://example.com/x) z', 'one\ntwo m'],
+        ])
+
     def test_big_wide_table_is_tried_on_a_few_rows_and_stops_on_request(self):
         from app.services import story_pdf
         cells = lambda number: ''.join(f'<td>{"dlugiewyrazybezprzerwy" * (number == 150)}{number}</td>' for _ in range(14))

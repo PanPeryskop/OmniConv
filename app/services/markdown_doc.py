@@ -310,6 +310,8 @@ class _DocxWriter(HTMLParser):
             self.rows.append([])
         elif tag in ('td', 'th') and self.rows:
             self.rows[-1].append('')
+        elif tag == 'br' and self.rows is not None:
+            self.handle_data('\n')
         elif tag == 'br' and self.paragraph is not None:
             self.paragraph.add_run().add_break()
         elif tag == 'a':
@@ -332,8 +334,11 @@ class _DocxWriter(HTMLParser):
         elif tag == 'blockquote':
             self.quoted -= 1
         elif tag == 'a':
-            if self.link and self.link.startswith(('http://', 'https://')) and self.paragraph is not None:
-                self._write(f' ({self.link})')
+            if self.link and self.link.startswith(('http://', 'https://')):
+                if self.rows is not None:
+                    self.handle_data(f' ({self.link})')
+                elif self.paragraph is not None:
+                    self._write(f' ({self.link})')
             self.link = None
         elif tag == 'table' and self.rows is not None:
             self._write_table()
