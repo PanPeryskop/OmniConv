@@ -105,6 +105,16 @@ async function main() {
         check(/odczytane z obrazu: 1/.test(await page.innerText('#compareHint')), 'the pages read from a picture are named');
         await shot('compare-scan');
 
+        for (const names of [['mala.pdf', 'umowa-1.pdf'], ['b.html', 'mala.pdf']]) {
+            await page.goto(app.url);
+            await page.setInputFiles('#fileInput', names.map(file));
+            await page.waitForSelector('#batchArea:not(.hidden) .file-item');
+            await page.fill('#startWish', 'porównaj');
+            await page.press('#startWish', 'Enter');
+            await page.waitForSelector('#compareResult:not(.hidden)', { timeout: 120000 });
+            check((await page.innerText('#compareResult')).includes(names[1]), `files from the start page are compared: ${names.join(', ')}`);
+        }
+
         await page.goto(`${app.url}/jobs`);
         await page.waitForSelector('a[href^="/review/"]');
         check(/Porównanie dwóch dokumentów/.test(await page.innerText('main, body')), 'the comparison is on the list of jobs');
