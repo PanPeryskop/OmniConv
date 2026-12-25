@@ -37,6 +37,12 @@ def squashed(words):
     return re.sub(r'[\s\u00ad\u2010-]+', '', ''.join(word.key for word in words))
 
 
+def without_same_end(before, after):
+    while len(before) > 1 and len(after) > 1 and before[-1] == after[-1] and before[-1] in '.,;:' and (before[-2] != '.' or after[-2] != '.'):
+        before, after = before[:-1], after[:-1]
+    return before, after
+
+
 def numbers_of(words):
     return re.findall(r'\d+', re.sub(r'(?<=\d) (?=\d{3}(?!\d))', '', ' '.join(keys_of(words))))
 
@@ -232,9 +238,10 @@ class Finder:
     def item(self, kind, change, **more):
         (i, a, j, b), left, right = change, self.left.words, self.right.words
         context = left[max(0, i - CONTEXT):i] if i else right[max(0, j - CONTEXT):j]
+        before, after = without_same_end(text_of(left[i:a]), text_of(right[j:b]))
         owner, word = next(((text, words[start]) for text, words, start, end in ((self.right, right, j, b), (self.left, left, i, a)) if end > start and words[start].cell), (None, None))
         return {
-            'kind': kind, 'before': text_of(left[i:a]), 'after': text_of(right[j:b]), 'context': text_of(context), 'following': text_of(left[a:a + CONTEXT]),
+            'kind': kind, 'before': before, 'after': after, 'context': text_of(context), 'following': text_of(left[a:a + CONTEXT]),
             'left': boxes_of(left[i:a]), 'right': boxes_of(right[j:b]), 'left_at': place_of(left, i), 'right_at': place_of(right, j),
             'left_crop': crop_of(left, i, a), 'right_crop': crop_of(right, j, b), 'cell': cell_name(owner, word) if word else '', 'span': [i, a, j, b], **more,
         }

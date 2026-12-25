@@ -86,10 +86,12 @@ def page_total(source):
         return pages.page_count
 
 
-def read_pages(source, context, service):
-    made, total, ready = [], page_total(source), page_models.ready()
+def read_pages(source, context, service, numbers=None):
+    made, ready = [], page_models.ready()
+    numbers = range(page_total(source)) if numbers is None else numbers
+    total = len(numbers)
     try:
-        for index in range(total):
+        for index in numbers:
             def work(target, index=index):
                 with tempfile.TemporaryDirectory(prefix='ocr_page_', ignore_cleanup_errors=True) as temporary, tempfile.TemporaryDirectory(prefix='ocr_made_', ignore_cleanup_errors=True) as folder:
                     found = next(service._read_pages(source, temporary, {index}), None)
@@ -99,7 +101,7 @@ def read_pages(source, context, service):
                     save_page(store, service._built_page(index, frame, items, store), frame, source)
                     pack(folder, target)
             made.append((index, context.unit(['ocr', VERSION, index, ready, service.rapid_quality, service.rapid_script], work, of=total, file='page.zip')))
-            context.report((index + 1) / total)
+            context.report(len(made) / total)
     finally:
         page_models.release()
     return made

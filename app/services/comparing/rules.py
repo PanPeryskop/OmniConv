@@ -242,3 +242,21 @@ def judged(items, left, right):
     judge = Judge(left, right)
     return [judge.judge(item) for item in items]
 
+
+
+MIRROR = {'added': 'removed', 'removed': 'added', 'picture_added': 'picture_removed', 'picture_removed': 'picture_added'}
+
+
+def mirrored(result):
+    changes = []
+    for item in result['changes']:
+        turned = {**item, 'kind': MIRROR.get(item['kind'], item['kind']), 'before': item['after'], 'after': item['before']}
+        for name in ('', '_at', '_crop'):
+            turned[f'left{name}'], turned[f'right{name}'] = item[f'right{name}'], item[f'left{name}']
+        turned.pop('about', None)
+        changes.append(turned)
+    changes.sort(key=lambda item: (item['right_at']['page'], item['right_at']['y']))
+    return {
+        **result, 'changes': changes, 'left': result['right'], 'right': result['left'], 'counts': {MIRROR.get(kind, kind): count for kind, count in result['counts'].items()},
+        'anchors': sorted(({'left': item['right'], 'right': item['left']} for item in result['anchors']), key=lambda item: (item['right']['page'], item['right']['y'])),
+    }

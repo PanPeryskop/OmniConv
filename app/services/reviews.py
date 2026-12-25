@@ -221,6 +221,18 @@ class ReviewStore(SavedStore):
         files = {found['file_id']: {'path': found['path'], 'name': found['name']} for found in self.read('SELECT file_id, path, name FROM review_files WHERE review_id = ?', review_id)}
         return Review(row['id'], row['kind'], row['title'], row['language'], json.loads(opened(row['kind'], row['data'])), json.loads(row['notes']), items, files, row['owner'])
 
+    def keep_data(self, review_id, owner, data, names=None):
+        with self.lock:
+            row = self.owned(review_id, owner)
+            if not row:
+                raise CodedError('err_review_gone', 'This list no longer exists')
+            with closing(self.connect()) as db, db:
+                db.execute('UPDATE reviews SET data = ?, updated_at = ? WHERE id = ?', (closed(row['kind'], json.dumps(data, ensure_ascii=False)), time.time(), review_id))
+                if names:
+                    files = db.execute('SELECT rowid, file_id FROM review_files WHERE review_id = ?', (review_id,)).fetchall()
+                    db.executemany('UPDATE review_files SET file_id = ? WHERE rowid = ?', [(f'~{names[found["file_id"]]}', found['rowid']) for found in files])
+                    db.execute('UPDATE review_files SET file_id = substr(file_id, 2) WHERE review_id = ?', (review_id,))
+
     def change(self, review_id, owner, changes):
         with self.lock:
             review = self.load(review_id, owner)

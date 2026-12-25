@@ -1,9 +1,7 @@
-import gzip
-import json
 import re
 import unicodedata
 from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 
 import pymupdf
@@ -13,6 +11,7 @@ REPEATED = 0.5
 SURE, SURE_DIGITS = 0.9, 0.95
 SAME_SIGNS = str.maketrans({'“': '"', '”': '"', '„': '"', '’': "'", '‘': "'", '–': '-', '—': '-', '\u2212': '-', '\u00ad': '', '\u00a0': ' '})
 HYPHENS = '-\u00ad\u2010'
+COVERED = 0.8
 FEWEST_LINES = 6
 SAME_EDGE = 0.85
 PAGE_NUMBER = re.compile(r'\W*(?:(?:strona|str|page|p|seite|s|p[áa]gina|p[áa]g)\W*)?\d{1,4}(?:\s*(?:z|of|von|de|/)\s*\d{1,4})?\W*', re.I)
@@ -52,16 +51,6 @@ class Text:
     edges: list = field(default_factory=list)
     heads: dict = field(default_factory=dict)
 
-    def save(self, path):
-        with gzip.open(path, 'wt', encoding='utf-8') as handle:
-            json.dump(asdict(self), handle, ensure_ascii=False)
-
-    @classmethod
-    def load(cls, path):
-        with gzip.open(path, 'rt', encoding='utf-8') as handle:
-            content = json.load(handle)
-        return cls([Word(**word) for word in content['words']], [[Word(**word) for word in line] for line in content['edges']], content['heads'])
-
 
 def tables_of(page):
     if sum(4 if item[0] in ('re', 'qu') else 1 for drawing in page.get_cdrawings() for item in drawing['items']) < FEWEST_LINES:
@@ -82,7 +71,12 @@ def cell_at(tables, box):
     return None
 
 
-def text_lines(page, number):
+def is_picture(page):
+    area = abs(page.rect.width * page.rect.height) or 1
+    return any(abs(pymupdf.Rect(info['bbox']).get_area()) / area > COVERED for info in page.get_image_info())
+
+
+def text_lines(page, number, scan=False):
     tables, lines, starts = tables_of(page), defaultdict(list), {}
     for x0, y0, x1, y1, text, block, line, _word in page.get_text('words'):
         if not key_of(text).strip():
@@ -92,7 +86,7 @@ def text_lines(page, number):
         name = ('cell', *cell) if cell else (block, line)
         if cell:
             starts.setdefault(cell[0], len(lines))
-        lines[name].append(Word(text, [(number, share(box, page))], line, block, (number, *cell) if cell else None))
+        lines[name].append(Word(text, [(number, share(box, page))], line, block, (number, *cell) if cell else None, scan=scan))
     order = {name: (starts[name[1]], *name[1:]) if name[0] == 'cell' else (place, -1, 0, 0) for place, name in enumerate(lines)}
     return [lines[name] for name in sorted(lines, key=order.get)]
 
@@ -240,11 +234,11 @@ def table_heads(words):
     return {name: ' '.join(texts) for name, texts in heads.items()}
 
 
-def pages_of(view, read=(), check=lambda: None):
-    known, pages = {page.number - 1: page for page in read}, []
+def pages_of(view, read=None, check=lambda: None):
+    known, pages = read or {}, []
     for page in view:
         check()
-        pages.append(read_lines(known[page.number], page.number) if page.number in known else text_lines(page, page.number))
+        pages.append(read_lines(known[page.number], page.number) if page.number in known else text_lines(page, page.number, is_picture(page)))
     return pages
 
 

@@ -204,15 +204,10 @@ class DocumentRoutesTest(unittest.TestCase):
             time.sleep(0.05)
         self.fail('The job did not finish')
 
-    def test_two_files_are_compared(self):
-        left, right = (self.upload(pdf(self.folder, name, lines)) for name, lines in (('stara.pdf', LINES), ('nowa.pdf', LINES[:-1])))
-        result = self.result(self.client.post('/api/compare', json={'left': left, 'right': right}))
-        self.assertEqual((result['counts'], result['left']['name'], result['right']['file_id']), ({'removed': 1}, 'stara.pdf', right))
-
     def test_foreign_files_stay_closed(self):
         file_id = self.upload(pdf(self.folder, 'a.pdf', LINES[:3]))
         other = other_browser(self.client.application)
-        for path, body in (('/api/compare', {'left': file_id, 'right': file_id}), ('/api/table', {'file_ids': [file_id], 'columns': ['data']}), ('/api/pdf/private', {'file_id': file_id, 'kinds': ['pesel']})):
+        for path, body in (('/api/table', {'file_ids': [file_id], 'columns': ['data']}), ('/api/pdf/private', {'file_id': file_id, 'kinds': ['pesel']})):
             self.assertEqual(other.post(path, json=body).status_code, 404)
 
     def test_a_table_is_made_from_files(self):

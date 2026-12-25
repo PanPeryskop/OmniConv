@@ -6,8 +6,7 @@ import tempfile
 import pymupdf
 from flask import Blueprint, current_app
 
-from ..services import anki_source, file_table, pdf_compare, personal_data, table_review
-from ..services.formats import outputs_for
+from ..services import anki_source, file_table, personal_data, table_review
 from ..services.job_registry import registry
 from ..services.llm import LLMService
 from ..services.reviews import reviews
@@ -99,28 +98,6 @@ def run_in_context(context, work):
             except StepsStopped:
                 return None
     return run
-
-
-@documents_bp.route('/compare', methods=['POST'])
-def compare_files():
-    data = json_body()
-    files = [owned_file(data.get(side)) for side in ('left', 'right')]
-    for file in files:
-        if not file['name'].lower().endswith('.pdf') and 'pdf' not in outputs_for(file['name']):
-            raise CodedError('err_compare_type', 'This file cannot be compared', name=file['name'])
-    context = Context('', text_field(data, 'ui_language', 8) or 'en')
-
-    def work(job, uploads):
-        ready = []
-        for number, file in enumerate(files):
-            with context.part(number * 0.4, 0.4):
-                ready.append(as_readable_pdf(file, context, uploads))
-        result = pdf_compare.compare(ready[0][1], ready[1][1], lambda share: context.report(0.8 + share * 0.2), context.check)
-        for side, (file_id, _path), file in zip(('left', 'right'), ready, files, strict=True):
-            result[side].update(file_id=file_id, name=file['name'])
-        return result
-
-    return start_job('compare', context, run_in_context(context, work), slots=heavy_slots, file_ids=[file['id'] for file in files])
 
 
 @documents_bp.route('/table', methods=['POST'])
