@@ -17,7 +17,7 @@ from app.routes.api_common import conversion_jobs
 from app.services import ffmpeg, read_aloud, scan_photo, silence, slides_video, speakers, subtitles
 from app.services.settings import settings
 from app.services.sound_models import SOUND_PACKS
-from app.services.speech import SpeechService, invented, speech_models
+from app.services.speech import SpeechService, as_srt, invented, readable, speech_models
 from app.workers.speech import is_quiet, loudness
 from app.services.step_jobs import night_start, step_jobs
 from app.services.worker import WorkerFailed, run_worker
@@ -331,6 +331,19 @@ class InventedTest(unittest.TestCase):
         self.assertEqual([is_quiet(sound, loud, *part) for part in ((0, 2), (2, 4), (4.2, 5.8))], [False, False, True])
         self.assertTrue(is_quiet(sound[16000 * 4:] * 0.1, loudness(sound[16000 * 4:] * 0.1), 0, 2))
         self.assertFalse(is_quiet(sound[:0], loudness(sound[:0]), 0, 1))
+
+
+class ReadableTest(unittest.TestCase):
+    def test_a_subtitle_stays_long_enough_to_be_read(self):
+        cues = [
+            {'start': 0, 'end': 0.8, 'text': 'a' * 34}, {'start': 5, 'end': 5.2, 'text': 'Tak.'}, {'start': 5.5, 'end': 5.7, 'text': 'Nie.'},
+            {'start': 7, 'end': 12, 'text': 'Długo na ekranie.'}, {'start': 12, 'end': 12.1, 'text': 'Koniec.'},
+        ]
+        shown = readable(cues)
+        self.assertEqual([cue['end'] for cue in shown], [2, 5.5, 6.5, 12, 13])
+        self.assertEqual([(cue['start'], cue['text']) for cue in shown], [(cue['start'], cue['text']) for cue in cues])
+        self.assertIn('00:00:05,500 --> 00:00:06,500', as_srt(cues))
+        self.assertEqual(readable([]), [])
 
 
 class SlidesTest(StepsCase):

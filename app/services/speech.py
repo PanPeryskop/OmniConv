@@ -37,6 +37,8 @@ MAX_HINT_CHARS = 450
 CUE_CHARS = 84
 CUE_SECONDS = 6.0
 CUE_PAUSE = 0.8
+READ_SECONDS = 1.0
+READ_CHARS = 17
 SILENT = 0.5
 SENTENCE_END = ('.', '?', '!', '…')
 UNCERTAIN = -0.8
@@ -292,12 +294,20 @@ def two_lines(text):
     return text if cut is None else f'{text[:cut]}\n{text[cut + 1:]}'
 
 
+def readable(cues):
+    following = [cue['start'] for cue in cues[1:]] + [float('inf')]
+    return [
+        {**cue, 'end': max(cue['end'], min(after, cue['start'] + max(READ_SECONDS, len(cue['text']) / READ_CHARS)))}
+        for cue, after in zip(cues, following)
+    ]
+
+
 def as_srt(cues):
-    return '\n'.join(f'{number}\n{clock(cue["start"], ",")} --> {clock(cue["end"], ",")}\n{two_lines(cue["text"])}\n' for number, cue in enumerate(cues, 1))
+    return '\n'.join(f'{number}\n{clock(cue["start"], ",")} --> {clock(cue["end"], ",")}\n{two_lines(cue["text"])}\n' for number, cue in enumerate(readable(cues), 1))
 
 
 def as_vtt(cues):
-    return 'WEBVTT\n\n' + '\n'.join(f'{clock(cue["start"], ".")} --> {clock(cue["end"], ".")}\n{two_lines(cue["text"])}\n' for cue in cues)
+    return 'WEBVTT\n\n' + '\n'.join(f'{clock(cue["start"], ".")} --> {clock(cue["end"], ".")}\n{two_lines(cue["text"])}\n' for cue in readable(cues))
 
 
 def paragraphs(cues):
