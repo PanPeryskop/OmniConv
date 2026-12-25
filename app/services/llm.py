@@ -1,6 +1,7 @@
 import requests
 import json
 import logging
+import mimetypes
 import os
 import base64
 import threading
@@ -364,7 +365,7 @@ class LLMService:
                     },
                     {
                         "type": "image",
-                        "data_url": f"data:image/jpeg;base64,{base64_image}"
+                        "data_url": f"data:{mimetypes.guess_type(image_path)[0] or 'image/jpeg'};base64,{base64_image}"
                     }
                 ],
                 "temperature": 0.1,
