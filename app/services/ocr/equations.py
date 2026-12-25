@@ -78,10 +78,10 @@ class Equations:
         found = formula.study(crop) if min(crop.shape[:2], default=0) >= 8 else None
         return found, place
 
-    def hold(self, found, reading, place):
+    def hold(self, found, reading, place, piece=None):
         if EMPTY.search(reading.text):
             reading = formula.Reading(*(EMPTY.sub(f'({formula.UNREAD})', text) if isinstance(text, str) else 0.0 for text in (reading.text, reading.score, reading.outline)))
-        piece = self.frame.piece(place)
+        piece = self.frame.piece(place) if piece is None else piece
         piece = self.picture[place[1]:place[3], place[0]:place[2]] if piece is None else piece
         self.held.append(Equation(reading.text, reading.outline, reading.score, tuple(float(value) for value in place), piece))
         middle, half = (place[1] + place[3]) / 2, min((place[3] - place[1]) / 2, found.letter * LINE_BOX / 2)
@@ -170,16 +170,18 @@ class Equations:
         middles = row_middles(items, cells)
         for cell in cells:
             found, place = self.fitted(cell, items, middles)
-            items = self.rubble(self.in_bands(items, (found, place)), found, cell.box)
+            items = self.rubble(self.in_bands(items, (found, place)), found, place, cell.box)
         return items
 
-    def rubble(self, items, found, box):
+    def rubble(self, items, found, whole, box):
         own = sorted((item for item in items if box[0] <= (item[2][0] + item[2][2]) / 2 <= box[2] and box[1] <= (item[2][1] + item[2][3]) / 2 <= box[3]), key=lambda item: item[2][0])
         if found is None or any(MARKS.search(item[0]) for item in own) or not any(RUBBLE.search(item[0]) for item in own):
             return items
         text = RUBBLE.sub(formula.UNREAD, ' '.join(item[0] for item in own))
         _, place = self.crop((min(item[2][0] for item in own), min(item[2][1] for item in own), max(item[2][2] for item in own), max(item[2][3] for item in own)), round(found.letter * 0.3))
-        return [item for item in items if item not in own] + [self.hold(found, formula.Reading(text, 0.0, text), place)]
+        spot = max(place[0], whole[0]), max(place[1], whole[1]), min(place[2], whole[2]), min(place[3], whole[3])
+        piece = found.alone[spot[1] - whole[1]:spot[3] - whole[1], spot[0] - whole[0]:spot[2] - whole[0]]
+        return [item for item in items if item not in own] + [self.hold(found, formula.Reading(text, 0.0, text), spot, piece)]
 
     def in_bands(self, items, study):
         found, place = study
@@ -195,7 +197,8 @@ class Equations:
                 reading = inside.read(self.read)
                 if not self.stands_out(own, reading) or not MATH.search(reading.text) or not any(sign.isdigit() for sign in reading.text):
                     continue
-                items = [item for item in items if item not in own] + [self.hold(inside, reading, spot)]
+                piece = inside.alone[spot[1] - place[1]:spot[3] - place[1], spot[0] - place[0]:spot[2] - place[0]]
+                items = [item for item in items if item not in own] + [self.hold(inside, reading, spot, piece)]
         return items
 
     @staticmethod

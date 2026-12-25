@@ -109,6 +109,15 @@ class ReaderTests(unittest.TestCase):
         self.assertIn(formula.UNREAD, made.text)
         self.assertEqual(made.score, 0)
 
+    def test_the_picture_of_a_cell_has_no_signs_of_its_neighbours(self):
+        picture = numpy.vstack([drawn(), drawn()])
+        cv2.rectangle(picture, (20, 105), (300, 118), (0, 0, 0), -1)
+        equations = Equations(picture, Frame(), reader(['P =', '3', '8', '+ 1']))
+        equations.in_cells([('P=38+1', 0.6, (20, 165, 260, 200))], [Place(1, 0, 1, 1, (0, 122, 520, 240))])
+        piece = equations.held[0].piece
+        self.assertLess((piece[:4] < 128).mean(), 0.01)
+        self.assertGreater((piece < 128).mean(), 0.03)
+
     def test_an_ordinary_number_in_a_cell_is_left_alone(self):
         picture = numpy.full((80, 300, 3), 255, numpy.uint8)
         write(picture, '0,647', (60, 50))

@@ -332,6 +332,14 @@ class Study:
     def ink(self):
         return numpy.isin(self.labels, [mark.number for mark in self.marks])
 
+    @property
+    def alone(self):
+        own = cv2.dilate(self.ink.astype(numpy.uint8), numpy.ones((3, 3), numpy.uint8)) > 0
+        others = cv2.dilate((ink_of(self.crop) > 0).astype(numpy.uint8), numpy.ones((5, 5), numpy.uint8)) > 0
+        made = self.crop.copy()
+        made[others & ~own] = numpy.percentile(self.crop.reshape(-1, self.crop.shape[2]), 90, axis=0).astype(numpy.uint8)
+        return made
+
     def count(self, kind, pieces=None):
         return sum((piece.kind == kind) + self.count(kind, piece.top) + self.count(kind, piece.bottom) for piece in (self.pieces if pieces is None else pieces))
 
