@@ -1,8 +1,12 @@
+import logging
+import sqlite3
 import time
 
 from .editor_tasks import TASKS
 from .live_lecture import live_lectures
 from .office import OFFICE
+
+logger = logging.getLogger(__name__)
 
 STOP_SECONDS = 8
 LONGEST_WORK = 24 * 3600
@@ -44,7 +48,10 @@ def stop_jobs(seconds=STOP_SECONDS):
     until = time.monotonic() + seconds
     while active_jobs() and time.monotonic() < until:
         time.sleep(0.1)
-    for job_id in registry.running_ids():
-        registry.fail(job_id, error_code='err_cancelled', cancelled=True)
+    try:
+        for job_id in registry.running_ids():
+            registry.fail(job_id, error_code='err_cancelled', cancelled=True)
+    except sqlite3.Error:
+        logger.warning('The list of jobs could not be updated before closing', exc_info=True)
     if OFFICE.session:
         OFFICE.end_session(force=True)

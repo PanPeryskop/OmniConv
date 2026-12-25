@@ -1,3 +1,4 @@
+import contextlib
 import ctypes
 import json
 import logging
@@ -197,7 +198,8 @@ class StepJobs:
                 if job.get('night') and job.get('status') == 'processing':
                     job['kept'] = True
                     if job['night'] == 'started':
-                        self.query('UPDATE night_jobs SET attempts = MAX(0, attempts - 1) WHERE id = ?', job['job_id'])
+                        with contextlib.suppress(sqlite3.Error):
+                            self.query('UPDATE night_jobs SET attempts = MAX(0, attempts - 1) WHERE id = ?', job['job_id'])
 
     def work(self, job, steps, language):
         entered = []

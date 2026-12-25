@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import threading
 import time
 import unittest
@@ -101,6 +102,17 @@ class CloseTest(NightCase):
         for job_id in (first, second):
             self.finished(job_id)
         self.wait_for(lambda: not self.rows())
+
+    def test_a_full_disk_does_not_stop_closing(self):
+        entered, blocked = self.stuck()
+        job_id = self.night_job()
+        with blocked:
+            self.now()
+            self.assertTrue(entered.wait(10))
+            full = sqlite3.OperationalError('database or disk is full')
+            with mock.patch.object(step_jobs, 'query', side_effect=full), mock.patch('app.services.job_registry.registry.fail', side_effect=full):
+                stop_jobs(5)
+        self.assertEqual([row['id'] for row in self.rows()], [job_id])
 
     def test_work_in_the_pdf_editor_is_seen(self):
         task, quick = TASKS.create(LOCAL_OWNER, 'translate'), TASKS.create(LOCAL_OWNER, 'search')
