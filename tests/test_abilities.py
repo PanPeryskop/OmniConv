@@ -22,7 +22,7 @@ MACHINES = ROOT / 'tests' / 'machines'
 BEST, TWELVE, SMALL, TINY = 'google/gemma-4-26b-a4b-qat', 'google/gemma-4-12b-qat', 'google/gemma-4-e4b', 'mistralai/ministral-3-3b'
 SCANS = 'qwen/qwen3-vl-8b'
 MODEL_SETTINGS = ('LLM_MODEL', 'LLM_TEXT_MODEL', 'LLM_FORMATTING_MODEL', 'LLM_ANKI_MODEL', 'LLM_AGENT_MODEL', 'LLM_OCR_MODEL')
-NAMES = ('ocr', 'model', 'translate', 'sight', 'forms', 'speech', 'speakers', 'voice', 'search', 'office', 'video', 'compress', 'unbend', 'clean')
+NAMES = ('ocr', 'model', 'translate', 'sight', 'forms', 'speech', 'speakers', 'voice', 'search', 'office', 'video', 'compress', 'unbend', 'clean', 'background', 'erase')
 EXPECTED = {
     'p0': ('ready', 'unavailable', 'unavailable', 'unavailable', 'limited', 'download', 'download', 'download', 'limited', 'limited', 'ready', 'limited', 'download', 'download'),
     'p1': ('ready', 'limited', 'limited', 'limited', 'ready', 'ready', 'download', 'download', 'limited', 'ready', 'ready', 'limited', 'download', 'download'),

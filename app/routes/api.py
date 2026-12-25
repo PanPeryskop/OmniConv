@@ -20,6 +20,7 @@ from .api_letters import letters_bp
 from .api_lecture import lecture_bp
 from .api_live import live_bp
 from .api_local import local_bp
+from .api_photo import photo_bp
 from .api_pile import pile_bp
 from .api_reviews import reviews_bp
 from .api_steps import steps_bp
@@ -50,6 +51,7 @@ api_bp.register_blueprint(check_bp)
 api_bp.register_blueprint(compare_bp)
 api_bp.register_blueprint(abilities_bp)
 api_bp.register_blueprint(reviews_bp)
+api_bp.register_blueprint(photo_bp)
 api_bp.register_blueprint(pile_bp)
 api_bp.register_blueprint(translate_bp)
 

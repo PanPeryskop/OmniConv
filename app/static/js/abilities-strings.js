@@ -91,7 +91,13 @@ I18n.extend('en', {
     err_model_in_use: 'This model is in use or being downloaded right now. Try again in a moment.',
     ability_clean: 'Clear voice in recordings',
     ability_clean_ready: 'Removes noise and hum from speech.',
-    ability_why_clean_missing: 'A small model for cleaning the voice is not downloaded yet.'
+    ability_why_clean_missing: 'A small model for cleaning the voice is not downloaded yet.',
+    ability_background: 'Removing the background of photos',
+    ability_background_ready: 'Cuts the main thing out of a photo.',
+    ability_why_background_missing: 'A model for removing the background is not downloaded yet.',
+    ability_erase: 'Erasing things from photos',
+    ability_erase_ready: 'Fills the marked place to match the rest.',
+    ability_why_erase_missing: 'A model for erasing things is not downloaded yet.'
 });
 
 I18n.extend('pl', {
@@ -187,7 +193,13 @@ I18n.extend('pl', {
     err_model_in_use: 'Ten model jest teraz używany albo pobierany. Spróbuj za chwilę.',
     ability_clean: 'Czysty głos w nagraniach',
     ability_clean_ready: 'Usuwa z mowy szum i buczenie.',
-    ability_why_clean_missing: 'Mały model do czyszczenia głosu nie jest jeszcze pobrany.'
+    ability_why_clean_missing: 'Mały model do czyszczenia głosu nie jest jeszcze pobrany.',
+    ability_background: 'Usuwanie tła ze zdjęć',
+    ability_background_ready: 'Wycina ze zdjęcia to, co najważniejsze.',
+    ability_why_background_missing: 'Model do usuwania tła nie jest jeszcze pobrany.',
+    ability_erase: 'Usuwanie rzeczy ze zdjęć',
+    ability_erase_ready: 'Wypełnia zaznaczone miejsce tak, żeby pasowało do reszty.',
+    ability_why_erase_missing: 'Model do usuwania rzeczy nie jest jeszcze pobrany.'
 });
 
 I18n.extend('de', {
@@ -283,7 +295,13 @@ I18n.extend('de', {
     err_model_in_use: 'Dieses Modell wird gerade benutzt oder geladen. Versuche es gleich noch einmal.',
     ability_clean: 'Klare Stimme in Aufnahmen',
     ability_clean_ready: 'Entfernt Rauschen und Brummen aus der Sprache.',
-    ability_why_clean_missing: 'Ein kleines Modell für die klare Stimme ist noch nicht geladen.'
+    ability_why_clean_missing: 'Ein kleines Modell für die klare Stimme ist noch nicht geladen.',
+    ability_background: 'Hintergrund von Fotos entfernen',
+    ability_background_ready: 'Schneidet das Wichtigste aus einem Foto aus.',
+    ability_why_background_missing: 'Das Modell zum Entfernen des Hintergrunds ist noch nicht geladen.',
+    ability_erase: 'Gegenstände aus Fotos entfernen',
+    ability_erase_ready: 'Füllt die markierte Stelle passend zum Rest.',
+    ability_why_erase_missing: 'Das Modell zum Entfernen von Gegenständen ist noch nicht geladen.'
 });
 
 I18n.extend('es', {
@@ -379,5 +397,11 @@ I18n.extend('es', {
     err_model_in_use: 'Este modelo se está usando o descargando ahora. Inténtalo de nuevo en un momento.',
     ability_clean: 'Voz limpia en grabaciones',
     ability_clean_ready: 'Quita ruido y zumbido de la voz.',
-    ability_why_clean_missing: 'El modelo pequeño para limpiar la voz aún no está descargado.'
+    ability_why_clean_missing: 'El modelo pequeño para limpiar la voz aún no está descargado.',
+    ability_background: 'Quitar el fondo de las fotos',
+    ability_background_ready: 'Recorta lo principal de una foto.',
+    ability_why_background_missing: 'El modelo para quitar el fondo aún no está descargado.',
+    ability_erase: 'Borrar objetos de las fotos',
+    ability_erase_ready: 'Rellena el lugar marcado para que encaje con el resto.',
+    ability_why_erase_missing: 'El modelo para borrar objetos aún no está descargado.'
 });

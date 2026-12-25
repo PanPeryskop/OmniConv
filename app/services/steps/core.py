@@ -29,6 +29,9 @@ SUFFIXES = {
     'translated': {'en': 'translated', 'pl': 'tlumaczenie', 'de': 'uebersetzt', 'es': 'traducido'},
     'repaired': {'en': 'repaired', 'pl': 'naprawiony', 'de': 'repariert', 'es': 'reparado'},
     'to_send': {'en': 'to_send', 'pl': 'do_wyslania', 'de': 'zum_Senden', 'es': 'para_enviar'},
+    'background': {'en': 'no_background', 'pl': 'bez_tla', 'de': 'ohne_Hintergrund', 'es': 'sin_fondo'},
+    'erase': {'en': 'edited', 'pl': 'poprawione', 'de': 'bearbeitet', 'es': 'editado'},
+    'signature': {'en': 'signature', 'pl': 'podpis', 'de': 'Unterschrift', 'es': 'firma'},
     'merged': {'en': 'merged', 'pl': 'polaczone', 'de': 'zusammen', 'es': 'unido'},
 }
 

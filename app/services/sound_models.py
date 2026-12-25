@@ -9,6 +9,8 @@ from . import model_files
 RELEASES = 'https://github.com/k2-fsa/sherpa-onnx/releases/download'
 PAPER = 'https://huggingface.co/PaddlePaddle/UVDoc_grid_v1_onnx/resolve/5bc4999aa3f5f2f47297bed660bba01e3782bda9'
 CLEANER = 'https://huggingface.co/Ceva-IP/DPDFNet/resolve/dd6818d00f50c836fed43a6243ebe49116de5964/onnx'
+BACKGROUND = 'https://huggingface.co/ZhengPeng7/BiRefNet-V2_lite-DIS5K/resolve/d7cd1a5619e74af544957590039dcc3268f68eab/onnx'
+FILLER = 'https://huggingface.co/Carve/LaMa-ONNX/resolve/c3c0c9e468934d62e79c329e35d82dd09ff8c444'
 PACKS = {
     'speakers': (
         {
@@ -32,6 +34,12 @@ PACKS = {
     ),
     'clean': (
         {'address': f'{CLEANER}/dpdfnet2_48khz_hr.onnx', 'size': 10493337, 'sha256': '7f0575a5cec0ba4ffd8f8bd657e06d007e4ccdd955d76faab922b9d3291dc14b', 'file': 'model.onnx'},
+    ),
+    'background': (
+        {'address': f'{BACKGROUND}/model.onnx', 'size': 143916968, 'sha256': '76ab71c2558d9cc77f53b63724edcd2bf7a42da8eeda48abc41b3332d42e8a52', 'file': 'model.onnx'},
+    ),
+    'erase': (
+        {'address': f'{FILLER}/lama_fp32.onnx', 'size': 208044816, 'sha256': '1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6', 'file': 'model.onnx'},
     ),
 }
 READY = 'ready'
@@ -91,4 +99,6 @@ speaker_models = SoundPack('speakers')
 voice_models = SoundPack('voice')
 unbend_model = SoundPack('unbend')
 clean_model = SoundPack('clean')
-SOUND_PACKS = {pack.name: pack for pack in (speaker_models, voice_models, unbend_model, clean_model)}
+background_model = SoundPack('background')
+erase_model = SoundPack('erase')
+SOUND_PACKS = {pack.name: pack for pack in (speaker_models, voice_models, unbend_model, clean_model, background_model, erase_model)}

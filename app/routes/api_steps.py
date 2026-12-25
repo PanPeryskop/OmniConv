@@ -119,12 +119,12 @@ def delete_recipe(recipe_id):
     return api_response(data={'recipes': recipes.list(client_id())})
 
 
-@steps_bp.route('/<any(speakers, voice, unbend, clean):name>/status', methods=['GET'])
+@steps_bp.route('/<any(speakers, voice, unbend, clean, background, erase):name>/status', methods=['GET'])
 def pack_status(name):
     return api_response(data={**SOUND_PACKS[name].status(), 'can_download': is_local_request()})
 
 
-@steps_bp.route('/<any(speakers, voice, unbend, clean):name>/model', methods=['POST'])
+@steps_bp.route('/<any(speakers, voice, unbend, clean, background, erase):name>/model', methods=['POST'])
 @local_only
 def download_pack(name):
     worker = SpeechService()

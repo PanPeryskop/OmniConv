@@ -189,6 +189,8 @@ add('speech', Variant('card', all_of(pack('speech'), ON_GRAPHICS)), Variant('cpu
 add('speakers', Variant('ready', pack('speakers')))
 add('voice', Variant('ready', pack('voice')))
 add('unbend', Variant('ready', pack('unbend')))
+add('background', Variant('ready', pack('background')))
+add('erase', Variant('ready', pack('erase')))
 add('clean', Variant('ready', all_of(VIDEO_READY, pack('clean'))))
 add('search', Variant('ready', pack('search')), Variant('simple', state=LIMITED))
 add('office', Variant('office', lambda computer: None if has_office(computer) else Block('office_missing')), Variant('libreoffice', office_missing), Variant('simple', state=LIMITED))
