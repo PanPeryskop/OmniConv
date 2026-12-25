@@ -46,6 +46,7 @@ async function main() {
         await page.waitForFunction(() => !document.getElementById('abilitiesRefresh').disabled);
 
         await page.goto(`${app.url}/scan?tool=handwriting`);
+        await page.waitForSelector('[data-tool="handwriting"].active');
         await page.setInputFiles('#stepsInput', path.resolve(FIXTURES, 'pe_scan.pdf'));
         await page.waitForSelector('#stepsNeeds:not(.hidden)');
         check(/LM Studio nie jest włączone/.test(await page.innerText('#stepsNeeds')), 'handwriting says what is missing before the start');
@@ -74,6 +75,7 @@ async function main() {
         const needs = await page.evaluate(async () => (await (await fetch('/api/steps/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ steps: [{ id: 'note' }, { id: 'listen' }] }) })).json()).data.needs);
         check(needs.map(need => need.state).join() === 'unavailable,download', 'both gaps are known before the start');
         await page.goto(`${app.url}/scan?tool=handwriting`);
+        await page.waitForSelector('[data-tool="handwriting"].active');
         await page.setInputFiles('#stepsInput', path.resolve(FIXTURES, 'pe_scan.pdf'));
         await page.waitForSelector('#stepsNeeds:not(.hidden)');
         await page.shot('needs-phone');

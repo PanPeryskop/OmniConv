@@ -61,6 +61,7 @@ const OmniStepsRun = (() => {
             clearTimeout(looked.timer);
             looked.timer = setTimeout(async () => {
                 const found = chosen.length ? await OmniApi.post('/api/steps/check', { steps: chosen }).catch(() => null) : { needs: [] };
+                if (!found) looked.key = '';
                 if (found && looked.key === key) OmniAbilities.notice($('stepsNeeds'), stoppers(found.needs), () => lookAhead(true));
             }, LOOK_MS);
         }
