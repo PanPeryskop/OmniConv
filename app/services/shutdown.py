@@ -22,6 +22,7 @@ def unfinished_work():
 
 
 def stop_jobs(seconds=STOP_SECONDS):
+    from .job_registry import registry
     from .step_jobs import step_jobs
     step_jobs.keep_night_jobs()
     for job in active_jobs():
@@ -32,5 +33,7 @@ def stop_jobs(seconds=STOP_SECONDS):
     until = time.monotonic() + seconds
     while active_jobs() and time.monotonic() < until:
         time.sleep(0.1)
+    for job_id in registry.running_ids():
+        registry.fail(job_id, error_code='err_cancelled', cancelled=True)
     if OFFICE.session:
         OFFICE.end_session(force=True)

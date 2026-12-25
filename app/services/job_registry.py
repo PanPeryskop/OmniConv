@@ -46,6 +46,7 @@ class JobRegistry:
         self.retention_seconds = 24 * 3600
         self._lock = threading.Lock()
         self._progress = {}
+        self.interrupted = {}
 
     def init_app(self, app):
         folder = str(app.config['DATA_FOLDER'])
@@ -57,15 +58,16 @@ class JobRegistry:
             db.executescript(SCHEMA)
             if 'url' not in {row['name'] for row in db.execute('PRAGMA table_info(jobs)')}:
                 db.execute('ALTER TABLE jobs ADD COLUMN url TEXT')
-            interrupted = [row['output_path'] for row in db.execute("SELECT output_path FROM jobs WHERE status = 'running'")]
+            interrupted = db.execute("SELECT id, title, output_path FROM jobs WHERE status = 'running' ORDER BY created_at").fetchall()
             db.execute(
                 "UPDATE jobs SET status = 'failed', error_code = 'err_job_interrupted', output_path = NULL, finished_at = ?, expires_at = ? "
                 "WHERE status = 'running'",
                 (time.time(), time.time() + self.record_seconds),
             )
             db.execute(f"UPDATE jobs SET expires_at = NULL WHERE status = 'completed' AND NOT {TEMPORARY}")
-        for path in interrupted:
-            self._remove_file(path)
+        self.interrupted = {row['id']: row['title'] for row in interrupted}
+        for row in interrupted:
+            self._remove_file(row['output_path'])
 
     @property
     def record_seconds(self):

@@ -1,4 +1,5 @@
 import ctypes
+import faulthandler
 import hashlib
 import http.client
 import json
@@ -38,6 +39,10 @@ IS_WINDOWS = sys.platform == 'win32'
 CREATE_NO_WINDOW = 0x08000000
 LOG_DIR = os.path.join(APP_DIR, 'logs')
 LOG_FILE = os.path.join(LOG_DIR, 'omniconv.log')
+CRASH_FILE = os.path.join(LOG_DIR, 'crash.log')
+MAX_CRASH_BYTES = 1024 * 1024
+MAX_INTERRUPTED = 3
+MAX_SHOWN_NAME = 40
 YTDLP_UPDATE_FILE = os.path.join(APP_DIR, 'data', 'yt-dlp-update.json')
 YTDLP_WHEELS = os.path.join(APP_DIR, 'data', 'yt-dlp-wheels')
 YTDLP_REQUIREMENTS = os.path.join(APP_DIR, 'data', 'yt-dlp-requirements.txt')
@@ -79,6 +84,7 @@ TEXTS = {
         'close_night_started': 'Rozpoczęte zadania nocne: {count}. Zaczną się od nowa, gdy znowu włączysz OmniConv.',
         'close_night_waiting': 'Zadania czekające na noc: {count}. Nie znikną, ale ruszą dopiero, gdy OmniConv będzie włączony.',
         'close_question': 'Zamknąć?',
+        'ended_suddenly': 'Ostatnio OmniConv nagle się zamknął podczas pracy nad: {names}. Szczegóły są w Zadaniach.',
         'port_taken': 'Port {port} zajmuje inny program, więc OmniConv nie może wystartować. Zamknij ten program albo ustaw inny port w pliku .env, na przykład OMNICONV_PORT=5050.',
     },
     'en': {
@@ -112,6 +118,7 @@ TEXTS = {
         'close_night_started': 'Night jobs already started: {count}. They will begin again when you open OmniConv.',
         'close_night_waiting': 'Jobs waiting for the night: {count}. They are kept, but they start only while OmniConv is open.',
         'close_question': 'Close it?',
+        'ended_suddenly': 'Last time OmniConv closed suddenly while working on: {names}. See Jobs for details.',
         'port_taken': 'Another program uses port {port}, so OmniConv cannot start. Close that program or set another port in the .env file, for example OMNICONV_PORT=5050.',
     },
     'de': {
@@ -145,6 +152,7 @@ TEXTS = {
         'close_night_started': 'Begonnene Nachtaufgaben: {count}. Sie beginnen von vorn, wenn du OmniConv wieder öffnest.',
         'close_night_waiting': 'Aufgaben, die auf die Nacht warten: {count}. Sie bleiben erhalten, starten aber nur, wenn OmniConv geöffnet ist.',
         'close_question': 'Schließen?',
+        'ended_suddenly': 'OmniConv wurde zuletzt plötzlich beendet, während es daran arbeitete: {names}. Einzelheiten stehen unter Aufgaben.',
         'port_taken': 'Port {port} wird von einem anderen Programm benutzt, deshalb kann OmniConv nicht starten. Schließe das Programm oder stelle in der Datei .env einen anderen Port ein, zum Beispiel OMNICONV_PORT=5050.',
     },
     'es': {
@@ -178,6 +186,7 @@ TEXTS = {
         'close_night_started': 'Tareas nocturnas ya iniciadas: {count}. Empezarán de nuevo cuando vuelvas a abrir OmniConv.',
         'close_night_waiting': 'Tareas que esperan a la noche: {count}. No se pierden, pero solo empiezan con OmniConv abierto.',
         'close_question': '¿Cerrarlo?',
+        'ended_suddenly': 'La última vez OmniConv se cerró de repente mientras trabajaba en: {names}. Los detalles están en Tareas.',
         'port_taken': 'Otro programa usa el puerto {port}, así que OmniConv no puede iniciarse. Cierra ese programa o indica otro puerto en el archivo .env, por ejemplo OMNICONV_PORT=5050.',
     },
 }
@@ -241,6 +250,22 @@ def setup_logging():
         format='%(asctime)s %(levelname)s %(name)s: %(message)s',
         stream=sys.stderr,
     )
+
+
+def record_crashes():
+    try:
+        if os.path.exists(CRASH_FILE) and os.path.getsize(CRASH_FILE) > MAX_CRASH_BYTES:
+            os.replace(CRASH_FILE, CRASH_FILE + '.old')
+        trace = open(CRASH_FILE, 'a', encoding='utf-8', buffering=1)
+        trace.write(f'{datetime.now():%Y-%m-%d %H:%M:%S} start\n')
+        faulthandler.enable(trace, all_threads=False)
+    except (OSError, RuntimeError):
+        logging.warning('The crash log could not be opened', exc_info=True)
+
+
+def interrupted_names(names):
+    shown = [name if len(name) <= MAX_SHOWN_NAME else f'{name[:MAX_SHOWN_NAME - 1]}…' for name in names[:MAX_INTERRUPTED]]
+    return ', '.join([*shown, f'+{len(names) - len(shown)}'] if len(names) > len(shown) else shown)
 
 
 def enable_dpi_awareness():
@@ -738,6 +763,9 @@ class TrayApp:
             lan_server.on_change = self.icon.update_menu
             from app.services.step_jobs import step_jobs
             step_jobs.announce = lambda kind, name: self.notify(tr(f'file_{kind}', name=name))
+            from app.services.job_registry import registry
+            if registry.interrupted:
+                self.notify(tr('ended_suddenly', names=interrupted_names(list(registry.interrupted.values()))))
         except Exception:
             logging.exception('App initialisation failed')
             self.fail()
@@ -773,6 +801,7 @@ def run_server(app):
 
 def main():
     setup_logging()
+    record_crashes()
     enable_dpi_awareness()
 
     if port_in_use():

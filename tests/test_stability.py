@@ -5,6 +5,7 @@ import os
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -113,6 +114,38 @@ class CloseTest(AppCase):
             stop_jobs(2)
             self.assertEqual(active_jobs(), [])
         self.assertTrue(job['cancel_requested'])
+
+
+class SuddenEndTest(AppCase):
+    def restarted(self):
+        registry.init_app(self.app)
+        return list(registry.interrupted.values())
+
+    def test_only_a_sudden_end_is_reported(self):
+        self.restarted()
+        registry.start('lost', LOCAL_OWNER, 'convert', 'umowa.pdf')
+        self.assertEqual(self.restarted(), ['umowa.pdf'])
+        self.assertEqual(self.restarted(), [])
+
+    def test_closing_leaves_no_work_marked_as_running(self):
+        registry.start('slow', LOCAL_OWNER, 'convert', 'wolny.pdf')
+        with mock.patch.dict(conversion_jobs, {'slow': {'job_id': 'slow', 'status': 'converting', 'owner': LOCAL_OWNER}}, clear=True):
+            stop_jobs(0.2)
+        self.assertEqual(self.restarted(), [])
+
+    def test_a_crash_leaves_a_trace(self):
+        with tempfile.TemporaryDirectory() as folder:
+            trace = os.path.join(folder, 'crash.log')
+            script = f'import faulthandler, run\nrun.CRASH_FILE = {trace!r}\nrun.record_crashes()\nfaulthandler._sigsegv()'
+            self.assertNotEqual(subprocess.run([sys.executable, '-W', 'ignore', '-c', script], cwd=run.APP_DIR, capture_output=True, timeout=60).returncode, 0)
+            with open(trace, encoding='utf-8') as handle:
+                self.assertIn('File "<string>", line 4', handle.read())
+
+    def test_names_are_shortened(self):
+        self.assertEqual(run.interrupted_names(['a', 'b']), 'a, b')
+        self.assertEqual(run.interrupted_names(['a', 'b', 'c', 'd', 'e']), 'a, b, c, +2')
+        longest = run.tr('ended_suddenly', names=run.interrupted_names(['x' * 200] * 9))
+        self.assertLess(len(longest), 256)
 
 
 class ZipTest(AppCase):
