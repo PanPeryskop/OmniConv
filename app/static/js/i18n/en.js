@@ -903,6 +903,8 @@ const translations = {
         "batch_group_page": "Web pages",
         "batch_group_captions": "Subtitles",
         "batch_group_sheet": "Excel",
+        "batch_group_translate": "Translation",
+        "formats_translate_powered": "The file keeps its look and type",
         "batch_group_ocr": "OCR (text recognition)",
         "batch_add_files": "Add files",
         "batch_download_zip": "Download all (ZIP)",

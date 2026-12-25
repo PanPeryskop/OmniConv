@@ -902,6 +902,8 @@ translations.de = Object.assign({
         "batch_group_page": "Webseiten",
         "batch_group_captions": "Untertitel",
         "batch_group_sheet": "Excel",
+        "batch_group_translate": "Übersetzung",
+        "formats_translate_powered": "Die Datei behält Aussehen und Typ",
         "batch_group_ocr": "OCR (Texterkennung)",
         "batch_add_files": "Dateien hinzufügen",
         "batch_download_zip": "Alles herunterladen (ZIP)",

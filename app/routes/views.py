@@ -44,7 +44,7 @@ def settings():
 
 @views_bp.route('/about')
 def about():
-    from ..services.formats import INPUTS, OUTPUTS, SPEECH_TARGETS, split_target
+    from ..services.formats import INPUTS, OUTPUTS, SPEECH_TARGETS, TRANSLATABLE, split_target
     formats = {
         group: {'input': INPUTS[group], 'output': [fmt for fmt in OUTPUTS[group] if not split_target(fmt)[0]]}
         for group in OUTPUTS
@@ -54,6 +54,7 @@ def about():
         'output': ['txt', 'docx', 'pdf', 'md', 'html'],
     }
     formats['speech'] = {'input': [*INPUTS['audio'], *INPUTS['video']], 'output': [split_target(fmt)[1] for fmt in SPEECH_TARGETS]}
+    formats['translate'] = {'input': sorted(TRANSLATABLE), 'output': sorted(set(TRANSLATABLE) - {'doc', 'ppt'})}
     return render_template('about.html', formats=formats)
 
 

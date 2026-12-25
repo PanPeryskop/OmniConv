@@ -127,6 +127,12 @@ async function main() {
         await page.click('#batchActions .btn-primary');
         await page.waitForSelector('#batchComplete:not(.hidden)');
         check(await page.locator('.file-item-status.done').count() === 4, 'pages, sheets, subtitles and notes are translated');
+        for (const [language, word] of [['de', 'Übersetzung'], ['es', 'Traducción'], ['en', 'Translation']]) {
+            await page.evaluate(value => i18n.setLanguage(value), language);
+            await page.waitForFunction(value => document.querySelector('.file-group-select').selectedOptions[0].text === value, word);
+            await shot(`batch-texts-${language}`);
+        }
+        await page.evaluate(() => i18n.setLanguage('pl'));
         await page.goto(`${app.url}/about`);
         await shot('about');
 

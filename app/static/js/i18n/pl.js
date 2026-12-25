@@ -956,6 +956,8 @@ translations.pl = Object.assign({
         "batch_group_page": "Strony WWW",
         "batch_group_captions": "Napisy",
         "batch_group_sheet": "Excel",
+        "batch_group_translate": "Tłumaczenie",
+        "formats_translate_powered": "Plik zachowuje wygląd i typ",
         "batch_group_ocr": "OCR (rozpoznawanie tekstu)",
         "batch_add_files": "Dodaj pliki",
         "batch_download_zip": "Pobierz wszystko (ZIP)",
