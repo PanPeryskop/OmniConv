@@ -49,11 +49,13 @@ def page_layout(page, ctx=None):
             'readonly': bool(widget.field_flags & pymupdf.PDF_FIELD_IS_READ_ONLY),
         })
     words = [[round(w[0], 1), round(w[1], 1), round(w[2], 1), round(w[3], 1), w[5], w[6]] for w in page.get_text('words', flags=pymupdf.TEXT_MEDIABOX_CLIP)]
-    blocks = text_blocks(page, fonts, ctx)
+    turned = []
+    blocks = text_blocks(page, fonts, ctx, turned)
     covered = sum((pymupdf.Rect(i['bbox']) & page.rect).get_area() for i in images)
     return {
         'width': round(page.rect.width, 2), 'height': round(page.rect.height, 2),
         'blocks': blocks, 'images': images, 'annots': annots, 'widgets': widgets, 'words': words,
+        'fixed_text': [{'bbox': [round(v, 2) for v in item['bbox']], 'text': item['text'], 'angle': item['angle']} for item in turned],
         'scanned': not words and covered >= page.rect.get_area() * 0.5,
     }
 

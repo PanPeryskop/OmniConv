@@ -1,3 +1,4 @@
+import math
 import re
 import statistics
 
@@ -150,7 +151,18 @@ def collapse_tracking(span):
     span['text'] = ''.join(c['c'] for c in kept)
 
 
-def raw_lines(page):
+def add_turned(turned, line, spans, block):
+    text = ''.join(s['text'] for s in spans)
+    last = turned[-1] if turned else None
+    angle = round(math.degrees(math.atan2(-line['dir'][1], line['dir'][0])))
+    if last and last['block'] == block and last['angle'] == angle:
+        last['text'] += '\n' + text.strip()
+        last['bbox'] |= pymupdf.Rect(line['bbox'])
+    else:
+        turned.append({'block': block, 'angle': angle, 'text': text.strip(), 'bbox': pymupdf.Rect(line['bbox'])})
+
+
+def raw_lines(page, turned=None):
     blocks = []
     for block in page.get_text('rawdict', flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP)['blocks']:
         if block['type'] != 0:
@@ -160,7 +172,11 @@ def raw_lines(page):
             for span in line['spans']:
                 collapse_tracking(span)
             spans = [s for s in line['spans'] if s['text']]
-            if not spans or not ''.join(s['text'] for s in spans).strip() or tuple(line['dir']) != (1.0, 0.0):
+            if not spans or not ''.join(s['text'] for s in spans).strip():
+                continue
+            if tuple(line['dir']) != (1.0, 0.0):
+                if turned is not None:
+                    add_turned(turned, line, spans, block['number'])
                 continue
             bullet = is_bullet(spans)
             if bullet:
@@ -233,7 +249,7 @@ def letter_spacing(span, font):
     return round(spacing, 3) if abs(spacing) > span['size'] * 0.02 else 0.0
 
 
-def text_blocks(page, fonts, ctx):
+def text_blocks(page, fonts, ctx, turned=None):
     lookup = {name: ctx.stable_font(xref) for name, xref in font_lookup(fonts).items()}
     kinds, names = {}, {}
     for xref in set(lookup.values()) - {0}:
@@ -241,7 +257,7 @@ def text_blocks(page, fonts, ctx):
         kinds[xref] = profile['kind'] if profile else None
         names[xref] = ctx.web_names(xref)
     result = []
-    paragraphs = group_paragraphs(join_justified(page, raw_lines(page)))
+    paragraphs = group_paragraphs(join_justified(page, raw_lines(page, turned)))
     scanned = [all(s.get('alpha', 255) == 0 for l in lines for s in l['spans']) for lines in paragraphs]
     pixels = pdf_scan.raster(page) if any(scanned) else None
     scan_font = ctx.scan_font(page, pixels) if pixels is not None else None

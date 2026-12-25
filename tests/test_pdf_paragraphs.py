@@ -134,6 +134,20 @@ class ParagraphTest(unittest.TestCase):
         found = self.texts(draw)
         self.assertEqual(sorted(found), sorted(cell for row in [*rows, *contents] for cell in row))
 
+    def test_turned_text_is_reported_as_text_that_cannot_be_changed(self):
+        path = os.path.join(self.folder, 'turned.pdf')
+        with pymupdf.open() as doc:
+            page = doc.new_page(width=400, height=400)
+            page.insert_text((60, 60), 'Zwykły tekst', fontname='helv')
+            page.insert_text((60, 300), 'PIONOWY NAPIS', rotate=90)
+            page.insert_text((200, 200), 'SZKIC', morph=(pymupdf.Point(200, 200), pymupdf.Matrix(45)))
+            doc.save(path)
+        layout = pe.render_preview(path, 0, [], 200)
+        self.assertEqual(len(layout['blocks']), 1)
+        self.assertEqual([(item['text'], item['angle']) for item in layout['fixed_text']], [('PIONOWY NAPIS', 90), ('SZKIC', 45)])
+        x0, y0, x1, y1 = layout['fixed_text'][0]['bbox']
+        self.assertTrue(x0 < 60 and y1 <= 301 and y1 - y0 > x1 - x0)
+
     def test_rule_between_words_keeps_them_apart(self):
         def draw(page, writer):
             justified(writer, 50, 60, 120, FIRST)
