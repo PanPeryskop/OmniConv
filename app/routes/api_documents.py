@@ -1,3 +1,4 @@
+import logging
 import os
 import shutil
 import tempfile
@@ -5,10 +6,11 @@ import tempfile
 import pymupdf
 from flask import Blueprint, current_app
 
-from ..services import anki_source, file_table, pdf_compare, personal_data
+from ..services import anki_source, file_table, pdf_compare, personal_data, table_review
 from ..services.formats import outputs_for
 from ..services.job_registry import registry
 from ..services.llm import LLMService
+from ..services.reviews import reviews
 from ..services.steps.core import Context, Item, StepsStopped
 from ..services.steps.documents import convert_with, read_material, readable_pdf
 from ..utils.client import client_id
@@ -17,6 +19,8 @@ from ..utils.file_handler import generate_file_id
 from ..utils.slots import heavy_slots
 from .api_anki import STATUS_ERRORS, handle_anki_error, keep_source, safe_name, start_job
 from .api_common import api_response, conversion_jobs, json_body, register_result_file, text_field, touch_file, unique_output_base
+
+logger = logging.getLogger(__name__)
 
 documents_bp = Blueprint('documents', __name__)
 documents_bp.register_error_handler(CodedError, handle_anki_error)
@@ -31,6 +35,21 @@ def owned_file(file_id):
         raise CodedError('err_file_missing', 'File not found')
     touch_file(file_id)
     return {'id': file_id, 'path': job['input_path'], 'name': job['original_filename'], 'owner': client_id()}
+
+
+def keep_table(owner, files, columns, rows, sources, language):
+    title = files[0]['name'] if len(files) == 1 else f'{files[0]["name"]} +{len(files) - 1}'
+    job_id = generate_file_id()
+    registry.start(job_id, owner, 'steps', title, src=os.path.splitext(files[0]['name'])[1].lstrip('.').lower(), dst='table')
+    try:
+        review_id = table_review.keep(owner, title, columns, rows, sources, language, job_id)
+    except Exception:
+        logger.exception('The table could not be kept for later')
+        registry.fail(job_id, error_code='err_table_failed')
+        registry.delete(job_id, owner)
+        return None
+    registry.complete(job_id, None, output_size=reviews.size(review_id))
+    return review_id
 
 
 def model_status():
@@ -151,7 +170,8 @@ def make_table():
             rows += [{'file': file['name'], 'cells': cells} for cells in found[number]['rows']]
             if found[number]['lost'] or found[number]['read']:
                 partial.append({'file': file['name'], **{key: found[number].get(key) for key in ('lost', 'read', 'total', 'unit')}})
-        return {'columns': columns, 'rows': rows, 'failed': failed, 'partial': partial}
+        review_id = keep_table(files[0]['owner'], files, columns, rows, [source for _number, source in sources], context.language) if rows else None
+        return {'columns': columns, 'rows': rows, 'failed': failed, 'partial': partial, 'review_id': review_id}
 
     return start_job('table', context, run_in_context(context, work), slots=heavy_slots, file_ids=[file['id'] for file in files])
 
