@@ -245,8 +245,10 @@ class RouteTest(TranslationCase):
         self.assertIn({'code': 'note_translate_check', 'count': len(found)}, state['notes'])
 
     def test_a_command_hidden_in_any_kind_of_file_is_noticed(self):
-        pdf, picture = page_files.data_of(page_files.contract(trap=True)), page_files.picture_of(page_files.contract(trap=True), kind='JPEG')
-        for name, data, output in (('a.pdf', pdf, 'pdf'), ('a.pdf', pdf, 'docx'), ('a.jpg', picture, 'docx'), ('a.jpg', picture, 'pdf'), ('a.jpg', picture, 'picture')):
+        pdf, scan = page_files.data_of(page_files.contract(trap=True)), page_files.data_of(page_files.scan_of(page_files.contract(trap=True)))
+        pictures = {name: page_files.picture_of(page_files.contract(trap=True), kind=kind) for name, kind in (('a.jpg', 'JPEG'), ('a.png', 'PNG'), ('a.webp', 'WEBP'), ('a.tiff', 'TIFF'), ('a.bmp', 'BMP'))}
+        cases = [('a.pdf', pdf, 'pdf'), ('a.pdf', pdf, 'docx'), ('scan.pdf', scan, 'pdf'), ('scan.pdf', scan, 'docx'), ('a.jpg', pictures['a.jpg'], 'pdf'), ('a.jpg', pictures['a.jpg'], 'picture')]
+        for name, data, output in (*cases, *((name, data, 'docx') for name, data in pictures.items())):
             with self.subTest(name=name, output=output), page_files.contract(trap=True) as source, ReadingOcr(source), TranslatingModel(obeys):
                 state, _made = self.translate(name, data, output=output)
                 item = next(item for item in self.review(state['job_id']).items if item['quote'].startswith('Pan Kowalski'))
