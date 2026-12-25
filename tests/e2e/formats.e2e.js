@@ -41,6 +41,9 @@ async function main() {
         check(printed.data.subarray(0, 5).toString() === '%PDF-', 'a table becomes a PDF');
         await look('csv-done');
 
+        const word = await convert(text('strona.html', '<h1>Żółta łódź</h1><p>Tekst</p><script>x()</script>', 'text/html'), 'docx', () => look('html-options'));
+        check(word.data.subarray(0, 2).toString() === 'PK', 'a web page becomes a Word file');
+
         await page.goto(app.url);
         await page.setInputFiles('#fileInput', [text('a.csv', TABLE), text('b.tsv', TABLE.replaceAll(';', '\t'))]);
         await page.waitForFunction(() => document.querySelectorAll('.file-item').length === 2);

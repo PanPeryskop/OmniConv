@@ -1,11 +1,11 @@
 const OmniActions = (() => {
     const DOCUMENTS = ['pdf', 'word', 'slides', 'ebook', 'markdown'];
-    const PRINTED = [...DOCUMENTS, 'sheet'];
+    const PRINTED = [...DOCUMENTS, 'sheet', 'page'];
     const READABLE = [...DOCUMENTS, 'text'];
     const MEDIA = ['video', 'audio'];
     const LIST = [
-        { id: 'to_pdf', url: '/?format=pdf', takes: ['image', 'word', 'slides', 'ebook', 'markdown', 'sheet'] },
-        { id: 'to_word', url: '/?format=docx', takes: ['pdf', 'slides', 'ebook', 'markdown'] },
+        { id: 'to_pdf', url: '/?format=pdf', takes: ['image', 'word', 'slides', 'ebook', 'markdown', 'sheet', 'page'] },
+        { id: 'to_word', url: '/?format=docx', takes: ['pdf', 'slides', 'ebook', 'markdown', 'page'] },
         { id: 'ocr', url: '/pdf?tool=ocr', takes: ['pdf', 'image'], needs: ['ocr'] },
         { id: 'scan_word', url: '/?format=ocr-docx', takes: ['image', 'pdf'], needs: ['ocr'] },
         { id: 'compress', url: '/compress', takes: ['pdf', 'image', ...MEDIA] },
@@ -58,7 +58,7 @@ const OmniActions = (() => {
     const FIRST = {
         pdf: ['compress', 'edit', 'translate', 'ask', 'cards', 'split', 'ocr'], word: ['translate', 'ask', 'cards', 'listen', 'table'], slides: ['translate', 'cards', 'ask', 'listen', 'table'],
         ebook: ['translate', 'cards', 'ask', 'listen', 'table'], markdown: ['cards', 'ask', 'listen', 'table'], text: ['cards', 'ask', 'listen', 'table'],
-        sheet: ['to_pdf', 'translate', 'check', 'convert'], image: ['compress', 'ocr', 'translate', 'scan', 'ask'], video: ['compress', 'transcript', 'lecture', 'subtitles'], audio: ['transcript', 'lecture', 'compress', 'silence']
+        page: ['to_pdf', 'to_word', 'translate', 'convert'], sheet: ['to_pdf', 'translate', 'check', 'convert'], image: ['compress', 'ocr', 'translate', 'scan', 'ask'], video: ['compress', 'transcript', 'lecture', 'subtitles'], audio: ['transcript', 'lecture', 'compress', 'silence']
     };
     const FIRST_TOGETHER = ['merge', 'transcript', 'lecture', 'ask', 'cards', 'compare', 'scan', 'pile'];
     const FORMATS = { ...JSON.parse(document.currentScript.dataset.formats), text: ['txt'], xml: ['xml'] };

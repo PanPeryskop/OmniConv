@@ -1250,5 +1250,10 @@ translations.pl = Object.assign({
         "note_charts": "Pominięte wykresy: {count}. Zachowa je PDF zrobiony przez Excela.",
         "note_sheet_split": "Tabela ma więcej wierszy, niż mieści Excel, więc ciąg dalszy jest na następnym arkuszu.",
         "note_cells_cut": "Komórki skrócone do limitu Excela: {count}.",
-        "note_encoding_guess": "Nie było pewne, jak zapisano litery w pliku. Sprawdź polskie znaki."
+        "note_encoding_guess": "Nie było pewne, jak zapisano litery w pliku. Sprawdź polskie znaki.",
+        "fmt_txt_page_desc": "Same słowa, bez wyglądu strony",
+        "note_page_files": "Obrazy i style zapisane poza plikiem: {count}. Nie ma ich w wyniku. Nic nie pobrano z internetu.",
+        "note_page_layout": "Nie znaleziono Chrome ani Edge, więc wygląd jest uproszczony. Tekst jest cały.",
+        "err_page_scripts": "Ta strona tworzy tekst skryptami, a tutaj nie są one uruchamiane. Otwórz ją w przeglądarce i wybierz Drukuj, Zapisz jako PDF.",
+        "err_page_timeout": "Przeglądarka nie zdążyła przygotować strony. Wybierz inny format, na przykład Word."
 }, translations.pl);

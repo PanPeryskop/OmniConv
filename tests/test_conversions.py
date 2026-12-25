@@ -101,7 +101,12 @@ def make_sheet(path, extension=None):
     book.save(path)
 
 
+def make_page(path, _extension=None):
+    Path(path).write_text('<html><head><title>Strona</title></head><body><h1>Zażółć</h1><p>Tekst strony.</p></body></html>', encoding='utf-8')
+
+
 MAKERS = {
+    'page': make_page,
     'sheet': make_sheet,
     'word': make_word, 'slides': make_slides, 'ebook': make_book,
     'audio': make_audio, 'video': make_video, 'image': make_image, 'pdf': make_pdf, 'markdown': make_markdown,
@@ -180,7 +185,7 @@ class OfferedConversionsTest(ConversionCase):
             self.run_pairs(pairs)
 
     def test_every_offered_output_works(self):
-        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md'), ('word', 'docx'), ('slides', 'pptx'), ('ebook', 'epub'), ('sheet', 'xlsx')):
+        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md'), ('word', 'docx'), ('slides', 'pptx'), ('ebook', 'epub'), ('sheet', 'xlsx'), ('page', 'html')):
             uploaded = self.upload(self.prepare(group, [source])[0][1])
             targets = [target for target in uploaded['output_formats'] if not formats.split_target(target)[0] and target != formats.TRANSLATE]
             self.assertEqual(set(targets) | set(formats.OUTPUTS[group]), set(formats.OUTPUTS[group]))

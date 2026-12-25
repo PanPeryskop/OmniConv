@@ -1196,5 +1196,10 @@ translations.es = Object.assign({
         "note_charts": "Gráficos omitidos: {count}. Un PDF hecho con Excel los conserva.",
         "note_sheet_split": "La tabla tiene más filas de las que admite Excel, así que continúa en la hoja siguiente.",
         "note_cells_cut": "Celdas recortadas al límite de Excel: {count}.",
-        "note_encoding_guess": "No era seguro cómo se guardaron las letras. Revisa las palabras con acentos."
+        "note_encoding_guess": "No era seguro cómo se guardaron las letras. Revisa las palabras con acentos.",
+        "fmt_txt_page_desc": "Solo las palabras, sin el diseño",
+        "note_page_files": "Imágenes y estilos fuera del archivo: {count}. No están en el resultado. No se ha descargado nada.",
+        "note_page_layout": "No se ha encontrado Chrome ni Edge, así que el aspecto es más simple. El texto está completo.",
+        "err_page_scripts": "Esta página crea su texto con scripts, que aquí no se ejecutan. Ábrela en el navegador y elige Imprimir, Guardar como PDF.",
+        "err_page_timeout": "El navegador no terminó la página a tiempo. Prueba otro formato, por ejemplo Word."
 }, translations.es);

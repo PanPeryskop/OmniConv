@@ -1197,6 +1197,11 @@ const translations = {
         "note_charts": "Charts left out: {count}. PDF made with Excel keeps them.",
         "note_sheet_split": "The table has more rows than Excel allows, so it continues on the next sheet.",
         "note_cells_cut": "Cells shortened to the Excel limit: {count}.",
-        "note_encoding_guess": "It was not certain which letters the file uses. Check words with accents."
+        "note_encoding_guess": "It was not certain which letters the file uses. Check words with accents.",
+        "fmt_txt_page_desc": "The words without the page design",
+        "note_page_files": "Pictures and styles kept outside the file: {count}. They are not in the result. Nothing was downloaded.",
+        "note_page_layout": "Chrome or Edge was not found, so the look is simplified. The text is complete.",
+        "err_page_scripts": "This page builds its text with scripts, and they are not run here. Open it in the browser and choose Print, Save as PDF.",
+        "err_page_timeout": "The browser did not finish the page in time. Try another format, for example Word."
     }
 };

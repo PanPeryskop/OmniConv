@@ -1196,5 +1196,10 @@ translations.de = Object.assign({
         "note_charts": "Ausgelassene Diagramme: {count}. Ein mit Excel erstelltes PDF behält sie.",
         "note_sheet_split": "Die Tabelle hat mehr Zeilen, als Excel erlaubt, und geht auf dem nächsten Blatt weiter.",
         "note_cells_cut": "Auf das Excel-Limit gekürzte Zellen: {count}.",
-        "note_encoding_guess": "Es war nicht sicher, wie die Buchstaben gespeichert sind. Prüfe Wörter mit Umlauten."
+        "note_encoding_guess": "Es war nicht sicher, wie die Buchstaben gespeichert sind. Prüfe Wörter mit Umlauten.",
+        "fmt_txt_page_desc": "Nur die Wörter, ohne Seitengestaltung",
+        "note_page_files": "Bilder und Stile außerhalb der Datei: {count}. Sie fehlen im Ergebnis. Es wurde nichts heruntergeladen.",
+        "note_page_layout": "Chrome oder Edge wurde nicht gefunden, daher ist das Aussehen vereinfacht. Der Text ist vollständig.",
+        "err_page_scripts": "Diese Seite erzeugt ihren Text mit Skripten, und die werden hier nicht ausgeführt. Öffne sie im Browser und wähle Drucken, Als PDF speichern.",
+        "err_page_timeout": "Der Browser wurde mit der Seite nicht rechtzeitig fertig. Versuche ein anderes Format, zum Beispiel Word."
 }, translations.de);

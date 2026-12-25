@@ -124,7 +124,7 @@ async function main() {
         await page.goto(app.url);
         await page.setInputFiles('#fileInput', [...TEXTS.map(([name]) => name), 'koszty.xlsx'].map(name => path.join(folder, name)));
         check(await page.locator('.file-group').count() === 4, 'pages, sheets, subtitles and notes have their own groups');
-        await page.locator('.file-group-select').first().selectOption('translate');
+        for (const select of await page.locator('select.file-group-select').all()) await select.selectOption('translate', { force: true });
         await page.waitForFunction(() => document.querySelectorAll('.file-group-options .step-form').length === 4);
         for (const select of await page.locator('.file-group-options [data-option=target] select').all()) await select.selectOption('en');
         await shot('batch-texts');

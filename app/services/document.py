@@ -13,6 +13,7 @@ from .converter import BaseConverter
 from .formats import DOCUMENT_GROUPS, INPUTS, OUTPUTS, group_of, split_target
 from .sheets.convert import convert_sheet
 from .sheets.writing import csv_cell
+from .web import browser, page_copy
 from ..utils.language import guess_language
 from ..utils.exceptions import (
     CodedError,
@@ -36,7 +37,7 @@ class DocumentConverter(BaseConverter):
         output_format = output_format.lower()
         group = group_of(input_path)
         handlers = self._markdown_handlers() if group == 'markdown' else {
-            name: functools.partial(self._from_sheet if group == 'sheet' else self._from_office, name) for name in OUTPUTS[group]
+            name: functools.partial({'sheet': self._from_sheet, 'page': self._from_page}.get(group, self._from_office), name) for name in OUTPUTS[group]
         } if group != 'pdf' else {
             'docx': self._pdf_to_docx,
             'txt': self._pdf_to_text,
@@ -85,6 +86,17 @@ class DocumentConverter(BaseConverter):
             self.note(code, count)
         return result
 
+    def _from_page(self, output_format, input_path, output_path, options):
+        page = page_copy.load(input_path)
+        self.note('note_page_files', page.outside)
+        self.report_progress(30)
+        if output_format == 'pdf':
+            printed = browser.print_page(page.whole, output_path, lambda: self.is_cancelled)
+            if printed or printed is None:
+                return output_path if printed else None
+            self.note('note_page_layout')
+        return self._from_body(output_format, page.body, page.title or self._title(output_path, options), output_path, options)
+
     def _from_office(self, output_format, input_path, output_path, options):
         extension = office.extension(input_path)
         if output_format == 'pdf' and extension == 'epub':
@@ -98,26 +110,29 @@ class DocumentConverter(BaseConverter):
                 return None
             self.report_progress(40)
             title, body = self._office_html(source, extension)
-            title = title or self._title(output_path, options)
-            if not re.sub(r'<[^>]+>', '', body).strip() and '<img' not in body:
-                raise ConversionError('The document has no text', code='err_document_empty')
-            self.report_progress(70)
-            images = output_format in ('html', 'docx', 'epub', 'pdf')
-            if images:
-                body, skipped = office_text.readable_images(body)
-                self.note('note_images_unreadable', skipped)
-            if output_format == 'html':
-                return self._write(output_path, markdown_doc.page_of(body, title))
-            if self.is_cancelled:
-                return None
             if output_format == 'pdf':
                 self.note('note_simple_layout')
-            if output_format == 'md':
-                self.note('note_images', body.count('<img'))
-            text = office_text.as_markdown(body, images)
-            if output_format == 'md':
-                return self._write(output_path, text)
-            return self._markdown_handlers()[output_format](self._write(os.path.join(folder, 'text.md'), text), output_path, options)
+            return self._from_body(output_format, body, title or self._title(output_path, options), output_path, options)
+
+    def _from_body(self, output_format, body, title, output_path, options):
+        if not re.sub(r'<[^>]+>', '', body).strip() and '<img' not in body:
+            raise ConversionError('The document has no text', code='err_document_empty')
+        self.report_progress(70)
+        images = output_format in ('html', 'docx', 'epub', 'pdf')
+        if images:
+            body, skipped = office_text.readable_images(body)
+            self.note('note_images_unreadable', skipped)
+        if output_format == 'html':
+            return self._write(output_path, markdown_doc.page_of(body, title))
+        if self.is_cancelled:
+            return None
+        if output_format == 'md':
+            self.note('note_images', body.count('<img'))
+        text = office_text.as_markdown(body, images)
+        if output_format == 'md':
+            return self._write(output_path, text)
+        with tempfile.TemporaryDirectory(prefix='omniconv_text_') as folder:
+            return self._markdown_handlers()[output_format](self._write(os.path.join(folder, 'text.md'), text), output_path, {**options, 'title': title})
 
     @staticmethod
     def _office_html(source, extension):

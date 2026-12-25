@@ -1,7 +1,7 @@
 const OmniFormats = (() => {
     const KEY = 'omniconv_defaults';
-    const GROUPS = ['audio', 'video', 'image', 'pdf', 'word', 'slides', 'ebook', 'markdown', 'sheet'];
-    const TRANSLATE_ONLY = ['page', 'captions'];
+    const GROUPS = ['audio', 'video', 'image', 'pdf', 'word', 'slides', 'ebook', 'markdown', 'sheet', 'page'];
+    const TRANSLATE_ONLY = ['captions'];
     const CHOICES = {
         'sheet:csv': { name: 'csv_style', label: 'csv_style', values: ['local', 'standard'], start: () => (i18n.currentLang === 'en' ? 'standard' : 'local') }
     };

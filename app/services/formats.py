@@ -15,6 +15,7 @@ INPUTS = {
     'slides': ['pptx', 'ppt'],
     'ebook': ['epub'],
     'sheet': ['xlsx', 'xls', 'csv', 'tsv'],
+    'page': ['html', 'htm'],
 }
 
 OUTPUTS = {
@@ -27,6 +28,7 @@ OUTPUTS = {
     'slides': ['pdf', 'txt', 'docx', 'md', 'html'],
     'ebook': ['pdf', 'txt', 'docx', 'md', 'html'],
     'sheet': ['pdf', 'xlsx', 'csv', 'md', 'html'],
+    'page': ['pdf', 'docx', 'md', 'txt', 'epub'],
 }
 
 POPULAR = {
@@ -39,11 +41,12 @@ POPULAR = {
     'slides': ['pdf', 'txt', 'docx'],
     'ebook': ['pdf', 'txt', 'docx'],
     'sheet': ['pdf', 'xlsx', 'csv', 'html'],
+    'page': ['pdf', 'docx', 'txt', 'epub'],
 }
 
 TRANSLATABLE = ('docx', 'doc', 'md', 'markdown', 'html', 'htm', 'epub', 'srt', 'pptx', 'ppt', 'xlsx', 'pdf', 'jpg', 'jpeg', 'png', 'webp', 'tiff', 'tif', 'bmp', 'heic', 'heif')
-TRANSLATE_ONLY = {'page': ['html', 'htm'], 'captions': ['srt']}
-DOCUMENT_GROUPS = ('pdf', 'markdown', 'word', 'slides', 'ebook', 'sheet')
+TRANSLATE_ONLY = {'captions': ['srt']}
+DOCUMENT_GROUPS = ('pdf', 'markdown', 'word', 'slides', 'ebook', 'sheet', 'page')
 ALIASES = {'jpeg': 'jpg', 'tif': 'tiff', 'pdf_ocr': 'ocr-pdf', 'markdown': 'md', 'heif': 'heic', 'mpg': 'mpeg'}
 
 
