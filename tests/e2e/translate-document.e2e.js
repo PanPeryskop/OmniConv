@@ -22,6 +22,10 @@ line.add_run(' na konto biura.')
 for text in ('POMIJA to zdanie, bo model nie odpowiada.', 'Kot śpi na dachu.', 'Najemca płaci czynsz.'):
     doc.add_paragraph(text)
 doc.save(sys.argv[1] + '/pismo.docx')
+from tests.fakes import page_files
+for name, data in (('umowa.pdf', page_files.data_of(page_files.contract(2))), ('zdjecie.jpg', page_files.picture_of(page_files.contract(), kind='JPEG')), ('skan.pdf', page_files.data_of(page_files.scan_of(page_files.contract())))):
+    with open(sys.argv[1] + '/' + name, 'wb') as file:
+        file.write(data)
 `;
 
 const TEXTS = [
@@ -135,6 +139,59 @@ async function main() {
         await page.evaluate(() => i18n.setLanguage('pl'));
         await page.goto(`${app.url}/about`);
         await shot('about');
+
+        const choose = async (name, output, form) => {
+            await page.goto(app.url);
+            await page.setInputFiles('#fileInput', path.join(folder, name));
+            await page.click('#formatGrid [data-format=translate]');
+            await page.waitForSelector('#translateOptions .step-form');
+            await page.selectOption('#translateOptions [data-option=target] select', 'en');
+            const outputs = await page.locator('#translateOptions [data-option=output] option').evaluateAll(found => found.map(option => option.value));
+            await page.selectOption('#translateOptions [data-option=output] select', output);
+            check(await page.inputValue('#translateOptions [data-option=target] select') === 'en', 'choosing the file kind keeps the language');
+            if (form) await page.selectOption('#translateOptions [data-option=form] select', form);
+            return outputs;
+        };
+        const translate = async (stem, extension) => {
+            const name = `${stem}.${extension}`;
+            await page.click('#convertBtn');
+            await page.waitForSelector('#downloadSection:not(.hidden)', { timeout: 90000 });
+            const made = await page.innerText('#outputFilename');
+            check(new RegExp(`^${stem}(_\\d+)?\\.${extension}\\b`).test(made), `${name} is made`);
+        };
+        check((await choose('umowa.pdf', 'docx')).join() === 'pdf,docx', 'a PDF becomes a PDF or Word');
+        check((await page.locator('#translateOptions [data-option=form] option').evaluateAll(found => found.map(option => option.value))).join() === 'same,below,beside', 'Word has its own arrangements');
+        await page.waitForSelector('#translateOptions .preset-hint');
+        await shot('pdf-options');
+        for (const language of ['en', 'de', 'es', 'pl']) {
+            await page.evaluate(value => i18n.setLanguage(value), language);
+            await shot(`pdf-options-${language}`);
+        }
+        await translate('umowa_tlumaczenie', 'docx');
+        check((await page.innerText('#resultNote')).length > 20, 'the simple layout is told');
+        await shot('pdf-word-result');
+        await choose('umowa.pdf', 'pdf', 'pages');
+        check(await page.locator('#translateOptions .preset-hint:visible').count() === 0, 'a PDF needs no extra models');
+        await translate('umowa_tlumaczenie', 'pdf');
+        check((await choose('zdjecie.jpg', 'picture')).join() === 'docx,pdf,picture', 'a photo becomes Word, a PDF or the same picture');
+        await shot('photo-options');
+        await translate('zdjecie_tlumaczenie', 'jpg');
+        await choose('zdjecie.jpg', 'docx');
+        await translate('zdjecie_tlumaczenie', 'docx');
+        await page.click('#resultReviews a');
+        await page.waitForSelector('.review-item.is-current');
+        await page.waitForTimeout(1500);
+        await shot('photo-review');
+        await page.goto(app.url);
+        await page.setInputFiles('#fileInput', ['umowa.pdf', 'skan.pdf', 'zdjecie.jpg'].map(name => path.join(folder, name)));
+        await page.locator('.file-group-select').first().selectOption('translate');
+        await page.locator('select.file-group-select').last().selectOption('translate');
+        await page.waitForFunction(() => document.querySelectorAll('.file-group-options .step-form').length === 2);
+        for (const select of await page.locator('.file-group-options [data-option=target] select').all()) await select.selectOption('en');
+        await shot('batch-pages');
+        await page.click('#batchActions .btn-primary');
+        await page.waitForSelector('#batchComplete:not(.hidden)', { timeout: 120000 });
+        check(await page.locator('.file-item-status.done').count() === 3, 'PDF files, scans and photos are translated at once');
 
         await page.goto(`${app.url}/recipes`);
         await page.waitForFunction(() => document.querySelector('#recipeAdd')?.querySelector('[value=translate]'));
