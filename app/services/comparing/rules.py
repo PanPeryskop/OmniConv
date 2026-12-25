@@ -13,6 +13,7 @@ LAYOUT_KINDS = ('moved', 'numbering', 'spacing')
 CLAUSE_WORDS = 8
 SENTENCE_WORDS = 3
 REWRITTEN = 12
+LONGEST_LEAD = 40
 LIKE_WORD = 0.79
 CONDITIONS = {name: re.compile(rf'(?:{pattern})', re.I) for name, pattern in {
     'not': r'nie|ani|bez|żad\w+|not|no|nor|never|without|none|cannot|\w+n[\'’]t|nicht|kein\w*|ohne|nie(?:mals)?|weder|sin|ni|nunca|ning[uú]n\w*|tampoco',
@@ -116,6 +117,7 @@ class Judge:
         if item['kind'].startswith('picture_'):
             return {**item, 'group': WORDS, 'reasons': []}
         words = item.pop('words', None) or self.words_of(item['span'])
+        around = self.around(item)
         item = {key: value for key, value in item.items() if key != 'span'}
         scan = any(word.scan for side in (self.left, self.right) for word in side.words[:1] + side.words[-1:]) or any(word.scan for side in words for word in side)
         reasons = [] if item['kind'] in LAYOUT_KINDS else self.reasons(*words, item)
@@ -125,10 +127,19 @@ class Judge:
         if doubt:
             return {**item, 'group': MISREAD, 'reasons': reasons, 'doubt': doubt}
         if reasons:
-            return {**item, 'group': IMPORTANT, 'reasons': reasons}
+            return {**item, 'group': IMPORTANT, 'reasons': reasons, **around}
         if item['kind'] == 'changed' and self.only_capitals(*words):
             return {**item, 'group': LAYOUT, 'reasons': []}
         return {**item, 'group': WORDS, 'reasons': []}
+
+    def around(self, item):
+        if item['cell'] or not item['span']:
+            return {}
+        (i, a, j, b), left, right = item['span'], self.left.words, self.right.words
+        lead, rest = (left[max(0, i - LONGEST_LEAD):i], left[a:a + LONGEST_LEAD]) if i else (right[max(0, j - LONGEST_LEAD):j], right[b:b + LONGEST_LEAD])
+        changed = left[i:a] or right[j:b]
+        whole = ends_sentence(changed[-1].key) if changed else False
+        return {'lead': own_sentence(text_of(lead)), 'rest': '' if whole else first_sentence(text_of(rest))}
 
     def words_of(self, span):
         i, a, j, b = span
@@ -263,6 +274,16 @@ class Judge:
         if one in self.known[side] or any(sign.isdigit() for sign in one + two):
             return False
         return (first == second or min(len(one), len(two)) >= 5 and SequenceMatcher(None, first, second, autojunk=False).ratio() >= LIKE_WORD) and not any(two == f'{prefix}{one}' or one == f'{prefix}{two}' for prefix in NEGATED)
+
+
+def ends_sentence(word):
+    return word.endswith(ENDS) and len(word) > 2 and not MARKER.fullmatch(word)
+
+
+def first_sentence(text):
+    words = text.split()
+    stop = next((number + 1 for number, word in enumerate(words) if ends_sentence(word)), len(words))
+    return ' '.join(words[:stop])
 
 
 def own_sentence(context):
