@@ -27,6 +27,13 @@ def has_design(package, slide):
     return bool(master) and master in package.files and linked(package, master, 'theme') in package.files
 
 
+def drop_lonely_layouts(package):
+    for name in package.named(r'ppt/slideLayouts/slideLayout\d*\.xml'):
+        if linked(package, name, 'slideMaster') not in package.files:
+            del package.files[name]
+            package.files.pop(packages.links_name(name), None)
+
+
 def simple_layout(root):
     kinds = {item.get('type') or 'body' for item in root.iter(f'{SPACE}ph')}
     if 'ctrTitle' in kinds:
@@ -81,6 +88,7 @@ def repair_slides(parts, target, notes):
     slides = package.named(SLIDES)
     if not slides:
         return False
+    drop_lonely_layouts(package)
     total = len({name for name in package.known if re.fullmatch(SLIDES, name)})
     states = {name: package.states.get(name) for name in slides}
     whole_order = package.intact(PRESENTATION) and package.intact(LINKS)

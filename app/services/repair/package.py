@@ -27,6 +27,7 @@ KNOWN_TYPES = (
     (r'(?:word|xl|ppt)/charts/chart\d*\.xml', f'{DRAWING}.chart+xml'), (r'docProps/core\.xml', 'application/vnd.openxmlformats-package.core-properties+xml'),
     (r'docProps/app\.xml', 'application/vnd.openxmlformats-officedocument.extended-properties+xml'),
 )
+LINK_NAMES = {'sheet': 'worksheet', 'app': 'extended-properties'}
 PICTURES = {
     'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'gif': 'image/gif', 'bmp': 'image/bmp', 'tif': 'image/tiff', 'tiff': 'image/tiff', 'svg': 'image/svg+xml',
     'emf': 'image/x-emf', 'wmf': 'image/x-wmf', 'webp': 'image/webp',
@@ -72,7 +73,7 @@ def load(parts, main):
     package = Package(known={name for name in (*parts.listed, *parts.parts) if not name.endswith('/')})
     for name, part in parts.parts.items():
         clean = name.lstrip('/')
-        if clean.endswith('/') or '..' in clean.split('/') or '\\' in clean:
+        if clean.endswith('/') or '..' in clean.split('/') or '\\' in clean or not clean.isascii():
             continue
         important = bool(re.fullmatch(main, clean)) or clean.endswith('.rels') or clean == TYPES_PART
         if part.state != WHOLE and not important and not (is_xml(clean) and part.state == CUT and clean == 'word/styles.xml'):
@@ -89,7 +90,34 @@ def load(parts, main):
         else:
             package.files[clean] = data
     drop_unknown(package)
+    for name in [name for name in package.files if name.endswith('.rels') and package.states[name] != WHOLE]:
+        name_links(package, name)
     return package
+
+
+def kind_of_target(name):
+    if name == 'docProps/core.xml':
+        return PACKAGE_LINK
+    if name in ('word/document.xml', 'xl/workbook.xml', 'ppt/presentation.xml'):
+        return 'officeDocument'
+    if '/media/' in name:
+        return 'image'
+    kind = re.sub(r'\d*\.xml$', '', posixpath.basename(name))
+    return LINK_NAMES.get(kind, kind) if type_of(name) else None
+
+
+def name_links(package, name):
+    root, seen = package.tree(name), set()
+    for link in list(root):
+        outside = is_outside(link)
+        kind = 'hyperlink' if outside else kind_of_target(target_of(name, link))
+        number = link.get('Id')
+        if kind is None or number in seen or outside and not re.match(r'(?:https?|mailto):', link.get('Target') or ''):
+            root.remove(link)
+            continue
+        seen.add(number)
+        link.set('Type', kind if '://' in kind else f'{OFFICE}/{kind}')
+    package.put(name, root)
 
 
 def sound(parts):
@@ -197,7 +225,7 @@ def type_of(name):
 
 
 def listed_types(package):
-    root = package.tree(TYPES_PART) if TYPES_PART in package.files else ()
+    root = package.tree(TYPES_PART) if TYPES_PART in package.files and package.states.get(TYPES_PART) == WHOLE else ()
     listed = {item.get('PartName', '').lstrip('/'): item.get('ContentType') for item in root if item.tag == f'{TYPES_SPACE}Override'}
     simple = {item.get('Extension', '').lower(): item.get('ContentType') for item in root if item.tag == f'{TYPES_SPACE}Default'}
     simple.update(rels='application/vnd.openxmlformats-package.relationships+xml')

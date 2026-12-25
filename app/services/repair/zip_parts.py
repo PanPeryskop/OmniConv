@@ -60,6 +60,7 @@ class ZipParts:
         self.tried = self.copies = 0
         self.damaged = self.source[:4] != LOCAL
         self.read_list()
+        self.places = {item.place: item.name for item in self.listed.values()}
         self.read_parts()
         self.read_listed_places()
         self.missing = [name for name in self.listed if name not in self.parts and not name.endswith('/')]
@@ -104,6 +105,9 @@ class ZipParts:
             return place + 4
         start = place + LOCAL_SIZE + name_size + extra
         name = text_name(self.source[place + LOCAL_SIZE:place + LOCAL_SIZE + name_size], flags)
+        if name not in self.listed and place in self.places:
+            name = self.places[place]
+            self.damaged = True
         if start > self.size and place + LOCAL_SIZE + name_size > self.size:
             return self.size
         if flags & LOCKED:

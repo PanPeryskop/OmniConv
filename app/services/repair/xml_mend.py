@@ -20,7 +20,7 @@ PLACES = {
     b'w:tr': {b'w:tbl', b'w:sdtContent', b'w:customXml', b'w:ins', b'w:del'}, b'w:tc': {b'w:tr', b'w:sdtContent', b'w:customXml'}, b'w:sectPr': {b'w:body', b'w:pPr'},
     b'p:sp': SHAPE_PLACES, b'p:pic': SHAPE_PLACES, b'p:graphicFrame': SHAPE_PLACES, b'p:cxnSp': SHAPE_PLACES, b'p:grpSp': SHAPE_PLACES,
     b'a:p': {b'p:txBody', b'a:txBody', b'a:lstStyle'}, b'a:r': {b'a:p'}, b'a:t': {b'a:r', b'a:fld'}, b'a:tr': {b'a:tbl'}, b'a:tc': {b'a:tr'},
-    b'row': {b'sheetData'}, b'c': {b'row'}, b'v': {b'c'}, b'si': {b'sst'},
+    b'row': {b'sheetData'}, b'c': {b'row'}, b'v': {b'c'}, b'si': {b'sst'}, b't': {b'si', b'r', b'is', b'rPh'}, b'r': {b'si', b'is'},
 }
 OPENED = {b'w:r': b'w:p', b'w:t': b'w:r', b'a:r': b'a:p', b'a:t': b'a:r', b'c': b'row'}
 TEXT_ONLY = {b'w': {b'w:t', b'w:delText', b'w:instrText', b'w:delInstrText'}, b'a': {b'a:t'}, b'p': {b'p:text'}}
@@ -48,6 +48,7 @@ def holds_text(name):
 
 class Mender:
     def __init__(self, garbled=False):
+        self.root = b''
         self.garbled, self.seen = garbled, set(COMMON)
         self.made, self.open, self.fixes, self.begun = [], [], 0, False
         self.place, self.first, self.prefixes = 0, None, {b'xml', b'xmlns'}
@@ -102,6 +103,8 @@ class Mender:
     def trusted(self, name):
         if self.first is None:
             self.seen.add(name)
+        if self.made and b':' in self.root and b':' not in name and not name.startswith(b'@'):
+            return not self.garbled
         return not self.garbled or name in self.seen or name.startswith((b'@r', b'@xml')) and len(name) < 6
 
     def tidy(self, name, token, single):
@@ -124,6 +127,7 @@ class Mender:
         if not self.known(name) or not self.trusted(name):
             self.fixed()
             return
+        self.root = self.root or name
         self.begun = True
         self.make_place(name)
         if len(self.open) >= limits.MAX_DEPTH:

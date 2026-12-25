@@ -5,7 +5,7 @@ from math import isfinite
 from lxml import etree
 
 from . import package as packages
-from .inflate import BROKEN, DOUBTFUL, WHOLE
+from .inflate import DOUBTFUL, WHOLE
 
 MAIN = r'xl/(worksheets/sheet\d*|sharedStrings|workbook)\.xml'
 SHEETS = r'xl/worksheets/[^/]+\.xml'
@@ -13,6 +13,9 @@ SPACE = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 WORKBOOK, STRINGS, STYLES = 'xl/workbook.xml', 'xl/sharedStrings.xml', 'xl/styles.xml'
 LINKS = packages.links_name(WORKBOOK)
 PLACE = re.compile(r'([A-Z]{1,3})([1-9]\d{0,6})')
+NUMBER, SWITCH = r'\d{1,9}(?:\.\d+)?', r'0|1|true|false'
+ROW_MARKS = {'r': '', 'spans': r'[\d: ]+', 's': r'\d{1,5}', 'ht': NUMBER, 'outlineLevel': '[0-7]', **dict.fromkeys(('customFormat', 'customHeight', 'hidden', 'collapsed', 'thickTop', 'thickBot'), SWITCH)}
+CELL_MARKS = {'r': '', 's': r'\d{1,5}', 't': 's|b|n|e|str|inlineStr|d', 'cm': r'\d{1,5}', 'vm': r'\d{1,5}'}
 MAX_ROW, MAX_COLUMN = 1_048_576, 16_384
 
 
@@ -75,18 +78,31 @@ def drop_looks(package):
         package.put(name, root)
 
 
+def one_text(item):
+    texts = item.findall(f'{SPACE}t')
+    for extra in [child for child in item if child.tag != f'{SPACE}r' and child not in texts[:1]] + (texts[:1] if item.find(f'{SPACE}r') is not None else []):
+        item.remove(extra)
+    for part in item.iter(f'{SPACE}t'):
+        for child in list(part):
+            part.remove(child)
+
+
 def check_cells(package):
     root = package.tree(STRINGS)
     known = 0 if root is None else sum(1 for item in root if item.tag == f'{SPACE}si')
     if root is not None:
+        for item in [item for item in root if item.tag != f'{SPACE}si']:
+            root.remove(item)
+        for item in root if not package.intact(STRINGS) else ():
+            one_text(item)
         for key in ('count', 'uniqueCount'):
             root.attrib.pop(key, None)
         package.put(STRINGS, root)
     lost = rows = gone = 0
     for name in package.named(SHEETS):
         root = package.tree(name)
-        cells, removed = tidy_rows(root, known)
-        lost, gone = lost + cells, gone + removed
+        cells, removed = (0, 0) if package.intact(name) else drop_garbage(root)
+        lost, gone = lost + cells + drop_wrong_values(root, known), gone + removed
         rows += sum(1 for row in root.iter(f'{SPACE}row') if len(row))
         package.put(name, root)
     return rows, lost, gone
@@ -129,39 +145,50 @@ def in_order(rows):
     return kept
 
 
-def tidy_rows(root, known):
-    last, lost, gone = 0, 0, 0
-    rows = list(root.iter(f'{SPACE}row'))
-    numbered = [(row, int(row.get('r'))) for row in rows if re.fullmatch(r'[1-9][0-9]{0,6}', row.get('r') or '') and int(row.get('r')) <= MAX_ROW]
-    kept = in_order(numbered)
-    fine = {row for index, (row, _number) in enumerate(numbered) if index in kept}
+def tidy_attributes(item, allowed):
+    for key in [key for key, value in item.attrib.items() if key not in allowed or key != 'r' and not re.fullmatch(allowed[key], value)]:
+        del item.attrib[key]
+
+
+def drop_garbage(root):
+    if root.find(f'{SPACE}sheetData') is None:
+        before = [index for index, item in enumerate(root) if item.tag in {f'{SPACE}{name}' for name in ('sheetPr', 'dimension', 'sheetViews', 'sheetFormatPr', 'cols')}]
+        root.insert(max(before, default=-1) + 1, etree.Element(f'{SPACE}sheetData'))
     for data in root.iter(f'{SPACE}sheetData'):
         for item in [item for item in data if item.tag != f'{SPACE}row']:
             data.remove(item)
+    rows = list(root.iter(f'{SPACE}row'))
+    numbered = [(row, int(row.get('r'))) for row in rows if re.fullmatch(r'[1-9][0-9]{0,6}', row.get('r') or '') and int(row.get('r')) <= MAX_ROW]
+    kept = in_order(numbered)
+    fine = {row: number for index, (row, number) in enumerate(numbered) if index in kept} if numbered else {row: number for number, row in enumerate(rows, 1)}
+    gone, lost = sum(row not in fine and len(row) > 0 for row in rows), 0
     for row in rows:
-        number = row.get('r')
-        if number is not None and row not in fine:
+        if row not in fine:
             packages.remove(row)
-            gone += 1
             continue
-        last, column = int(number) if number else last + 1, 0
+        tidy_attributes(row, ROW_MARKS)
+        column = 0
         for cell in list(row):
-            if cell.tag != f'{SPACE}c':
+            place = PLACE.fullmatch(cell.get('r') or '')
+            spot = column_of(place[1]) if place and int(place[2]) == fine[row] else column + 1 if not numbered and cell.get('r') is None else 0
+            if cell.tag != f'{SPACE}c' or not column < spot <= MAX_COLUMN:
+                lost += cell.tag == f'{SPACE}c' and len(cell) > 0
                 row.remove(cell)
-                continue
-            place = PLACE.fullmatch(cell.get('r') or f'A{last}')
-            spot = column + 1 if cell.get('r') is None else column_of(place[1]) if place and int(place[2]) == last else 0
-            if not column < spot <= MAX_COLUMN:
-                row.remove(cell)
-                lost += 1
                 continue
             column = spot
-            if not fits(cell, known):
-                for child in list(cell):
-                    cell.remove(child)
-                cell.attrib.pop('t', None)
-                lost += 1
+            tidy_attributes(cell, CELL_MARKS)
     return lost, gone
+
+
+def drop_wrong_values(root, known):
+    lost = 0
+    for cell in root.iter(f'{SPACE}c'):
+        if not fits(cell, known):
+            for child in list(cell):
+                cell.remove(child)
+            cell.attrib.pop('t', None)
+            lost += 1
+    return lost
 
 
 def first_unsure(package, name, data):
@@ -221,6 +248,8 @@ def repair_sheets(parts, target, notes, bare=False):
         if dead:
             package.put(name, root)
     rows, texts, gone = check_cells(package)
+    if not rows and unfinished:
+        return False
     packages.write_root_links(package, WORKBOOK)
     packages.write_types(package)
     packages.write(package, target)
@@ -233,7 +262,7 @@ def repair_sheets(parts, target, notes, bare=False):
         notes.add('note_repair_sheets_lost', len(known - set(sheets)), names='?')
     notes.add('note_repair_rows_unsure', min(unsure, default=0))
     notes.add('note_repair_rows_lost', gone)
-    if package.states.get(STRINGS) in (BROKEN, DOUBTFUL):
+    if STRINGS in package.mends and (package.states[STRINGS] == DOUBTFUL or package.mends[STRINGS].first is not None):
         notes.add('note_repair_text_unsure')
     notes.add('note_repair_cells_lost', texts)
     notes.add('note_repair_pictures_lost', pictures)

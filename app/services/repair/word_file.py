@@ -11,6 +11,11 @@ MAIN = r'word/(document|header|footer|footnotes|endnotes|comments)\d*\.xml'
 SPACE = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 FIXED_LINKS = ('styles', 'numbering', 'settings', 'webSettings', 'fontTable', 'footnotes', 'endnotes', 'comments')
 WIDEST = 5_400_000
+DRAWINGS = 'http://schemas.openxmlformats.org/drawingml/2006'
+SHAPES = 'http://schemas.microsoft.com/office/word/2010'
+GRAPHICS = (f'{DRAWINGS}/picture', f'{DRAWINGS}/chart', f'{DRAWINGS}/diagram', *(f'{SHAPES}/wordprocessing{name}' for name in ('Shape', 'Group', 'Canvas', 'Ink')))
+PICTURE_PARTS = {'pic', 'nvPicPr', 'cNvPr', 'cNvPicPr', 'blipFill', 'blip', 'spPr'}
+KNOWN_SPACES = ('http://schemas.openxmlformats.org/', 'http://schemas.microsoft.com/')
 
 
 def main_part(package):
@@ -41,6 +46,24 @@ def drop_references(package, owner):
     if changed:
         package.put(owner, root)
     return pictures
+
+
+def is_complete(drawing):
+    found = {etree.QName(item).localname: item for item in drawing.iter(etree.Element)}
+    if not {'extent', 'docPr', 'graphic', 'graphicData'} <= set(found) or found['graphicData'].get('uri') not in GRAPHICS:
+        return False
+    if found['graphicData'].get('uri') == GRAPHICS[0] and not PICTURE_PARTS <= set(found):
+        return False
+    names = {etree.QName(item).namespace or '' for item in drawing.iter(etree.Element)}
+    numbers = [item.get(key) for item in drawing.iter(etree.Element) for key in ('cx', 'cy', 'x', 'y', 'distT', 'distB', 'distL', 'distR') if item.get(key) is not None]
+    return all(name.startswith(KNOWN_SPACES) for name in names) and all(re.fullmatch(r'-?\d{1,10}', number) for number in numbers) and re.fullmatch(r'\d{1,10}', found['docPr'].get('id') or '') is not None
+
+
+def drop_broken_drawings(root):
+    broken = [item for item in root.iter(f'{SPACE}drawing') if not is_complete(item)]
+    for item in broken:
+        packages.remove(item)
+    return len(broken)
 
 
 def close_gaps(root):
@@ -134,6 +157,7 @@ def repair_word(parts, target, notes):
     owners = [name for name in package.files if re.fullmatch(MAIN, name) or name in ('word/settings.xml', 'word/fontTable.xml', 'word/numbering.xml')]
     lost = sum(drop_references(package, name) for name in owners)
     root = package.tree(main)
+    lost += drop_broken_drawings(root) if not package.intact(main) else 0
     close_gaps(root)
     first = unsure_paragraphs(package, main, parts.read(next(name for name in parts.parts if name.lstrip('/') == main)))
     marked = 0 if first is None else mark_unsure(root, first)
