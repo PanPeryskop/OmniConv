@@ -372,6 +372,53 @@ class ConversionDetailsTest(ConversionCase):
         self.assertEqual(response.get_json()['error']['code'], 'err_pdf_not_pdf')
         self.assertEqual(self.wait(self.convert(file_id, 'txt'))['error_code'], 'err_pdf_not_pdf')
 
+    def picture_pdf(self, name, image, options=None, **saving):
+        import pymupdf
+        source = self.samples / name
+        image.save(source, **saving)
+        job = self.convert(self.upload(source)['file_id'], 'pdf', options)
+        self.assertEqual(self.wait(job)['status'], 'completed')
+        pages = []
+        with pymupdf.open('pdf', self.result(job)) as doc:
+            for page in doc:
+                info = page.get_image_info(xrefs=True)[0]
+                shot = page.get_pixmap(dpi=72)
+                pages.append({
+                    'size': tuple(round(side) for side in page.rect[2:]), 'box': pymupdf.Rect(info['bbox']), 'pixels': (info['width'], info['height']),
+                    'color': lambda x, y, shot=shot: shot.pixel(x, y), 'stream': doc.xref_stream_raw(info['xref']), 'kind': doc.xref_get_key(info['xref'], 'Filter')[1],
+                })
+        return source, pages
+
+    def test_a_photo_becomes_an_a4_page_with_every_pixel(self):
+        photo = Image.effect_noise((1600, 1200), 40).convert('RGB')
+        photo.paste((220, 0, 0), (0, 0, 800, 600))
+        exif = Image.Exif()
+        exif[0x0112], exif[0x010F] = 6, 'Secret camera'
+        source, pages = self.picture_pdf('photo.jpg', photo, exif=exif, quality=90)
+        self.assertEqual((pages[0]['size'], pages[0]['pixels']), ((595, 842), (1600, 1200)))
+        self.assertNotIn(b'Secret camera', pages[0]['stream'])
+        self.assertEqual(list(Image.open(io.BytesIO(pages[0]['stream'])).getdata()), list(Image.open(source).getdata()))
+        self.assertGreater(pages[0]['color'](500, 200)[0], 200)
+        self.assertLess(pages[0]['color'](500, 200)[1], 40)
+        self.assertTrue(pages[0]['box'].x0 >= -1 and pages[0]['box'].y1 <= 843)
+
+    def test_other_pictures_fit_their_page(self):
+        clear = Image.new('RGBA', (1000, 500), (0, 0, 200, 255))
+        clear.paste((0, 0, 0, 0), (500, 0, 1000, 500))
+        _, pages = self.picture_pdf('clear.png', clear)
+        self.assertEqual((pages[0]['size'], pages[0]['kind']), ((842, 595), '/FlateDecode'))
+        self.assertEqual(pages[0]['color'](600, 297), (255, 255, 255))
+        self.assertEqual(pages[0]['color'](200, 297), (0, 0, 200))
+        _, pages = self.picture_pdf('icon.png', Image.new('RGB', (96, 96), (0, 90, 0)))
+        self.assertAlmostEqual(pages[0]['box'].width, 72, delta=0.1)
+        _, pages = self.picture_pdf('long.png', Image.new('RGB', (300, 3000), (0, 90, 0)))
+        self.assertEqual(pages[0]['size'], (595, 5950))
+        scans = [Image.new('RGB', size, (0, 90, 0)) for size in ((620, 877), (877, 620))]
+        _, pages = self.picture_pdf('scans.tiff', scans[0], save_all=True, append_images=scans[1:])
+        self.assertEqual([page['size'] for page in pages], [(595, 842), (842, 595)])
+        _, pages = self.picture_pdf('smaller.jpg', Image.new('RGB', (1600, 1200), (0, 90, 0)), {'max_dimension': 800})
+        self.assertEqual(pages[0]['pixels'], (800, 600))
+
     def test_big_wide_table_is_tried_on_a_few_rows_and_stops_on_request(self):
         from app.services import story_pdf
         cells = lambda number: ''.join(f'<td>{"dlugiewyrazybezprzerwy" * (number == 150)}{number}</td>' for _ in range(14))
