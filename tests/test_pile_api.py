@@ -262,7 +262,7 @@ class PileApiTest(StepsCase):
 
     def test_the_review_store_changes_only_an_own_pile(self):
         with self.assertRaises(CodedError):
-            reviews.set_data('missing', 'nobody', {})
+            reviews.keep_data('missing', 'nobody', {})
 
 
 class NamesTest(unittest.TestCase):

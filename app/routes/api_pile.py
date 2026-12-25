@@ -75,7 +75,7 @@ def get_pile(review_id):
 
 def keep_state(review, given):
     state = checked_state(given, len(review.data['pages']))
-    reviews.set_data(review.id, review.owner, {**review.data, 'state': state})
+    reviews.keep_data(review.id, review.owner, {**review.data, 'state': state})
     return state
 
 
