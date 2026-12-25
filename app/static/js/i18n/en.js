@@ -132,6 +132,7 @@ const translations = {
         "yt_remaining": "{time} remaining",
         "yt_complete": "Download Complete!",
         "yt_save_file": "Save File",
+        "yt_missing": "Not downloaded: {count} of {total} videos",
         "yt_ai_rename": "AI Rename",
         "yt_thinking": "Thinking...",
         "yt_renamed": "File renamed successfully!",

@@ -142,7 +142,8 @@ def download():
     def fetch(is_cancelled, progress_hook):
         service = VideoDownloaderService(folder, cookies_file=cookies, is_cancelled=is_cancelled)
         work = service.download_playlist if is_playlist else service.download_video
-        return work(url, format_id, progress_hook=progress_hook)
+        path = work(url, format_id, progress_hook=progress_hook)
+        return path, {'missing': service.missing, 'wanted': service.playlist_size} if service.missing else {}
 
     label = text_field(data, 'label', 40) or format_label(format_id)
     return downloads.start(url, text_field(data, 'title', 300), ('playlist:' if is_playlist else '') + label, fetch, cookie_file)

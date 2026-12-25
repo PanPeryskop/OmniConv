@@ -119,6 +119,30 @@ async function downloads(browser, url) {
     await page.close();
 }
 
+async function playlist(browser, url) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const missing = [{ number: 2, title: 'Private film' }, { number: 7, title: 'A very long title of a lecture that was removed by its author '.repeat(3) }];
+    await page.route('**/api/youtube/info', route => route.fulfill(ok({ title: 'Lectures', is_playlist: true, playlist_count: 9, platform: 'YouTube', entries: [] })));
+    await page.route('**/api/youtube/download', route => route.fulfill(ok({ job_id: 'list' })));
+    let found = { missing, wanted: 9 };
+    await page.route('**/api/youtube/status/*', route => route.fulfill(ok({ status: 'completed', filename: 'Lectures.zip', ...found })));
+    const run = async () => {
+        await page.goto(`${url}/youtube?url=${encodeURIComponent('https://www.youtube.com/playlist?list=x')}`);
+        await page.waitForSelector('#videoInfo:not(.hidden)');
+        await page.click('#downloadBtn');
+        await page.waitForSelector('#resultSection:not(.hidden)');
+    };
+    await run();
+    const shown = await page.innerText('#missingFilms');
+    check(shown.includes('2') && shown.includes('9') && shown.includes('2. Private film'), 'a playlist names the films that are missing');
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the list of missing films fits a phone');
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: path.join(process.env.E2E_SHOTS, 'playlist.png') });
+    found = {};
+    await run();
+    check(await page.isHidden('#missingFilms'), 'a full playlist has no list of missing films');
+    await page.close();
+}
+
 async function collections(browser, url) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.goto(`${url}/chat`);
@@ -163,7 +187,7 @@ async function collections(browser, url) {
             page.setDefaultTimeout(12000);
             return page;
         })(browser.newPage);
-        const results = await Promise.allSettled([changedFile, editor, cards, downloads, collections].map(test => test(browser, app.url)));
+        const results = await Promise.allSettled([changedFile, editor, cards, downloads, playlist, collections].map(test => test(browser, app.url)));
         const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
         errors.forEach(error => console.error(error));
         check(!errors.length, 'nothing goes wrong');

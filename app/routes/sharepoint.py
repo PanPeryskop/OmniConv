@@ -168,7 +168,7 @@ def download():
             saved = None if cookie_file else _snapshot_cookies(owner)
         try:
             service = SharePointDownloaderService(app.config['OUTPUT_FOLDER'], cookies_file=cookie_file or saved, is_cancelled=is_cancelled)
-            return service.download(url, mode=mode, format_id=format_id, progress_hook=progress_hook)
+            return service.download(url, mode=mode, format_id=format_id, progress_hook=progress_hook), {}
         finally:
             remove_quietly(saved)
 

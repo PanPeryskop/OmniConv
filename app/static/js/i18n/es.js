@@ -131,6 +131,7 @@ translations.es = Object.assign({
         "yt_remaining": "quedan {time}",
         "yt_complete": "¡Descarga terminada!",
         "yt_save_file": "Guardar archivo",
+        "yt_missing": "No descargados: {count} de {total} vídeos",
         "yt_ai_rename": "Renombrar con IA",
         "yt_thinking": "Pensando...",
         "yt_renamed": "Se ha cambiado el nombre del archivo",

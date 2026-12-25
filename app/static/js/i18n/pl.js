@@ -137,6 +137,7 @@ translations.pl = Object.assign({
         "yt_remaining": "zostało {time}",
         "yt_complete": "Pobrano!",
         "yt_save_file": "Zapisz plik",
+        "yt_missing": "Nie pobrano: {count} z {total} filmów",
         "yt_ai_rename": "Popraw nazwę (AI)",
         "yt_thinking": "Chwila...",
         "yt_renamed": "Nazwa zmieniona",
