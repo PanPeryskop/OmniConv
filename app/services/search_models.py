@@ -15,6 +15,7 @@ import numpy
 
 from ..utils.exceptions import ConversionError
 from ..utils.graphics import NO_WINDOW, graphics_memory
+from ..utils.processes import start_child
 from . import model_files
 
 logger = logging.getLogger(__name__)
@@ -158,7 +159,7 @@ class SearchModels:
             raise SearchModelError('The search models did not start')
 
     def open(self, device, compute, tokens):
-        self.process = subprocess.Popen(
+        self.process = start_child(
             [sys.executable, str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True, encoding='utf-8', creationflags=NO_WINDOW, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
         )

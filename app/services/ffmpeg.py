@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from typing import Any, Callable, Dict, List, Optional
 
-from ..utils.processes import NO_WINDOW, stop_tree
+from ..utils.processes import NO_WINDOW, start_child, stop_tree
 
 
 class FFmpegError(Exception):
@@ -146,7 +146,7 @@ def run(args: List[str], duration: float = 0, on_progress: Optional[Callable[[fl
     command = [ffmpeg_path(), '-y', '-hide_banner', '-nostdin', '-loglevel', 'error',
                '-progress', 'pipe:1', '-nostats', *args]
     with tempfile.TemporaryFile() as errors:
-        process = subprocess.Popen(
+        process = start_child(
             command, stdout=subprocess.PIPE, stderr=errors, stdin=subprocess.DEVNULL,
             text=True, encoding='utf-8', errors='replace', creationflags=NO_WINDOW,
         )

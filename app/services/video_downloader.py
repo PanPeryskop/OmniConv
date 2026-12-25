@@ -17,7 +17,7 @@ import yt_dlp
 
 from . import captions, ffmpeg
 from ..utils.guarded_proxy import guarded_proxy
-from ..utils.processes import stop_tree
+from ..utils.processes import start_child, stop_tree
 from ..utils.remote import RemoteAddressError, check_free_space, check_remote_url
 
 logger = logging.getLogger(__name__)
@@ -496,8 +496,8 @@ class VideoDownloaderService:
         with contextlib.suppress(ffmpeg.FFmpegError):
             command += ['--ffmpeg', ffmpeg.ffmpeg_path()]
         with tempfile.TemporaryFile() as errors:
-            process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                       stderr=errors, creationflags=NO_WINDOW)
+            process = start_child(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=errors, creationflags=NO_WINDOW)
             try:
                 while process.poll() is None:
                     if self.is_cancelled():

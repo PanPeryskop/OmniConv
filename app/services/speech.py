@@ -12,7 +12,7 @@ from pathlib import Path
 
 from ..utils.exceptions import ConversionError
 from ..utils.graphics import NO_WINDOW, graphics_memory
-from ..utils.processes import stop_tree
+from ..utils.processes import start_child, stop_tree
 from . import captions, ffmpeg, model_files
 from .search_models import search_models
 
@@ -197,7 +197,7 @@ class SpeechService:
     def run_worker(self, task, duration):
         self.on_progress(phase='loading', progress=5)
         with tempfile.TemporaryFile() as errors:
-            self.process = subprocess.Popen(
+            self.process = start_child(
                 [sys.executable, str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
                 text=True, encoding='utf-8', creationflags=NO_WINDOW, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
             )

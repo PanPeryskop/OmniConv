@@ -231,6 +231,24 @@ class ProcessTreeTest(FolderCase):
         self.assertEqual(beats.stat().st_size, size)
 
 
+@unittest.skipUnless(os.name == 'nt', 'Only Windows leaves programs running')
+class SuddenDeathTest(FolderCase):
+    def beating(self, start):
+        beats = self.folder / f'{start}.txt'
+        worker = f'import time\nfor _ in range(300):\n    open({str(beats)!r}, "a").write("x")\n    time.sleep(0.05)'
+        parent = (f'import os, subprocess, sys, time\nfrom app.utils.processes import start_child\nstart = {start}\n'
+                  f'start([sys.executable, "-c", {worker!r}], stderr=subprocess.DEVNULL)\nwhile not os.path.exists({str(beats)!r}):\n    time.sleep(0.05)\nos._exit(9)')
+        self.assertEqual(subprocess.run([sys.executable, '-W', 'ignore', '-c', parent], cwd=run.APP_DIR, timeout=60).returncode, 9)
+        time.sleep(1)
+        size = beats.stat().st_size
+        time.sleep(0.6)
+        return beats.stat().st_size > size
+
+    def test_helpers_end_with_the_program_and_other_programs_stay(self):
+        self.assertFalse(self.beating('start_child'))
+        self.assertTrue(self.beating('subprocess.Popen'))
+
+
 class SlideLinksTest(unittest.TestCase):
     def record(self, kind, body, container=False):
         return struct.pack('<HHI', 0xF if container else 0, kind, len(body)) + body

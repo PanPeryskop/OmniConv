@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path
 
 from ..utils.exceptions import ConversionError
-from ..utils.processes import stop_tree
+from ..utils.processes import start_child, stop_tree
 from .office_links import UnsafeDocument, clean_package, clean_streams, clean_slides
 from .office_session import OfficeSession
 
@@ -212,7 +212,7 @@ class OfficeRunner:
     def watch(command, folder, stopped):
         log = os.path.join(folder, 'log.txt')
         with open(log, 'wb') as output:
-            process = subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+            process = start_child(command, stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
             finished, until = True, time.monotonic() + TIMEOUT
             try:
                 while process.poll() is None:

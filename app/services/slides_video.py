@@ -4,7 +4,7 @@ import subprocess
 
 import numpy
 
-from ..utils.processes import NO_WINDOW, stop_tree
+from ..utils.processes import NO_WINDOW, start_child, stop_tree
 from . import ffmpeg
 from .speech import paragraphs, short_clock
 
@@ -30,7 +30,7 @@ def tile_table(path, duration, on_share, stopped):
         '-vf', f'fps=1:start_time=0,scale={WIDTH}:{HEIGHT}:flags=area,format=gray', '-f', 'rawvideo', '-',
     ]
     means, spreads = [], []
-    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+    process = start_child(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
     try:
         while not stopped():
             data = process.stdout.read(WIDTH * HEIGHT)

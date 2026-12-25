@@ -11,7 +11,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from PIL import Image, ImageOps, ImageSequence
 
-from ..utils.processes import stop_tree
+from ..utils.processes import start_child, stop_tree
 from . import ffmpeg
 from .audio import CODECS as AUDIO_CODECS, cover_args
 from .image import eight_bit, flatten, has_transparency, kept_exif, open_picture, open_upright
@@ -601,7 +601,7 @@ class PdfCompressor(BaseCompressor):
     def _finished(self, command: List[str]) -> bool:
         deadline = time.monotonic() + self.GS_TIMEOUT
         try:
-            process = subprocess.Popen(
+            process = start_child(
                 command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW
             )
         except OSError:

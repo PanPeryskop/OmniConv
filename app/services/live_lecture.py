@@ -14,7 +14,7 @@ from pathlib import Path
 from ..utils.client import LOCAL_OWNER
 from ..utils.exceptions import CodedError
 from ..utils.graphics import graphics_memory
-from ..utils.processes import NO_WINDOW, stop_tree
+from ..utils.processes import NO_WINDOW, start_child, stop_tree
 from . import ffmpeg
 from .database import database
 from .library import new_id
@@ -80,7 +80,7 @@ class Listener:
 
     def work(self):
         with tempfile.TemporaryFile() as errors:
-            process = subprocess.Popen(
+            process = start_child(
                 [sys.executable, str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True, encoding='utf-8',
                 creationflags=NO_WINDOW, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
             )
