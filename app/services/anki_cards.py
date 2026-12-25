@@ -139,9 +139,12 @@ class CardGenerator:
         if self.stopped or self.finishing:
             raise CodedError('err_cancelled', 'Cancelled')
 
+    def model_name(self):
+        return LLMService.anki_model()
+
     def request(self, output, system, user, max_tokens, on_text):
         service = LLMService()
-        model = service.resolve_model(LLMService.anki_model())
+        model = service.resolve_model(self.model_name())
         payload = {
             'model': model, 'stream': True, 'temperature': 0.3, 'max_tokens': max_tokens,
             'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}],
@@ -229,7 +232,7 @@ class CardGenerator:
 
     def parallel(self):
         service = LLMService()
-        return min(MAX_PARALLEL, service.parallel_requests(service.resolve_model(LLMService.anki_model())))
+        return min(MAX_PARALLEL, service.parallel_requests(service.resolve_model(self.model_name())))
 
     def run_tasks(self, tasks, work):
         tasks = list(tasks)
