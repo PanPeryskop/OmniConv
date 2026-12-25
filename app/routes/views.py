@@ -134,8 +134,11 @@ def listen():
 
 @views_bp.route('/review/<review_id>')
 def review(review_id):
-    if reviews.kind_of(review_id, client_id()) == 'pile':
+    kind = reviews.kind_of(review_id, client_id())
+    if kind == 'pile':
         return redirect(url_for('views.pile', pile_id=review_id))
+    if kind == 'compare':
+        return redirect(url_for('views.compare', review=review_id))
     return render_template('review.html', review_id=review_id)
 
 
@@ -164,9 +167,8 @@ def share():
 
 @views_bp.route('/compare')
 def compare():
-    from ..services.formats import INPUTS, outputs_for
-    formats = [extension for group in INPUTS.values() for extension in group if extension == 'pdf' or 'pdf' in outputs_for(f'x.{extension}')]
-    return render_template('compare.html', formats=formats)
+    from ..services.comparing.files import COMPARABLE
+    return render_template('compare.html', formats=COMPARABLE)
 
 
 @views_bp.route('/table')

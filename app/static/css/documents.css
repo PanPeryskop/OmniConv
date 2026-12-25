@@ -26,10 +26,32 @@
 .data-table .is-unsure { background: rgba(255, 190, 0, 0.14); }
 .data-table .is-unsure button::after, .data-table .is-unsure span::after { content: ' ?'; font-weight: 700; }
 
-.compare-list { max-height: 232px; margin: var(--space-3) 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
+.compare-hint { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--text-secondary); white-space: pre-line; overflow-wrap: anywhere; }
+.compare-hint:empty { display: none; }
+.compare-save { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); }
+.compare-list { max-height: min(62vh, 640px); margin: var(--space-3) 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
 .compare-list.hidden { display: none; }
+.compare-list ol { margin: 0; padding: 0; list-style: none; }
+.compare-group + .compare-group { border-top: 1px solid var(--border-default); }
+.compare-group summary { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-4); font-size: var(--text-sm); font-weight: 600; background: var(--bg-secondary); cursor: pointer; }
+.compare-group summary::before { content: '▸'; width: 1em; color: var(--text-tertiary); }
+.compare-group[open] summary::before { content: '▾'; }
+.compare-group summary::-webkit-details-marker { display: none; }
+.compare-group summary b { font-weight: 500; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.compare-group summary:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
 .compare-list li + li { border-top: 1px solid var(--border-subtle); }
 .compare-list button { display: flex; align-items: baseline; gap: var(--space-3); width: 100%; min-height: 44px; padding: var(--space-2) var(--space-4); font: inherit; font-size: var(--text-sm); text-align: left; color: var(--text-primary); background: none; border: 0; cursor: pointer; }
+.compare-list button.is-full { flex-wrap: wrap; padding-bottom: var(--space-3); }
+.compare-about, .compare-doubt { flex: 1 1 100%; order: 4; overflow-wrap: anywhere; }
+.compare-doubt { color: var(--color-warning); }
+.compare-crops { order: 5; flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.compare-crop { grid-column: 1; min-width: 0; }
+.compare-crop.is-right { grid-column: 2; --mark: #24a148; }
+.compare-crop.is-left { --mark: #da3633; }
+.compare-crop small { display: block; margin-bottom: 2px; font-size: var(--text-xs); color: var(--text-tertiary); }
+.compare-crop > span { position: relative; display: block; overflow: hidden; background: #fff; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
+.compare-crop img { display: block; width: 100%; height: 100%; }
+.compare-crop i { position: absolute; background: color-mix(in srgb, var(--mark) 28%, transparent); }
 .compare-list button:hover { background: var(--surface-glass-hover); }
 .compare-list button.is-current { background: var(--surface-glass-active); }
 .compare-list button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
@@ -44,7 +66,7 @@
 .is-added, .is-picture_added { --mark: #24a148; }
 .is-removed, .is-picture_removed { --mark: #da3633; }
 .is-changed { --mark: #d29922; }
-.is-moved { --mark: #3b82f6; }
+.is-moved, .is-numbering, .is-spacing { --mark: #3b82f6; }
 .compare-bar { scroll-margin-top: 80px; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); margin-bottom: var(--space-2); }
 .compare-steps { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .is-same .compare-steps { display: none; }
@@ -73,6 +95,8 @@
     .compare-list button { flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
     .compare-text { flex: 1 1 100%; order: 3; }
     .compare-page-number { margin-left: auto; }
+    .compare-crops { grid-template-columns: minmax(0, 1fr); }
+    .compare-crop, .compare-crop.is-right { grid-column: 1; }
     .data-table th[scope="row"] { max-width: 120px; }
 }
 

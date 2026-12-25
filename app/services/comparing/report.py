@@ -24,24 +24,28 @@ NAMES = {'en': 'changes', 'pl': 'zmiany', 'de': 'Aenderungen', 'es': 'cambios'}
 TEXTS = {
     'en': {
         'title': 'What changed', 'old': 'Older version: {}', 'new': 'Newer version: {}', IMPORTANT: 'Important changes ({})', MISREAD: 'Maybe a reading mistake ({})', WORDS: 'Changed words ({})', LAYOUT: 'Only layout ({})',
+        'unsure': 'The scan was hard to read in places. Check these places yourself.',
         'none': 'No changes were found in numbers, dates and terms. Check the list of words too.', 'same': 'No differences in the text were found.', 'misread_about': 'The scan was read unclearly here. Compare the pictures yourself.',
         'added': 'Added', 'removed': 'Removed', 'changed': 'Changed', 'moved': 'Moved', 'numbering': 'New numbering', 'spacing': 'Other spaces', 'picture_added': 'New pictures', 'picture_removed': 'Removed pictures',
         'page': 'page {}', 'crop': 'Older version, page {}', 'crop_new': 'Newer version, page {}', 'more': 'And {} more. You can see all of them in the app.',
     },
     'pl': {
         'title': 'Co się zmieniło', 'old': 'Starsza wersja: {}', 'new': 'Nowsza wersja: {}', IMPORTANT: 'Ważne zmiany ({})', MISREAD: 'Może to błąd odczytu ({})', WORDS: 'Zmienione słowa ({})', LAYOUT: 'Tylko układ ({})',
+        'unsure': 'Skan był miejscami niewyraźny. Sprawdź te miejsca samodzielnie.',
         'none': 'Nie znaleziono zmian w liczbach, datach i warunkach. Sprawdź też listę słów.', 'same': 'Nie znaleziono różnic w tekście.', 'misread_about': 'Skan był tu niewyraźny. Porównaj obrazki samodzielnie.',
         'added': 'Dodano', 'removed': 'Usunięto', 'changed': 'Zmieniono', 'moved': 'Przeniesiono', 'numbering': 'Nowa numeracja', 'spacing': 'Inne odstępy', 'picture_added': 'Nowe obrazki', 'picture_removed': 'Usunięte obrazki',
         'page': 'strona {}', 'crop': 'Starsza wersja, strona {}', 'crop_new': 'Nowsza wersja, strona {}', 'more': 'I jeszcze {}. Wszystkie zobaczysz w aplikacji.',
     },
     'de': {
         'title': 'Was sich geändert hat', 'old': 'Ältere Version: {}', 'new': 'Neuere Version: {}', IMPORTANT: 'Wichtige Änderungen ({})', MISREAD: 'Vielleicht ein Lesefehler ({})', WORDS: 'Geänderte Wörter ({})', LAYOUT: 'Nur Layout ({})',
+        'unsure': 'Der Scan war stellenweise schwer lesbar. Prüfe diese Stellen selbst.',
         'none': 'Keine Änderungen bei Zahlen, Daten und Bedingungen gefunden. Prüfe auch die Liste der Wörter.', 'same': 'Keine Unterschiede im Text gefunden.', 'misread_about': 'Der Scan war hier undeutlich. Vergleiche die Bilder selbst.',
         'added': 'Hinzugefügt', 'removed': 'Entfernt', 'changed': 'Geändert', 'moved': 'Verschoben', 'numbering': 'Neue Nummerierung', 'spacing': 'Andere Abstände', 'picture_added': 'Neue Bilder', 'picture_removed': 'Entfernte Bilder',
         'page': 'Seite {}', 'crop': 'Ältere Version, Seite {}', 'crop_new': 'Neuere Version, Seite {}', 'more': 'Und {} weitere. Alle siehst du in der App.',
     },
     'es': {
         'title': 'Qué ha cambiado', 'old': 'Versión antigua: {}', 'new': 'Versión nueva: {}', IMPORTANT: 'Cambios importantes ({})', MISREAD: 'Quizá un error de lectura ({})', WORDS: 'Palabras cambiadas ({})', LAYOUT: 'Solo diseño ({})',
+        'unsure': 'El escaneo no se leía bien en algunas partes. Revisa tú esos lugares.',
         'none': 'No se han encontrado cambios en números, fechas y condiciones. Revisa también la lista de palabras.', 'same': 'No se han encontrado diferencias en el texto.', 'misread_about': 'El escaneo no se leía bien aquí. Compara tú las imágenes.',
         'added': 'Añadido', 'removed': 'Quitado', 'changed': 'Cambiado', 'moved': 'Movido', 'numbering': 'Nueva numeración', 'spacing': 'Otros espacios', 'picture_added': 'Imágenes nuevas', 'picture_removed': 'Imágenes quitadas',
         'page': 'página {}', 'crop': 'Versión antigua, página {}', 'crop_new': 'Versión nueva, página {}', 'more': 'Y {} más. Puedes verlos todos en la aplicación.',
@@ -89,9 +93,12 @@ class Report:
         self.add('title', texts['title'], level=1, size=20)
         self.add('paragraph', texts['old'].format(self.result['left']['name']))
         self.add('paragraph', texts['new'].format(self.result['right']['name']))
+        unread = any(note['code'] == 'note_compare_empty' for note in self.result.get('notes', ()))
         if not changes:
             self.add('paragraph', texts['same'])
-        elif not self.result['groups'][IMPORTANT]:
+        if self.result['groups'][MISREAD] or unread:
+            self.add('paragraph', Span(texts['unsure'], bold=True))
+        elif changes and not self.result['groups'][IMPORTANT]:
             self.add('paragraph', Span(texts['none'], bold=True))
         for group in (IMPORTANT, MISREAD, WORDS, LAYOUT):
             items = [item for item in changes if item['group'] == group]

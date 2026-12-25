@@ -16,6 +16,8 @@ def compare(items, _options, context):
         context.note('note_compare_settled', sides[-1].changes, file=item.name)
         context.note('note_compare_scan', len(sides[-1].read), file=item.name)
         context.note('note_compare_empty', sides[-1].empty, file=item.name)
+    if any(side.read for side in sides):
+        context.note('note_compare_pictures', 1)
     with context.part(READING, 0.1):
         result = pdf_compare.compare(sides[0].view, sides[1].view, context.report, context.check, [side.read for side in sides])
     files = {}

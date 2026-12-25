@@ -36,7 +36,7 @@ const OmniActions = (() => {
         { id: 'handwriting', url: '/scan?tool=handwriting', takes: ['image', 'pdf'], needs: ['sight'], several: true },
         { id: 'listen', url: '/listen', takes: READABLE, needs: ['voice'], several: true },
         { id: 'table', url: '/table', takes: [...READABLE, 'image'], needs: ['model'], several: true },
-        { id: 'compare', url: '/compare', takes: ['pdf', 'word', 'slides', 'ebook', 'markdown', 'text'], exactly: 2 },
+        { id: 'compare', url: '/compare', takes: ['pdf', 'word', 'slides', 'ebook', 'markdown', 'text', 'page', 'image'], exactly: 2 },
         { id: 'lecture', url: '/recordings?tool=lecture', takes: MEDIA, needs: ['speech', 'model'], several: true },
         { id: 'transcript', url: '/recordings?tool=transcript', takes: MEDIA, needs: ['speech'], several: true },
         { id: 'subtitles', url: '/recordings?tool=subtitles', takes: MEDIA, needs: ['speech'], several: true },

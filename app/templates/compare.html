@@ -7,8 +7,8 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/documents.css') }}">
 <section class="hero-section">
-    <h1 class="hero-heading" data-i18n="compare_title">Compare two PDFs</h1>
-    <p class="hero-description" data-i18n="compare_desc">See what was added, removed and changed between two versions.</p>
+    <h1 class="hero-heading" data-i18n="compare_title">What did the other side change?</h1>
+    <p class="hero-description" data-i18n="compare_desc">Add two versions of a contract or another document. Important changes come first.</p>
 </section>
 
 <section class="converter-area" id="compareArea" data-formats="{{ formats|join(',') }}">
@@ -41,10 +41,13 @@
     <div class="hidden wide-area" id="compareResult">
         <div class="table-head">
             <p class="table-summary" id="compareSummary" aria-live="polite"></p>
+            <button type="button" class="btn btn-ghost btn-small hidden" id="compareDescribe" data-i18n="compare_describe">Describe in sentences</button>
             <button type="button" class="btn btn-ghost btn-small" id="compareSwap" data-i18n="compare_swap">Swap the sides</button>
             <button type="button" class="btn btn-ghost btn-small" id="compareNew" data-i18n="compare_new">Other files</button>
         </div>
-        <ol class="compare-list" id="compareList"></ol>
+        <p class="compare-hint" id="compareHint"></p>
+        <div class="compare-list" id="compareList"></div>
+        <p class="compare-save"><span data-i18n="compare_save">Save the list as:</span> <a class="btn btn-ghost btn-small" id="compareSave_docx" download>Word</a> <a class="btn btn-ghost btn-small" id="compareSave_pdf" download>PDF</a></p>
         <div class="compare-bar" id="compareTools">
             <div class="compare-sides" role="group" aria-label="Version" data-i18n-aria="compare_version">
                 <button type="button" data-side="left" aria-pressed="false" data-i18n="compare_old">Older</button>
@@ -65,6 +68,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
 <script src="{{ url_for('static', filename='js/documents-strings.js') }}"></script>
 <script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
 <script src="{{ url_for('static', filename='js/compare.js') }}"></script>

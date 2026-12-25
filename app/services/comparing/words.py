@@ -3,6 +3,7 @@ import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
+from functools import lru_cache
 
 import pymupdf
 
@@ -91,10 +92,15 @@ def text_lines(page, number, scan=False):
     return [lines[name] for name in sorted(lines, key=order.get)]
 
 
-def part_of(box, start, end, length, size):
-    x0, y0, x1, y1 = box
-    step = (x1 - x0) / max(1, length)
-    return [round(min(1, max(0, value)), 4) for value in ((x0 + start * step) / size[0], y0 / size[1], (x0 + end * step) / size[0], y1 / size[1])]
+@lru_cache(maxsize=1)
+def letters():
+    return pymupdf.Font('helv')
+
+
+def part_of(box, text, start, end, size):
+    (x0, y0, x1, y1), width = box, letters().text_length
+    step = (x1 - x0) / (width(text) or 1)
+    return [round(min(1, max(0, value)), 4) for value in ((x0 + width(text[:start]) * step) / size[0], y0 / size[1], (x0 + width(text[:end]) * step) / size[0], y1 / size[1])]
 
 
 def is_unsure(span):
@@ -113,7 +119,7 @@ def block_lines(block, page, number, order, cell=None):
         touched = [part for part in spans if part[0] < found.end() and part[1] > found.start() and part[3]]
         if not touched or not key_of(found[0]).strip():
             continue
-        places = [(number, part_of(box, max(start, found.start()) - start, min(end, found.end()) - start, len(span.text.rstrip()), (page.width, page.height))) for start, end, span, box, _row in touched]
+        places = [(number, part_of(box, span.text.rstrip(), max(start, found.start()) - start, min(end, found.end()) - start, (page.width, page.height))) for start, end, span, box, _row in touched]
         word = Word(found[0], places, touched[0][4], order, cell, any(is_unsure(part[2]) for part in touched), True)
         if lines and lines[-1][-1].line == word.line:
             lines[-1].append(word)

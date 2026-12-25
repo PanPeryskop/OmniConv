@@ -56,7 +56,7 @@ async function main() {
         check(await page.locator('#compareList li').count() === 3, 'the changes are listed');
         await page.click('#compareNext');
         await page.click('#compareNext');
-        check(await page.locator('#compareRight i.is-current').count() > 0, 'a change is shown on the page');
+        check(await page.locator('#compareView i.is-current').count() > 0, 'a change is shown on the page');
         await page.waitForTimeout(700);
         await shot('compare');
         await page.hover('#compareRight');
