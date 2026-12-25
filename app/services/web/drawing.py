@@ -15,6 +15,7 @@ COMMENT = re.compile(r'<!--.*?-->', re.S)
 PROLOG = re.compile(r'<\?xml\b.*?\?>', re.S)
 DOCTYPE = re.compile(r'<!DOCTYPE\b[^\[>]*(?:\[.*?\]\s*)?>', re.S)
 ENTITY = re.compile(r'<!ENTITY\s+([\w.-]+)\s+(?:"([^"&%]{0,300})"|\'([^\'&%]{0,300})\')\s*>')
+REFERENCE = re.compile(r'&([\w.-]+);')
 OUTSIDE_IMAGE = re.compile(r'<(?:\w+:)?(?:image|feImage)\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>', re.S)
 ADDRESS = re.compile(r'\s(?:xlink:)?href\s*=\s*(?:"\s*(?!data:|#)[^"]*"|\'\s*(?!data:|#)[^\']*\')', re.I)
 DEFAULT_SIZE = (300, 150)
@@ -51,7 +52,9 @@ def alone(text):
     text = DOCTYPE.sub('', PROLOG.sub('', text), count=1)
     if declared:
         values = {name: first or second for name, first, second in ENTITY.findall(declared[0])}
-        text = re.sub(r'&([\w.-]+);', lambda found: values.get(found[1], found[0]), text)
+        if sum(len(values.get(name, '')) for name in REFERENCE.findall(text)) > MAX_FILE:
+            raise ConversionError('The drawing is too large', code='err_document_too_large')
+        text = REFERENCE.sub(lambda found: values.get(found[1], found[0]), text)
     outside = 0
 
     def quiet(found):

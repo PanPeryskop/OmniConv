@@ -71,6 +71,10 @@ class DrawingTest(unittest.TestCase):
         self.assertEqual((outside, 'ENTITY' in text, '127.0.0.1' in text, 'href="#a"' in text), (1, False, False, True))
         bomb = '<!DOCTYPE svg [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;&a;">]><svg>&b;</svg>'
         self.assertEqual(drawing.alone(bomb)[0], '<svg>&b;</svg>')
+        wide = f'<!DOCTYPE svg [<!ENTITY a "{"a" * 300}">]><svg>{"&a;" * 50}</svg>'
+        with mock.patch.object(drawing, 'MAX_FILE', 10000), self.assertRaises(ConversionError) as caught:
+            drawing.alone(wide)
+        self.assertEqual(caught.exception.code, 'err_document_too_large')
 
     def test_damaged_drawing(self):
         self.source.write_text('nic', encoding='utf-8')
