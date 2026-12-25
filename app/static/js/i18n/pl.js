@@ -1224,5 +1224,15 @@ translations.pl = Object.assign({
         "note_check_visible": "Usunięto, ale te same słowa są też w widocznej treści: „{text}”.",
         "note_check_look": "Obejrzyj te strony, mogą wyglądać inaczej: {pages}.",
         "note_check_signed": "Podpis elektroniczny w kopii nie jest już ważny.",
-        "note_check_proved": "Zaznaczonych rzeczy nie ma już w kopii. Sprawdzono ją drugi raz."
+        "note_check_proved": "Zaznaczonych rzeczy nie ma już w kopii. Sprawdzono ją drugi raz.",
+        "nav_pile": "Sterta skanów",
+        "pile_ready": "Czeka, aż rzucisz okiem",
+        "err_pile_failed": "Nie udało się rozdzielić sterty. Spróbuj ponownie.",
+        "err_pile_long": "Ta sterta jest za długa. Najwięcej to {max} stron.",
+        "err_pile_type": "To nie jest PDF ani zdjęcie: {name}",
+        "err_pile_state": "Nie udało się zapisać tego układu. Odśwież stronę.",
+        "err_pile_pages": "Liczba stron się nie zgadza, więc plik nie powstał. Odśwież stronę i spróbuj ponownie.",
+        "err_pile_empty": "Wszystkie strony są w koszu. Przywróć choć jedną.",
+        "note_pile_alone": "Model językowy był wyłączony, więc cięcia i nazwy program wybrał sam.",
+        "note_pile_unread": "Strony, których nie dało się odczytać: {count}. Nie zginęły. Obejrzyj je."
 }, translations.pl);

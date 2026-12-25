@@ -1,9 +1,11 @@
 import json
 import os
 
-from flask import Blueprint, current_app, redirect, render_template, send_from_directory
+from flask import Blueprint, current_app, redirect, render_template, send_from_directory, url_for
 
+from ..services.reviews import reviews
 from ..services.settings import START_PAGES, settings as saved_settings
+from ..utils.client import client_id
 from ..utils.local import is_local_request
 from ..version import VERSION
 
@@ -132,6 +134,8 @@ def listen():
 
 @views_bp.route('/review/<review_id>')
 def review(review_id):
+    if reviews.kind_of(review_id, client_id()) == 'pile':
+        return redirect(url_for('views.pile', pile_id=review_id))
     return render_template('review.html', review_id=review_id)
 
 
@@ -144,6 +148,13 @@ def repair():
 def check():
     from ..services.sending import CHECKED
     return render_template('check.html', formats=CHECKED)
+
+
+@views_bp.route('/pile')
+@views_bp.route('/pile/<pile_id>')
+def pile(pile_id=''):
+    from ..services.pile.gather import KINDS
+    return render_template('pile.html', formats=KINDS, pile_id=pile_id)
 
 
 @views_bp.route('/share')

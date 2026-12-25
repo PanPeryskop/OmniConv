@@ -1171,6 +1171,16 @@ const translations = {
         "note_check_visible": "Removed, but the same words are also in the visible text: “{text}”.",
         "note_check_look": "Look at these pages, they may look different: {pages}.",
         "note_check_signed": "The electronic signature is no longer valid in the copy.",
-        "note_check_proved": "The ticked things are no longer in the copy. It was checked a second time."
+        "note_check_proved": "The ticked things are no longer in the copy. It was checked a second time.",
+        "nav_pile": "Pile of scans",
+        "pile_ready": "Ready for you to look over",
+        "err_pile_failed": "The pile could not be split. Try again.",
+        "err_pile_long": "This pile is too long. The most is {max} pages.",
+        "err_pile_type": "This is not a PDF or a picture: {name}",
+        "err_pile_state": "This arrangement could not be saved. Reload the page.",
+        "err_pile_pages": "The number of pages does not match, so no file was made. Reload the page and try again.",
+        "err_pile_empty": "All pages are in the trash. Bring back at least one.",
+        "note_pile_alone": "The language model was off, so the program chose the cuts and names on its own.",
+        "note_pile_unread": "Pages that could not be read: {count}. They are kept. Look at them yourself."
     }
 };

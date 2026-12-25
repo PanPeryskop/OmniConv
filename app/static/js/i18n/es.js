@@ -1170,5 +1170,15 @@ translations.es = Object.assign({
         "note_check_visible": "Se quitó, pero las mismas palabras también están en el texto visible: «{text}».",
         "note_check_look": "Mira estas páginas, pueden verse distintas: {pages}.",
         "note_check_signed": "La firma electrónica ya no es válida en la copia.",
-        "note_check_proved": "Lo marcado ya no está en la copia. Se revisó por segunda vez."
+        "note_check_proved": "Lo marcado ya no está en la copia. Se revisó por segunda vez.",
+        "nav_pile": "Pila de escaneos",
+        "pile_ready": "Espera a que le eches un vistazo",
+        "err_pile_failed": "No se pudo separar la pila. Inténtalo de nuevo.",
+        "err_pile_long": "Esta pila es demasiado larga. El máximo es {max} páginas.",
+        "err_pile_type": "Esto no es un PDF ni una imagen: {name}",
+        "err_pile_state": "No se pudo guardar este orden. Recarga la página.",
+        "err_pile_pages": "El número de páginas no coincide, así que no se creó ningún archivo. Recarga la página e inténtalo de nuevo.",
+        "err_pile_empty": "Todas las páginas están en la papelera. Recupera al menos una.",
+        "note_pile_alone": "El modelo de lenguaje estaba apagado, así que el programa eligió solo los cortes y los nombres.",
+        "note_pile_unread": "Páginas que no se pudieron leer: {count}. No se han perdido. Míralas."
 }, translations.es);

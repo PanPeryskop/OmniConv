@@ -1170,5 +1170,15 @@ translations.de = Object.assign({
         "note_check_visible": "Entfernt, aber dieselben Wörter stehen auch im sichtbaren Text: „{text}“.",
         "note_check_look": "Sieh dir diese Seiten an, sie können anders aussehen: {pages}.",
         "note_check_signed": "Die elektronische Signatur ist in der Kopie nicht mehr gültig.",
-        "note_check_proved": "Das Angekreuzte ist nicht mehr in der Kopie. Sie wurde ein zweites Mal geprüft."
+        "note_check_proved": "Das Angekreuzte ist nicht mehr in der Kopie. Sie wurde ein zweites Mal geprüft.",
+        "nav_pile": "Scan-Stapel",
+        "pile_ready": "Wartet auf deinen Blick",
+        "err_pile_failed": "Der Stapel ließ sich nicht aufteilen. Versuche es noch einmal.",
+        "err_pile_long": "Dieser Stapel ist zu lang. Höchstens {max} Seiten.",
+        "err_pile_type": "Das ist weder PDF noch Bild: {name}",
+        "err_pile_state": "Diese Anordnung ließ sich nicht speichern. Lade die Seite neu.",
+        "err_pile_pages": "Die Seitenzahl stimmt nicht, deshalb wurde keine Datei erstellt. Lade die Seite neu und versuche es noch einmal.",
+        "err_pile_empty": "Alle Seiten liegen im Papierkorb. Hole mindestens eine zurück.",
+        "note_pile_alone": "Das Sprachmodell war aus. Schnitte und Namen hat das Programm allein gewählt.",
+        "note_pile_unread": "Seiten, die nicht gelesen werden konnten: {count}. Sie bleiben erhalten. Sieh sie dir an."
 }, translations.de);
