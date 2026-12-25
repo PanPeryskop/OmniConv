@@ -8,6 +8,7 @@ import openpyxl
 from docx import Document
 from docx.oxml import parse_xml
 from docx.shared import RGBColor
+from openpyxl.chart import BarChart, Reference
 from PIL import Image
 from pptx import Presentation
 
@@ -136,6 +137,23 @@ class SendingOfficeTest(unittest.TestCase):
         place = kinds['hidden_cells']['items'][0]
         self.assertEqual((place['rows'], place['columns'], place['cells']), ('3', 'C', 5))
         self.assertEqual((kinds['comments']['items'][0]['cell'], kinds['comments']['items'][0]['quote']), ('A2', 'notatkaukryta'))
+
+    def test_a_chart_of_hidden_data_is_told(self):
+        def maker(path, source, place):
+            book = openpyxl.Workbook()
+            offer, costs = book.active, book.create_sheet('Koszty')
+            offer.title, costs.sheet_state = 'Oferta', 'hidden'
+            for sheet in (offer, costs):
+                for row in ((1000,), (2000,), (3000,)):
+                    sheet.append(row)
+            chart = BarChart()
+            chart.add_data(Reference(book[source], min_col=1, min_row=1, max_row=3))
+            book[place].add_chart(chart, 'D2')
+            book.save(path)
+        for source, place, charts in (('Koszty', 'Oferta', 1), ('Oferta', 'Oferta', None), ('Koszty', 'Koszty', None)):
+            with self.subTest(source=source, place=place):
+                kinds, _found = self.look(self.made(maker, 'a.xlsx', source, place))
+                self.assertEqual(kinds['hidden_sheets'].get('charts'), charts)
 
     def test_hidden_sheets_go_and_the_shown_numbers_stay(self):
         target, _result = self.clean(self.made(files.excel, 'a.xlsx'), 'hidden_sheets')

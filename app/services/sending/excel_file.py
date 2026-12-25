@@ -223,6 +223,17 @@ def count_used(books, removed, found, kind):
         found.tell(kind, warning='used_in_formulas', used=used)
 
 
+def count_charts(books, removed, found, kind):
+    if kind not in found.kinds:
+        return
+    book = books.book
+    drawings = [target for _node, _name, _state, part in books.visible() if part for _key, target in book.linked(part, 'drawing')]
+    shown = {target for drawing in drawings for _key, target in book.linked(drawing, 'chart')}
+    used = sum(any(removed.touches(node.text or '', '') for node in book.tree(part).iter(f'{CHART}f')) for part in shown)
+    if used:
+        found.tell(kind, charts=used)
+
+
 def hidden_areas(books):
     areas = {}
     for _node, name, _state, part in books.visible():
@@ -242,9 +253,13 @@ def look_excel(book, found):
         elif state != 'visible':
             found.add('hidden_sheets', secret=False, sheet=name)
     order = [name for _node, name, _state, _part in books.sheets]
-    count_used(books, Removed([name for _node, name, _state, _part in books.hidden()], order), found, 'hidden_sheets')
+    gone = Removed([name for _node, name, _state, _part in books.hidden()], order)
+    count_used(books, gone, found, 'hidden_sheets')
+    count_charts(books, gone, found, 'hidden_sheets')
     if 'hidden_cells' in found.kinds:
-        count_used(books, Removed(areas=hidden_areas(books)), found, 'hidden_cells')
+        areas = Removed(areas=hidden_areas(books))
+        count_used(books, areas, found, 'hidden_cells')
+        count_charts(books, areas, found, 'hidden_cells')
     look_comments(books, found)
     look_pivot(books, found)
     look_refreshers(books, found)

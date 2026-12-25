@@ -116,6 +116,7 @@ const OmniCheckFile = (() => {
         pick.append(input, words);
         const more = make('div', 'check-more');
         if (kind.warning) more.append(make('p', 'check-warning', t(`check_warn_${kind.warning}`, { count: kind.used })));
+        if (kind.charts) more.append(make('p', 'check-warning', t('check_warn_charts', { count: kind.charts })));
         if (kind.xfa) more.append(make('p', 'check-warning', t('check_warn_xfa')));
         const way = kind.ways.length > 1 ? wayChoice(file, kind, onChange) : null;
         if (way) {
