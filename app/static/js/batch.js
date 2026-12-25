@@ -158,7 +158,9 @@ const OmniBatch = (() => {
         try {
             const { byId } = await OmniSteps.load();
             values.target ??= byId.translate.options.target.values.includes(i18n.currentLang) ? i18n.currentLang : 'en';
-            const { box: form } = OmniSteps.form(byId.translate, values, found => Object.assign(values, found), byId.translate.order.filter(name => !['target', 'language', 'glossary', ...(group === 'word' ? ['form'] : ['pdf', 'image'].includes(group) ? ['output'] : [])].includes(name)));
+            const { output } = byId.translate.options;
+            const step = group === 'pdf' ? { ...byId.translate, options: { ...byId.translate.options, output: { ...output, values: output.values.filter(name => name !== 'picture') } } } : byId.translate;
+            const { box: form } = OmniSteps.form(step, values, found => Object.assign(values, found), byId.translate.order.filter(name => !['target', 'language', 'glossary', ...(group === 'word' ? ['form'] : ['pdf', 'image'].includes(group) ? ['output'] : [])].includes(name)));
             form.querySelectorAll('select, input').forEach(field => { field.disabled = state.running; });
             box.replaceChildren(form);
         } catch (error) {

@@ -338,6 +338,9 @@
                 if (error.code !== 'err_cancelled') Toast.error(t(error.code || 'err_page_model_download', error.details));
             }
         });
+        const needed = () => [hint, button].forEach(node => node.classList.toggle('hidden', state.translate.values().output !== 'docx'));
+        state.translate.box.addEventListener('change', needed);
+        needed();
         box.append(hint, button);
     }
 
