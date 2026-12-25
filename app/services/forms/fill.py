@@ -147,12 +147,13 @@ def item_of(form, field, finds):
         value = value.upper()
         for find in finds:
             find.value = find.value.upper() if '@' not in find.value else find.value
-    proof = finds[0] if finds else None
+    first = finds[0] if finds else None
+    proof = next((find for find in finds if find.place), first)
     size = form.sizes[field.page] if field.page < len(form.sizes) else None
     label = f'{field.label} · {field.row}' if field.row and field.label else field.label
     return {
         'id': field.id, 'kind': {'radio': 'choice'}.get(field.kind, field.kind), 'label': label, 'group': ' · '.join(part for part in (field.section, field.group) if part),
-        'before': field.value if finds and not same(proof.key, field.value, value) else '', 'value': value, 'unsure': unsure, 'reason': reason,
+        'before': field.value if finds and not same(first.key, field.value, value) else '', 'value': value, 'unsure': unsure, 'reason': reason,
         'quote': proof.quote if proof else '', 'place': proof.place if proof else None, 'choices': choices_of(field, finds),
         'options': field.options if field.kind == 'choice' else [],
         'target': {'file': FORM, 'page': field.page + 1, 'box': field.rect or None, 'size': size, 'context': field.place or None},

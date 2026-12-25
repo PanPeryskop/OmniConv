@@ -152,6 +152,14 @@ def table():
     return render_template('table.html', formats=[*READABLE, *(name for name in IMAGES if name in IMAGE_FORMATS)])
 
 
+@views_bp.route('/forms')
+def forms():
+    from ..services.anki_source import SUPPORTED_FORMATS
+    from ..services.forms.sources import SHEET_KINDS
+    from .api_forms import FORM_TYPES
+    return render_template('forms.html', forms=FORM_TYPES, formats=[*SUPPORTED_FORMATS, *SHEET_KINDS], local=is_local_request())
+
+
 @views_bp.route('/chat')
 def chat():
     from ..services.anki_source import MEDIA_FORMATS, SUPPORTED_FORMATS

@@ -264,9 +264,9 @@ def name_columns(fields, pieces):
     return used
 
 
-def group_of(field, pieces):
+def group_of(field, pieces, floor=0):
     rect = pymupdf.Rect(field.rect)
-    above = [piece for piece in pieces if not piece.boxed and piece.rect.y1 <= rect.y1 and rect.y0 - piece.rect.y1 < 120 and piece.rect.x0 <= rect.x0 + 12 and (NUMBERED_RE.match(piece.text) or piece.text.endswith((':', '?')))]
+    above = [piece for piece in pieces if not piece.boxed and piece.rect.y0 >= floor and piece.rect.y1 <= rect.y1 and rect.y0 - piece.rect.y1 < 120 and piece.rect.x0 <= rect.x0 + 12 and (NUMBERED_RE.match(piece.text) or piece.text.endswith((':', '?')))]
     return max(above, key=lambda piece: (piece.rect.y1, piece.rect.x0)).text if above else ''
 
 
@@ -284,7 +284,7 @@ def describe(fields, pieces, before=()):
     for field, rect in zip(fields, rects, strict=True):
         field.sections = [tidy(mark.text) for mark in chain(marks, rect, before)]
         if field.kind in ('check', 'radio'):
-            field.group = tidy(group_of(field, known))
+            field.group = tidy(group_of(field, known, max((mark.rect.y0 for mark in chain(marks, rect)), default=0)))
     return chain(marks, pymupdf.Rect(0, 1e6, 1e6, 1e6), before)
 
 

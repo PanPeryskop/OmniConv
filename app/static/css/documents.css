@@ -75,3 +75,28 @@
     .compare-page-number { margin-left: auto; }
     .data-table th[scope="row"] { max-width: 120px; }
 }
+
+.form-field { margin-bottom: var(--space-4); }
+.form-field .select-input { width: 100%; min-width: 0; }
+.form-field .option-hint { margin: 0; }
+.form-profile { display: flex; gap: var(--space-2); }
+.form-profile > :first-child, .form-profile > .cselect-trigger { flex: 1; min-width: 0; }
+.form-profile .btn { flex: none; min-height: 44px; }
+.form-people { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 0 var(--space-4) var(--space-3); }
+.form-people-list { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
+.form-person { max-width: 100%; min-height: 40px; padding: var(--space-1) var(--space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; font-size: var(--text-sm); color: var(--text-secondary); background: none; border: 1px solid var(--border-default); border-radius: var(--radius-md); cursor: pointer; }
+.form-person[aria-pressed="true"] { color: var(--bg-primary); background: var(--accent-primary); border-color: var(--accent-primary); }
+.form-person:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.form-details-body { flex: 1; padding: var(--space-4); }
+.form-details-body > .field { max-width: 320px; }
+.form-group { min-width: 0; margin: var(--space-5) 0 0; padding: 0; border: 0; }
+.form-group legend { padding: 0; margin-bottom: var(--space-3); font-size: var(--text-sm); font-weight: 600; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-3) var(--space-4); }
+.form-grid [aria-invalid] { border-color: var(--color-error); }
+.form-wrong { font-size: var(--text-xs); color: var(--color-error); }
+.form-details .btn { min-height: 44px; }
+@media (max-width: 760px) {
+    .form-people-list { flex-wrap: nowrap; flex: 1 1 100%; overflow-x: auto; }
+    .form-person { flex: none; min-height: 44px; max-width: 70vw; }
+    .form-grid { grid-template-columns: 1fr 1fr; }
+}

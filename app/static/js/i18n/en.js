@@ -1144,6 +1144,7 @@ const translations = {
         "note_repair_holes": "Places where a piece of text is missing: {count}.",
         "pdf_tool_repair": "Repair",
         "pdf_tool_repair_desc": "Save what you can from a damaged file",
-        "nav_repair": "Repair a file"
+        "nav_repair": "Repair a file",
+        "nav_forms": "Form"
     }
 };

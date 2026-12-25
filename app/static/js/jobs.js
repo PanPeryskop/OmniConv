@@ -199,6 +199,7 @@ const OmniJobs = (() => {
         if (v.startsWith('ocr-')) return `${v.slice(4).toUpperCase()} (OCR)`;
         if (v === 'pdf_ocr') return 'PDF (OCR)';
         if (v === 'images') return t('jobs_format_images');
+        if (v === 'form') return t('nav_forms');
         return v.toUpperCase();
     }
 

@@ -1143,5 +1143,6 @@ translations.de = Object.assign({
         "note_repair_holes": "Stellen, an denen ein Stück Text fehlt: {count}.",
         "pdf_tool_repair": "Reparieren",
         "pdf_tool_repair_desc": "Rette, was geht, aus einer beschädigten Datei",
-        "nav_repair": "Datei reparieren"
+        "nav_repair": "Datei reparieren",
+        "nav_forms": "Formular"
 }, translations.de);
