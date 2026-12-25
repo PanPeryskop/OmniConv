@@ -7,7 +7,7 @@ from ..utils.exceptions import CodedError
 from ..services.document import DocumentConverter
 from ..services.job_registry import registry
 from ..services.finder import finder
-from ..services.library import library, new_id
+from ..services.library import ALL, all_of, library, new_id
 from ..services.scheduler import drop_old_indexes
 from ..utils.client import client_id
 from ..utils.file_handler import generate_file_id
@@ -80,6 +80,8 @@ def create_library():
 
 @library_bp.route('/library/<library_id>', methods=['GET'])
 def open_library(library_id):
+    if library_id == ALL:
+        return api_response(data={'id': ALL, 'title': '', 'files': [], 'talks': library.talks(all_of(client_id())), 'notes': [], 'studies': []})
     return api_response(data=described(library_id))
 
 

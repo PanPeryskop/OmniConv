@@ -167,6 +167,7 @@ def outline(sources):
 
 def place_label(passage):
     details = [passage['file']] + ([f'page {passage["page"]}'] if passage['page'] else []) + ([passage['chapter']] if passage['chapter'] else [])
+    details += [f'added {passage["added"]}'] if passage.get('added') else []
     return MARK_RE.sub('', ', '.join(details))
 
 
