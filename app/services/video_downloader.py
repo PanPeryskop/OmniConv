@@ -324,9 +324,9 @@ class VideoDownloaderService:
                 'formats': [{
                     'format_id': 'bestaudio/best',
                     'ext': 'mp3',
-                    'resolution': 'Audio Only',
+                    'resolution': 'MP3 128 kbps',
                     'filesize': None,
-                    'note': 'Spotify 320kbps MP3',
+                    'note': 'Spotify MP3 128 kbps',
                 }]
             }
 

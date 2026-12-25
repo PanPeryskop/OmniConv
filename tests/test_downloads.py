@@ -9,6 +9,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
+from spotdl.utils.config import DEFAULT_CONFIG
+
 from app.services.ffmpeg import ffmpeg_path
 from app.services.job_registry import registry
 from app.services.scheduler import scheduled_cleanup
@@ -185,6 +187,11 @@ class DownloadTest(AppCase):
         with mock.patch.object(MediaSite, 'playlist', ('clip', 'sound')):
             state = self.wait(self.start('list.xml', is_playlist=True))
         self.assertEqual((state['status'], 'missing' in state), ('completed', False), state)
+
+    def test_spotify_shows_the_real_quality(self):
+        shown = VideoDownloaderService(str(self.folder / 'outputs')).get_video_info('https://open.spotify.com/track/abc')['formats'][0]
+        self.assertIn(DEFAULT_CONFIG['bitrate'].replace('k', ' kbps'), shown['resolution'])
+        self.assertNotIn('320', str(shown))
 
     def test_playlist_zip_has_every_file(self):
         service = VideoDownloaderService(str(self.folder / 'outputs'))
