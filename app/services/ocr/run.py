@@ -11,7 +11,7 @@ from ...utils.exceptions import OCRError
 from .. import reviews
 from ..pages import Block, Document, DocumentStore, Page, Span
 from ..pages.scans import gather, pack, save_page
-from . import build, doubts, second
+from . import build, doubts, latex, second
 from .build import UNREAD
 from .decimals import FEWEST_POINTS, NUMBER
 from .models import page_models
@@ -19,9 +19,10 @@ from .order import reading_order
 from .service import BUILT_FORMATS, OCRService
 
 KIND = 'ocr'
-VERSION = 2
+VERSION = 3
 LABEL = 60
 READING = 0.9
+TYPESET = 0.02
 SHARP_ZOOM = 300 / 72
 PAGE = {'en': 'Page {}', 'pl': 'Strona {}', 'de': 'Seite {}', 'es': 'Página {}'}
 
@@ -98,7 +99,7 @@ def read_pages(source, context, service, numbers=None):
                     context.check()
                     frame, items = found[2:]
                     store = DocumentStore(folder)
-                    save_page(store, service._built_page(index, frame, items, store, side=service.rapid_side), frame, source)
+                    save_page(store, service._built_page(index, frame, items, store, side=service.rapid_side, read=service.piece_reader()), frame, source)
                     pack(folder, target)
             made.append((index, context.unit(['ocr', VERSION, index, ready, service.rapid_quality, service.rapid_script], work, of=total, file='page.zip')))
             context.report(len(made) / total)
@@ -115,8 +116,13 @@ def document(item, source, path, target, settings, context, service):
     service.info = {'engine': 'rapid', 'correction': False, 'pages': len(found.pages), 'quality': service.rapid_quality, 'script': service.rapid_script}
     if not any(block.text.strip() for _, block in found.blocks()):
         raise OCRError('No text was recognized', code='err_ocr_no_text')
+    with context.part(READING, TYPESET):
+        latex.typeset(found, store, context)
     service.write_built(found, store, path, target, settings)
     sheets = [Sheet(page, doubts.find_doubts(page)) for page in found.pages]
+    if target in ('docx', 'html'):
+        for sheet in sheets:
+            leave_shown(sheet)
     if target == 'xlsx':
         for sheet in sheets:
             tables = {block.id for block in sheet.page.blocks if block.cells}
@@ -129,6 +135,13 @@ def document(item, source, path, target, settings, context, service):
         for name in [store.folder / 'document.json', *(store.folder / 'pictures').glob('*')]:
             package.write(name, name.relative_to(store.folder).as_posix())
     ask_the_user(item, sheets, target, settings, context, {'document': (packed, 'document.zip'), 'view': (view, f'{item.base}.pdf')})
+
+
+def leave_shown(sheet):
+    shown = {span.doubt for block, span, _, _ in places_of(sheet.page) if span.doubt and span.outline and (span.picture or block.picture)}
+    sheet.found = [doubt for doubt in sheet.found if doubt.id not in shown]
+    for _, span, _, _ in places_of(sheet.page):
+        span.doubt = '' if span.doubt in shown else span.doubt
 
 
 def questions(sheets, view, context):

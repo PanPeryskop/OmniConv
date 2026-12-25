@@ -4,7 +4,8 @@ from collections import Counter
 from statistics import median
 
 from ...utils.xml_lock import one_at_a_time
-from .text import HEADINGS, body, clean, edges, numbered
+from ..formulas import omml, parse
+from .text import HEADINGS, body, clean, edges, equation, numbered
 
 BODY_SIZE = 11
 SMALLEST_MARGIN, LARGEST_MARGIN = 36, 90
@@ -176,6 +177,11 @@ class DocxWriter:
             text = clean(span.text)
             text = text.lstrip() if not index else text
             text = text.rstrip() if index == len(block.spans) - 1 else text
+            if span.latex:
+                paragraph._p.append(omml(parse(span.latex)))
+                continue
+            if span.picture and self.small_picture(paragraph, span):
+                continue
             run = self.linked(paragraph, span.link, text) if span.link else paragraph.add_run(text)
             run.bold, run.italic, run.underline = span.bold or bold, span.italic or None, span.underline or None
             if span.doubt:
@@ -184,6 +190,21 @@ class DocxWriter:
                 setattr(run.font, 'superscript' if span.script == 'super' else 'subscript', True)
             if span.color:
                 run.font.color.rgb = RGBColor.from_string(span.color.lstrip('#').upper())
+
+    def small_picture(self, paragraph, span):
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+        from docx.shared import Pt
+        data = self.store.picture(span.picture)
+        if not data:
+            return False
+        run = paragraph.add_run()
+        shape = run.add_picture(io.BytesIO(data), width=Pt(max(4, min(self.width, span.box[2] - span.box[0]))))
+        lowered = OxmlElement('w:position')
+        lowered.set(qn('w:val'), str(-max(0, round(shape.height.pt - BODY_SIZE))))
+        run._r.get_or_add_rPr().append(lowered)
+        shape._inline.docPr.set('descr', clean(span.text))
+        return True
 
     @staticmethod
     def linked(paragraph, address, text):
@@ -197,8 +218,14 @@ class DocxWriter:
         return run
 
     def block(self, block, start, order):
+        if equation(block) and block.latex:
+            paragraph = self.made.add_paragraph()
+            paragraph._p.append(omml(parse(block.latex), display=True))
+            return
         if block.picture:
             self.picture(block)
+        if equation(block) and self.store.picture(block.picture):
+            return
         if block.cells:
             self.table(block)
         elif not block.text.strip():
@@ -244,11 +271,13 @@ class DocxWriter:
             wanted = min(wanted, self.height * (block.box[2] - block.box[0]) / max(1, block.box[3] - block.box[1]))
         paragraph = self.made.add_paragraph()
         try:
-            paragraph.add_run().add_picture(io.BytesIO(data), width=Pt(max(8, wanted)))
+            shape = paragraph.add_run().add_picture(io.BytesIO(data), width=Pt(max(8, wanted)))
+            if equation(block):
+                shape._inline.docPr.set('descr', clean(block.text))
         except (UnrecognizedImageError, ValueError):
             paragraph._p.getparent().remove(paragraph._p)
             return
-        paragraph.paragraph_format.keep_with_next = True
+        paragraph.paragraph_format.keep_with_next = not equation(block)
         self.align(paragraph, block)
 
     def table(self, block):

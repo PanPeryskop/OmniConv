@@ -97,26 +97,28 @@ def reading_ranks(relative, successor):
     return ranks
 
 
-def decoded(outputs):
+def decoded(outputs, inline=False):
     rows, queries, relative, successor = outputs[0], outputs[2][0], outputs[3][0], outputs[4][0]
-    chosen = []
+    chosen, small = [], []
     for index in numpy.argsort(-rows[:, 1]):
         if rows[index, 1] <= SCORE:
             break
         box = outline(rows[index])
         if LABELS[int(rows[index, 0])] in SKIPPED:
+            small.append(Region(LABELS[int(rows[index, 0])], float(rows[index, 1]), box))
             continue
         if all(shared(box, outline(rows[other])) < SAME_PLACE * min(area(box), area(outline(rows[other]))) for other in chosen):
             chosen.append(int(index))
+    small = small if inline else []
     if not chosen:
-        return []
+        return small
     kept, places = numpy.unique(queries[chosen], return_inverse=True)
     ranks = reading_ranks(relative[numpy.ix_(kept, kept)], successor[numpy.ix_(kept, kept)])[places]
     found = sorted(zip(ranks.tolist(), chosen))
-    return [Region(LABELS[int(rows[index, 0])], float(rows[index, 1]), outline(rows[index])) for _, index in found]
+    return [Region(LABELS[int(rows[index, 0])], float(rows[index, 1]), outline(rows[index])) for _, index in found] + small
 
 
-def regions(session, picture):
+def regions(session, picture, inline=False):
     height, width = picture.shape[:2]
     small = cv2.resize(picture, (SIDE, SIDE), interpolation=cv2.INTER_CUBIC).astype(numpy.float32)
     values = {
@@ -124,4 +126,4 @@ def regions(session, picture):
         'scale_factor': numpy.array([[SIDE / height, SIDE / width]], numpy.float32),
         'im_shape': numpy.array([[SIDE, SIDE]], numpy.float32),
     }
-    return decoded(session.run(None, {entry.name: values[entry.name] for entry in session.get_inputs()}))
+    return decoded(session.run(None, {entry.name: values[entry.name] for entry in session.get_inputs()}), inline)

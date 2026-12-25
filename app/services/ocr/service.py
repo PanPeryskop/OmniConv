@@ -464,6 +464,17 @@ class OCRService(BaseConverter):
             found = engine._load_cls_model()(crops).cls_res
         return sum(label == '180' and score > 0.9 for label, score in found) > len(found) * 0.7
 
+    def piece_reader(self):
+        with self._rapid_lock:
+            engine = self._rapid_engines.get((self.rapid_quality, self.rapid_script, rapid_device()))
+
+        def read(crops):
+            with self.rapid_guard():
+                found = engine.recognize_txt(crops)
+            return list(zip(found.txts, found.scores))
+
+        return read if engine is not None and self.rapid_script == DEFAULT_RAPID_SCRIPT else None
+
     def _turned_over(self, path: str, items) -> Optional[tuple]:
         if not self._upside_down(path, items):
             return None
@@ -642,12 +653,13 @@ class OCRService(BaseConverter):
                 yield i, doc.page_count, Rendered(path, width, height, zoom, tuple(back)), items
 
     @staticmethod
-    def _built_page(index: int, frame, items: list, store, unread=(), side: int = RAPID_QUALITIES[DEFAULT_RAPID_QUALITY]['max_side']):
+    def _built_page(index: int, frame, items: list, store, unread=(), side: int = RAPID_QUALITIES[DEFAULT_RAPID_QUALITY]['max_side'], read=None):
         from .. import scan_photo
         from . import build, doubts, tables, weight
+        from .equations import Equations
         picture = scan_photo.load(frame.path)
-        regions = strips.regions_of(page_models.layout(), picture, side) if items and page_models.ready() else []
-        page = build.build_page(index + 1, [*items, *build.unread_lines(items, unread, regions)], regions, picture, frame, store, tables.read_table)
+        regions = strips.regions_of(page_models.layout(), picture, side, bool(read)) if items and page_models.ready() else []
+        page = build.build_page(index + 1, [*items, *build.unread_lines(items, unread, regions)], regions, picture, frame, store, tables.read_table, equations=Equations(picture, frame, read) if read else None)
         weight.mark_bold(page, picture, frame)
         doubts.mended(page, picture, frame.in_picture)
         return page
@@ -667,7 +679,7 @@ class OCRService(BaseConverter):
         document, store = Document(source_name=Path(input_path).name), DocumentStore(os.path.join(folder, 'document'))
         try:
             for i, total, frame, items in self._read_pages(input_path, folder):
-                document.pages.append(self._built_page(i, frame, items, store, side=self.rapid_side))
+                document.pages.append(self._built_page(i, frame, items, store, side=self.rapid_side, read=self.piece_reader()))
                 self.report_progress(5 + int((i + 1) / total * 85))
                 if self.is_cancelled:
                     break
@@ -701,7 +713,7 @@ class OCRService(BaseConverter):
         else:
             pages = text.as_markdown(document) if output_format == 'md' else text.as_text(document)
             self._write_text(pages, output_path, output_format)
-            self.note('note_images', sum(1 for _, block in document.blocks() if block.picture))
+            self.note('note_images', sum(1 for _, block in document.blocks() if block.picture and block.kind != 'formula'))
 
     @staticmethod
     def _write_text(pages: List[str], output_path: str, output_format: str):

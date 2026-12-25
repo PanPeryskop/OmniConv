@@ -35,6 +35,9 @@ class Span:
     score: float | None = None
     doubt: str = ''
     readings: list[Reading] = field(default_factory=list)
+    picture: str = ''
+    latex: str = ''
+    outline: str = ''
 
 
 @dataclass

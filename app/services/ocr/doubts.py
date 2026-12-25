@@ -62,7 +62,7 @@ class Value:
 
 
 def runs_of(page):
-    pictures = [block.box for block in page.blocks if block.picture and block.box]
+    pictures = [block.box for block in page.blocks if block.picture and block.box and block.kind != 'formula']
     for block in page.blocks:
         for place, inner in [((cell.row, cell.column), inner) for cell in block.cells for inner in cell.blocks] or [(None, block)]:
             spots, at = [], 0

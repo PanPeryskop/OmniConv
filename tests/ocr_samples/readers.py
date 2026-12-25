@@ -5,11 +5,22 @@ import pymupdf
 from .measure import Found
 
 
+def described(drawing):
+    from docx.oxml.ns import qn
+    return ''.join(about.get('descr') or '' for about in drawing.iter(qn('wp:docPr')))
+
+
+def words_of(paragraph):
+    from docx.oxml.ns import qn
+    signs = {qn('w:tab'): '\t', qn('w:br'): '\n', qn('w:cr'): '\n', qn('w:noBreakHyphen'): '-'}
+    return ''.join((part.text or '') if part.tag == qn('w:t') else described(part) if part.tag == qn('w:drawing') else signs.get(part.tag, '') for run in paragraph.iter(qn('w:r')) if run.getparent().tag in (qn('w:p'), qn('w:hyperlink')) for part in run)
+
+
 def paragraph_blocks(paragraph):
     from docx.oxml.ns import qn
     name = paragraph.style.name if paragraph.style is not None else ''
-    blocks = [Found('picture') for _ in paragraph._p.iter(qn('w:drawing'))]
-    text = paragraph.text + ''.join(part.text or '' for field in paragraph._p.iter(qn('w:fldSimple')) for part in field.iter(qn('w:t')))
+    blocks = [Found('picture') for drawing in paragraph._p.iter(qn('w:drawing')) if not described(drawing)]
+    text = words_of(paragraph._p) + ''.join(part.text or '' for field in paragraph._p.iter(qn('w:fldSimple')) for part in field.iter(qn('w:t')))
     if text.strip():
         heading = re.fullmatch(r'Heading (\d)', name)
         kind = 'heading' if heading or name == 'Title' else 'list_item' if name.startswith('List') else 'paragraph'
@@ -30,7 +41,7 @@ def table_block(table):
 
 def cell_text(cell):
     from docx.oxml.ns import qn
-    return '\n'.join(''.join(part.text or '' for part in paragraph.iter(qn('w:t'))) for paragraph in cell.iter(qn('w:p')))
+    return '\n'.join(words_of(paragraph) for paragraph in cell.iter(qn('w:p')))
 
 
 def container(parent):

@@ -136,13 +136,13 @@ def joined_regions(found, strips, down):
             twin = next((place for place in open_before if low < strip.low and joined[place].label == region.label and alongside(joined[place].box, region.box, down)), None)
             if twin is not None:
                 joined[twin] = replace(joined[twin], box=united(joined[twin].box, region.box), score=max(joined[twin].score, region.score))
-            elif all(shared(region.box, joined[place].box) < SAME_PLACE * min(area(region.box), area(joined[place].box)) for place in open_before):
+            elif region.label in layout.SKIPPED or all(shared(region.box, joined[place].box) < SAME_PLACE * min(area(region.box), area(joined[place].box)) for place in open_before):
                 joined.append(region)
     return joined
 
 
-def regions_of(session, picture, side):
+def regions_of(session, picture, side, inline=False):
     strips, down = strips_of(picture, side)
     if not strips:
-        return layout.regions(session, picture)
-    return joined_regions([layout.regions(session, piece_of(picture, strip, down)) for strip in strips], strips, down)
+        return layout.regions(session, picture, inline)
+    return joined_regions([layout.regions(session, piece_of(picture, strip, down), inline) for strip in strips], strips, down)

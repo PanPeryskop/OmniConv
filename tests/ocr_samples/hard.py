@@ -141,7 +141,7 @@ def formula(sheet, y, parts, size=12):
         else:
             writer.append((left + piece[0], y + piece[1]), piece[2], font=piece[3], fontsize=size)
     writer.write_text(sheet.page)
-    sheet.blocks.append(Truth('formula', ' '.join(f'({part[0]})/({part[1]})' if isinstance(part, tuple) else part for part in parts)))
+    sheet.blocks.append(Truth('formula', ' '.join('/'.join(value if value.isalnum() else f'({value})' for value in part) if isinstance(part, tuple) else part for part in parts)))
 
 
 FORMULAS = (

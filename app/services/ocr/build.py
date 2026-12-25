@@ -7,12 +7,13 @@ import cv2
 
 from ..pages import EDGE_KINDS, Block, Cell, Page, Reading, Span
 from .creases import without_creases
+from .formula import SIGNS, UNREAD
 from .layout import area, shared
 from .order import height_of, reading_groups, rows_of
 
 KINDS = {
     'algorithm': 'code', 'display_formula': 'formula', 'doc_title': 'title', 'figure_title': 'caption', 'footer': 'footer', 'footnote': 'footnote',
-    'header': 'header', 'number': 'page_number', 'paragraph_title': 'heading', 'seal': 'stamp', 'vision_footnote': 'footnote',
+    'equation': 'formula', 'header': 'header', 'number': 'page_number', 'paragraph_title': 'heading', 'seal': 'stamp', 'vision_footnote': 'footnote',
 }
 PICTURES = {'chart', 'footer_image', 'header_image', 'image', 'seal', 'display_formula'}
 BULLET = re.compile(r'\s*([•·▪◦●■□○*]|[-–—])\s+(?=\S)')
@@ -21,6 +22,10 @@ NUMERIC = re.compile(r'[^\w]*\d[\d\s.,:/%-]*\W*(?:zł|EUR|PLN|USD|GBP|CHF|szt|h|
 LABEL = re.compile(r'(?=[^\W_a-ząćęłńóśźżäöüßáéíñú])[^\s:]+(?: [^\s:]+){0,2}:(?:\s|$)')
 OUTLINE = re.compile(r'(\d{1,2}(?:\.\d{1,2})*)[.)]?\s')
 HYPHENATED = re.compile(r'\w{2}[-‐\u00ad]$')
+CHINESE = re.compile(r'[\u3040-\u30ff\u3400-\u9fff]')
+BROKEN_NUMBER = re.compile(r'(?<=\d)∞|∞(?=\d)')
+FEW_CHINESE = 0.03
+MISREAD = 0.5
 LIST_SIGNS = {'•', '·', '▪', '◦', '●', '■', '□', '○', '1.', '1)'}
 TEXT_SIZE = 0.82
 ENOUGH = 0.7
@@ -30,7 +35,20 @@ PAPER = 0.85
 BIG_LETTERS = 1.3
 SAME_SIZE = 1.16
 SHORT_LINE = 7
-UNREAD = '[?]'
+
+
+def without_strangers(items):
+    signs = ''.join(item[0] for item in items)
+    if not 0 < len(CHINESE.findall(signs)) <= max(3, len(signs) * FEW_CHINESE):
+        return items
+    kept = []
+    for text, score, box in items:
+        if CHINESE.search(text):
+            text = text.translate(SIGNS)
+            text, score = (' '.join(CHINESE.sub('', text).split()), min(score, MISREAD)) if CHINESE.search(text) else (text, score)
+        if text:
+            kept.append((text, score, box))
+    return kept
 
 
 def around(boxes):
@@ -417,8 +435,11 @@ def column_count(blocks, width):
     return most
 
 
-def build_page(number, items, regions, picture, frame, store, read_table, partial=False):
+def build_page(number, items, regions, picture, frame, store, read_table, partial=False, equations=None):
     (width, height), page_box = frame.sheet()[0], frame.on_page
+    items = without_strangers(items)
+    if equations:
+        items, regions = equations.settled(items, regions)
     owned = owners(items, regions)
     if items and not partial and len(owned) < len(items) * ENOUGH:
         regions, owned = [], {}
@@ -429,7 +450,9 @@ def build_page(number, items, regions, picture, frame, store, read_table, partia
         if region.label == 'table' and lines:
             cells = read_table(picture, region.box)
             if cells:
-                blocks.append(table_block(without_creases(picture, cells, lines), lines, page_box, region.score))
+                cells = without_creases(picture, cells, lines)
+                lines = equations.in_cells(lines, cells) if equations else lines
+                blocks.append(table_block(cells, lines, page_box, region.score))
                 continue
         if region.label in PICTURES and not (lines and area(region.box) > PAPER * picture.shape[0] * picture.shape[1]):
             blocks.append(picture_block(number, index, region, picture, frame, store))
@@ -448,7 +471,10 @@ def build_page(number, items, regions, picture, frame, store, read_table, partia
         for place, cell in enumerate(block.cells):
             for part, inner in enumerate(cell.blocks):
                 inner.id, inner.parent = f'{block.id}-c{place}-{part}', block.id
-    return Page(number, width, height, to_source=frame.page_to_source(), columns=column_count(blocks, width), blocks=blocks)
+    page = Page(number, width, height, to_source=frame.page_to_source(), columns=column_count(blocks, width), blocks=blocks)
+    if equations:
+        equations.settle(page, store)
+    return page
 
 
 def picture_block(number, index, region, picture, frame, store):
