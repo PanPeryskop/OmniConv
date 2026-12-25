@@ -2,6 +2,7 @@ import io
 import os
 import re
 import tempfile
+import threading
 import unittest
 import zipfile
 from unittest import mock
@@ -13,6 +14,7 @@ from app.services import pdf_extras
 from app.services.compressor import CompressionError, PdfCompressor
 from app.services.document import DocumentConverter
 from app.services.pdf_tools import PdfToolError, PdfTools
+from app.utils import pdf_lock
 from app.utils.doc_cache import DocumentCache
 
 
@@ -348,6 +350,18 @@ class PdfToolsTest(unittest.TestCase):
                     seen.clear()
                     self.run_tool(tool, [source], **options)
                     self.assertTrue(seen and min(seen) >= 3)
+
+    def test_attachments_wait_for_other_work_on_pdfs(self):
+        with pymupdf.open(self.with_attachment('a.pdf', b'<first/>')) as doc:
+            extras = pdf_extras.Extras(doc)
+            for work in (pdf_extras.embedded_files, pdf_extras.related_files, lambda source: pdf_extras.keep_files(source, extras)):
+                done = threading.Event()
+                with pdf_lock.pdf_lock:
+                    thread = threading.Thread(target=lambda work=work, done=done: (work(doc), done.set()))
+                    thread.start()
+                    self.assertFalse(done.wait(0.1))
+                self.assertTrue(done.wait(5))
+                thread.join()
 
     def test_changed_metadata_removes_old_xmp(self):
         source = make_pdf(self.path('a.pdf'), title='Old', xmp=True)

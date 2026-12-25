@@ -419,6 +419,7 @@ class PdfTools:
                     extras.append(Extras(doc))
                     places += [(n, index) for index in range(doc.page_count)]
                     keep_files(merged, extras[-1])
+                    extras[-1].files, extras[-1].related = [], []
                 self.report_progress(5 + (n + 1) / len(paths) * 85)
             try:
                 merged.set_toc(toc)

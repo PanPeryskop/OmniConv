@@ -3,6 +3,8 @@ import re
 import pymupdf
 from pymupdf import mupdf
 
+from ..utils.pdf_lock import one_at_a_time
+
 MAX_DEPTH = 32
 PLAIN_LABEL = {'prefix': '', 'style': 'D', 'firstpagenum': 1}
 
@@ -22,6 +24,7 @@ def named_files(node, depth=0):
         yield from named_files(mupdf.pdf_array_get(kids, index), depth + 1)
 
 
+@one_at_a_time
 def shown_name(file, fallback=''):
     return next((text for text in (mupdf.pdf_dict_get_text_string(file, mupdf.pdf_new_name(key)) for key in ('UF', 'F')) if text), fallback)
 
@@ -65,10 +68,12 @@ def joined_labels(labels):
     return rules
 
 
+@one_at_a_time
 def embedded_files(doc):
     return [(key, file) for key, file in named_files(mupdf.pdf_dict_gets(mupdf.pdf_dict_gets(catalog(doc), 'Names'), 'EmbeddedFiles')) if mupdf.pdf_is_dict(file)]
 
 
+@one_at_a_time
 def related_files(doc):
     related = mupdf.pdf_dict_gets(catalog(doc), 'AF')
     return [mupdf.pdf_array_get(related, index) for index in range(mupdf.pdf_array_len(related))]
@@ -80,6 +85,11 @@ def forget_files(doc):
     for xref in range(1, doc.xref_length()):
         if doc.xref_get_key(xref, 'AF')[0] != 'null':
             doc.xref_set_key(xref, 'AF', 'null')
+
+
+@one_at_a_time
+def file_data(file):
+    return mupdf.fz_buffer_extract_copy(mupdf.pdf_load_embedded_file_contents(file))
 
 
 class Extras:
@@ -95,9 +105,10 @@ class Extras:
         used = set()
         for key, file in self.files:
             name = re.sub(r'[\x00-\x1f<>:"/\\|?*]', '_', shown_name(file, key)).strip('. ') or 'file'
-            yield free_name(name, used), mupdf.fz_buffer_extract_copy(mupdf.pdf_load_embedded_file_contents(file))
+            yield free_name(name, used), file_data(file)
 
 
+@one_at_a_time
 def keep_files(target, extras):
     if not extras.files and not extras.related:
         return
