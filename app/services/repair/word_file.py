@@ -63,7 +63,12 @@ def drop_broken_drawings(root):
     broken = [item for item in root.iter(f'{SPACE}drawing') if not is_complete(item)]
     for item in broken:
         packages.remove(item)
-    return len(broken)
+    loose = [item for item in root.iter(etree.Element) if (etree.QName(item).namespace or '').startswith(DRAWINGS) and packages.around(item, 'drawing', 'pict', 'object') is None]
+    for item in loose:
+        packages.remove(item)
+    for item in [child for text in root.iter(f'{SPACE}t') for child in text]:
+        packages.remove(item)
+    return len(broken) + sum(etree.QName(item).localname == 'blip' for item in loose)
 
 
 def close_gaps(root):

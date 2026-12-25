@@ -27,6 +27,24 @@ def has_design(package, slide):
     return bool(master) and master in package.files and linked(package, master, 'theme') in package.files
 
 
+def fill_empty_slides(package, slides):
+    for name in slides:
+        root = package.tree(name)
+        design = root.find(f'{SPACE}cSld')
+        if design is not None and design.find(f'{SPACE}spTree') is not None:
+            continue
+        if design is None:
+            design = etree.Element(f'{SPACE}cSld')
+            root.insert(0, design)
+        tree = etree.SubElement(design, f'{SPACE}spTree')
+        about = etree.SubElement(tree, f'{SPACE}nvGrpSpPr')
+        etree.SubElement(about, f'{SPACE}cNvPr', id='1', name='')
+        etree.SubElement(about, f'{SPACE}cNvGrpSpPr')
+        etree.SubElement(about, f'{SPACE}nvPr')
+        etree.SubElement(tree, f'{SPACE}grpSpPr')
+        package.put(name, root)
+
+
 def drop_lonely_layouts(package):
     for name in package.named(r'ppt/slideLayouts/slideLayout\d*\.xml'):
         if linked(package, name, 'slideMaster') not in package.files:
@@ -88,6 +106,7 @@ def repair_slides(parts, target, notes):
     slides = package.named(SLIDES)
     if not slides:
         return False
+    fill_empty_slides(package, slides)
     drop_lonely_layouts(package)
     total = len({name for name in package.known if re.fullmatch(SLIDES, name)})
     states = {name: package.states.get(name) for name in slides}

@@ -15,6 +15,7 @@ LOCKED, STREAMED, UTF8 = 0x1, 0x8, 0x800
 UNKNOWN_SIZE = 0xFFFFFFFF
 NAME_LIMIT = 1000
 RANK = {WHOLE: 3, DOUBTFUL: 2, CUT: 1, BROKEN: 1}
+PLAIN_VERSIONS = {*range(22), 25, 27, 45}
 DRIVE = re.compile(r'^[A-Za-z]:')
 
 
@@ -37,6 +38,8 @@ class Listed:
     place: int
     extra: int
     name_size: int
+    unpacked: int
+    locked: int
 
 
 def text_name(raw, flags):
@@ -79,12 +82,17 @@ class ZipParts:
             self.damaged = True
 
     def read_listed(self, place):
-        head = struct.unpack('<HHHHIIIHHHHHII', self.source[place + 8:place + CENTRAL_SIZE])
-        flags, method, _time, _date, crc, packed, _unpacked, name_size, extra, comment, _disk, _inner, _outer, offset = head
+        head = struct.unpack('<HHHHHIIIHHHHHII', self.source[place + 6:place + CENTRAL_SIZE])
+        version, flags, method, _time, _date, crc, packed, unpacked, name_size, extra, comment, _disk, _inner, _outer, offset = head
         name = text_name(self.source[place + CENTRAL_SIZE:place + CENTRAL_SIZE + name_size], flags)
-        self.listed[name] = Listed(name, method, crc, packed, offset, extra, name_size)
+        self.check_version(version, method)
+        self.listed[name] = Listed(name, method, crc, packed, offset, extra, name_size, unpacked, flags & LOCKED)
         self.count()
         return place + CENTRAL_SIZE + name_size + extra + comment
+
+    def check_version(self, version, method):
+        if version & 0xFF not in PLAIN_VERSIONS and method in (STORED, DEFLATED):
+            self.damaged = True
 
     def count(self):
         self.tried += 1
@@ -100,7 +108,7 @@ class ZipParts:
     def read_part(self, place):
         if place + LOCAL_SIZE > self.size:
             return self.size
-        _version, flags, method, _time, _date, crc, packed, _unpacked, name_size, extra = struct.unpack('<HHHHHIIIHH', self.source[place + 4:place + LOCAL_SIZE])
+        version, flags, method, _time, _date, crc, packed, unpacked, name_size, extra = struct.unpack('<HHHHHIIIHH', self.source[place + 4:place + LOCAL_SIZE])
         if not 0 < name_size <= NAME_LIMIT or method > 99:
             return place + 4
         start = place + LOCAL_SIZE + name_size + extra
@@ -110,11 +118,14 @@ class ZipParts:
             self.damaged = True
         if start > self.size and place + LOCAL_SIZE + name_size > self.size:
             return self.size
-        if flags & LOCKED:
+        known = self.listed.get(name)
+        self.check_version(version, method)
+        if flags & LOCKED and (known is None or known.locked):
             raise CodedError('err_archive_password', 'The archive is password protected')
         if name.endswith('/'):
             return start
-        known = self.listed.get(name)
+        if known and not flags & STREAMED and UNKNOWN_SIZE not in (packed, unpacked, known.packed, known.unpacked) and (method, crc, packed, unpacked) != (known.method, known.crc, known.packed, known.unpacked) or known and known.locked != flags & LOCKED:
+            self.damaged = True
         if flags & STREAMED and not packed or packed == UNKNOWN_SIZE:
             packed, crc = (known.packed, known.crc) if known and known.packed != UNKNOWN_SIZE else (None, None)
         return self.take(name, method, start, packed, crc, known)
@@ -179,6 +190,9 @@ class ZipParts:
         return crc
 
     def remember(self, part):
+        known = self.listed.get(part.name)
+        if known and known.unpacked not in (UNKNOWN_SIZE, part.size):
+            self.damaged = True
         before = self.parts.get(part.name)
         self.copies += before is not None
         if before is None or (RANK[part.state], part.size) >= (RANK[before.state], before.size) or part.state == WHOLE:

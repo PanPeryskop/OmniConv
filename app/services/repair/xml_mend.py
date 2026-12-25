@@ -25,6 +25,12 @@ PLACES = {
 OPENED = {b'w:r': b'w:p', b'w:t': b'w:r', b'a:r': b'a:p', b'a:t': b'a:r', b'c': b'row'}
 TEXT_ONLY = {b'w': {b'w:t', b'w:delText', b'w:instrText', b'w:delInstrText'}, b'a': {b'a:t'}, b'p': {b'p:text'}}
 COMMON = {*PLACES, *(name for names in PLACES.values() for name in names), *(name for names in TEXT_ONLY.values() for name in names), b'w:pPr', b'w:rPr', b'w:tcPr', b'w:tblPr', b'w:tblGrid', b'w:gridCol', b'w:br', b'w:tab', b'f', b'is', b't'}
+OFFICE_SPACES = b'http://schemas.openxmlformats.org/'
+SPACES = {
+    b'w': OFFICE_SPACES + b'wordprocessingml/2006/main', b'p': OFFICE_SPACES + b'presentationml/2006/main', b'a': OFFICE_SPACES + b'drawingml/2006/main',
+    b'r': OFFICE_SPACES + b'officeDocument/2006/relationships', b'pic': OFFICE_SPACES + b'drawingml/2006/picture',
+    b'wp': OFFICE_SPACES + b'drawingml/2006/wordprocessingDrawing', b'c': OFFICE_SPACES + b'drawingml/2006/chart',
+}
 BARE_PLACES = {b'worksheet', b'sheetData', b'row', b'c', b'sst', b'si', b'workbook', b'sheets', b'Types', b'Relationships'}
 
 
@@ -51,16 +57,22 @@ class Mender:
         self.root = b''
         self.garbled, self.seen = garbled, set(COMMON)
         self.made, self.open, self.fixes, self.begun = [], [], 0, False
-        self.place, self.first, self.prefixes = 0, None, {b'xml', b'xmlns'}
+        self.place, self.first = 0, None
+        self.spaces, self.scopes = dict(SPACES), {b'xml': 0, b'xmlns': 0}
 
     def fixed(self):
         self.fixes += 1
         if self.first is None:
             self.first = self.place
 
+    def leave(self):
+        name = self.open.pop()
+        self.scopes = {prefix: depth for prefix, depth in self.scopes.items() if depth <= len(self.open)}
+        return name
+
     def close_until(self, wanted):
         while self.open and not wanted(self.open[-1]):
-            self.made.append(b'</' + self.open.pop() + b'>')
+            self.made.append(b'</' + self.leave() + b'>')
             self.fixed()
 
     def make_place(self, name):
@@ -91,14 +103,14 @@ class Mender:
     def close(self, name, token):
         if name in self.open:
             self.close_until(name.__eq__)
-            self.open.pop()
+            self.leave()
             self.made.append(token)
         else:
             self.fixed()
 
-    def known(self, name):
+    def known(self, name, own):
         prefix, _colon, local = name.rpartition(b':')
-        return b':' not in prefix and (not prefix or prefix in self.prefixes) and local[:1] not in b'-.0123456789'
+        return b':' not in prefix and (not prefix or prefix in self.scopes or prefix in own or prefix in self.spaces) and local[:1] not in b'-.0123456789'
 
     def trusted(self, name):
         if self.first is None:
@@ -109,30 +121,35 @@ class Mender:
 
     def tidy(self, name, token, single):
         attributes = ATTRIBUTE.findall(token)
-        self.prefixes |= {key[6:] for key, _value in attributes if key.startswith(b'xmlns:')}
+        own = {key[6:]: value[1:-1] for key, value in attributes if key.startswith(b'xmlns:')}
+        if not self.known(name, own) or not self.trusted(name):
+            return None
         kept = {}
         for key, value in attributes:
-            if self.known(key) and self.trusted(b'@' + key):
+            if self.known(key, own) and self.trusted(b'@' + key):
                 kept.setdefault(key, plain(value))
-        if len(kept) == len(attributes) and all(kept[key] == value for key, value in attributes):
+        same = len(kept) == len(attributes) and all(kept[key] == value for key, value in attributes)
+        self.make_place(name)
+        if self.first is None and same:
+            self.spaces.update(own)
+        for prefix in {key.rpartition(b':')[0] for key in (name, *kept)} - {b''} - own.keys() - self.scopes.keys():
+            own[prefix] = self.spaces[prefix]
+            kept[b'xmlns:' + prefix] = b'"' + self.spaces[prefix] + b'"'
+            same = False
+        if not single:
+            self.scopes.update({prefix: len(self.open) + 1 for prefix in own if prefix not in self.scopes})
+        if same:
             return token
         self.fixed()
         return b'<' + name + b''.join(b' %s=%s' % item for item in kept.items()) + (b'/>' if single else b'>')
 
     def start(self, name, token, single):
-        if self.begun and not self.open:
-            self.fixed()
-            return
-        token = self.tidy(name, token, single)
-        if not self.known(name) or not self.trusted(name):
+        token = None if self.begun and not self.open or len(self.open) >= limits.MAX_DEPTH else self.tidy(name, token, single)
+        if token is None:
             self.fixed()
             return
         self.root = self.root or name
         self.begun = True
-        self.make_place(name)
-        if len(self.open) >= limits.MAX_DEPTH:
-            self.fixed()
-            return
         self.made.append(token)
         if not single:
             self.open.append(name)

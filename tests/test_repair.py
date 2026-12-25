@@ -168,6 +168,43 @@ class OfficeTest(RepairCase):
         self.assertGreaterEqual(pictures, 9)
         self.assertEqual(self.notes['slides']['total'], 20)
 
+    def test_picture_whose_namespace_is_lost(self):
+        for mark in (b'xmlns:a=', b'xmlns:pic='):
+            with self.subTest(mark):
+                data = broken.member(broken.docx(), DOCUMENT, lambda body, mark=mark: body.replace(mark, b'x"lns:a=', 1))
+                self.assertEqual(self.words(self.mend('docx', data))[:2], (300, 60))
+
+    def test_no_loose_part_of_a_picture_stays_in_the_text(self):
+        data = broken.member(broken.docx(), DOCUMENT, lambda body: body.replace(b'<w:drawing>', b'<w:drXwing>', 2).replace(b'<wp:inline', b'<wp:in"ine', 1))
+        self.assertEqual(self.words(self.mend('docx', data))[:2], (300, 60))
+        for item in self.document.element.body.iter('{*}blip', '{*}extent', '{*}graphic'):
+            self.assertIn(qn('w:drawing'), [parent.tag for parent in item.iterancestors()])
+
+    def test_wrong_header_of_a_part_is_not_healthy(self):
+        for extension, data in (('docx', broken.docx()), ('xlsx', broken.xlsx())):
+            for place, value in ((4, 53), (6, 1), (14, 9), (22, 149)):
+                with self.subTest(extension=extension, place=place):
+                    changed = bytearray(data)
+                    changed[place] ^= value
+                    made = self.mend(extension, bytes(changed))
+                    self.assertTrue(self.changed)
+                    with zipfile.ZipFile(io.BytesIO(made)) as after, zipfile.ZipFile(io.BytesIO(data)) as before:
+                        self.assertEqual(set(after.namelist()), set(before.namelist()))
+
+    def test_rows_and_cells_have_only_known_marks(self):
+        with zipfile.ZipFile(io.BytesIO(self.mend('xlsx', broken.hole(broken.xlsx())))) as book:
+            root = strict(book.read('xl/worksheets/sheet1.xml'))
+        numbers = [int(row.get('r')) for row in root.iter('{*}row')]
+        self.assertEqual(numbers, sorted(set(numbers)))
+        self.assertLessEqual({key for cell in root.iter('{*}c') for key in cell.attrib}, {'r', 's', 't'})
+        self.assertTrue(all(cell.get('r') for cell in root.iter('{*}c')))
+
+    def test_slide_without_content_keeps_a_valid_frame(self):
+        data = broken.member(broken.pptx(), 'ppt/slides/slide3.xml', lambda body: body[:body.find(b'<p:spTree>') + 10])
+        slides, _pictures = broken.found_pptx(self.mend('pptx', data))
+        self.assertEqual(slides, 19)
+        self.assertEqual(self.notes['slides']['total'], 20)
+
     def test_only_pictures_left(self):
         with zipfile.ZipFile(io.BytesIO(broken.docx())) as archive:
             data = broken.member(broken.docx(), DOCUMENT, lambda _data: None)
