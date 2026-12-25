@@ -74,8 +74,9 @@ class PortTest(ServerCase):
         self.assertFalse(run.is_omniconv(self.serve('Inny program').server_port))
 
     def test_a_foreign_program_is_named_and_not_opened(self):
+        self.addCleanup(run.free_data)
         with (mock.patch.object(run, 'port_in_use', return_value=True), mock.patch.object(run, 'is_omniconv', return_value=False),
-              mock.patch.object(run, 'setup_logging'), mock.patch.object(run, 'enable_dpi_awareness'), mock.patch.object(run, 'show_message') as shown,
+              mock.patch.object(run, 'setup_logging'), mock.patch.object(run, 'record_crashes'), mock.patch.object(run, 'enable_dpi_awareness'), mock.patch.object(run, 'show_message') as shown,
               mock.patch.object(run, 'open_url') as opened, self.assertRaises(SystemExit)):
             run.main()
         self.assertIn(str(run.PORT), shown.call_args[0][0])

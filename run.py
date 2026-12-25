@@ -40,6 +40,8 @@ CREATE_NO_WINDOW = 0x08000000
 LOG_DIR = os.path.join(APP_DIR, 'logs')
 LOG_FILE = os.path.join(LOG_DIR, 'omniconv.log')
 CRASH_FILE = os.path.join(LOG_DIR, 'crash.log')
+START_SECONDS = 120
+CLOSE_SECONDS = 20
 MAX_CRASH_BYTES = 1024 * 1024
 MAX_INTERRUPTED = 3
 MAX_SHOWN_NAME = 40
@@ -87,6 +89,7 @@ TEXTS = {
         'ended_suddenly': 'Ostatnio OmniConv nagle się zamknął podczas pracy nad: {names}. Szczegóły są w Zadaniach.',
         'folders_started_over': 'Spis plików z obserwowanych folderów był uszkodzony. Pliki, które już w nich były, zostały pominięte. Nowe będą przerabiane jak dotąd.',
         'port_taken': 'Port {port} zajmuje inny program, więc OmniConv nie może wystartować. Zamknij ten program albo ustaw inny port w pliku .env, na przykład OMNICONV_PORT=5050.',
+        'still_starting': 'OmniConv jest już uruchomiony, ale nie odpowiada. Zakończ go w zasobniku obok zegara albo w Menedżerze zadań i uruchom ponownie.',
     },
     'en': {
         'file_ready': 'Ready: {name}',
@@ -122,6 +125,7 @@ TEXTS = {
         'ended_suddenly': 'Last time OmniConv closed suddenly while working on: {names}. See Jobs for details.',
         'folders_started_over': 'The list of files in watched folders was damaged. Files already there were left alone. New ones are handled as before.',
         'port_taken': 'Another program uses port {port}, so OmniConv cannot start. Close that program or set another port in the .env file, for example OMNICONV_PORT=5050.',
+        'still_starting': 'OmniConv is already running but does not answer. Quit it from the tray next to the clock or in Task Manager, then start it again.',
     },
     'de': {
         'file_ready': 'Fertig: {name}',
@@ -157,6 +161,7 @@ TEXTS = {
         'ended_suddenly': 'OmniConv wurde zuletzt plötzlich beendet, während es daran arbeitete: {names}. Einzelheiten stehen unter Aufgaben.',
         'folders_started_over': 'Die Dateiliste der überwachten Ordner war beschädigt. Vorhandene Dateien wurden ausgelassen. Neue werden wie bisher bearbeitet.',
         'port_taken': 'Port {port} wird von einem anderen Programm benutzt, deshalb kann OmniConv nicht starten. Schließe das Programm oder stelle in der Datei .env einen anderen Port ein, zum Beispiel OMNICONV_PORT=5050.',
+        'still_starting': 'OmniConv läuft bereits, antwortet aber nicht. Beende es im Infobereich neben der Uhr oder im Task-Manager und starte es neu.',
     },
     'es': {
         'file_ready': 'Listo: {name}',
@@ -192,6 +197,7 @@ TEXTS = {
         'ended_suddenly': 'La última vez OmniConv se cerró de repente mientras trabajaba en: {names}. Los detalles están en Tareas.',
         'folders_started_over': 'La lista de archivos de las carpetas vigiladas estaba dañada. Los que ya estaban se omitieron. Los nuevos se procesan como antes.',
         'port_taken': 'Otro programa usa el puerto {port}, así que OmniConv no puede iniciarse. Cierra ese programa o indica otro puerto en el archivo .env, por ejemplo OMNICONV_PORT=5050.',
+        'still_starting': 'OmniConv ya está abierto, pero no responde. Ciérralo desde la bandeja junto al reloj o en el Administrador de tareas y vuelve a iniciarlo.',
     },
 }
 
@@ -775,6 +781,7 @@ class TrayApp:
                 self.notify(tr('folders_started_over'))
         except Exception:
             logging.exception('App initialisation failed')
+            free_data()
             self.fail()
             return
         threading.Thread(target=self.watch_startup, daemon=True, name='startup-watch').start()
@@ -783,6 +790,7 @@ class TrayApp:
             run_server(self.app)
         except Exception:
             logging.exception('Server crashed')
+        free_data()
         self.fail()
 
     def run(self):
@@ -806,14 +814,42 @@ def run_server(app):
     app.socketio.run(app, host='127.0.0.1', port=PORT, debug=False, use_reloader=False, allow_unsafe_werkzeug=True)
 
 
+def reserve_data():
+    from app.config import Config
+    from app.utils.data_lock import data_lock
+    return data_lock.take(str(Config.DATA_FOLDER))
+
+
+def free_data():
+    from app.utils.data_lock import data_lock
+    data_lock.release()
+
+
+def wait_for_other_start():
+    logging.info('Another OmniConv is starting on the same data')
+    wait_until(lambda: port_in_use() or reserve_data(), timeout=START_SECONDS)
+    if port_in_use():
+        if OPEN_BROWSER:
+            open_url('/start')
+        return False
+    if reserve_data():
+        return True
+    logging.error('Another OmniConv holds the data and does not answer')
+    if OPEN_BROWSER:
+        show_message(tr('still_starting'))
+    return False
+
+
 def main():
     setup_logging()
     record_crashes()
     enable_dpi_awareness()
 
+    if '--wait-port' in ARGS:
+        wait_until(reserve_data, timeout=CLOSE_SECONDS)
     if port_in_use():
         if '--wait-port' in ARGS:
-            wait_until(lambda: not port_in_use(), timeout=20)
+            wait_until(lambda: not port_in_use(), timeout=CLOSE_SECONDS)
         if port_in_use():
             if not is_omniconv():
                 logging.error('Port %s is used by another program', PORT)
@@ -823,6 +859,9 @@ def main():
             if OPEN_BROWSER:
                 open_url('/start')
             return
+
+    if not reserve_data() and not wait_for_other_start():
+        return
 
     if TRAY_AVAILABLE:
         TrayApp().run()
