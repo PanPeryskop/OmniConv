@@ -4,9 +4,12 @@ import shutil
 import tempfile
 
 import olefile
+from lxml import etree
 
 from ...utils.exceptions import CodedError
 from .. import office
+from ..office_links import UnsafeDocument
+from ..open_docs.odf import read_open_sheets
 from ..repair import sniff
 from . import page_setup, printing, writing
 from .delimited import read_delimited
@@ -31,8 +34,8 @@ def kind_of(path):
             raise CodedError('err_office_damaged', 'The file is damaged')
         return kind
     if head.startswith(b'PK'):
-        return 'xlsx'
-    if office.extension(path) == 'xlsx':
+        return 'ods' if head[30:120].startswith(b'mimetypeapplication/vnd.oasis') or office.extension(path) == 'ods' else 'xlsx'
+    if office.extension(path) in ('xlsx', 'ods'):
         raise CodedError('err_office_damaged', 'The file is damaged')
     return 'web' if sniff.WEB.match(head) or office.extension(path) == OLD_SHEETS and b'<table' in head.lower() else 'text'
 
@@ -53,11 +56,22 @@ class SheetFile:
             return read_delimited(self.path, self.title, office.extension(self.path) == 'tsv')
         if self.kind == 'web':
             return read_web_tables(self.path, self.title)
+        if self.kind == 'ods' and not office.engine_for('ods'):
+            return self.open_book()
         source = self.modern()
         book = source and read_workbook(source, self.stopped)
         if book and any(code == 'note_formulas_empty' for code, _count in book.notes):
             book = self.calculated(source) or book
         return as_seen(book) if book and seen else book
+
+    def open_book(self):
+        office.check_size_of(self.path)
+        try:
+            return read_open_sheets(self.path)
+        except PermissionError as error:
+            raise CodedError('err_office_password', 'The file is password protected') from error
+        except (UnsafeDocument, etree.XMLSyntaxError, KeyError, ValueError) as error:
+            raise CodedError('err_office_damaged', 'The file is damaged') from error
 
     def calculated(self, source):
         if not office.engine_for('xlsx'):
@@ -83,7 +97,7 @@ class SheetFile:
 
     def convert(self, target, output_format, options):
         workbook = self.kind not in ('text', 'web')
-        if workbook and output_format == 'xlsx':
+        if workbook and output_format == 'xlsx' and (self.kind != 'ods' or office.engine_for('ods')):
             source = self.modern()
             return source and shutil.copyfile(source, target)
         if workbook and output_format == 'pdf' and office.engine_for('xlsx'):

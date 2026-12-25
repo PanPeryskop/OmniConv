@@ -14,7 +14,7 @@ from .repair.text_encoding import decode
 IMAGE_FORMATS = tuple(sorted(ext.lstrip('.') for ext in IMAGE_EXTENSIONS))
 SUPPORTED_FORMATS = ('pdf', 'docx', 'pptx', 'epub', 'txt', 'md', 'markdown', 'doc', 'ppt') + IMAGE_FORMATS
 PAGED_KINDS = ('pdf', 'pptx')
-KIND_OF = {'markdown': 'md', **office.MODERN}
+KIND_OF = {'markdown': 'md', **office.OLD}
 MEDIA_FORMATS = tuple(INPUTS['audio'] + INPUTS['video'])
 SUPPORTED_FORMATS += MEDIA_FORMATS
 OCR_KINDS = ('pdf', 'image')
@@ -348,7 +348,7 @@ def open_source(path, kind):
             material = slides_as_pages(path, pdf)
             if material:
                 return pdf, material
-        if office.extension(path) in office.MODERN:
+        if office.extension(path) in office.OLD:
             with tempfile.TemporaryDirectory(prefix='omniconv_office_') as folder:
                 return path, extract(office.modern_copy(path, folder), kind)
         return path, extract(path, kind)

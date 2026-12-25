@@ -15,17 +15,21 @@ from ..utils.exceptions import ConversionError
 from ..utils.processes import start_child, stop_tree
 from .office_links import UnsafeDocument, check_old_sheets, clean_package, clean_slides, clean_streams
 from .office_session import OfficeSession
+from .open_docs import odf, rtf_tokens
 
 logger = logging.getLogger(__name__)
 
-WORD_FORMATS = ('docx', 'doc')
-SLIDE_FORMATS = ('pptx', 'ppt')
-SHEET_FORMATS = ('xlsx', 'xls')
+WORD_FORMATS = ('docx', 'doc', 'odt', 'rtf')
+SLIDE_FORMATS = ('pptx', 'ppt', 'odp')
+SHEET_FORMATS = ('xlsx', 'xls', 'ods')
 OFFICE_FORMATS = WORD_FORMATS + SLIDE_FORMATS + SHEET_FORMATS
-MODERN = {'doc': 'docx', 'ppt': 'pptx', 'xls': 'xlsx'}
+OLD = {'doc': 'docx', 'ppt': 'pptx', 'xls': 'xlsx'}
+OPEN = {'odt': 'docx', 'odp': 'pptx', 'ods': 'xlsx'}
+MODERN = {**OLD, **OPEN, 'rtf': 'docx'}
 SAVE_CODES = {'docx': 16, 'pptx': 24, 'xlsx': 51, ('word', 'pdf'): 17, ('powerpoint', 'pdf'): 32, ('excel', 'pdf'): 0}
 PROGRAM_IDS = {'word': 'Word.Application', 'powerpoint': 'PowerPoint.Application', 'excel': 'Excel.Application'}
 OLE_HEADER = b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'
+RTF_HEADER = b'{\\rt'
 MAX_UNPACKED = 2 * 1024 ** 3
 MAX_TEXT_PART = 100 * 1024 ** 2
 MAX_TEXT = 300 * 1024 ** 2
@@ -89,12 +93,20 @@ def check_package(path):
     ext = extension(path)
     with open(path, 'rb') as handle:
         head = handle.read(8)
-    if ext in MODERN:
+    if ext in OLD:
         if head != OLE_HEADER:
+            raise OfficeError('The file is damaged', code='err_office_damaged')
+        return
+    if ext == 'rtf':
+        if not head.lstrip().startswith(RTF_HEADER):
             raise OfficeError('The file is damaged', code='err_office_damaged')
         return
     if head == OLE_HEADER:
         raise OfficeError('The file is password protected', code='err_office_password')
+    check_size_of(path)
+
+
+def check_size_of(path):
     try:
         with zipfile.ZipFile(path) as package:
             check_size(package)
@@ -105,7 +117,11 @@ def check_package(path):
 def offline_copy(path, folder):
     copy = os.path.join(folder, f'source.{extension(path)}')
     try:
-        if extension(path) in MODERN:
+        if extension(path) == 'rtf':
+            Path(copy).write_bytes(rtf_tokens.cleaned(Path(path).read_bytes()))
+        elif extension(path) in OPEN:
+            odf.clean_open(path, copy)
+        elif extension(path) in OLD:
             shutil.copyfile(path, copy)
             {'doc': clean_streams, 'ppt': clean_slides, 'xls': check_old_sheets}[extension(path)](copy)
         else:

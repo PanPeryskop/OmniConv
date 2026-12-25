@@ -1124,11 +1124,11 @@ translations.pl = Object.assign({
         "yt_status_queue_position": "Trwają inne pobrania. Miejsce w kolejce: {position}.",
         "batch_compressed_text": "Skompresowane pliki: {done} z {count}",
         "note_simple_layout": "Word ani PowerPoint nie został użyty, więc układ jest uproszczony. Tekst jest kompletny.",
-        "err_office_failed": "Word albo PowerPoint nie mógł otworzyć tego pliku.",
+        "err_office_failed": "Microsoft Office nie otworzył tego pliku.",
         "err_office_missing": "Ten stary format wymaga Microsoft Office albo LibreOffice na komputerze z OmniConv. Zapisz plik w nowszym formacie, na przykład DOCX, PPTX lub XLSX.",
         "err_office_password": "Ten plik jest zabezpieczony hasłem. Zdejmij hasło i spróbuj ponownie.",
         "err_office_damaged": "Ten plik jest uszkodzony i nie da się go otworzyć.",
-        "err_office_timeout": "Word albo PowerPoint nie odpowiedział na czas. Zamknij jego otwarte okna i spróbuj ponownie.",
+        "err_office_timeout": "Microsoft Office nie odpowiedział na czas. Zamknij jego otwarte okna i spróbuj ponownie.",
         "err_book_locked": "Ten e-book jest zabezpieczony (DRM) i nie da się go otworzyć.",
         "err_document_empty": "W tym pliku nie ma nic do przekonwertowania.",
         "err_file_empty": "Ten plik jest pusty (0 bajtów).",
@@ -1255,5 +1255,8 @@ translations.pl = Object.assign({
         "note_page_files": "Obrazy i style zapisane poza plikiem: {count}. Nie ma ich w wyniku. Nic nie pobrano z internetu.",
         "note_page_layout": "Nie znaleziono Chrome ani Edge, więc wygląd jest uproszczony. Tekst jest cały.",
         "err_page_scripts": "Ta strona tworzy tekst skryptami, a tutaj nie są one uruchamiane. Otwórz ją w przeglądarce i wybierz Drukuj, Zapisz jako PDF.",
-        "err_page_timeout": "Przeglądarka nie zdążyła przygotować strony. Wybierz inny format, na przykład Word."
+        "err_page_timeout": "Przeglądarka nie zdążyła przygotować strony. Wybierz inny format, na przykład Word.",
+        "batch_group_text": "Pliki tekstowe",
+        "batch_group_open": "LibreOffice i RTF",
+        "err_text_binary": "Ten plik nie jest tekstem, choć tak mówi jego nazwa."
 }, translations.pl);

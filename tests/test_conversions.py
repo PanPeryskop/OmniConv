@@ -29,7 +29,7 @@ VIDEO_ARGS = {
     'mts': ['-c:v', 'libx264', '-c:a', 'ac3', '-f', 'mpegts'],
     'flv': ['-c:v', 'libx264', '-c:a', 'aac'],
 }
-NO_ENCODER = {'ape', 'doc', 'ppt', 'xls'}
+NO_ENCODER = {'ape', 'doc', 'ppt', 'xls', 'ods', 'odp', 'odt'}
 MARKDOWN = '# Tytuł\n\nZażółć **gęślą** jaźń.\n\n- raz\n- dwa\n\n| A | B |\n|---|---|\n| 1 | 2 |\n'
 
 
@@ -105,7 +105,17 @@ def make_page(path, _extension=None):
     Path(path).write_text('<html><head><title>Strona</title></head><body><h1>Zażółć</h1><p>Tekst strony.</p></body></html>', encoding='utf-8')
 
 
+def make_text(path, _extension=None):
+    Path(path).write_text('Zażółć gęślą jaźń.\n', encoding='cp1250')
+
+
+def make_open(path, _extension=None):
+    Path(path).write_bytes(rb'{\rtf1\ansi\ansicpg1250 Za\'bf\'f3\'b3\'e6\par}')
+
+
 MAKERS = {
+    'text': make_text,
+    'open': make_open,
     'page': make_page,
     'sheet': make_sheet,
     'word': make_word, 'slides': make_slides, 'ebook': make_book,
@@ -185,7 +195,7 @@ class OfferedConversionsTest(ConversionCase):
             self.run_pairs(pairs)
 
     def test_every_offered_output_works(self):
-        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md'), ('word', 'docx'), ('slides', 'pptx'), ('ebook', 'epub'), ('sheet', 'xlsx'), ('page', 'html')):
+        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md'), ('word', 'docx'), ('slides', 'pptx'), ('ebook', 'epub'), ('sheet', 'xlsx'), ('page', 'html'), ('text', 'txt'), ('open', 'rtf')):
             uploaded = self.upload(self.prepare(group, [source])[0][1])
             targets = [target for target in uploaded['output_formats'] if not formats.split_target(target)[0] and target != formats.TRANSLATE]
             self.assertEqual(set(targets) | set(formats.OUTPUTS[group]), set(formats.OUTPUTS[group]))

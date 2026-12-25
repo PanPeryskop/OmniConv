@@ -1070,11 +1070,11 @@ translations.de = Object.assign({
         "yt_status_queue_position": "Andere Downloads laufen noch. Platz in der Warteschlange: {position}.",
         "batch_compressed_text": "Komprimierte Dateien: {done} von {count}",
         "note_simple_layout": "Word oder PowerPoint wurde nicht verwendet, daher ist das Layout vereinfacht. Der Text ist vollständig.",
-        "err_office_failed": "Word oder PowerPoint konnte diese Datei nicht öffnen.",
+        "err_office_failed": "Microsoft Office konnte diese Datei nicht öffnen.",
         "err_office_missing": "Dieses alte Format braucht Microsoft Office oder LibreOffice auf dem Computer mit OmniConv. Speichere die Datei im neueren Format, zum Beispiel DOCX, PPTX oder XLSX.",
         "err_office_password": "Diese Datei ist mit einem Passwort geschützt. Entferne es und versuche es erneut.",
         "err_office_damaged": "Diese Datei ist beschädigt und lässt sich nicht öffnen.",
-        "err_office_timeout": "Word oder PowerPoint hat nicht rechtzeitig geantwortet. Schließe die offenen Fenster und versuche es erneut.",
+        "err_office_timeout": "Microsoft Office hat nicht rechtzeitig geantwortet. Schließe die offenen Fenster und versuche es erneut.",
         "err_book_locked": "Dieses E-Book ist geschützt (DRM) und lässt sich nicht öffnen.",
         "err_document_empty": "In dieser Datei gibt es nichts umzuwandeln.",
         "err_file_empty": "Diese Datei ist leer (0 Byte).",
@@ -1201,5 +1201,8 @@ translations.de = Object.assign({
         "note_page_files": "Bilder und Stile außerhalb der Datei: {count}. Sie fehlen im Ergebnis. Es wurde nichts heruntergeladen.",
         "note_page_layout": "Chrome oder Edge wurde nicht gefunden, daher ist das Aussehen vereinfacht. Der Text ist vollständig.",
         "err_page_scripts": "Diese Seite erzeugt ihren Text mit Skripten, und die werden hier nicht ausgeführt. Öffne sie im Browser und wähle Drucken, Als PDF speichern.",
-        "err_page_timeout": "Der Browser wurde mit der Seite nicht rechtzeitig fertig. Versuche ein anderes Format, zum Beispiel Word."
+        "err_page_timeout": "Der Browser wurde mit der Seite nicht rechtzeitig fertig. Versuche ein anderes Format, zum Beispiel Word.",
+        "batch_group_text": "Textdateien",
+        "batch_group_open": "LibreOffice und RTF",
+        "err_text_binary": "Diese Datei ist kein Text, auch wenn ihr Name das sagt."
 }, translations.de);

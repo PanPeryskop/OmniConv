@@ -44,6 +44,10 @@ async function main() {
         const word = await convert(text('strona.html', '<h1>Żółta łódź</h1><p>Tekst</p><script>x()</script>', 'text/html'), 'docx', () => look('html-options'));
         check(word.data.subarray(0, 2).toString() === 'PK', 'a web page becomes a Word file');
 
+        const old = { name: 'notatka.txt', mimeType: 'text/plain', buffer: Buffer.from([0x5a, 0x61, 0xbf, 0xf3, 0xb3, 0xe6, 0x20, 0x67, 0xea, 0x9c, 0x6c, 0xb9, 0x0a]) };
+        const read = await convert(old, 'html');
+        check(read.data.toString('utf8').includes('Zażółć gęślą'), 'old Polish letters are recognised');
+
         await page.goto(app.url);
         await page.setInputFiles('#fileInput', [text('a.csv', TABLE), text('b.tsv', TABLE.replaceAll(';', '\t'))]);
         await page.waitForFunction(() => document.querySelectorAll('.file-item').length === 2);

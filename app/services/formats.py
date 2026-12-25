@@ -14,8 +14,10 @@ INPUTS = {
     'word': ['docx', 'doc'],
     'slides': ['pptx', 'ppt'],
     'ebook': ['epub'],
-    'sheet': ['xlsx', 'xls', 'csv', 'tsv'],
+    'sheet': ['xlsx', 'xls', 'csv', 'tsv', 'ods'],
     'page': ['html', 'htm'],
+    'text': ['txt'],
+    'open': ['odt', 'rtf', 'odp'],
 }
 
 OUTPUTS = {
@@ -29,6 +31,8 @@ OUTPUTS = {
     'ebook': ['pdf', 'txt', 'docx', 'md', 'html'],
     'sheet': ['pdf', 'xlsx', 'csv', 'md', 'html'],
     'page': ['pdf', 'docx', 'md', 'txt', 'epub'],
+    'text': ['pdf', 'docx', 'md', 'html', 'txt', 'epub'],
+    'open': ['pdf', 'docx', 'txt', 'md', 'html', 'epub'],
 }
 
 POPULAR = {
@@ -42,11 +46,13 @@ POPULAR = {
     'ebook': ['pdf', 'txt', 'docx'],
     'sheet': ['pdf', 'xlsx', 'csv', 'html'],
     'page': ['pdf', 'docx', 'txt', 'epub'],
+    'text': ['pdf', 'docx', 'html', 'md'],
+    'open': ['pdf', 'docx', 'txt', 'html'],
 }
 
 TRANSLATABLE = ('docx', 'doc', 'md', 'markdown', 'html', 'htm', 'epub', 'srt', 'pptx', 'ppt', 'xlsx', 'pdf', 'jpg', 'jpeg', 'png', 'webp', 'tiff', 'tif', 'bmp', 'heic', 'heif')
 TRANSLATE_ONLY = {'captions': ['srt']}
-DOCUMENT_GROUPS = ('pdf', 'markdown', 'word', 'slides', 'ebook', 'sheet', 'page')
+DOCUMENT_GROUPS = ('pdf', 'markdown', 'word', 'slides', 'ebook', 'sheet', 'page', 'text', 'open')
 ALIASES = {'jpeg': 'jpg', 'tif': 'tiff', 'pdf_ocr': 'ocr-pdf', 'markdown': 'md', 'heif': 'heic', 'mpg': 'mpeg'}
 
 

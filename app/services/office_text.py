@@ -13,6 +13,8 @@ from .office import OfficeError, check_size
 IMAGE_PLACES = ['p', 'td', 'th', 'a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']
 DATA_IMAGE_RE = re.compile(r'<img\b[^>]*>', re.I)
 DATA_SOURCE_RE = re.compile(r'(<img\b[^>]*?\bsrc=")data:image/([\w.+-]+);base64,[^"]*', re.I)
+CODE_RE = re.compile(r'(<(?:pre|code)\b.*?</(?:pre|code)>)', re.S | re.I)
+TAG_TEXT_RE = re.compile(r'&lt;(?=[a-zA-Z/!?])')
 WEB_IMAGES = ('png', 'jpeg', 'jpg', 'gif', 'webp')
 UNREADABLE = 'omniconv-unreadable'
 CONTAINER = 'META-INF/container.xml'
@@ -258,6 +260,11 @@ def readable_images(body):
 
 def without_images(body):
     return DATA_IMAGE_RE.sub('', body)
+
+
+def guarded(body):
+    parts = CODE_RE.split(body)
+    return ''.join(part if index % 2 else TAG_TEXT_RE.sub(r'\\&lt;', part) for index, part in enumerate(parts))
 
 
 def as_markdown(body, images=False):

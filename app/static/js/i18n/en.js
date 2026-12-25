@@ -1071,11 +1071,11 @@ const translations = {
         "yt_status_queue_position": "Other downloads are running. Place in the queue: {position}.",
         "batch_compressed_text": "Compressed files: {done} of {count}",
         "note_simple_layout": "Word or PowerPoint was not used, so the layout is simplified. The text is complete.",
-        "err_office_failed": "Word or PowerPoint could not open this file.",
+        "err_office_failed": "Microsoft Office could not open this file.",
         "err_office_missing": "This old format needs Microsoft Office or LibreOffice on the computer with OmniConv. Save the file in the newer format, for example DOCX, PPTX or XLSX.",
         "err_office_password": "This file is protected with a password. Remove the password and try again.",
         "err_office_damaged": "This file is damaged and cannot be opened.",
-        "err_office_timeout": "Word or PowerPoint did not answer in time. Close its open windows and try again.",
+        "err_office_timeout": "Microsoft Office did not answer in time. Close its open windows and try again.",
         "err_book_locked": "This e-book is protected (DRM) and cannot be opened.",
         "err_document_empty": "There is nothing to convert in this file.",
         "err_file_empty": "The file has no content (0 bytes).",
@@ -1202,6 +1202,9 @@ const translations = {
         "note_page_files": "Pictures and styles kept outside the file: {count}. They are not in the result. Nothing was downloaded.",
         "note_page_layout": "Chrome or Edge was not found, so the look is simplified. The text is complete.",
         "err_page_scripts": "This page builds its text with scripts, and they are not run here. Open it in the browser and choose Print, Save as PDF.",
-        "err_page_timeout": "The browser did not finish the page in time. Try another format, for example Word."
+        "err_page_timeout": "The browser did not finish the page in time. Try another format, for example Word.",
+        "batch_group_text": "Text files",
+        "batch_group_open": "LibreOffice and RTF",
+        "err_text_binary": "This file is not text, even though its name says so."
     }
 };

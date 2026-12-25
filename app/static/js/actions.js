@@ -1,11 +1,11 @@
 const OmniActions = (() => {
     const DOCUMENTS = ['pdf', 'word', 'slides', 'ebook', 'markdown'];
-    const PRINTED = [...DOCUMENTS, 'sheet', 'page'];
+    const PRINTED = [...DOCUMENTS, 'sheet', 'page', 'text', 'open'];
     const READABLE = [...DOCUMENTS, 'text'];
     const MEDIA = ['video', 'audio'];
     const LIST = [
-        { id: 'to_pdf', url: '/?format=pdf', takes: ['image', 'word', 'slides', 'ebook', 'markdown', 'sheet', 'page'] },
-        { id: 'to_word', url: '/?format=docx', takes: ['pdf', 'slides', 'ebook', 'markdown', 'page'] },
+        { id: 'to_pdf', url: '/?format=pdf', takes: ['image', 'word', 'slides', 'ebook', 'markdown', 'sheet', 'page', 'text', 'open'] },
+        { id: 'to_word', url: '/?format=docx', takes: ['pdf', 'slides', 'ebook', 'markdown', 'page', 'text', 'open'] },
         { id: 'ocr', url: '/pdf?tool=ocr', takes: ['pdf', 'image'], needs: ['ocr'] },
         { id: 'scan_word', url: '/?format=ocr-docx', takes: ['image', 'pdf'], needs: ['ocr'] },
         { id: 'compress', url: '/compress', takes: ['pdf', 'image', ...MEDIA] },
@@ -37,7 +37,7 @@ const OmniActions = (() => {
         { id: 'handwriting', url: '/scan?tool=handwriting', takes: ['image', 'pdf'], needs: ['sight'], several: true },
         { id: 'listen', url: '/listen', takes: READABLE, needs: ['voice'], several: true },
         { id: 'table', url: '/table', takes: [...READABLE, 'image'], needs: ['model'], several: true },
-        { id: 'compare', url: '/compare', takes: [...PRINTED, 'text', 'page', 'image'], exactly: 2 },
+        { id: 'compare', url: '/compare', takes: [...new Set([...PRINTED, 'image'])], exactly: 2 },
         { id: 'lecture', url: '/recordings?tool=lecture', takes: MEDIA, needs: ['speech', 'model'], several: true },
         { id: 'transcript', url: '/recordings?tool=transcript', takes: MEDIA, needs: ['speech'], several: true },
         { id: 'subtitles', url: '/recordings?tool=subtitles', takes: MEDIA, needs: ['speech'], several: true },
@@ -53,12 +53,12 @@ const OmniActions = (() => {
         { id: 'convert', url: '/', takes: [...PRINTED, 'image', ...MEDIA] },
         { id: 'recipes', url: '/recipes', takes: [...PRINTED, 'image', ...MEDIA], several: true }
     ];
-    const CONVERTED_ONLY = ['xls', 'csv', 'tsv'];
+    const CONVERTED_ONLY = ['xls', 'ods', 'csv', 'tsv'];
     const CONVERSIONS = ['to_pdf', 'to_word', 'to_jpg', 'merge', 'compare', 'convert', 'recipes'];
     const FIRST = {
         pdf: ['compress', 'edit', 'translate', 'ask', 'cards', 'split', 'ocr'], word: ['translate', 'ask', 'cards', 'listen', 'table'], slides: ['translate', 'cards', 'ask', 'listen', 'table'],
-        ebook: ['translate', 'cards', 'ask', 'listen', 'table'], markdown: ['cards', 'ask', 'listen', 'table'], text: ['cards', 'ask', 'listen', 'table'],
-        page: ['to_pdf', 'to_word', 'translate', 'convert'], sheet: ['to_pdf', 'translate', 'check', 'convert'], image: ['compress', 'ocr', 'translate', 'scan', 'ask'], video: ['compress', 'transcript', 'lecture', 'subtitles'], audio: ['transcript', 'lecture', 'compress', 'silence']
+        ebook: ['translate', 'cards', 'ask', 'listen', 'table'], markdown: ['cards', 'ask', 'listen', 'table'], text: ['to_pdf', 'cards', 'ask', 'listen', 'table'],
+        open: ['to_pdf', 'to_word', 'merge', 'convert'], page: ['to_pdf', 'to_word', 'translate', 'convert'], sheet: ['to_pdf', 'translate', 'check', 'convert'], image: ['compress', 'ocr', 'translate', 'scan', 'ask'], video: ['compress', 'transcript', 'lecture', 'subtitles'], audio: ['transcript', 'lecture', 'compress', 'silence']
     };
     const FIRST_TOGETHER = ['merge', 'transcript', 'lecture', 'ask', 'cards', 'compare', 'scan', 'pile'];
     const FORMATS = { ...JSON.parse(document.currentScript.dataset.formats), text: ['txt'], xml: ['xml'] };

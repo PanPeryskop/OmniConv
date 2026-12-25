@@ -32,6 +32,7 @@ RECORD_HEAD = 8
 OLD_SHEETS = ('Workbook', 'Book')
 PASSWORD_RECORD, FIRST_RECORDS = 0x2F, 200
 NETWORK_FORMULA = re.compile(rb'<((?:\w+:)?f)\b[^>]*>[^<]*?\b(?:WEBSERVICE|IMAGE|RTD|STOCKHISTORY|CUBE[A-Z]+|CALL|REGISTER(?:\.ID)?)\s*\([^<]*</\1\s*>', re.I)
+NETWORK_WORD = re.compile(r'\b(?:WEBSERVICE|IMAGE|RTD|DDE|CUBE[A-Z]+|CALL|REGISTER(?:\.ID)?)\s*\(|[\'"](?:https?|ftp|file):', re.I)
 REFRESH = re.compile(rb'\s(?:refreshOnLoad|refreshOnOpen)\s*=\s*(?:"[^"]*"|\'[^\']*\')')
 DDE_LINK = re.compile(rb'\b(ddeService|ddeTopic|progId)\s*=\s*(?:"[^"]*"|\'[^\']*\')')
 CALCULATION_ORDER = 'calcchain.xml'

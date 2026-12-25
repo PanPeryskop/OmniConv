@@ -4,13 +4,19 @@ import functools
 import logging
 import os
 import re
+import shutil
 import tempfile
 import zipfile
+from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
+
+from lxml import etree
 
 from . import markdown_doc, office, office_text, pdf_health, story_pdf
 from .converter import BaseConverter
 from .formats import DOCUMENT_GROUPS, INPUTS, OUTPUTS, group_of, split_target
+from .office_links import UnsafeDocument
+from .open_docs import odf, plain_text, rtf_reader, rtf_tokens
 from .sheets.convert import convert_sheet
 from .sheets.writing import csv_cell
 from .web import browser, page_copy
@@ -28,6 +34,7 @@ logger = logging.getLogger(__name__)
 PAGE_NAMES = {'pl': 'Strona', 'en': 'Page', 'de': 'Seite', 'es': 'Página'}
 DAMAGED_PDF = {'FileDataError', 'EmptyFileError'}
 PICTURE_DPI = 200
+REPLACEABLE = ('err_office_failed', 'err_office_timeout', 'err_office_missing')
 
 
 class DocumentConverter(BaseConverter):
@@ -37,7 +44,7 @@ class DocumentConverter(BaseConverter):
         output_format = output_format.lower()
         group = group_of(input_path)
         handlers = self._markdown_handlers() if group == 'markdown' else {
-            name: functools.partial({'sheet': self._from_sheet, 'page': self._from_page}.get(group, self._from_office), name) for name in OUTPUTS[group]
+            name: functools.partial({'sheet': self._from_sheet, 'page': self._from_page, 'text': self._from_text, 'open': self._from_open}.get(group, self._from_office), name) for name in OUTPUTS[group]
         } if group != 'pdf' else {
             'docx': self._pdf_to_docx,
             'txt': self._pdf_to_text,
@@ -97,6 +104,51 @@ class DocumentConverter(BaseConverter):
             self.note('note_page_layout')
         return self._from_body(output_format, page.body, page.title or self._title(output_path, options), output_path, options)
 
+    def _from_text(self, output_format, input_path, output_path, options):
+        text, sure = plain_text.read_text(input_path)
+        self.note('note_encoding_guess', not sure)
+        self.report_progress(30)
+        if output_format == 'txt':
+            return self._write(output_path, text)
+        if output_format == 'docx':
+            return plain_text.write_docx(text, output_path)
+        if output_format == 'md':
+            return self._write(output_path, plain_text.as_markdown(text))
+        if output_format == 'epub':
+            markdown_doc.write_epub(plain_text.as_markdown(text), output_path, self._title(output_path, options))
+            return output_path
+        body = plain_text.as_html(text)
+        if output_format == 'html':
+            return self._write(output_path, markdown_doc.page_of(body, self._title(output_path, options)))
+        return story_pdf.write_pdf(body, output_path, lambda: self.is_cancelled)
+
+    def _from_open(self, output_format, input_path, output_path, options):
+        extension = office.extension(input_path)
+        if office.engine_for(extension):
+            try:
+                if output_format == 'docx' and extension != 'odp':
+                    self.report_progress(30)
+                    with tempfile.TemporaryDirectory(prefix='omniconv_text_') as folder:
+                        made = office.modern_copy(input_path, folder, lambda: self.is_cancelled)
+                        return made and shutil.copyfile(made, output_path)
+                return self._from_office(output_format, input_path, output_path, options)
+            except office.OfficeError as error:
+                if error.code not in REPLACEABLE:
+                    raise
+                logger.warning('A document was read without its program: %s', error.code)
+                self.notes = []
+        office.check_package(input_path)
+        try:
+            body = rtf_reader.rtf_html(rtf_tokens.cleaned(Path(input_path).read_bytes())) if extension == 'rtf' else odf.open_html(input_path)
+        except PermissionError as error:
+            raise office.OfficeError('The file is password protected', code='err_office_password') from error
+        except (UnsafeDocument, zipfile.BadZipFile, etree.XMLSyntaxError, KeyError) as error:
+            raise office.OfficeError(str(error), code='err_office_damaged') from error
+        self.report_progress(40)
+        if output_format in ('pdf', 'docx'):
+            self.note('note_simple_layout')
+        return self._from_body(output_format, body, self._title(output_path, options), output_path, options)
+
     def _from_office(self, output_format, input_path, output_path, options):
         extension = office.extension(input_path)
         if output_format == 'pdf' and extension == 'epub':
@@ -128,7 +180,7 @@ class DocumentConverter(BaseConverter):
             return None
         if output_format == 'md':
             self.note('note_images', body.count('<img'))
-        text = office_text.as_markdown(body, images)
+        text = office_text.as_markdown(office_text.guarded(body), images)
         if output_format == 'md':
             return self._write(output_path, text)
         with tempfile.TemporaryDirectory(prefix='omniconv_text_') as folder:

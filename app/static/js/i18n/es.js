@@ -1070,11 +1070,11 @@ translations.es = Object.assign({
         "yt_status_queue_position": "Hay otras descargas en curso. Puesto en la cola: {position}.",
         "batch_compressed_text": "Archivos comprimidos: {done} de {count}",
         "note_simple_layout": "No se ha usado Word ni PowerPoint, así que el diseño es más sencillo. El texto está completo.",
-        "err_office_failed": "Word o PowerPoint no han podido abrir este archivo.",
+        "err_office_failed": "Microsoft Office no pudo abrir este archivo.",
         "err_office_missing": "Este formato antiguo necesita Microsoft Office o LibreOffice en el ordenador con OmniConv. Guarda el archivo en el formato nuevo, por ejemplo DOCX, PPTX o XLSX.",
         "err_office_password": "Este archivo está protegido con contraseña. Quita la contraseña e inténtalo de nuevo.",
         "err_office_damaged": "Este archivo está dañado y no se puede abrir.",
-        "err_office_timeout": "Word o PowerPoint no han respondido a tiempo. Cierra sus ventanas abiertas e inténtalo de nuevo.",
+        "err_office_timeout": "Microsoft Office no respondió a tiempo. Cierra sus ventanas abiertas e inténtalo de nuevo.",
         "err_book_locked": "Este libro electrónico está protegido (DRM) y no se puede abrir.",
         "err_document_empty": "No hay nada que convertir en este archivo.",
         "err_file_empty": "El archivo no tiene contenido (0 bytes).",
@@ -1201,5 +1201,8 @@ translations.es = Object.assign({
         "note_page_files": "Imágenes y estilos fuera del archivo: {count}. No están en el resultado. No se ha descargado nada.",
         "note_page_layout": "No se ha encontrado Chrome ni Edge, así que el aspecto es más simple. El texto está completo.",
         "err_page_scripts": "Esta página crea su texto con scripts, que aquí no se ejecutan. Ábrela en el navegador y elige Imprimir, Guardar como PDF.",
-        "err_page_timeout": "El navegador no terminó la página a tiempo. Prueba otro formato, por ejemplo Word."
+        "err_page_timeout": "El navegador no terminó la página a tiempo. Prueba otro formato, por ejemplo Word.",
+        "batch_group_text": "Archivos de texto",
+        "batch_group_open": "LibreOffice y RTF",
+        "err_text_binary": "Este archivo no es texto, aunque su nombre lo diga."
 }, translations.es);

@@ -28,7 +28,8 @@ FILE_TYPE_MAP = {
     'pdf': 'document', 'md': 'document', 'markdown': 'document',
     'docx': 'document', 'doc': 'document', 'pptx': 'document', 'ppt': 'document', 'epub': 'document',
     'html': 'document', 'htm': 'document', 'srt': 'document', 'xlsx': 'document',
-    'xls': 'document', 'csv': 'document', 'tsv': 'document',
+    'xls': 'document', 'csv': 'document', 'tsv': 'document', 'ods': 'document',
+    'txt': 'document', 'odt': 'document', 'rtf': 'document', 'odp': 'document',
 }
 
 
