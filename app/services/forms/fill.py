@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 FORM = 'form'
 PROFILE = 'profile'
 MAX_CHOICES = 8
+WEAK = ('no_proof', 'wrong_number', 'many_numbers', 'rule')
 
 
 @dataclass
@@ -41,6 +42,10 @@ class Form:
     capitals: bool = False
     sizes: list = field(default_factory=list)
     notes: list = field(default_factory=list)
+
+    def note(self, code, count=1):
+        if count:
+            self.notes.append({'code': code, 'count': count})
 
 
 @contextlib.contextmanager
@@ -102,6 +107,11 @@ def distinct(finds):
             twin.quote, twin.place = find.quote, find.place
             twin.sure = twin.sure or find.sure
     return kept
+
+
+def combined(own, found, ruled):
+    trusted = any(find.sure for find in own)
+    return [*own, *(find for find in found or ruled or () if not trusted or find.reason not in WEAK)]
 
 
 def decided(field, finds):

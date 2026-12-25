@@ -1,26 +1,32 @@
 import os
 
-from flask import Blueprint
+from flask import Blueprint, current_app, request
 
-from ..services.forms import fill
+from ..services.forms import fill, match
+from ..services.forms import sources as form_sources
 from ..services.forms import review as form_review
 from ..services.forms.profile import KEYS, RELATIONS, problems, profiles
 from ..services.job_registry import registry
 from ..services.reviews import reviews
 from ..services.steps.core import Context
 from ..utils.exceptions import CodedError
-from ..utils.file_handler import generate_file_id
+from ..utils.file_handler import generate_file_id, save_uploaded_file
 from ..utils.local import is_local_request, local_only
+from ..utils.remote import check_free_space
 from ..utils.slots import heavy_slots
 from .api_anki import handle_anki_error, start_job
-from .api_common import api_response, json_body, text_field
-from .api_documents import owned_file, run_in_context
+from .api_common import api_response, json_body, register_upload, text_field
+from .api_documents import model_status, owned_file, run_in_context
 
 forms_bp = Blueprint('forms', __name__)
 forms_bp.register_error_handler(CodedError, handle_anki_error)
 
 FORM_TYPES = ('pdf',)
 MAX_SOURCES = 20
+
+
+def extension_of(name):
+    return os.path.splitext(name)[1].lstrip('.').lower()
 
 
 def described(profile):
@@ -53,6 +59,17 @@ def delete_profile():
     return api_response(data={'removed': profiles.clear()})
 
 
+@forms_bp.route('/forms/upload', methods=['POST'])
+def upload_file():
+    upload = request.files.get('file')
+    name = upload.filename if upload else ''
+    if not name or not (extension_of(name) in FORM_TYPES or form_sources.readable(name)):
+        raise CodedError('err_form_source_type', 'Answers cannot be read from this file', name=name)
+    folder = current_app.config['UPLOAD_FOLDER']
+    check_free_space(folder, request.content_length or 0)
+    return api_response(data=register_upload(*save_uploaded_file(upload, folder)))
+
+
 def keep_form(owner, form, finds, sources, flat, language):
     job_id = generate_file_id()
     registry.start(job_id, owner, 'steps', form.name, src=form.kind, dst=fill.FORM)
@@ -66,12 +83,54 @@ def keep_form(owner, form, finds, sources, flat, language):
     return review_id
 
 
+def read_sources(files, context, form):
+    found, unread, hidden = [], 0, 0
+    for number, file in enumerate(files):
+        context.check()
+        with context.part(0.1 + 0.4 * number / len(files), 0.4 / len(files)):
+            try:
+                source = form_sources.read_source(file, context)
+            except CodedError as error:
+                if error.code == 'err_cancelled':
+                    raise
+                unread += 1
+                continue
+        hidden += source['hidden']
+        found.append(source)
+    form.note('note_form_unread', unread)
+    form.note('note_form_hidden', hidden)
+    return found
+
+
+def answers_from(sources, form, context):
+    numbers = match.Numbers(sources)
+    ruled = {field.id: match.rule_find(field, numbers) for field in form.fields}
+    if model_status()[0] != 'ok':
+        form.note('note_form_no_model')
+        return {}, ruled
+    reader = context.hold(match.FormReader())
+    found, state = reader.match(form.fields, sources, numbers, lambda share: context.report(0.5 + 0.45 * share))
+    if state['problem']:
+        form.note('note_form_no_model')
+    else:
+        form.note('note_form_lost', state['lost'])
+    form.note('note_form_cut', state['cut'])
+    return found, ruled
+
+
 @forms_bp.route('/forms/fill', methods=['POST'])
 def fill_form():
     data = json_body()
     file = owned_file(data.get('file_id'))
-    if os.path.splitext(file['name'])[1].lstrip('.').lower() not in FORM_TYPES:
+    if extension_of(file['name']) not in FORM_TYPES:
         raise CodedError('err_form_type', 'This file cannot be filled', name=file['name'])
+    ids = data.get('source_ids') if isinstance(data.get('source_ids'), list) else []
+    if len(ids) > MAX_SOURCES:
+        raise CodedError('err_anki_too_many_files', 'Too many files', max=MAX_SOURCES)
+    given = [owned_file(file_id) for file_id in dict.fromkeys(ids) if file_id != file['id']]
+    for source in given:
+        if not form_sources.readable(source['name']):
+            raise CodedError('err_form_source_type', 'Answers cannot be read from this file', name=source['name'])
     chosen = data.get('profile') if isinstance(data.get('profile'), str) else ''
     if chosen and not is_local_request():
         raise CodedError('err_access_local_only', 'Saved details work only on the computer running OmniConv')
@@ -85,9 +144,13 @@ def fill_form():
         with fill.quiet_failures():
             job['phase'] = 'reading'
             form = fill.read_pdf_form(file['path'], file['name'], context.target('form.pdf'), context.check)
-            context.report(0.5)
-            finds = {field.id: fill.from_profile(field, people, chosen) for field in form.fields}
-            review_id = keep_form(file['owner'], form, finds, [], flat, context.language)
+            context.report(0.1)
+            sources = read_sources(given, context, form)
+            job['phase'] = 'filling'
+            found, ruled = answers_from(sources, form, context) if sources else ({}, {})
+            finds = {field.id: fill.combined(fill.from_profile(field, people, chosen), found.get(field.id), ruled.get(field.id, [])) for field in form.fields}
+            context.check()
+            review_id = keep_form(file['owner'], form, finds, sources, flat, context.language)
         return {'review_id': review_id, 'fields': len(form.fields), 'filled': sum(bool(found) for found in finds.values())}
 
-    return start_job('form', context, run_in_context(context, work), slots=heavy_slots, file_ids=[file['id']])
+    return start_job('form', context, run_in_context(context, work), slots=heavy_slots, file_ids=[file['id'], *(source['id'] for source in given)])
