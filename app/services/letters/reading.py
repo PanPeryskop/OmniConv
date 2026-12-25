@@ -24,6 +24,9 @@ ASKED = {
 SAYINGS = ('demand', 'deadline', 'warning', 'answer')
 FIELDS = ('sender', 'case', 'written', 'demand', 'amount', 'account', 'warning', 'answer')
 SHORT = 200
+CURRENCIES = (('zł', r'zł|\bzl\b|PLN'), ('EUR', r'€|eur'), ('GBP', r'£|gbp'), ('USD', r'\$|usd'))
+TIME_RE = re.compile(r'\d|tygod|miesi|week|month|woche|monat|semana|mes', re.I)
+HOURS_RE = re.compile(r'\b(?:w\s+ciagu|w\s+terminie|within|innerhalb\s+von|binnen|en\s+(?:un|el)\s+plazo\s+de|en)\s+(?:\S+\s+){1,2}?(?:h\b|godz\w*|hours?\b|stunden\b|horas\b)', re.I)
 TOP = 900
 SUM = r'(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+(?:,\d{2})?|\d+(?:[.,]\d{2})?)\s*(?:zl|pln|eur|euro|€|gbp|£|usd|\$)'
 SIGN_SUM = r'(?:€|£|\$|eur|gbp|usd)\s?(\d{1,3}(?:[ .,]\d{3})+(?:[.,]\d{2})?|\d+(?:[.,]\d{2})?)'
@@ -87,8 +90,12 @@ def cleaned(source):
     return {**source, 'segments': segments}, commands
 
 
+def currency_of(quote):
+    return next((sign for sign, pattern in CURRENCIES if re.search(pattern, quote, re.I)), '')
+
+
 def choice(value, quote):
-    return {'value': value, 'quote': one_line(quote)[:QUOTE]}
+    return {'value': value, 'quote': one_line(quote)[:QUOTE], 'currency': currency_of(quote)}
 
 
 def line_at(text, position):
@@ -229,11 +236,14 @@ def understand(source, pages, reader=None):
     terms = terms_in(text, language)
     said = told('deadline', cells['deadline'], text)[0] if cells else ''
     known = any(spaced(term['quote'])[:120] in spaced(said) or spaced(said)[:120] in spaced(term['quote']) for term in terms)
+    fields['amount']['currency'] = currency_of(fields['amount']['quote'])
+    if not said or known or not TIME_RE.search(said):
+        said = next((one_line(text[start:end])[:QUOTE] for start, end in sentences(text) if HOURS_RE.search(folded(text[start:end]))), '')
     for item in [*fields.values(), *terms]:
         item['place'] = page_of(source, pages, item['quote'])
     return Letter(
         text, language, family, kind, pages, source['scanned'], fields, terms, commands, source['hidden'], cells is not None,
-        said if said and not known and re.search(r'\d|tygod|miesi|week|month|woche|monat|semana|mes', said, re.I) else '', remark_of(kind, text))
+        said, remark_of(kind, text))
 
 
 def correct_field(letter, name, value):
@@ -249,7 +259,8 @@ def correct_field(letter, name, value):
         value = full_iban(value) if is_iban(value) else ''
     if not value:
         raise CodedError('err_letter_value', 'This value is not right', field=name)
-    letter.fields[name] = {'value': value[:QUOTE], 'quote': '', 'unsure': False, 'choices': [], 'place': None, 'own': True}
+    chosen = next((item for item in letter.fields[name]['choices'] if item['value'] == value), {'quote': '', 'currency': letter.fields[name].get('currency') or next((item['currency'] for item in letter.fields[name]['choices']), '')})
+    letter.fields[name] = {'value': value[:QUOTE], 'quote': chosen['quote'], 'currency': chosen['currency'], 'unsure': False, 'choices': [], 'place': None, 'own': True}
 
 
 def read_letter(files, context, reader=None):

@@ -191,6 +191,11 @@ class ModelTest(unittest.TestCase):
         self.assertIn('do końca drugiego tygodnia stycznia', letter.unread)
         self.assertEqual((made['state'], made['unclear']), ('none', True))
 
+    def test_hours_are_shown_and_not_counted(self):
+        letter = read(files.FAKE)
+        self.assertIn('w ciągu 24 godzin', letter.unread)
+        self.assertEqual(plan.plan_of(letter, files.RECEIVED, 'hand', today=TODAY)['state'], 'none')
+
     def test_two_values_are_a_choice_and_not_a_guess(self):
         letter = read(files.DEMAND.replace('W przypadku', 'Kwota do zapłaty: 500,00 zł.\n\nW przypadku'))
         self.assertEqual((letter.value('amount'), [item['value'] for item in letter.fields['amount']['choices']]), ('', ['412.50', '500.00']))

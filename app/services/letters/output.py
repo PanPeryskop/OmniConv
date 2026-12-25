@@ -84,16 +84,11 @@ def day_text(day, language):
     return f'{day:%Y-%m-%d}' if language == 'en' else f'{day:%d.%m.%Y}'
 
 
-def currency_of(letter):
-    quote = letter.fields['amount']['quote']
-    return next((sign for sign, pattern in (('zł', r'zł|\bzl\b|PLN'), ('EUR', r'€|eur'), ('GBP', r'£|gbp'), ('USD', r'\$|usd')) if re.search(pattern, quote, re.I)), '')
-
-
 def facts_of(letter, language, received, way):
     written, amount = letter.written(), letter.value('amount')
     values = {
         'sender': (letter.value('sender'), letter.fields['sender']['unsure']), 'case': (letter.value('case'), letter.fields['case']['unsure']), 'written': (day_text(written, language) if written else '', letter.fields['written']['unsure']),
-        'amount': (f'{amount if language == "en" else amount.replace(".", ",")} {currency_of(letter)}'.strip() if amount else '', letter.fields['amount']['unsure']), 'received': (day_text(received, language) if received and way in ('hand', 'mailbox', 'electronic') else '', False),
+        'amount': (f'{amount if language == "en" else amount.replace(".", ",")} {letter.fields["amount"]["currency"]}'.strip() if amount else '', letter.fields['amount']['unsure']), 'received': (day_text(received, language) if received and way in ('hand', 'mailbox', 'electronic') else '', False),
     }
     return {name: (ILLEGAL_CHARACTERS_RE.sub('', value), unsure) for name, (value, unsure) in values.items()}
 
