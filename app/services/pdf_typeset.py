@@ -13,9 +13,10 @@ logger = logging.getLogger(__name__)
 
 
 class EditContext:
-    def __init__(self, doc, library=None, wait=True):
+    def __init__(self, doc, library=None, wait=True, final=False):
         self.doc = doc
         self.wait = wait
+        self.final = final
         self.library = library or FontLibrary.shared()
         self.original_xrefs = doc.xref_length()
         self.origins = {}

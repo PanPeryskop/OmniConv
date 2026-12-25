@@ -1,11 +1,12 @@
 import re
 from collections import Counter
 
+import numpy as np
 import pymupdf
 import pymupdf.mupdf as mupdf
 from pymupdf import _make_PdfFilterOptions
 
-from . import pdf_collisions, pdf_marks, pdf_scan, pdf_tags
+from . import pdf_collisions, pdf_marks, pdf_order, pdf_scan, pdf_tags
 from .pdf_page import KEEP_GRAPHICS, MARKUP_KINDS, MOVABLE_ANNOTS, WIDGET_TYPES, annot_frame, prepare_page, rect_of, rgb, used_chars
 from .pdf_typeset import write_text
 
@@ -22,8 +23,8 @@ def baked_background(page, area, before):
     if len(a) != len(b) or not a:
         return None
     step = max(1, len(a) // 200000)
-    samples = range(0, len(a), step)
-    if sum(abs(a[i] - b[i]) for i in samples) / len(samples) >= 3:
+    old, new = (np.frombuffer(data, np.uint8)[::step].astype(np.int16) for data in (b, a))
+    if np.abs(new - old).mean() >= 3:
         return None
     stride = 3 * max(1, len(a) // 60000)
     color = Counter(a[i:i + 3] for i in range(0, len(a) - 2, stride)).most_common(1)[0][0]
@@ -110,7 +111,7 @@ def place_text(ctx, page, op, left, others=()):
         rules = pdf_marks.place(page, carried, words)
         if rules:
             ctx.drawn.pop(page.number, None)
-        ctx.written[ctx.current] = {'words': words, 'home': [rect_of(r) for r in op.get('remove') or []], 'rules': rules}
+        ctx.written[ctx.current] = {'words': words, 'home': [rect_of(r) for r in op.get('remove') or []], 'rules': rules, 'place': None, 'step': 0}
         if marker:
             pdf_tags.attach(page, marker, previous)
         if overflow:
@@ -118,9 +119,31 @@ def place_text(ctx, page, op, left, others=()):
     return page
 
 
+def text_places(ctx, page, ops):
+    written = {} if ctx.final else {index: item for (number, index), item in ctx.written.items() if number == page.number}
+    return pdf_order.places(page, [[tuple(shrink(r)) for r in op.get('remove') or []] for op in ops], written)
+
+
+def keep_order(ctx, page, places, left, streams):
+    step = 1 + max((item['step'] for item in ctx.written.values()), default=0)
+    for index, place in places.items():
+        item = ctx.written.get((page.number, index))
+        if item:
+            item.update(place=place, step=step)
+    return pdf_order.restore(page, [(places[index], streams[index]) for index in places], left) if ctx.final else page
+
+
+def added_streams(page, previous):
+    return [xref for xref in page.get_contents() if xref not in previous]
+
+
 def op_text(ctx, page, op):
-    page, left = remove_text(ctx, page, op)
-    return place_text(ctx, page, op, left)
+    places, left = text_places(ctx, page, [op])
+    page, kept = remove_text(ctx, page, op)
+    previous = set(page.get_contents())
+    page = place_text(ctx, page, op, kept)
+    index = ctx.current[1]
+    return keep_order(ctx, page, {index: places[0]}, left, {index: added_streams(page, previous)})
 
 
 def rect_distance(a, b):
@@ -515,7 +538,8 @@ def text_batches(plan):
 
 
 def apply_text_batch(ctx, page, batch):
-    removed = []
+    places, text_left = text_places(ctx, page, [op for _index, op in batch])
+    removed, streams = [], {}
     for index, op in batch:
         ctx.current = (page.number, index)
         page, left = remove_text(ctx, page, op)
@@ -524,8 +548,10 @@ def apply_text_batch(ctx, page, batch):
     for (index, op), left in zip(batch, removed, strict=True):
         ctx.current = (page.number, index)
         others = [rect_of(other['rect']) for number, other in batch if number != index and other.get('rect') and other.get('runs')]
+        previous = set(page.get_contents())
         page = ctx.doc.reload_page(place_text(ctx, page, op, left, others))
-    return page
+        streams[index] = added_streams(page, previous)
+    return keep_order(ctx, page, {index: place for (index, _op), place in zip(batch, places, strict=True)}, text_left, streams)
 
 
 def apply_page_ops(ctx, page, ops):

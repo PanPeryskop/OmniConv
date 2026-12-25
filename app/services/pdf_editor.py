@@ -7,7 +7,7 @@ from collections import OrderedDict
 
 import pymupdf
 
-from . import pdf_collisions, pdf_scan
+from . import pdf_collisions, pdf_order, pdf_scan
 from .font_match import FontLibrary
 from .pdf_changes import apply_page_ops, ocr_able, page_images
 from .pdf_extras import Extras, forget_files, keep_files, keep_labels, keep_language
@@ -156,7 +156,7 @@ def signature_placement(doc, ops, order):
 
 
 def apply_ops(doc, ops, progress=None):
-    ctx = EditContext(doc)
+    ctx = EditContext(doc, final=True)
     count = doc.page_count
     order, rotation, blanks = page_structure(ops, count)
     add_blanks(doc, blanks)
@@ -268,6 +268,8 @@ def build_preview(path, index, ops, width):
         layout = page_layout(page, ctx)
         layout['ocr_able'] = able
         written = {i: item for (number, i), item in ctx.written.items() if number == index}
+        layout['blocks'] = pdf_order.order_blocks(layout['blocks'], written)
+        layout['words'] = pdf_order.order_words(layout['words'], written)
         layout['collisions'] = {str(i): hits for i, hits in pdf_collisions.report(page, written).items()}
         layout['overflow'] = {str(i): by for (number, i), by in ctx.overflow.items() if number == index and str(i) in layout['collisions']}
         zoom = max(0.05, min(5.0, width / max(1.0, page.rect.width)))
