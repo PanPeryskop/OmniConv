@@ -51,7 +51,7 @@
   <tr>
     <td width="48" align="center"><img src="docs/images/icons/convert.svg" width="24" height="24" alt=""></td>
     <td nowrap><b>Convert</b></td>
-    <td>Audio, video, images, PDF, Word, PowerPoint, EPUB and Markdown. One file, 20 different ones at once, or a whole ZIP</td>
+    <td>Audio, video, images, PDF, Word, Excel, PowerPoint, LibreOffice files, web pages, notebooks, EPUB and Markdown. One file, 20 different ones at once, or a whole ZIP</td>
   </tr>
   <tr>
     <td width="48" align="center"><img src="docs/images/icons/compress.svg" width="24" height="24" alt=""></td>
@@ -100,6 +100,8 @@ The interface is in English, Polish, German and Spanish. The theme follows your 
 ### Convert one file or twenty
 
 Drop files of different kinds on the main page. OmniConv sorts them by type and each type gets its own format. Download the results one by one or as a ZIP.
+
+A file without an extension, or with one that OmniConv does not know, is recognised by its content. If OmniConv cannot use a file, it says what the file is and what you can do with it.
 
 <p align="center">
   <picture>
@@ -253,7 +255,8 @@ For OCR on an NVIDIA card, about 10 times faster, use `uv sync --extra gpu`. It 
 
 | | What it adds |
 |:--|:--|
-| Microsoft Office or LibreOffice | Word and PowerPoint files to PDF |
+| Microsoft Office or LibreOffice | Word, Excel and PowerPoint files to PDF |
+| Chrome or Edge | Web pages, notebooks and SVG drawings that look the same in the PDF or picture |
 | Ghostscript | The strongest PDF compression |
 | Whisper | Speech to text. OmniConv asks before it downloads the model: `large-v3` (3.1 GB) or `large-v3-turbo` (1.6 GB) on weaker computers |
 | Precise document search | Finds the right place also when the document uses other words than your question. Download it in **Settings** (3.5 GB). It is made for Polish |
@@ -327,10 +330,16 @@ To add it, open OmniConv in Firefox on the same computer, go to **Settings → B
 | **PDF** | DOCX, XLSX, CSV, TXT, MD, HTML, EPUB, CBZ, page images |
 | **Word** (DOCX, DOC) | PDF, TXT, MD, HTML, EPUB |
 | **PowerPoint** (PPTX, PPT) | PDF, DOCX, TXT, MD, HTML |
+| **Tables** (XLSX, XLS, ODS, CSV, TSV) | PDF, XLSX, CSV, MD, HTML |
+| **LibreOffice and RTF** (ODT, ODP, RTF) | PDF, DOCX, TXT, MD, HTML, EPUB |
+| **Web page** (HTML) | PDF, DOCX, MD, TXT, EPUB |
+| **Jupyter notebook** (IPYNB) | PDF, HTML, DOCX, MD, PY |
+| **Text** (TXT) | PDF, DOCX, MD, HTML, EPUB, TXT in UTF-8 |
 | **EPUB** | PDF, DOCX, TXT, MD, HTML |
 | **Markdown** | PDF, DOCX, HTML, EPUB, TXT |
+| **Drawings** (SVG) | PNG, JPG, WEBP, PDF |
 | **Images** | JPG, PNG, WEBP, GIF, BMP, TIFF, ICO, PDF |
-| **Audio** | MP3, WAV, M4A, FLAC, OGG, AIFF |
+| **Audio** | MP3, WAV, M4A, FLAC, OGG, OPUS, AIFF |
 | **Video** | MP4, WEBM, MKV, MOV, AVI, GIF, or only the sound as MP3, WAV, AAC, OGG |
 | **Scans and photos** (OCR) | TXT, DOCX, MD, HTML, searchable PDF; XLSX with the tables from the page |
 | **Speech** in audio and video | TXT, DOCX, MD, SRT and VTT subtitles |
@@ -343,8 +352,9 @@ To add it, open OmniConv in Firefox on the same computer, go to **Settings → B
 |:--|:--|
 | Audio | MP3, WAV, OGG, FLAC, M4A, AAC, AC3, ALAC, DTS, EAC3, TTA, WV, AIFF, APE, WMA, OPUS |
 | Video | MP4, AVI, MKV, MOV, WMV, FLV, WEBM, 3GP, MPEG, MPG, M4V, TS, MTS, VOB |
-| Images | JPG, JPEG, PNG, GIF, BMP, TIFF, TIF, WEBP, ICO, HEIC, HEIF |
-| Documents | PDF, DOCX, DOC, PPTX, PPT, EPUB, MD, MARKDOWN |
+| Images | JPG, JPEG, PNG, GIF, BMP, TIFF, TIF, WEBP, ICO, HEIC, HEIF, AVIF, PSD, SVG |
+| Documents | PDF, DOCX, DOC, ODT, RTF, TXT, PPTX, PPT, ODP, XLSX, XLS, ODS, CSV, TSV, HTML, HTM, IPYNB, EPUB, MD, MARKDOWN |
+| Archives | ZIP, TAR, GZ, TGZ, BZ2, TBZ2, XZ, TXZ |
 
 </details>
 
