@@ -30,12 +30,14 @@ CREATE TABLE IF NOT EXISTS night_jobs (
     steps TEXT NOT NULL,
     files TEXT NOT NULL,
     language TEXT NOT NULL,
-    starts_at REAL NOT NULL
+    starts_at REAL NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0
 );
 """
 NIGHT_HOUR = 23
 NIGHT_LENGTH = 7
 CHECK_SECONDS = 20
+MAX_ATTEMPTS = 2
 STAY_AWAKE = 0x80000000 | 0x00000001
 LET_SLEEP = 0x80000000
 
@@ -71,6 +73,8 @@ class StepJobs:
         self.outputs = str(app.config['OUTPUT_FOLDER'])
         os.makedirs(self.folder, exist_ok=True)
         self.query(SCHEMA)
+        if 'attempts' not in {row['name'] for row in self.query('PRAGMA table_info(night_jobs)')}:
+            self.query('ALTER TABLE night_jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0')
         self.generation += 1
         waiting = self.query('SELECT * FROM night_jobs')
         known = {row['id'] for row in waiting}
@@ -78,7 +82,10 @@ class StepJobs:
             if name not in known:
                 shutil.rmtree(os.path.join(self.folder, name), ignore_errors=True)
         for row in waiting:
-            self.restore(row)
+            try:
+                self.restore(row)
+            except Exception:
+                logger.exception('A job set for the night could not be read')
         threading.Thread(target=self.watch_night, args=(self.generation,), daemon=True, name='night-queue').start()
 
     def query(self, sql, *params):
@@ -137,11 +144,15 @@ class StepJobs:
         if not all(os.path.isfile(item['path']) for item in items):
             self.forget(row['id'])
             return
+        steps = json.loads(row['steps'])
+        registry.start(row['id'], row['owner'], 'steps', row['title'], src=items[0]['name'].rsplit('.', 1)[-1].lower(), dst=row['label'] or steps[0]['id'])
+        if row['attempts'] >= MAX_ATTEMPTS:
+            registry.fail(row['id'], error_code='err_steps_crashed')
+            self.forget(row['id'])
+            return
         job = self.new_job(row['id'], row['owner'], row['title'], items)
         job.update(starts_at=row['starts_at'], night='waiting')
         conversion_jobs[row['id']] = job
-        steps = json.loads(row['steps'])
-        registry.start(row['id'], row['owner'], 'steps', row['title'], src=items[0]['name'].rsplit('.', 1)[-1].lower(), dst=row['label'] or steps[0]['id'])
         self.start(job, steps, row['language'])
 
     def forget(self, job_id):
@@ -164,6 +175,7 @@ class StepJobs:
             if job.get('kept'):
                 return False
             if job.get('night'):
+                self.query('UPDATE night_jobs SET attempts = attempts + 1 WHERE id = ?', job['job_id'])
                 job['night'] = 'started'
             return True
 
@@ -173,6 +185,8 @@ class StepJobs:
             for job in list(conversion_jobs.values()):
                 if job.get('night') and job.get('status') == 'processing':
                     job['kept'] = True
+                    if job['night'] == 'started':
+                        self.query('UPDATE night_jobs SET attempts = MAX(0, attempts - 1) WHERE id = ?', job['job_id'])
 
     def work(self, job, steps, language):
         entered = []

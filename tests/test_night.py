@@ -40,11 +40,14 @@ class NightCase(StepsCase):
             conversion_jobs.pop(job_id, None)
         step_jobs.init_app(self.app)
 
+    @staticmethod
+    def night_comes():
+        step_jobs.query('UPDATE night_jobs SET starts_at = ?', time.time() - 1)
+
     def now(self):
+        self.night_comes()
         for row in self.rows():
-            step_jobs.query('UPDATE night_jobs SET starts_at = ? WHERE id = ?', time.time() - 1, row['id'])
-            if row['id'] in conversion_jobs:
-                conversion_jobs[row['id']]['starts_at'] = time.time() - 1
+            conversion_jobs[row['id']]['starts_at'] = time.time() - 1
 
     def wait_for(self, check, seconds=15):
         end = time.time() + seconds
@@ -104,6 +107,61 @@ class CloseTest(NightCase):
             self.call('post', f'/api/cancel/{job_id}')
             self.finished(job_id, 'cancelled')
         self.wait_for(lambda: not self.rows() and not os.listdir(step_jobs.folder))
+
+
+class CrashTest(NightCase):
+    def crash(self, job_id):
+        self.night_comes()
+        entered, blocked = self.stuck()
+        with blocked:
+            self.start_again()
+            started = entered.wait(3)
+            with mock.patch.object(step_jobs, 'forget'), mock.patch.object(step_jobs, 'finish'):
+                conversion_jobs.get(job_id, {})['cancel_requested'] = True
+                worker = conversion_jobs.get(job_id, {}).get('_worker')
+                if worker:
+                    worker.cancel()
+                time.sleep(1.2)
+        return started
+
+    def test_a_job_that_closed_the_program_twice_is_not_started_again(self):
+        job_id = self.night_job()
+        self.assertEqual([self.crash(job_id), self.crash(job_id)], [True, True])
+        self.start_again()
+        self.assertEqual((self.rows(), os.listdir(step_jobs.folder)), ([], []))
+        listed = next(job for job in self.client.get('/api/jobs').get_json()['data']['jobs'] if job['id'] == job_id)
+        self.assertEqual((listed['status'], listed['error_code']), ('failed', 'err_steps_crashed'))
+
+    def test_closing_the_program_is_not_a_failed_try(self):
+        job_id = self.night_job()
+        for _ in range(3):
+            entered, blocked = self.stuck()
+            with blocked:
+                self.night_comes()
+                self.start_again()
+                self.assertTrue(entered.wait(10))
+                self.assertEqual(self.rows()[0]['attempts'], 1)
+                stop_jobs(5)
+            self.assertEqual(self.rows()[0]['attempts'], 0)
+        self.start_again()
+        self.finished(job_id)
+
+    def test_a_list_from_an_older_version_gets_the_counter(self):
+        job_id = self.night_job()
+        step_jobs.query('ALTER TABLE night_jobs DROP COLUMN attempts')
+        before = self.rows()
+        self.start_again()
+        self.assertEqual(self.rows(), [{**before[0], 'attempts': 0}])
+        self.now()
+        self.finished(job_id)
+
+    def test_one_unreadable_job_does_not_stop_the_start(self):
+        broken, job_id = self.night_job(), self.night_job()
+        step_jobs.query('UPDATE night_jobs SET files = ? WHERE id = ?', '{', broken)
+        with self.assertLogs('app.services.step_jobs', 'ERROR'):
+            self.start_again()
+        self.assertIn(job_id, conversion_jobs)
+        self.assertEqual({row['id'] for row in self.rows()}, {broken, job_id})
 
 
 class QuestionTest(unittest.TestCase):
