@@ -1,7 +1,7 @@
 import os
 from typing import Any, Dict, Iterator, Optional
 
-from PIL import Image, ImageOps, ImageSequence
+from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
 from PIL.TiffImagePlugin import AppendingTiffWriter
 
 from . import image_pdf
@@ -135,7 +135,8 @@ class ImageConverter(BaseConverter):
         except ConversionError:
             raise
         except Exception as e:
-            raise ConversionError(f'Image conversion failed: {e}')
+            damaged = isinstance(e, (UnidentifiedImageError, SyntaxError)) or 'truncated' in str(e) or 'broken data stream' in str(e)
+            raise ConversionError(f'Image conversion failed: {e}', code='err_image_damaged' if damaged else None)
 
     def _save(self, source, output_path, output_format, options) -> bool:
         frames = min(getattr(source, 'n_frames', 1), MAX_PAGES)

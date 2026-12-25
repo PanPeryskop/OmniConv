@@ -93,8 +93,11 @@ def _members(path: str, original_name: str):
     if tarfile.is_tarfile(path):
         return _tar_members(path)
     with open(path, 'rb') as handle:
-        if handle.read(2) == b'\x1f\x8b':
-            return _gzip_members(path, original_name)
+        start = handle.read(4)
+    if start[:2] == b'\x1f\x8b':
+        return _gzip_members(path, original_name)
+    if start == b'PK\x03\x04':
+        raise ArchiveError('err_archive_damaged', 'The archive is damaged')
     raise ArchiveError('err_archive_unsupported', 'Only ZIP, TAR, TGZ and GZ archives are supported')
 
 

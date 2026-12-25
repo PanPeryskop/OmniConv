@@ -74,6 +74,22 @@ def upload_file():
     except Exception as e:
         return api_response(error={'type': 'UploadError', 'code': error_code_of(e, 'err_upload_failed'), 'message': str(e)}, success=False), 500
 
+@convert_bp.route('/repair/upload', methods=['POST'])
+def upload_damaged():
+    from ..services.repair import REPAIRABLE
+    file = request.files.get('file')
+    if not file or not file.filename:
+        return api_response(error={'type': 'NoFileError', 'message': 'No file provided'}, success=False), 400
+    if get_file_extension(file.filename) not in REPAIRABLE:
+        return api_response(error={'type': 'UnsupportedFormatError', 'message': 'This kind of file cannot be repaired'}, success=False), 400
+    try:
+        upload_folder = current_app.config['UPLOAD_FOLDER']
+        check_free_space(upload_folder, request.content_length or 0)
+        file_id, saved_path, original_filename = save_uploaded_file(file, upload_folder)
+        return api_response(data=register_upload(file_id, saved_path, original_filename))
+    except Exception as e:
+        return api_response(error={'type': 'UploadError', 'code': error_code_of(e, 'err_upload_failed'), 'message': str(e)}, success=False), 500
+
 @convert_bp.route('/upload-url', methods=['POST'])
 def upload_from_url():
     data = json_body()
@@ -125,14 +141,18 @@ def upload_archive():
     saved_path = None
     try:
         check_free_space(upload_folder, request.content_length or 0)
-        _, saved_path, original_filename = save_uploaded_file(file, upload_folder)
+        damaged_id, saved_path, original_filename = save_uploaded_file(file, upload_folder)
         files, skipped = extract_archive(saved_path, original_filename, upload_folder)
         results = [register_upload(item['file_id'], item['path'], clean_filename(item['name'])) for item in files]
         if not results:
             raise ArchiveError('err_archive_empty', 'The archive has no supported files')
         return api_response(data={'files': results, 'skipped': len(skipped)})
     except ArchiveError as e:
-        return api_response(error={'type': 'ArchiveError', 'code': e.code, 'message': str(e)}, success=False), 400
+        details = {}
+        if e.code == 'err_archive_damaged':
+            register_upload(damaged_id, saved_path, original_filename)
+            saved_path, details = None, {'details': {'file_id': damaged_id}}
+        return api_response(error={'type': 'ArchiveError', 'code': e.code, 'message': str(e), **details}, success=False), 400
     except Exception as e:
         logger.exception('Archive upload failed')
         return api_response(error={'type': 'ArchiveError', 'code': error_code_of(e, 'err_archive_failed'), 'message': str(e)}, success=False), 500
