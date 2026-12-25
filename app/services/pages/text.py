@@ -68,10 +68,11 @@ def as_text(document):
     return pages
 
 
-def marked(text):
+def marked(text, numbers=True):
     text = re.sub(r'([\\`*<\[\]])', r'\\\1', clean(text).strip())
     text = re.sub(r'(?m)^(\s*)(#{1,6}\s|[-+>]\s|={3,}|-{3,})', r'\1\\\2', text)
-    text = re.sub(r'(?m)^(\s*\d{1,9})([.)]\s)', r'\1\\\2', text)
+    if numbers:
+        text = re.sub(r'(?m)^(\s*\d{1,9})([.)]\s)', r'\1\\\2', text)
     return text.replace('\n', '  \n')
 
 
@@ -91,7 +92,7 @@ def as_markdown(document):
             elif not block.text.strip():
                 continue
             elif block.kind in HEADINGS:
-                text = f'{"#" * max(1, min(6, block.level))} {marked(" ".join(block.text.split()))}'
+                text = f'{"#" * max(1, min(6, block.level))} {marked(" ".join(block.text.split()), numbers=False)}'
             elif block.kind == 'list_item':
                 text = f'{f"{number}." if block.list_kind == "number" else "-"} {marked(" ".join(block.text.split()))}'
             else:

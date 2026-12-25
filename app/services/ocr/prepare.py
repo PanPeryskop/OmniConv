@@ -1,5 +1,5 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy
@@ -40,6 +40,10 @@ class Picture:
         matrix = self.to_source @ scan_photo.shift(left, top)
         size = max(1, right - left), max(1, bottom - top)
         return cv2.warpPerspective(scan_photo.load(self.source), matrix, size, flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+
+    def turned_over(self, path):
+        flip = numpy.array([[-1, 0, self.width], [0, -1, self.height], [0, 0, 1]], dtype=numpy.float64)
+        return replace(self, path=path, to_source=self.to_source @ flip)
 
     def page_to_source(self):
         _, (left, top, right, bottom) = self.sheet()
@@ -124,3 +128,15 @@ def level_copy(path, target):
     with open(target, 'wb') as handle:
         handle.write(cv2.imencode('.png', clean)[1].tobytes())
     return tuple(float(value) for value in matrix[:2].T.ravel())
+
+
+def line_pieces(path, boxes):
+    picture = scan_photo.load(path)
+    return [picture[max(0, int(y0)):int(y1), max(0, int(x0)):int(x1)] for x0, y0, x1, y1 in boxes]
+
+
+def turn_over(path, target):
+    picture = scan_photo.load(path)
+    with open(target, 'wb') as handle:
+        handle.write(cv2.imencode('.png', cv2.rotate(picture, cv2.ROTATE_180))[1].tobytes())
+    return picture.shape[1], picture.shape[0]

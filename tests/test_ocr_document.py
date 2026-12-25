@@ -156,14 +156,14 @@ class WriterTests(PageCase):
         ]
         for index, block in enumerate(blocks):
             block.id = f'p1-b{index}'
-        return Document([Page(1, 595, 842, blocks=blocks), Page(2, 595, 842, blocks=[plain('Notes 12', 'header', box=(60, 20, 200, 30)), plain('Second page', box=(60, 60, 300, 80)), plain('28', 'page_number', box=(280, 800, 300, 810))])])
+        return Document([Page(1, 595, 842, blocks=blocks), Page(2, 595, 842, blocks=[plain('Notes 12', 'header', box=(60, 20, 200, 30)), plain('Second page', box=(60, 60, 300, 80)), plain('Its end', box=(60, 90, 300, 110)), plain('28', 'page_number', box=(280, 800, 300, 810))])])
 
     def test_word_file(self):
         path = self.folder / 'made.docx'
         write_docx(self.document(), self.store, path)
         made = WordDocument(path)
-        self.assertEqual([(p.style.name, p.text) for p in made.paragraphs if p.text], [('Heading 1', 'Report'), ('Normal', 'One <b> & two'), ('List Number', 'third'), ('List Number', 'fourth'), ('Normal', 'Second page')])
-        self.assertTrue(made.paragraphs[-1].paragraph_format.page_break_before)
+        self.assertEqual([(p.style.name, p.text) for p in made.paragraphs if p.text], [('Heading 1', 'Report'), ('Normal', 'One <b> & two'), ('List Number', 'third'), ('List Number', 'fourth'), ('Normal', 'Second page'), ('Normal', 'Its end')])
+        self.assertEqual([p.text for p in made.paragraphs if p.paragraph_format.page_break_before], ['Second page'])
         table = made.tables[0]
         self.assertEqual([[cell.text for cell in row.cells] for row in table.rows], [['Costs', 'Costs'], ['Chair', '1 916,34 zł'], ['VAT', '23%']])
         self.assertIn('<w:startOverride w:val="3"/>', zipfile.ZipFile(path).read('word/numbering.xml').decode())
@@ -171,6 +171,9 @@ class WriterTests(PageCase):
         everything = ''.join(zipfile.ZipFile(path).read(name).decode() for name in zipfile.ZipFile(path).namelist() if name.startswith('word/') and name.endswith('.xml'))
         self.assertIn('Notes 12', everything)
         self.assertIn('<w:pgNumType w:start="27"/>', everything)
+
+    def test_a_numbered_heading_stays_readable_in_markdown(self):
+        self.assertEqual(as_markdown(Document([Page(1, 595, 842, blocks=[plain('3. Results', 'heading', level=2), plain('3. Not a list')])])), ['## 3. Results\n\n3\\. Not a list'])
 
     def test_plain_text_and_markdown_and_html(self):
         text, _ = as_text(self.document())
@@ -256,6 +259,17 @@ class ConversionTests(PageCase):
         spot = turn @ numpy.array([120, 300, 1]) * 595 / WIDTH
         self.assertLess(abs(first[0] - spot[0]), 6)
         self.assertLess(abs(first[3] - spot[1]), 12)
+
+
+    def test_a_page_lying_upside_down_is_turned(self):
+        items = [line('Last words of the page', 200, 300, 900), line('Words in the middle', 300, 700, 800), line('First words of the page', 200, 1400, 900)]
+        with mock.patch.object(OCRService, '_upside_down', return_value=True):
+            made, _ = self.convert('ocr-txt', items)
+            layer, _ = self.convert('ocr-pdf', items)
+        self.assertEqual(made.read_text(encoding='utf-8').split('\n\n'), ['First words of the page', 'Words in the middle', 'Last words of the page'])
+        with pymupdf.open(layer) as document:
+            directions = [found['dir'] for block in document[0].get_text('dict')['blocks'] for found in block.get('lines', [])]
+        self.assertTrue(directions and all(direction[0] < -0.99 for direction in directions))
 
 
 class ModelTests(unittest.TestCase):

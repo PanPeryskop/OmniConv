@@ -351,6 +351,9 @@ def list_items(blocks):
             for block in blocks[index:end]:
                 block.kind, block.list_kind = 'list_item', 'number' if marker[0].isdigit() else 'bullet'
                 block.spans = without_marker(block.spans, block.marker)
+            size = median(block.size for block in blocks[index:end])
+            for block in blocks[index:end]:
+                block.size = size
         elif marker:
             blocks[index].marker = ''
         index = end

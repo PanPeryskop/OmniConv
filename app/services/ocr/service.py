@@ -22,7 +22,7 @@ from ...utils.xml_lock import one_at_a_time
 from ..llm import LLMService
 from .models import page_models
 from .order import paragraphs, reading_order
-from .prepare import Rendered, level_copy, prepared
+from .prepare import Rendered, level_copy, line_pieces, prepared, turn_over
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +55,7 @@ SCRIPT_BLOCKS = (
     ('th', 0x0E00, 0x0E7F), ('korean', 0xAC00, 0xD7AF),
 )
 MIN_ALIGN_RATIO = 0.4
+TURN_LINES = 9
 BUILT_FORMATS = ('docx', 'html', 'md', 'txt', 'xlsx')
 
 
@@ -409,6 +410,27 @@ class OCRService(BaseConverter):
         boxes = map_boxes_to_original(found.boxes, dict(record), height, width)
         return [(float(box[:, 0].min()), float(box[:, 1].min()), float(box[:, 0].max()), float(box[:, 1].max())) for box in boxes]
 
+    def _upside_down(self, path: str, items) -> bool:
+        with self._rapid_lock:
+            engine = self._rapid_engines.get((self.rapid_quality, self.rapid_script, rapid_device()))
+        chosen = sorted(items, key=lambda item: item[2][0] - item[2][2])[:TURN_LINES]
+        if engine is None or len(chosen) < 3:
+            return False
+        crops = [piece for piece in line_pieces(path, [item[2] for item in chosen]) if min(piece.shape[:2]) >= 4]
+        if len(crops) < 3:
+            return False
+        with self.rapid_guard():
+            found = engine._load_cls_model()(crops).cls_res
+        return sum(label == '180' and score > 0.9 for label, score in found) > len(found) * 0.7
+
+    def _turned_over(self, path: str, items) -> Optional[tuple]:
+        if not self._upside_down(path, items):
+            return None
+        target = f'{os.path.splitext(path)[0]}-over.png'
+        width, height = turn_over(path, target)
+        turned = [(text, score, (width - x1, height - y1, width - x0, height - y0)) for text, score, (x0, y0, x1, y1) in items]
+        return target, turned, (width, height)
+
     def read_boxes(self, image_path: str) -> list:
         return self._rapid_raw(image_path, LAYOUT_QUALITY)
 
@@ -459,7 +481,7 @@ class OCRService(BaseConverter):
             back = pymupdf.Matrix((right - left) / source.width, 0, 0, (bottom - top) / source.height, left, top)
             items, path, back = self._read_level(source.path, back)
             if items and self._orientation_quality(items)[1] < 0.3:
-                return items, path, back, source.height / (bottom - top)
+                return *self._upright(items, path, back), source.height / (bottom - top)
         best = None
         for angle in (0, 90, 270):
             matrix = pymupdf.Matrix(zoom, zoom).prerotate(angle)
@@ -472,7 +494,15 @@ class OCRService(BaseConverter):
                 best = (quality, items, path, back)
             if angle == 0 and (not items or vertical_ratio < 0.3):
                 break
-        return *best[1:], zoom
+        return *self._upright(*best[1:]), zoom
+
+    def _upright(self, items, path: str, back) -> tuple:
+        import pymupdf
+        over = self._turned_over(path, items)
+        if not over:
+            return items, path, back
+        path, items, (width, height) = over
+        return items, path, pymupdf.Matrix(-1, 0, 0, -1, width, height) * back
 
     def _ocr_pdf_page(self, page, engine: str, output_format: str, options: Dict[str, Any], temp_path: str, with_layout: bool = False, source=None) -> OcrPage:
         import pymupdf
@@ -551,7 +581,12 @@ class OCRService(BaseConverter):
         import pymupdf
         if Path(input_path).suffix.lower() in IMAGE_EXTENSIONS:
             picture = self._prepared(input_path, temp_dir)
-            yield 0, 1, picture, self._rapid_raw(picture.path)
+            items = self._rapid_raw(picture.path)
+            over = self._turned_over(picture.path, items)
+            if over:
+                path, items, _ = over
+                picture = picture.turned_over(path)
+            yield 0, 1, picture, items
             return
         with pymupdf.open(input_path) as doc:
             if doc.needs_pass:

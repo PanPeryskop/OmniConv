@@ -57,10 +57,10 @@ class DocxWriter:
         for number, page in enumerate(self.source.pages):
             kept = {name for names, pattern in ((('header',), top), (('footer', 'page_number'), bottom)) for name in names if pattern and NUMBER.sub('0', edge_text(page, names)) == pattern}
             blocks = [block for block in page.blocks if block.kind not in kept]
-            before = len(self.made.element.body)
+            before = len(self.made.element.body) - 1
             for block, start, order in numbered(blocks):
                 self.block(block, start, order)
-            if number and len(self.made.element.body) > before:
+            if number and len(self.made.element.body) - 1 > before:
                 self.break_before(before)
         if not len(self.made.paragraphs):
             self.made.add_paragraph()
@@ -156,7 +156,7 @@ class DocxWriter:
 
     def shrink(self, paragraph, block):
         from docx.shared import Pt
-        if block.size and abs(block.size - self.size) > self.size * 0.18:
+        if block.size and abs(block.size - self.size) > self.size * 0.2:
             for run in paragraph.runs:
                 run.font.size = Pt(round(block.size * 2) / 2)
 
