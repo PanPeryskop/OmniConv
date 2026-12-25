@@ -30,9 +30,9 @@ def make_pdf(path, pages=2, toc=None, title='', xmp=False):
     return path
 
 
-def noisy_picture(seed):
+def noisy_picture(seed, size=(900, 1200)):
     buffer = io.BytesIO()
-    Image.effect_noise((900, 1200), 60 + seed).convert('RGB').save(buffer, 'JPEG', quality=95)
+    Image.effect_noise(size, 60 + seed).convert('RGB').save(buffer, 'JPEG', quality=95)
     return buffer.getvalue()
 
 
@@ -283,6 +283,28 @@ class PdfToolsTest(unittest.TestCase):
             with self.assertRaises(Exception) as caught:
                 call(fake)
             self.assertEqual(caught.exception.code, 'err_pdf_not_pdf')
+
+    def test_a_wanted_size_is_used_up_instead_of_losing_quality(self):
+        source = self.path('scans.pdf')
+        with pymupdf.open() as doc:
+            for number in range(3):
+                page = doc.new_page()
+                page.insert_image(page.rect, stream=noisy_picture(number, (2480, 3508)))
+            doc.save(source)
+        for ghostscript in (True, False):
+            if ghostscript and not PdfCompressor.find_ghostscript():
+                continue
+            with mock.patch.object(PdfCompressor, 'find_ghostscript', **({'wraps': PdfCompressor.find_ghostscript} if ghostscript else {'return_value': None})):
+                sizes = []
+                for share in (0.45, 0.3):
+                    target = os.path.getsize(source) * share / 1024 / 1024
+                    compressor = PdfCompressor()
+                    compressor.compress(source, self.path('small.pdf'), target, {'mode': 'target'})
+                    sizes.append(os.path.getsize(self.path('small.pdf')))
+                    with self.subTest(ghostscript=ghostscript, share=share):
+                        self.assertTrue(compressor.info['target_reached'])
+                if ghostscript:
+                    self.assertGreater(sizes[0], sizes[1] * 1.2)
 
     def test_changed_metadata_removes_old_xmp(self):
         source = make_pdf(self.path('a.pdf'), title='Old', xmp=True)

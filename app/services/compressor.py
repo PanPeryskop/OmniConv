@@ -402,6 +402,11 @@ class PdfCompressor(BaseCompressor):
         (96, 55), (72, 45), (60, 35), (50, 25),
     ]
     GS_TIMEOUT = 900
+    ROOM_LEFT = 0.8
+    AIMED_SHARE = 0.86
+    SHARPEST = 300
+    FINEST = 92
+    QUALITY_STEP = 14
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -461,16 +466,32 @@ class PdfCompressor(BaseCompressor):
         with tempfile.TemporaryDirectory(prefix='omniconv_pdf_') as tmp:
             best_path, best_size = None, float('inf') if must_change else original_size
 
-            def consider(path: Optional[str], label: str):
+            def consider(path: Optional[str], label: str, fuller: bool = False):
                 nonlocal best_path, best_size
                 if not path or not os.path.exists(path):
                     return
                 if not self._is_valid(path, page_count):
                     return
                 size = os.path.getsize(path)
-                if size < best_size:
+                if fuller and size <= target_bytes:
+                    better = best_size > target_bytes or size > best_size
+                else:
+                    better = size < best_size
+                if better:
                     best_path, best_size = path, size
                     self.info['engine'] = label
+
+            def with_ghostscript(dpi: int, quality: int):
+                found = self._ghostscript(gs_path, input_path, os.path.join(tmp, f'gs_{dpi}_{quality}.pdf'), dpi, quality, grayscale)
+                if found:
+                    consider(self._structural(found, os.path.join(tmp, f'gs_{dpi}_{quality}_s.pdf'),
+                                              strip_metadata=strip_metadata, subset=False, original=input_path),
+                             f'ghostscript {dpi} dpi / q{quality}', fuller=bool(target_bytes))
+
+            def with_mupdf(dpi: int, quality: int):
+                consider(self._mupdf_images(input_path, os.path.join(tmp, f'mu_{dpi}_{quality}.pdf'),
+                                            dpi, quality, grayscale, strip_metadata),
+                         f'mupdf {dpi} dpi / q{quality}', fuller=bool(target_bytes))
 
             if not grayscale:
                 consider(self._structural(input_path, os.path.join(tmp, 'lossless.pdf'),
@@ -498,22 +519,22 @@ class PdfCompressor(BaseCompressor):
                 base = 15 + i * span
 
                 if gs_path:
-                    gs_out = self._ghostscript(gs_path, input_path,
-                                               os.path.join(tmp, f'gs_{dpi}_{quality}.pdf'),
-                                               dpi, quality, grayscale)
-                    if gs_out:
-                        consider(self._structural(gs_out, os.path.join(tmp, f'gs_{dpi}_{quality}_s.pdf'),
-                                                  strip_metadata=strip_metadata, subset=False, original=input_path),
-                                 f'ghostscript {dpi} dpi / q{quality}')
+                    with_ghostscript(dpi, quality)
                 self.report_progress(int(base + span / 2))
 
                 if self.is_cancelled:
                     return None
 
-                consider(self._mupdf_images(input_path, os.path.join(tmp, f'mu_{dpi}_{quality}.pdf'),
-                                            dpi, quality, grayscale, strip_metadata),
-                         f'mupdf {dpi} dpi / q{quality}')
+                with_mupdf(dpi, quality)
                 self.report_progress(int(base + span))
+
+                if target_bytes and best_size <= target_bytes * self.ROOM_LEFT and not self.is_cancelled:
+                    sharpest = levels[i - 1][0] if i else self.SHARPEST
+                    sharper = min(sharpest, int(dpi * math.sqrt(target_bytes * self.AIMED_SHARE / best_size)))
+                    if not gs_path:
+                        with_mupdf(dpi, min(self.FINEST, quality + self.QUALITY_STEP))
+                    elif sharper > dpi * 1.05:
+                        with_ghostscript(sharper, quality)
 
             if best_path:
                 shutil.copyfile(best_path, output_path)
