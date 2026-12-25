@@ -72,15 +72,13 @@ class AccountHistory:
         if not key or not accounts:
             return {'state': 'unknown', 'count': 0, 'saved': False}
         own = [entry for entry in self.load() if entry['company'] == key[0]]
-        saved = {entry['account'] for entry in own if entry['number'] == key[1]}
-        earlier = [entry for entry in own if entry['number'] != key[1]]
-        entries = earlier or own
-        if not entries:
+        if not own:
             return {'state': 'first', 'count': 0, 'saved': False}
-        known = {entry['account'] for entry in entries}
+        saved = {entry['account'] for entry in own if entry['number'] == key[1]}
+        known = {entry['account'] for entry in own}
         other = any(account not in known for account in accounts)
-        count = len({entry['number'] for entry in entries if other or entry['account'] in accounts})
-        return {'state': 'other' if other else 'same', 'count': count, 'saved': set(accounts) <= saved, 'again': bool(saved)}
+        numbers = {entry['number'] for entry in own if other or entry['account'] in accounts}
+        return {'state': 'other' if other else 'same', 'count': len(numbers - {key[1]} or numbers), 'saved': set(accounts) <= saved, 'again': bool(saved)}
 
     def size(self):
         entries = self.load()
