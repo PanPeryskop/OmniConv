@@ -55,7 +55,7 @@ def read_pages(items, context):
     for number, item in enumerate(items):
         for page, count, path in pictures(item, context):
             context.check()
-            pages.append(cleaned(service.generate_from_image(path, PROMPT)))
+            pages.append(context.unit([number, page], lambda path=path: cleaned(service.generate_from_image(path, PROMPT)), of=count if len(items) == 1 else None))
             os.remove(path)
             context.report((number + page / count) / len(items))
     if not any(pages):
