@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from app.services.office import OfficeError, check_size
 from app.services.translation import checks, memory
-from app.services.translation.engine import Translator
+from app.services.translation.engine import Translator, in_brackets
 from app.services.translation.package import Package
 from app.services.translation.run import Part, pieces
 from app.services.translation.tagged import Coded, Pair, Single, Text, core, plain, problems, repair
@@ -114,6 +114,25 @@ class CheckTest(unittest.TestCase):
         translator = Translator(('pl', 'en'), {})
         with patch.object(translator, 'answer', return_value=reply):
             self.assertEqual(translator.find_terms(['Jan Kowalski', 'wynajmuje lokal'], text), [['wynajmuje lokal', 'rents the flat']])
+
+    def test_tags_are_explained_only_when_a_part_has_them(self):
+        translator = Translator(('pl', 'en'), {})
+        asked = []
+
+        def answer(_output, system, user, _source):
+            asked.append((system, user))
+            return json.dumps({'lines': [{'number': 1, 'text': 'binary <1/>' if len(asked) == 1 else 'binary divisions'}]})
+        with patch.object(translator, 'answer', side_effect=answer):
+            made = translator.translate([{'text': 'podziały binarne', 'kept': [], 'limit': None}])
+            translator.translate([{'text': 'podziały <1>binarne</1>', 'kept': [], 'limit': None}])
+        self.assertEqual(made, [{'text': 'binary divisions', 'reasons': []}])
+        self.assertIn('no tags', asked[1][1])
+        self.assertEqual(['Every tag of a part' in system for system, _user in asked[:3]], [False, False, True])
+
+    def test_brackets_around_a_whole_part_come_back(self):
+        for source, text, wanted in (('{małe}', 'small', '{small}'), ('{małe}', '{small}', '{small}'), ('[1] i [2]', '1 and 2', '1 and 2'), ('(uwaga)', 'note', '(note)'), ('małe', 'small', 'small'), ('{małe}', ' ', ' ')):
+            with self.subTest(source=source, text=text):
+                self.assertEqual(in_brackets(source, text), wanted)
 
     def test_untranslated_terms_and_loops(self):
         self.assertIn('language', self.reasons('Najemca zapłaci czynsz do końca miesiąca kalendarzowego.', 'Najemca zapłaci czynsz do końca miesiąca kalendarzowego.'))

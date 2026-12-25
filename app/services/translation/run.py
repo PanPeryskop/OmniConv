@@ -10,7 +10,7 @@ from .engine import Translator
 from .memory import translation_memory
 from .tagged import TAG, core, cuts, plain, singles
 
-VERSION = 1
+VERSION = 2
 BATCH_PARTS = 12
 BATCH_CHARS = 3000
 LONG = 1500
