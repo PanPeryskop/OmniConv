@@ -14,7 +14,7 @@ from ..pdf_changes import apply_page_ops
 from ..pdf_collisions import is_upright, page_rules
 from ..pdf_page import page_fonts, prepare_page, text_blocks
 from . import pdf_fit
-from .paragraphs import CLOSED, LINES, group_known, group_lines
+from .paragraphs import CLOSED, LINES, group_known, group_lines, owner_of
 from .pdf_fonts import TranslationContext
 from .reading import opened
 from .segments import Content, make_segment, translations
@@ -96,6 +96,7 @@ def sheet_of(page, ctx, known=None):
         block['last'] = max(line['bbox'][3] for line in block['lines']) - block['size'] * 0.2 if len(block['lines']) > 1 else block['baseline']
         block['page'] = page.number
     even_scans([block for block in blocks if block['scan']])
+    bold_scans(blocks, [group for group in known or () if group.get('bold')])
     align(blocks, page.rect.width)
     return Sheet(page.number, blocks, turned, links)
 
@@ -113,6 +114,14 @@ def even_scans(blocks):
                 other['size'] = size
             group = []
         group.append(block)
+
+
+def bold_scans(blocks, known):
+    for block in blocks:
+        for line in block['lines']:
+            if block['scan'] and owner_of(line, known) is not None:
+                for span in line['spans']:
+                    span['b'] = True
 
 
 def align(blocks, width):

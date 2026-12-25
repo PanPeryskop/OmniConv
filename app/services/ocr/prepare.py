@@ -33,6 +33,11 @@ class Picture:
         across, down = (right - left) / self.width, (bottom - top) / self.height
         return left + box[0] * across, top + box[1] * down, left + box[2] * across, top + box[3] * down
 
+    def in_picture(self, box):
+        _, (left, top, right, bottom) = self.sheet()
+        across, down = self.width / (right - left), self.height / (bottom - top)
+        return (box[0] - left) * across, (box[1] - top) * down, (box[2] - left) * across, (box[3] - top) * down
+
     def piece(self, box):
         if not self.straightened:
             return None
@@ -66,6 +71,9 @@ class Rendered:
 
     def on_page(self, box):
         return tuple(value / self.zoom for value in box)
+
+    def in_picture(self, box):
+        return tuple(value * self.zoom for value in box)
 
     def piece(self, box):
         return None

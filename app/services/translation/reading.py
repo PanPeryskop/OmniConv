@@ -257,12 +257,13 @@ def hidden_groups(page):
             if text and span.box and UNREAD not in text:
                 if not open_group or parted(groups[-1][-1][1], span.box):
                     groups.append([])
-                groups[-1].append((text, span.box))
+                groups[-1].append((text, span.box, span.bold))
                 open_group = True
             if span.text.endswith('\n'):
                 open_group = False
         for lines in groups:
-            yield block.size if len(groups) == 1 else round(median(box[3] - box[1] for _text, box in lines) * TEXT_SIZE, 1), lines
+            size = block.size if len(groups) == 1 else round(median(box[3] - box[1] for _text, box, _bold in lines) * TEXT_SIZE, 1)
+            yield {'size': size, 'boxes': [[round(value, 2) for value in box] for _text, box, _bold in lines], 'bold': all(bold for _text, _box, bold in lines)}, [(text, box) for text, box, _bold in lines]
 
 
 def searchable(document, view, target):
@@ -270,9 +271,9 @@ def searchable(document, view, target):
     with pymupdf.open(view) as pages:
         for page in document.pages:
             found = list(hidden_groups(page))
-            placed = [(text, pymupdf.Point(x0, y1 - (y1 - y0) * RISE), pymupdf.Point(x1, y1 - (y1 - y0) * RISE), y1 - y0) for _size, lines in found for text, (x0, y0, x1, y1) in lines]
+            placed = [(text, pymupdf.Point(x0, y1 - (y1 - y0) * RISE), pymupdf.Point(x1, y1 - (y1 - y0) * RISE), y1 - y0) for _about, lines in found for text, (x0, y0, x1, y1) in lines]
             OCRService._place_lines(pages[page.number - 1], placed, font)
             if found:
-                groups[page.number - 1] = [{'size': size, 'boxes': [[round(value, 2) for value in box] for _text, box in lines]} for size, lines in found]
+                groups[page.number - 1] = [about for about, _lines in found]
         pages.embfile_add(LINES, json.dumps(groups).encode())
         pages.save(target, garbage=3, deflate=True)

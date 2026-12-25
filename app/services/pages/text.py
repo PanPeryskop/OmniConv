@@ -97,6 +97,8 @@ def as_markdown(document):
                 text = f'{f"{number}." if block.list_kind == "number" else "-"} {marked(" ".join(block.text.split()))}'
             else:
                 text = marked(block.text)
+                if is_bold(block):
+                    text = '  \n'.join(f'**{line.strip()}**' for line in text.split('  \n'))
             item = block.kind == 'list_item'
             if item and listed:
                 parts[-1] += f'\n{text}'
@@ -109,6 +111,10 @@ def as_markdown(document):
 
 def html_text(text):
     return html.escape(clean(text).strip()).replace('\n', '<br>')
+
+
+def is_bold(block):
+    return any(span.text.strip() for span in block.spans) and all(span.bold for span in block.spans if span.text.strip())
 
 
 def html_table(block):
@@ -150,7 +156,8 @@ def as_html(document, store):
                 name = 'li' if tag else f'h{max(1, min(6, block.level))}' if block.kind in HEADINGS else 'p'
                 align = f' style="text-align:{block.align}"' if block.align in ('center', 'right') else ''
                 small = block.kind in ('caption', 'footnote', *EDGE_KINDS)
-                parts.append(f'<{name}{align}>{"<small>" if small else ""}{html_text(block.text)}{"</small>" if small else ""}</{name}>')
+                shown = f'<b>{html_text(block.text)}</b>' if is_bold(block) and name in ('p', 'li') else html_text(block.text)
+                parts.append(f'<{name}{align}>{"<small>" if small else ""}{shown}{"</small>" if small else ""}</{name}>')
         if opened:
             parts.append(f'</{opened}>')
         pages.append(''.join(parts))

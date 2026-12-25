@@ -609,10 +609,12 @@ class OCRService(BaseConverter):
     @staticmethod
     def _built_page(index: int, frame, items: list, store, unread=()):
         from .. import scan_photo
-        from . import build, layout, tables
+        from . import build, layout, tables, weight
         picture = scan_photo.load(frame.path)
         regions = layout.regions(page_models.layout(), picture) if items and page_models.ready() else []
-        return build.build_page(index + 1, [*items, *build.unread_lines(items, unread, regions)], regions, picture, frame, store, tables.read_table)
+        page = build.build_page(index + 1, [*items, *build.unread_lines(items, unread, regions)], regions, picture, frame, store, tables.read_table)
+        weight.mark_bold(page, picture, frame)
+        return page
 
     def read_page(self, input_path: str, index: int, folder: str, store, language: str = '') -> Optional[tuple]:
         from .. import scan_photo
