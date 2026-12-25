@@ -958,6 +958,8 @@ translations.de = Object.assign({
         "conv_status_listening": "Aufnahme wird angehört...",
         "note_audio_tracks": "Ausgelassene Tonspuren: {count}. Dieses Format fasst nur eine.",
         "note_subtitles": "Ausgelassene Untertitel: {count}. MKV behält sie.",
+        "note_audio_tracks_small": "Ausgelassene Tonspuren: {count}. Nur die erste bleibt, damit die Datei in die Größe passt.",
+        "note_subtitles_big": "Ausgelassene Untertitel: {count}. Sie passen nicht in die gewählte Größe.",
         "note_frames": "Das ist nur das erste Bild der Animation, ausgelassen: {count}. GIF oder WebP behält sie ganz.",
         "note_pages": "Das ist nur die erste Seite, ausgelassen: {count}. PDF oder TIFF behält alle.",
         "note_metadata": "Dieses Format speichert weder Aufnahmedatum noch Kameradaten.",

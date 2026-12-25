@@ -958,6 +958,8 @@ translations.es = Object.assign({
         "conv_status_listening": "Escuchando la grabación...",
         "note_audio_tracks": "Pistas de audio omitidas: {count}. Este formato solo admite una.",
         "note_subtitles": "Pistas de subtítulos omitidas: {count}. MKV las conserva.",
+        "note_audio_tracks_small": "Pistas de audio omitidas: {count}. Solo queda la primera para que el archivo quepa en el tamaño.",
+        "note_subtitles_big": "Pistas de subtítulos omitidas: {count}. No caben en el tamaño elegido.",
         "note_frames": "Este es solo el primer fotograma de la animación; omitidos: {count}. GIF o WebP la conservan entera.",
         "note_pages": "Esta es solo la primera página; omitidas: {count}. PDF o TIFF las conservan todas.",
         "note_metadata": "Este formato no conserva la fecha de la foto ni los datos de la cámara.",

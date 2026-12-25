@@ -16,7 +16,7 @@ from pptx import Presentation
 
 from app.routes.api_common import output_name
 from app.services import anki_source, office, pdf_agent_tools, pdf_ai, speech
-from app.services.compressor import PdfCompressor
+from app.services.compressor import PdfCompressor, VideoCompressor
 from app.services.document import DocumentConverter
 from app.services.ffmpeg import probe
 from app.services.image import ImageConverter
@@ -92,6 +92,22 @@ class TracksTest(FolderCase):
         found = probe(str(output))
         self.assertEqual((len(found['audios']), len(found['subtitles']), notes), (2, 1, {}))
         self.assertEqual(self.convert(VideoConverter(), 'v.mkv', 'mp3')[1].get('note_audio_tracks'), 1)
+
+    def test_a_smaller_film_keeps_its_subtitles(self):
+        for name, lines in (('short', 1), ('long', 4000)):
+            (self.folder / f'{name}.srt').write_text(''.join(
+                f'{line + 1}\n00:00:00,{100 + line % 800} --> 00:00:01,900\n{line:09d} zażółć gęślą jaźń\n\n' for line in range(lines)), encoding='utf-8')
+        for extension, codec in (('mkv', 'srt'), ('mp4', 'mov_text')):
+            for subtitles, kept, notes in (('short', 1, []), ('long', 0, ['note_subtitles_big'])):
+                source, target = self.folder / f'{subtitles}.{extension}', self.folder / f'{subtitles}_small.{extension}'
+                ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25:duration=2', '-i', str(self.folder / f'{subtitles}.srt'), '-map', '0', '-map', '1',
+                       '-c:v', 'libx264', '-crf', '4', '-c:s', codec, '-metadata:s:s:0', 'language=pol', str(source))
+                with self.subTest(extension=extension, subtitles=subtitles):
+                    compressor = VideoCompressor()
+                    compressor.compress(str(source), str(target), 0.5)
+                    self.assertEqual(len(probe(str(target))['subtitles']), kept)
+                    self.assertEqual([note['code'] for note in compressor.notes], notes)
+                    self.assertLessEqual(target.stat().st_size, 0.5 * 1024 * 1024)
 
 
 class DocumentPicturesTest(FolderCase):

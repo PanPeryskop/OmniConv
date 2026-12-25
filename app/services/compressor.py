@@ -17,6 +17,7 @@ from .audio import CODECS as AUDIO_CODECS, cover_args
 from .image import eight_bit, flatten, has_transparency, kept_exif, open_picture, open_upright
 from .pdf_health import lost_pages
 from .pdf_privacy import clear_metadata
+from .video import MUXERS, PICTURE_SUBTITLES, kept_subtitles, subtitle_codecs
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,8 @@ class VideoCompressor(BaseCompressor):
     BITS_PER_PIXEL = 0.045
     CONTAINER_SHARE = 0.985
     MIN_VIDEO_BITRATE = 60_000
+    SUBTITLE_SHARE = 0.1
+    CONTAINERS = {'m4v': 'mp4'}
 
     def compress(self, input_path: str, output_path: str, target_size_mb: float,
                  options: Optional[Dict[str, Any]] = None) -> Optional[str]:
@@ -84,11 +87,17 @@ class VideoCompressor(BaseCompressor):
             raise CompressionError('err_compress_failed', 'The video could not be read')
 
         duration = media['duration']
-        total = target * 8 * self.CONTAINER_SHARE / duration
-        audio_rate = self._audio_rate(media['audio'], total)
-        video_rate = max(self.MIN_VIDEO_BITRATE, total - audio_rate)
+        extension = os.path.splitext(output_path)[1].lstrip('.').lower()
+        container = self.CONTAINERS.get(extension, extension)
+        fitting = kept_subtitles(media['subtitles'], container)
 
         with tempfile.TemporaryDirectory(prefix='omniconv_video_') as tmp:
+            subtitles, subtitle_size = self._subtitles(input_path, fitting, container, target, tmp)
+            if self.is_cancelled:
+                return None
+            total = (target * self.CONTAINER_SHARE - subtitle_size) * 8 / duration
+            audio_rate = self._audio_rate(media['audio'], total)
+            video_rate = max(self.MIN_VIDEO_BITRATE, total - audio_rate)
             log = os.path.join(tmp, 'pass')
             first = self._video_args(input_path, media, video_rate, log, 1)
             if not self._run([*first, '-an', '-f', 'null', os.devnull], duration, 5, 40, output_path):
@@ -99,6 +108,7 @@ class VideoCompressor(BaseCompressor):
                 args += ['-map', '0:a:0?', '-c:a', 'aac', '-b:a', str(int(audio_rate or 64_000))]
                 if audio_rate < 64_000:
                     args += ['-ac', '1']
+                args += self._subtitle_args(subtitles, container)
                 if output_path.lower().endswith(('.mp4', '.m4v', '.mov')):
                     args += ['-movflags', '+faststart']
                 if not self._run([*args, output_path], duration, *span, output_path):
@@ -112,10 +122,30 @@ class VideoCompressor(BaseCompressor):
         if os.path.getsize(output_path) >= original:
             return self.keep_original(input_path, output_path, output_path)
         self.info['target_reached'] = os.path.getsize(output_path) <= target * 1.01
-        self.note('note_audio_tracks', len(media['audios']) - 1)
-        self.note('note_subtitles', len(media['subtitles']))
+        self.note('note_audio_tracks_small', len(media['audios']) - 1)
+        self.note('note_subtitles', len(media['subtitles']) - len(fitting))
+        self.note('note_subtitles_big', len(fitting) - len(subtitles))
         self.report_progress(100)
         return output_path
+
+    @staticmethod
+    def _subtitle_args(tracks, container) -> List[str]:
+        chosen = [part for track in tracks for part in ('-map', f"0:{track['index']}")]
+        return [*chosen, *subtitle_codecs(tracks, container)]
+
+    def _subtitles(self, input_path, fitting, container, target, folder):
+        written = [track for track in fitting if track['codec'] not in PICTURE_SUBTITLES]
+        for tracks in (fitting, written) if len(written) < len(fitting) else (fitting,):
+            if not tracks or self.is_cancelled:
+                break
+            sample = os.path.join(folder, 'subtitles')
+            try:
+                ffmpeg.run(['-i', input_path, *self._subtitle_args(tracks, container), '-f', MUXERS[container], sample], is_cancelled=lambda: self.is_cancelled)
+            except ffmpeg.FFmpegError:
+                continue
+            if os.path.exists(sample) and os.path.getsize(sample) <= target * self.SUBTITLE_SHARE:
+                return tracks, os.path.getsize(sample)
+        return [], 0
 
     @staticmethod
     def _audio_rate(audio, total: float) -> float:

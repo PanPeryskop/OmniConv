@@ -1000,6 +1000,8 @@ translations.pl = Object.assign({
         "conv_status_listening": "Słucham nagrania...",
         "note_audio_tracks": "Pominięte ścieżki dźwiękowe: {count}. Ten format mieści tylko jedną.",
         "note_subtitles": "Pominięte napisy: {count}. Zachowa je MKV.",
+        "note_audio_tracks_small": "Pominięte ścieżki dźwiękowe: {count}. Zostaje tylko pierwsza, żeby plik zmieścił się w rozmiarze.",
+        "note_subtitles_big": "Pominięte napisy: {count}. Nie mieszczą się w wybranym rozmiarze.",
         "note_frames": "To tylko pierwsza klatka animacji, pominięte: {count}. Całą zachowa GIF albo WebP.",
         "note_pages": "To tylko pierwsza strona, pominięte: {count}. Wszystkie zachowa PDF albo TIFF.",
         "note_metadata": "Ten format nie przechowuje daty zdjęcia ani danych aparatu.",

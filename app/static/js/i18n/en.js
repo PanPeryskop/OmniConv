@@ -959,6 +959,8 @@ const translations = {
         "conv_status_listening": "Listening to the recording...",
         "note_audio_tracks": "Audio tracks left out: {count}. This format holds only one.",
         "note_subtitles": "Subtitle tracks left out: {count}. MKV keeps them.",
+        "note_audio_tracks_small": "Audio tracks left out: {count}. Only the first one stays, so the file fits the size.",
+        "note_subtitles_big": "Subtitle tracks left out: {count}. They do not fit the chosen size.",
         "note_frames": "This is only the first frame of the animation, left out: {count}. GIF or WebP keeps all of it.",
         "note_pages": "This is only the first page, left out: {count}. PDF or TIFF keeps them all.",
         "note_metadata": "This format does not keep the photo date or camera details.",
