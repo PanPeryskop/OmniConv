@@ -30,8 +30,13 @@ from tests.form_files import text_in
 sys.stdout.reconfigure(encoding='utf-8')
 print(text_in(sys.argv[1]))
 `;
-const answer = (field, value, kind, quote) => ({ field, value, kind, quote, passage: 1 });
-const FOUND = JSON.stringify({ found: [answer('f5', 'Jasna', 'text', 'Ulica: Jasna'), answer('f15', '120.50', 'number', 'Kwota zwrotu: 120,50 zł'), answer('f16', 'Zmyślone', 'text', 'Tego nie ma w pliku')] });
+const answer = (value, kind, quote) => [{ value, kind, quote, passage: 1 }];
+const FOUND = JSON.stringify({
+    found: {
+        'f5 | C.1. Dane podatnika | 14. Ulica': answer('Jasna', 'text', 'Ulica: Jasna'), 'f15 | D. Zwrot nadpłaty | 24. Kwota zwrotu': answer('120.50', 'number', 'Kwota zwrotu: 120,50 zł'),
+        'f16 | D. Zwrot nadpłaty | 25. Uwagi': answer('Zmyślone', 'text', 'Tego nie ma w pliku')
+    }
+});
 
 async function main() {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'forms-'));

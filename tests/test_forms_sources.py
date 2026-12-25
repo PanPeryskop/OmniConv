@@ -84,7 +84,7 @@ class MatchTest(SourceCase):
         self.says(Nazwisko=('Zmyślony', 'Nazwisko: Zmyślony'), Ulica=('Inna', 'Ulica: Jasna'), Miejscowość=('Kraków', 'Tego tu nie ma'))
         found = self.by_label(self.filled_from(('pismo.pdf', letter(self.folder / 'a.pdf', ['Nazwisko: Zmyślony', 'Ulica: Jasna']))))
         self.assertEqual([(found[OWN, label]['value'], found[OWN, label]['unsure'], found[OWN, label]['reason']) for label in ('Nazwisko', 'Ulica', 'Miejscowość')],
-                         [('Zmyślony', False, ''), ('Inna', True, 'no_proof'), ('', False, 'empty')])
+                         [('Zmyślony', True, 'person'), ('Inna', True, 'no_proof'), ('', False, 'empty')])
         item = found[OWN, 'Nazwisko']
         self.assertEqual((item['quote'], item['place']['page']), ('Nazwisko: Zmyślony', 1))
 
@@ -106,7 +106,7 @@ class MatchTest(SourceCase):
         self.assertEqual((town['unsure'], town['choices'], town['quote']), (False, [], 'Wymyślin'))
 
     def test_numbers_are_checked_and_never_sure_when_there_are_two(self):
-        cases = ((PESEL, [f'PESEL: {PESEL}'], False, ''), ('44051401459', ['PESEL: 44051401459'], True, 'wrong_number'), (PESEL, [f'PESEL: {PESEL}', f'Małżonek: {SPOUSE_PESEL}'], True, 'many_numbers'))
+        cases = ((PESEL, [f'PESEL: {PESEL}'], True, 'person'), ('44051401459', ['PESEL: 44051401459'], True, 'wrong_number'), (PESEL, [f'PESEL: {PESEL}', f'Małżonek: {SPOUSE_PESEL}'], True, 'many_numbers'))
         for value, lines, unsure, reason in cases:
             self.says(Numer_PESEL=(value, lines[0]))
             item = self.by_label(self.filled_from(('pismo.pdf', letter(self.folder / 'a.pdf', lines))))[OWN, 'Numer PESEL']
@@ -121,7 +121,7 @@ class MatchTest(SourceCase):
 
     def test_the_real_request_has_no_saved_details(self):
         self.save_details()
-        with FakeModel([json.dumps({'found': [{'field': 'f15', 'value': '120.50', 'kind': 'number', 'quote': 'Kwota zwrotu: 120,50 zł', 'passage': 1}]})]) as model:
+        with FakeModel([json.dumps({'found': {'f15 | D. Zwrot nadpłaty | 24. Kwota zwrotu': [{'value': '120.50', 'kind': 'number', 'quote': 'Kwota zwrotu: 120,50 zł', 'passage': 1}]}})]) as model:
             found = self.by_label(self.filled_from(('pismo.pdf', letter(self.folder / 'a.pdf', ['Kwota zwrotu: 120,50 zł'])), profile='me'))
         self.assertTrue(model.requests)
         self.assert_clean(json.dumps(model.requests, ensure_ascii=False))
@@ -140,6 +140,24 @@ class MatchTest(SourceCase):
         found = self.by_label(review_id)
         self.assertEqual((found[OWN, 'Ulica']['value'], found[OWN, 'Ulica']['place']['context'][0], found[OWN, 'Miejscowość']['value']), ('Jasna', '', ''))
         self.assertEqual(self.call('get', f'/api/reviews/{review_id}')['notes'], [{'code': 'note_form_unread', 'count': 1}])
+
+    def test_fields_of_two_people_are_never_sure(self):
+        def field(name, label, section, keys=(), kind='text'):
+            return Field(name, kind, label=label, sections=[section], keys=keys)
+        fields = [
+            field('f1', '1. Nazwisko', 'I. Poszkodowany', ('surname',)), field('f2', '3. Nazwisko', 'II. Sprawca', ('surname',)), field('f3', '9. Numer rejestracyjny pojazdu poszkodowanego', 'III. Zdarzenie'),
+            field('f4', '10. Numer rejestracyjny pojazdu sprawcy', 'III. Zdarzenie'), field('f5', '11. Wartość szkody', 'III. Zdarzenie'), field('f6', 'Wezwano policję', 'III. Zdarzenie', kind='check'),
+        ]
+        self.assertEqual(match.twins(fields), {'f1', 'f2', 'f3', 'f4'})
+        self.assertEqual(match.name_of(fields[1]), 'f2 | II. Sprawca | 3. Nazwisko')
+
+    def test_a_box_is_ticked_only_when_the_document_says_so(self):
+        for label, value, quote, expected in (
+            ('Wezwano policję', 'false', 'Wezwaliśmy policję', False), ('Wezwano policję', 'true', 'Nie wzywaliśmy policji', False), ('Wezwano policję', 'true', 'Wezwaliśmy policję', True),
+            ('Nie mam dzieci', 'true', 'Nie mam dzieci', True), ('Police were called', 'true', "We didn't call the police", False), ('Haustiere erlaubt', 'true', 'Keine Haustiere', False),
+        ):
+            with self.subTest(label=label, quote=quote):
+                self.assertEqual(match.ticked(Field('f1', 'check', label=label), value, quote), expected)
 
     def test_another_person_is_never_sure(self):
         numbers = match.Numbers([])
