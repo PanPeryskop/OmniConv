@@ -55,8 +55,10 @@ def create_app(config_class=Config):
     os.makedirs(app.config['OUTPUT_FOLDER'], exist_ok=True)
 
     from .services.anki_decks import decks
+    from .services.database import database
     from .services.job_registry import registry
     from .services.library import library
+    database.init_app(app)
     registry.init_app(app)
     decks.init_app(app)
     library.init_app(app)

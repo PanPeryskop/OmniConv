@@ -15,6 +15,7 @@ from ..utils.exceptions import error_code_of, public_message
 from ..utils.file_handler import clean_filename, generate_file_id
 from ..utils.slots import JobSlots, heavy_slots
 from . import steps as engine
+from .database import database
 from .job_registry import registry
 from .saved_files import keep_copy
 from .settings import settings
@@ -73,13 +74,18 @@ class StepJobs:
         self.outputs = str(app.config['OUTPUT_FOLDER'])
         os.makedirs(self.folder, exist_ok=True)
         self.query(SCHEMA)
-        if 'attempts' not in {row['name'] for row in self.query('PRAGMA table_info(night_jobs)')}:
-            self.query('ALTER TABLE night_jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0')
+        try:
+            if 'attempts' not in {row['name'] for row in self.query('PRAGMA table_info(night_jobs)')}:
+                self.query('ALTER TABLE night_jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0')
+        except sqlite3.OperationalError:
+            logger.exception('The list of night jobs could not be updated')
         self.generation += 1
         waiting = self.query('SELECT * FROM night_jobs')
         known = {row['id'] for row in waiting}
         for name in os.listdir(self.folder):
-            if name not in known:
+            if name not in known and database.replaced:
+                database.set_aside(os.path.join(self.folder, name))
+            elif name not in known:
                 shutil.rmtree(os.path.join(self.folder, name), ignore_errors=True)
         for row in waiting:
             try:

@@ -11,10 +11,12 @@ import threading
 import time
 from pathlib import Path
 
+from ..utils.client import LOCAL_OWNER
 from ..utils.exceptions import CodedError
 from ..utils.graphics import graphics_memory
 from ..utils.processes import NO_WINDOW, stop_tree
 from . import ffmpeg
+from .database import database
 from .library import new_id
 from .saved_files import SavedStore
 from .speech import SAMPLE_RATE, SpeechCancelled, invented, speech_models
@@ -231,8 +233,12 @@ class LiveLectures(SavedStore):
         known = {f'{row["id"]}.raw' for row in self.read('SELECT id FROM live_lectures')}
         for name in os.listdir(self.folder):
             if name.endswith('.raw') and name not in known:
+                path = os.path.join(self.folder, name)
+                if database.replaced:
+                    self.write('INSERT INTO live_lectures (id, owner, language, marks, created_at) VALUES (?, ?, ?, ?, ?)', name[:-4], LOCAL_OWNER, 'auto', '[]', os.path.getmtime(path))
+                    continue
                 with contextlib.suppress(OSError):
-                    os.remove(os.path.join(self.folder, name))
+                    os.remove(path)
 
     def delete_all(self, owner):
         found = self.read('SELECT id FROM live_lectures WHERE owner = ?', owner)

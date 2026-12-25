@@ -82,6 +82,9 @@ TEXTS = {
         'wait': 'OmniConv jeszcze się uruchamia. Otworzę przeglądarkę, gdy będzie gotowy.',
         'autostart_failed': 'Nie udało się zmienić autostartu.',
         'server_failed': 'Serwer nie wystartował. Szczegóły w logach.',
+        'database_restored': 'Baza danych OmniConv była uszkodzona. Wczytano kopię z {when}. Nowsze zmiany mogą być niewidoczne.\n\nUszkodzony plik nie został usunięty. Leży tutaj:\n{folder}',
+        'database_empty': 'Baza danych OmniConv była uszkodzona i nie ma jej kopii. OmniConv zaczyna z pustą listą.\n\nUszkodzony plik nie został usunięty. Leży tutaj:\n{folder}',
+        'start_disk_full': 'OmniConv nie może wystartować, bo dysk jest pełny. Zwolnij trochę miejsca i uruchom go ponownie.',
         'close_stopped': 'Trwające zadania: {count}. Jeśli teraz zamkniesz OmniConv, zostaną przerwane.',
         'close_night_started': 'Rozpoczęte zadania nocne: {count}. Zaczną się od nowa, gdy znowu włączysz OmniConv.',
         'close_night_waiting': 'Zadania czekające na noc: {count}. Nie znikną, ale ruszą dopiero, gdy OmniConv będzie włączony.',
@@ -118,6 +121,9 @@ TEXTS = {
         'wait': 'OmniConv is still starting. The browser will open when it is ready.',
         'autostart_failed': 'Could not change the autostart setting.',
         'server_failed': 'The server did not start. See the logs for details.',
+        'database_restored': 'The OmniConv database was damaged. A copy from {when} was loaded. Later changes may be missing.\n\nThe damaged file was not deleted. It is here:\n{folder}',
+        'database_empty': 'The OmniConv database was damaged and there is no copy of it. OmniConv starts with an empty list.\n\nThe damaged file was not deleted. It is here:\n{folder}',
+        'start_disk_full': 'OmniConv cannot start because the disk is full. Free some space and start it again.',
         'close_stopped': 'Jobs in progress: {count}. Closing OmniConv now will stop them.',
         'close_night_started': 'Night jobs already started: {count}. They will begin again when you open OmniConv.',
         'close_night_waiting': 'Jobs waiting for the night: {count}. They are kept, but they start only while OmniConv is open.',
@@ -154,6 +160,9 @@ TEXTS = {
         'wait': 'OmniConv startet noch. Der Browser öffnet sich, sobald es bereit ist.',
         'autostart_failed': 'Der Autostart konnte nicht geändert werden.',
         'server_failed': 'Der Server ist nicht gestartet. Einzelheiten stehen im Protokoll.',
+        'database_restored': 'Die Datenbank von OmniConv war beschädigt. Eine Kopie vom {when} wurde geladen. Spätere Änderungen können fehlen.\n\nDie beschädigte Datei wurde nicht gelöscht. Sie liegt hier:\n{folder}',
+        'database_empty': 'Die Datenbank von OmniConv war beschädigt und es gibt keine Kopie. OmniConv beginnt mit einer leeren Liste.\n\nDie beschädigte Datei wurde nicht gelöscht. Sie liegt hier:\n{folder}',
+        'start_disk_full': 'OmniConv kann nicht starten, weil der Datenträger voll ist. Gib etwas Platz frei und starte es neu.',
         'close_stopped': 'Laufende Aufgaben: {count}. Wenn du OmniConv jetzt schließt, werden sie abgebrochen.',
         'close_night_started': 'Begonnene Nachtaufgaben: {count}. Sie beginnen von vorn, wenn du OmniConv wieder öffnest.',
         'close_night_waiting': 'Aufgaben, die auf die Nacht warten: {count}. Sie bleiben erhalten, starten aber nur, wenn OmniConv geöffnet ist.',
@@ -190,6 +199,9 @@ TEXTS = {
         'wait': 'OmniConv todavía se está iniciando. El navegador se abrirá cuando esté listo.',
         'autostart_failed': 'No se ha podido cambiar el inicio automático.',
         'server_failed': 'El servidor no se ha iniciado. Los detalles están en los registros.',
+        'database_restored': 'La base de datos de OmniConv estaba dañada. Se cargó una copia del {when}. Pueden faltar cambios posteriores.\n\nEl archivo dañado no se ha borrado. Está aquí:\n{folder}',
+        'database_empty': 'La base de datos de OmniConv estaba dañada y no hay ninguna copia. OmniConv empieza con una lista vacía.\n\nEl archivo dañado no se ha borrado. Está aquí:\n{folder}',
+        'start_disk_full': 'OmniConv no puede iniciarse porque el disco está lleno. Libera algo de espacio y vuelve a iniciarlo.',
         'close_stopped': 'Tareas en curso: {count}. Si cierras OmniConv ahora, se detendrán.',
         'close_night_started': 'Tareas nocturnas ya iniciadas: {count}. Empezarán de nuevo cuando vuelvas a abrir OmniConv.',
         'close_night_waiting': 'Tareas que esperan a la noche: {count}. No se pierden, pero solo empiezan con OmniConv abierto.',
@@ -271,6 +283,22 @@ def record_crashes():
         faulthandler.enable(trace, all_threads=False)
     except (OSError, RuntimeError):
         logging.warning('The crash log could not be opened', exc_info=True)
+
+
+def tell_about_start():
+    from app.services.database import database
+    from app.services.job_registry import registry
+    from app.services.watched import watched_folders
+    found = []
+    if database.replaced:
+        when, folder = database.replaced['copy'], database.replaced['aside']
+        text = tr('database_restored', when=f'{when:%Y-%m-%d %H:%M}', folder=folder) if when else tr('database_empty', folder=folder)
+        threading.Thread(target=show_message, args=(text,), daemon=True, name='database-message').start()
+    elif registry.interrupted:
+        found.append(tr('ended_suddenly', names=interrupted_names(list(registry.interrupted.values()))))
+    if watched_folders.lost or watched_folders.started_over:
+        found.append(tr('folders_started_over'))
+    return found
 
 
 def interrupted_names(names):
@@ -738,10 +766,11 @@ class TrayApp:
         finally:
             os._exit(0)
 
-    def fail(self):
+    def fail(self, error=None):
+        from app.utils.exceptions import shortage_code
         if self.state != 'error':
             self.set_state('error')
-            self.notify(tr('server_failed'))
+            self.notify(tr('start_disk_full' if error and shortage_code(error) == 'err_disk_full' else 'server_failed'))
 
     def watch_startup(self):
         if wait_until(port_in_use, timeout=120):
@@ -773,16 +802,12 @@ class TrayApp:
             lan_server.on_change = self.icon.update_menu
             from app.services.step_jobs import step_jobs
             step_jobs.announce = lambda kind, name: self.notify(tr(f'file_{kind}', name=name))
-            from app.services.job_registry import registry
-            if registry.interrupted:
-                self.notify(tr('ended_suddenly', names=interrupted_names(list(registry.interrupted.values()))))
-            from app.services.watched import watched_folders
-            if watched_folders.lost or watched_folders.started_over:
-                self.notify(tr('folders_started_over'))
-        except Exception:
+            for text in tell_about_start():
+                self.notify(text)
+        except Exception as error:
             logging.exception('App initialisation failed')
             free_data()
-            self.fail()
+            self.fail(error)
             return
         threading.Thread(target=self.watch_startup, daemon=True, name='startup-watch').start()
         threading.Thread(target=self.prepare_update, daemon=True, name='yt-dlp-update').start()
@@ -870,6 +895,8 @@ def main():
     threading.Thread(target=start_lmstudio_server, daemon=True, name='lmstudio').start()
     install_pending_update()
     app = create_application()
+    for text in tell_about_start():
+        print(text, flush=True)
     threading.Thread(target=download_update, daemon=True, name='yt-dlp-update').start()
     if OPEN_BROWSER:
         threading.Thread(

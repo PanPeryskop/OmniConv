@@ -109,12 +109,13 @@ def scheduled_cleanup(app):
     from ..routes.api_common import conversion_jobs, lifetime_hours
     from ..routes.sharepoint import JOBS as sharepoint_jobs, expire_cookies
     from ..routes.youtube import JOBS as video_jobs
+    from .database import database
     from .ocr import OCRService
     from .search_models import search_models
     result_hours = max(app.config['UPLOAD_HOURS'], app.config['RESULT_RETENTION_HOURS'])
     steps = [lambda store=store: cleanup_job_store(store, lifetime_hours, result_hours)
              for store in (conversion_jobs, video_jobs, sharepoint_jobs)]
-    for step in (keep_sources_of_running_jobs, *steps, fail_orphaned_jobs, OCRService.release_idle_rapid, search_models.release_idle, drop_old_indexes, lambda: expire_cookies(app), lambda: run_cleanup(app)):
+    for step in (keep_sources_of_running_jobs, *steps, fail_orphaned_jobs, OCRService.release_idle_rapid, search_models.release_idle, database.keep_copy, drop_old_indexes, lambda: expire_cookies(app), lambda: run_cleanup(app)):
         try:
             step()
         except Exception:
