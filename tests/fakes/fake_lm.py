@@ -54,6 +54,8 @@ def scripted_step(messages):
 
 def native_reply(payload):
     text = payload.get('input', '')
+    if isinstance(text, list):
+        return 'OK.'
     system = payload.get('system_prompt', '')
     if 'prepare a glossary' in system:
         return 'Edytor PDF => PDF editor\nFormularz => Form\n- Katowice => Katowice'
