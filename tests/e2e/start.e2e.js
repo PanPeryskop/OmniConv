@@ -83,6 +83,14 @@ async function main() {
         await phone.goto(app.url);
         await phone.click('#startAll');
         check(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'all actions fit a phone');
+        await page.route('**/api/abilities', async route => { await new Promise(done => { setTimeout(done, 1500); }); await route.continue(); });
+        await page.goto(app.url);
+        const known = page.waitForResponse('**/api/abilities');
+        await page.setInputFiles('#fileInput', pdf);
+        await page.waitForSelector('#formatSelection:not(.hidden)');
+        await known;
+        await page.waitForFunction(() => [...document.querySelectorAll('#startBest .start-option')].map(link => link.dataset.action).join() === 'compress,edit,split,ocr', null, { timeout: 3000 }).catch(() => null);
+        check((await shown()).join() === 'compress,edit,split,ocr', 'what works now comes first also when the file was faster');
         check(!problems.length, `no errors on the pages (${problems.join('; ')})`);
     } finally {
         await browser.close();

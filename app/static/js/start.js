@@ -157,6 +157,7 @@ const OmniStart = (() => {
     document.addEventListener('languagechange', render);
     OmniActions.load().then(abilities => {
         state.abilities = abilities;
+        state.possible = possible(state.files);
         if (!state.sending) render();
     });
     render();
