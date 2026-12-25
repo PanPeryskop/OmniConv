@@ -6,7 +6,7 @@ from statistics import median
 import cv2
 
 from ..pages import EDGE_KINDS, Block, Cell, Page, Reading, Span
-from . import grids
+from . import drawings, grids
 from .creases import without_creases
 from .formula import SIGNS, UNREAD
 from .layout import area, shared
@@ -436,7 +436,7 @@ def column_count(blocks, width):
     return most
 
 
-def build_page(number, items, regions, picture, frame, store, read_table, partial=False, equations=None):
+def build_page(number, items, regions, picture, frame, store, read_table, partial=False, equations=None, drawn=False):
     (width, height), page_box = frame.sheet()[0], frame.on_page
     items = without_strangers(items)
     if equations:
@@ -457,8 +457,12 @@ def build_page(number, items, regions, picture, frame, store, read_table, partia
                 blocks.append(table_block(cells, lines, page_box, region.score))
                 continue
         if region.label in PICTURES and not (lines and area(region.box) > PAPER * picture.shape[0] * picture.shape[1]):
-            blocks.append(picture_block(number, index, region, picture, frame, store))
+            shown = picture_block(number, index, region, picture, frame, store)
+            blocks.append(shown)
             kind = 'paragraph'
+            if drawn and shown.picture and drawings.is_drawing(region, lines, picture):
+                drawings.labelled(shown, lines)
+                continue
         if lines:
             blocks += text_blocks(lines, kind, page_box)
     loose = [item for place, item in enumerate(items) if place not in owned]

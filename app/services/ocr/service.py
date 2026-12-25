@@ -653,13 +653,13 @@ class OCRService(BaseConverter):
                 yield i, doc.page_count, Rendered(path, width, height, zoom, tuple(back)), items
 
     @staticmethod
-    def _built_page(index: int, frame, items: list, store, unread=(), side: int = RAPID_QUALITIES[DEFAULT_RAPID_QUALITY]['max_side'], read=None):
+    def _built_page(index: int, frame, items: list, store, unread=(), side: int = RAPID_QUALITIES[DEFAULT_RAPID_QUALITY]['max_side'], read=None, drawn=False):
         from .. import scan_photo
         from . import build, doubts, tables, weight
         from .equations import Equations
         picture = scan_photo.load(frame.path)
         regions = strips.regions_of(page_models.layout(), picture, side, bool(read)) if items and page_models.ready() else []
-        page = build.build_page(index + 1, [*items, *build.unread_lines(items, unread, regions)], regions, picture, frame, store, tables.read_table, equations=Equations(picture, frame, read) if read else None)
+        page = build.build_page(index + 1, [*items, *build.unread_lines(items, unread, regions)], regions, picture, frame, store, tables.read_table, equations=Equations(picture, frame, read) if read else None, drawn=drawn)
         weight.mark_bold(page, picture, frame)
         doubts.mended(page, picture, frame.in_picture)
         return page
@@ -679,7 +679,7 @@ class OCRService(BaseConverter):
         document, store = Document(source_name=Path(input_path).name), DocumentStore(os.path.join(folder, 'document'))
         try:
             for i, total, frame, items in self._read_pages(input_path, folder):
-                document.pages.append(self._built_page(i, frame, items, store, side=self.rapid_side, read=self.piece_reader()))
+                document.pages.append(self._built_page(i, frame, items, store, side=self.rapid_side, read=self.piece_reader(), drawn=True))
                 self.report_progress(5 + int((i + 1) / total * 85))
                 if self.is_cancelled:
                     break

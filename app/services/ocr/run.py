@@ -19,7 +19,7 @@ from .order import reading_order
 from .service import BUILT_FORMATS, OCRService
 
 KIND = 'ocr'
-VERSION = 3
+VERSION = 4
 LABEL = 60
 READING = 0.9
 TYPESET = 0.02
@@ -99,7 +99,7 @@ def read_pages(source, context, service, numbers=None):
                     context.check()
                     frame, items = found[2:]
                     store = DocumentStore(folder)
-                    save_page(store, service._built_page(index, frame, items, store, side=service.rapid_side, read=service.piece_reader()), frame, source)
+                    save_page(store, service._built_page(index, frame, items, store, side=service.rapid_side, read=service.piece_reader(), drawn=True), frame, source)
                     pack(folder, target)
             made.append((index, context.unit(['ocr', VERSION, index, ready, service.rapid_quality, service.rapid_script], work, of=total, file='page.zip')))
             context.report(len(made) / total)

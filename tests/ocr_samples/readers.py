@@ -7,7 +7,7 @@ from .measure import Found
 
 def described(drawing):
     from docx.oxml.ns import qn
-    return ''.join(about.get('descr') or '' for about in drawing.iter(qn('wp:docPr')))
+    return ''.join(about.get('descr') or '' for about in drawing.iter(qn('wp:docPr')) if (about.get('name') or '').startswith('Formula'))
 
 
 def words_of(paragraph):

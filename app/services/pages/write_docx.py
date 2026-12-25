@@ -5,7 +5,7 @@ from statistics import median
 
 from ...utils.xml_lock import one_at_a_time
 from ..formulas import omml, parse
-from .text import HEADINGS, body, clean, edges, equation, numbered
+from .text import HEADINGS, body, clean, edges, numbered, shown_whole
 
 BODY_SIZE = 11
 SMALLEST_MARGIN, LARGEST_MARGIN = 36, 90
@@ -191,6 +191,12 @@ class DocxWriter:
             if span.color:
                 run.font.color.rgb = RGBColor.from_string(span.color.lstrip('#').upper())
 
+    @staticmethod
+    def describe(shape, text, kind):
+        about = shape._inline.docPr
+        about.set('descr', clean(text))
+        about.set('name', f'{kind.capitalize()} {about.get("id")}')
+
     def small_picture(self, paragraph, span):
         from docx.oxml import OxmlElement
         from docx.oxml.ns import qn
@@ -203,7 +209,7 @@ class DocxWriter:
         lowered = OxmlElement('w:position')
         lowered.set(qn('w:val'), str(-max(0, round(shape.height.pt - BODY_SIZE))))
         run._r.get_or_add_rPr().append(lowered)
-        shape._inline.docPr.set('descr', clean(span.text))
+        self.describe(shape, span.text, 'formula')
         return True
 
     @staticmethod
@@ -218,13 +224,13 @@ class DocxWriter:
         return run
 
     def block(self, block, start, order):
-        if equation(block) and block.latex:
+        if shown_whole(block) and block.latex:
             paragraph = self.made.add_paragraph()
             paragraph._p.append(omml(parse(block.latex), display=True))
             return
         if block.picture:
             self.picture(block)
-        if equation(block) and self.store.picture(block.picture):
+        if shown_whole(block) and self.store.picture(block.picture):
             return
         if block.cells:
             self.table(block)
@@ -272,12 +278,12 @@ class DocxWriter:
         paragraph = self.made.add_paragraph()
         try:
             shape = paragraph.add_run().add_picture(io.BytesIO(data), width=Pt(max(8, wanted)))
-            if equation(block):
-                shape._inline.docPr.set('descr', clean(block.text))
+            if shown_whole(block):
+                self.describe(shape, block.text, block.kind)
         except (UnrecognizedImageError, ValueError):
             paragraph._p.getparent().remove(paragraph._p)
             return
-        paragraph.paragraph_format.keep_with_next = not equation(block)
+        paragraph.paragraph_format.keep_with_next = block.kind != 'formula'
         self.align(paragraph, block)
 
     def table(self, block):

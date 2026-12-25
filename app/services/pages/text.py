@@ -11,8 +11,8 @@ HEADINGS = ('title', 'heading')
 HELD = 0xE000
 
 
-def equation(block):
-    return block.kind == 'formula' and bool(block.picture and block.spans)
+def shown_whole(block):
+    return block.kind in ('formula', 'picture') and bool(block.picture and block.spans)
 
 
 def clean(text):
@@ -195,7 +195,7 @@ def picture_tag(name, store, text='', style=''):
 
 def html_picture(block, store):
     if block.kind != 'formula' or not block.spans:
-        return picture_tag(block.picture, store)
+        return picture_tag(block.picture, store, block.text)
     return f'<p style="text-align:center">{shown_formula(block.latex, True) if block.latex else picture_tag(block.picture, store, block.text, height_of(block)) or html_text(block.text)}</p>'
 
 
@@ -212,7 +212,7 @@ def as_html(document, store):
                 parts.append(f'<ol start="{number}">' if tag == 'ol' and number != 1 else f'<{tag}>')
                 opened = tag
             parts.append(html_picture(block, store))
-            if equation(block):
+            if shown_whole(block):
                 continue
             if block.cells:
                 parts.append(html_table(block, store))
