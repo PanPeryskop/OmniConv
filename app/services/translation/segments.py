@@ -16,6 +16,8 @@ class Segment:
     literals: dict = field(default_factory=dict)
     target: str = None
     marked: bool = False
+    spot: dict = None
+    reasons: list = field(default_factory=list)
 
     @property
     def text(self):
