@@ -1,11 +1,16 @@
+import os
+import sys
 import unittest
 from datetime import date
 from decimal import Decimal
 
+import cv2
+import numpy
 import pymupdf
 
 from app.services import anki_source
-from app.services.invoices import checks, labels, reading
+from app.services.invoices import checks, labels, payment, reading
+from app.services.invoices.accounts import accounts
 from app.services.invoices.ksef import ksef_number, read_invoice
 from app.services.invoices.render import invoice_html
 from app.services.story_pdf import write_pdf
@@ -259,6 +264,109 @@ class PaperInvoiceTest(StepsCase):
     def test_amounts_are_understood_in_every_style(self):
         for text, wanted in (('1 234,56', '1234.56'), ('1.234,56', '1234.56'), ('1,234.56', '1234.56'), ('1234', '1234.00'), ('0,30', '0.30'), ('-5,00', '-5.00'), ('12,3456', None), ('1,2,3', None)):
             self.assertEqual(reading.amount_in(text), Decimal(wanted) if wanted else None, text)
+
+
+class AccountHistoryTest(StepsCase):
+    def setUp(self):
+        super().setUp()
+        accounts.clear()
+        self.addCleanup(accounts.clear)
+
+    def compared(self, *args, **changes):
+        return accounts.compare(read(files.invoice_xml(*args, **changes)))
+
+    def test_the_first_invoice_has_nothing_to_compare_with(self):
+        self.assertEqual(self.compared()['state'], 'first')
+        self.assertFalse(accounts.path and os.path.exists(accounts.path))
+
+    def test_another_account_is_told_with_the_number_of_earlier_invoices(self):
+        accounts.remember([read(files.invoice_xml(f'A/{number}')) for number in (1, 2, 3)])
+        self.assertEqual({key: self.compared('A/4')[key] for key in ('state', 'count')}, {'state': 'same', 'count': 3})
+        other = self.compared('A/4', pay=files.payment(files.OTHER_ACCOUNT))
+        self.assertEqual((other['state'], other['count']), ('other', 3))
+        self.assertEqual(self.compared('A/4', nip=files.FACTOR_NIP)['state'], 'first')
+
+    def test_the_same_invoice_is_kept_once_and_told(self):
+        self.assertEqual([accounts.remember([read(files.invoice_xml('A/1'))]) for _turn in range(2)], [1, 0])
+        self.assertEqual((self.compared('A/1')['saved'], self.compared('A/1')['again']), (True, True))
+        changed = self.compared('A/1', pay=files.payment(files.OTHER_ACCOUNT))
+        self.assertEqual((changed['state'], changed['saved'], changed['again']), ('other', False, True))
+
+    def test_the_file_is_encrypted_and_goes_away_with_all_data(self):
+        accounts.remember([read(files.invoice_xml())])
+        with open(accounts.path, 'rb') as handle:
+            data = handle.read()
+        if sys.platform == 'win32':
+            for secret in (files.ACCOUNT, files.SELLER_NIP, 'Zmy'):
+                self.assertNotIn(secret.encode(), data)
+        self.assertTrue(self.call('delete', '/api/data')['accounts'])
+        self.assertFalse(os.path.exists(accounts.path))
+        self.assertEqual(accounts.size(), {'invoices': 0, 'companies': 0})
+
+    def test_a_damaged_file_is_put_aside(self):
+        with open(accounts.path, 'wb') as handle:
+            handle.write(b'broken')
+        with self.assertRaises(CodedError):
+            accounts.load()
+        self.assertEqual(accounts.load(), [])
+
+
+def decoded(transfer):
+    data = payment.qr_png(transfer)
+    seen = cv2.QRCodeDetectorAruco().detectAndDecode(cv2.imdecode(numpy.frombuffer(data, numpy.uint8), cv2.IMREAD_COLOR))[0]
+    pixmap = pymupdf.Pixmap(data)
+    return seen, pymupdf.mupdf.ll_fz_decode_barcode_from_pixmap2(pixmap.this.m_internal, 0)[0].replace('<LF>', '\n')
+
+
+class PaymentTest(unittest.TestCase):
+    before, after = date(2026, 12, 31), date(2027, 1, 1)
+
+    def transfer(self, data, today=None, private=False, ksef=''):
+        invoice = read(data, f'{ksef}.xml')
+        return payment.transfer_of(invoice, today or self.before, private)
+
+    def test_the_polish_code_has_exactly_the_fields_of_the_invoice(self):
+        name = 'Zażółć Gęślą | Jaźń Sp. z o.o.'
+        transfer = self.transfer(files.invoice_xml('FV/1/2026', name=name, total='1.05', sums={'P_13_1': '0.85', 'P_14_1': '0.20'}))
+        for text in decoded(transfer):
+            self.assertEqual(text.split('|'), [files.SELLER_NIP, 'PL', files.ACCOUNT, '000105', 'Zażółć Gęślą Jaźń Sp', 'FV/1/2026', '', '', ''])
+        self.assertEqual((transfer.kind, transfer.notes), ('zbp', ['ksef_soon']))
+        big = self.transfer(files.invoice_xml(total='123456789.01'))
+        self.assertEqual(big.code.split('|')[3], '12345678901')
+
+    def test_the_euro_code_has_exactly_the_fields_of_the_invoice(self):
+        data = files.invoice_xml('EU/5', currency='EUR', pay=files.payment(files.EURO_ACCOUNT), total='1230.00')
+        transfer = self.transfer(data, self.after, ksef=KSEF)
+        for text in decoded(transfer):
+            self.assertEqual(text.split('\n'), ['BCD', '002', '1', 'SCT', '', 'Firma Zmyślona Sp. z o.o.', files.EURO_ACCOUNT, 'EUR1230.00', '', '', f'EU/5 {KSEF}'])
+        self.assertEqual(self.transfer(data, self.after).reason, 'ksef')
+
+    def test_from_2027_a_company_gets_the_ksef_number_to_copy_and_no_code(self):
+        transfer = self.transfer(files.invoice_xml(), self.after, ksef=KSEF)
+        self.assertEqual((transfer.reason, transfer.code, transfer.ksef), ('ksef', '', KSEF))
+        self.assertEqual(self.transfer(files.invoice_xml(), self.after, private=True).kind, 'zbp')
+        person = files.party('Podmiot2', '', 'Jan Zmyślony', ids='<BrakID>1</BrakID>')
+        self.assertEqual(self.transfer(files.invoice_xml(buyer=person), self.after).kind, 'zbp')
+
+    def test_there_is_no_code_when_something_is_not_sure(self):
+        wrong = files.ACCOUNT[:-1] + ('0' if files.ACCOUNT[-1] != '0' else '1')
+        cases = {
+            'schema': files.invoice_xml(schema='FA (9)'), 'correction': files.correction_xml(), 'paid': files.advance_xml(), 'account': files.invoice_xml(pay=files.payment(wrong)),
+            'no_account': files.invoice_xml(pay=''), 'title': files.invoice_xml('FV/' + '1' * 40), 'currency': files.invoice_xml(currency='USD'), 'split': files.invoice_xml(split='1'),
+            'amount': files.invoice_xml(total='0.00'), 'many_accounts': files.invoice_xml(pay=files.payment().replace('</Platnosc>', f'<RachunekBankowy><NrRB>{files.OTHER_ACCOUNT}</NrRB></RachunekBankowy></Platnosc>')),
+        }
+        for reason, data in cases.items():
+            with self.subTest(reason=reason):
+                transfer = self.transfer(data)
+                self.assertEqual((transfer.reason, transfer.code), (reason, ''))
+        self.assertEqual(payment.transfer_of(understood(files.paper_text(), scanned=True), self.before).reason, 'check')
+        self.assertEqual(payment.transfer_of(understood(files.paper_text()), self.before).kind, 'zbp')
+
+    def test_a_factor_gets_the_money_with_a_note(self):
+        third = files.party('Podmiot3', files.FACTOR_NIP, 'Faktor Testowy', more='<Rola>1</Rola>')
+        pay = files.payment('').replace('</Platnosc>', f'<RachunekBankowyFaktora><NrRB>{files.OTHER_ACCOUNT}</NrRB></RachunekBankowyFaktora></Platnosc>')
+        transfer = self.transfer(files.invoice_xml(third=third, pay=pay))
+        self.assertEqual((transfer.name, transfer.account, transfer.notes[0], transfer.code[:4]), ('Faktor Testowy', f'PL{files.OTHER_ACCOUNT}', 'factor', '|PL|'))
 
 
 if __name__ == '__main__':
