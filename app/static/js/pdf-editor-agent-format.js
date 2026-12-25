@@ -2,6 +2,7 @@ const PdfAgentFormat = host => {
     const { esc } = host;
 
     const DIFF_LIMIT = 250000;
+    const drawn = new WeakMap();
 
     function inline(text) {
         return esc(text).split(/(`[^`\n]+`)/).map((part, i) => (i % 2 ? `<code>${part.slice(1, -1)}</code>` : part.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>'))).join('');
@@ -93,6 +94,11 @@ const PdfAgentFormat = host => {
     }
 
     function diffHtml(p) {
+        if (!drawn.has(p)) drawn.set(p, proposalDiff(p));
+        return drawn.get(p);
+    }
+
+    function proposalDiff(p) {
         if (p.kind === 'redact') return p.before ? `<span class="pa-redacted">${esc(p.before)}</span>` : '';
         if (p.before && p.after) return diff(p.before, p.after).map(([type, text]) => (type === 'eq' ? esc(text) : `<${type}>${esc(text)}</${type}>`)).join('');
         if (p.before) return `<del>${esc(p.before)}</del>`;

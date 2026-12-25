@@ -83,6 +83,35 @@ const PdfEditorSelection = host => {
         return { type: 'annot_edit', page: page.i, target: origin, rect };
     }
 
+    function styleTarget() {
+        const sel = host.s.selection;
+        if (!sel) return null;
+        const list = sel.items.map(item => (item.kind === 'annot' ? itemData(sel.page, item) : null));
+        return list.every(data => data?.color) ? list : null;
+    }
+
+    function restyle(style) {
+        const sel = host.s.selection;
+        const list = styleTarget();
+        if (!list) return;
+        const page = sel.page;
+        const last = host.s.restyled;
+        if (last?.selection === sel && host.s.ops[host.s.ops.length - 1] === last.ops[last.ops.length - 1]) {
+            last.ops.forEach(op => Object.assign(op.style, style));
+            host.s.redo = [];
+            touch(page.i);
+            updateHistory();
+        } else {
+            if (!ready(page)) return;
+            const ops = list.map(data => ({ type: 'annot_edit', page: page.i, target: data.rect.slice(), style: { ...style } }));
+            host.s.restyled = { selection: sel, ops };
+            pushOps(ops);
+        }
+        host.s.reselect = { page: page.i, items: sel.items.map(({ kind, index }) => ({ kind, index })) };
+        list.forEach(data => Object.keys(style).forEach(key => { if (key in data) data[key] = style[key]; }));
+        renderContext();
+    }
+
     function deleteSelection() {
         const sel = host.s.selection;
         if (!sel || !ready(sel.page)) return;
@@ -234,7 +263,7 @@ const PdfEditorSelection = host => {
 
     return {
         clearSelection, copySelection, deleteSelection, duplicateSelection, itemData, itemMovable, itemRect, moveOp,
-        nudge, paste, ready, sameRect, select, selectAll, shiftRect, showGuides,
-        snapMove, snapTargets
+        nudge, paste, ready, restyle, sameRect, select, selectAll, shiftRect, showGuides,
+        snapMove, snapTargets, styleTarget
     };
 };

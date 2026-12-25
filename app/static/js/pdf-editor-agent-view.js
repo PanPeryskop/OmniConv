@@ -105,6 +105,7 @@ const PdfAgentView = host => {
             </header>
             ${p.reason ? `<p class="pa-reason">${esc(p.reason)}</p>` : ''}
             ${body ? `<div class="pa-diff">${body}</div>` : ''}
+            ${layoutHtml(p)}
             ${termsHtml(p)}
             ${deps.length ? `<p class="pa-deps">${esc(tr('pa_applies_with', { count: deps.length }))}</p>` : ''}
             <div class="pa-card-foot">${foot}</div>
@@ -175,6 +176,14 @@ const PdfAgentView = host => {
             </form>
             <p class="pa-hint">${esc(tr('pa_hint'))}</p>
         </div>`;
+    }
+
+    function layoutHtml(p) {
+        if (!p.layout) return '';
+        const size = value => value.toLocaleString(i18n.currentLang, { maximumFractionDigits: 1 });
+        const rows = p.layout.hits.map(hit => `<span>${esc(tr(`pe_hits_${hit.kind}`))}${hit.text ? ` <q>${esc(hit.text)}</q>` : ''}</span>`);
+        if (p.layout.size) rows.unshift(`<span>${esc(tr('pa_letters', { before: size(p.layout.size[0]), after: size(p.layout.size[1]) }))}</span>`);
+        return `<div class="pa-layout">${bridge.icon('warning')}<div>${rows.join('')}</div></div>`;
     }
 
     function termsHtml(p) {

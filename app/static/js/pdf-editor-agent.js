@@ -5,6 +5,7 @@ const PdfAgent = (() => {
     const SCOPES = ['page', 'pages', 'document', 'selection'];
     const SUGGESTIONS = [
         { key: 'typos', scope: 'page', send: true },
+        { key: 'proofread', scope: 'document', send: true },
         { key: 'translate', scope: 'document', send: false },
         { key: 'redact', scope: 'document', send: true },
         { key: 'summary', scope: 'document', send: true }
@@ -468,12 +469,18 @@ const PdfAgent = (() => {
         return list.filter(pair => Array.isArray(pair) && pair.length === 2).slice(0, 60).map(([term, target]) => [String(term), String(target)]);
     }
 
+    function layoutOf(data) {
+        const size = Array.isArray(data?.size) && data.size.length === 2 ? data.size.map(Number) : null;
+        const hits = Array.isArray(data?.hits) ? data.hits.slice(0, 5).map(hit => ({ kind: String(hit?.kind || ''), text: String(hit?.text || '').slice(0, 80) })) : [];
+        return size || hits.length ? { size, hits } : null;
+    }
+
     function addProposal(data, turn) {
         if (!data?.id || chat.proposals[data.id]) return null;
         const p = {
             id: String(data.id), kind: data.kind || 'text', page: Number(data.page), title: data.title || tr('pa_untitled'), reason: data.reason || '',
             before: data.before || '', after: data.after || '', rects: Array.isArray(data.rects) ? data.rects : [], ops: Array.isArray(data.ops) ? data.ops : [],
-            base: data.base || null, depends_on: Array.isArray(data.depends_on) ? data.depends_on.map(String) : [], terms: termsOf(data.terms), turn, seq: ++chat.seq, rejected: false, by: null
+            base: data.base || null, depends_on: Array.isArray(data.depends_on) ? data.depends_on.map(String) : [], terms: termsOf(data.terms), layout: layoutOf(data.layout), turn, seq: ++chat.seq, rejected: false, by: null
         };
         chat.proposals[p.id] = p;
         chainCache = new Map();

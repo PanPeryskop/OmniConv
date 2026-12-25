@@ -160,7 +160,7 @@ const PdfEditorPointer = host => {
         const rect = normRect(d.start, d.end).map(round);
         const big = rect[2] - rect[0] > 3 || rect[3] - rect[1] > 3;
         if (d.type === 'draw') {
-            if (d.points.length > 1) pushOp({ type: 'annot', page: page.i, kind: 'ink', points: [d.points], color: host.s.opts.ink, width: host.s.opts.width });
+            if (d.points.length > 1) pushOp({ type: 'annot', page: page.i, kind: 'ink', points: [d.points], color: host.s.opts.ink, width: host.s.opts.width, ...opacityOption() });
             else d.el.remove();
         } else if (d.type === 'markup') {
             const rects = markupRects(page, d);
@@ -169,7 +169,7 @@ const PdfEditorPointer = host => {
         } else if (d.type === 'shape' && big) {
             const kind = host.s.opts.shape;
             const r = kind === 'line' || kind === 'arrow' ? [...d.start, ...d.end] : rect;
-            pushOp({ type: 'annot', page: page.i, kind, rect: r, color: host.s.opts.ink, width: host.s.opts.width });
+            pushOp({ type: 'annot', page: page.i, kind, rect: r, color: host.s.opts.ink, width: host.s.opts.width, ...fillOption(kind), ...opacityOption() });
         } else if ((d.type === 'whiteout' || d.type === 'redact') && big) {
             pushOp({ type: d.type, page: page.i, rect });
         } else if (d.type === 'digital' && rect[2] - rect[0] > 20 && rect[3] - rect[1] > 12) {
@@ -179,6 +179,14 @@ const PdfEditorPointer = host => {
         } else {
             d.el.remove();
         }
+    }
+
+    function opacityOption() {
+        return host.s.opts.opacity < 1 ? { opacity: host.s.opts.opacity } : {};
+    }
+
+    function fillOption(kind) {
+        return host.s.opts.fill && ['rect', 'ellipse'].includes(kind) ? { fill: host.s.opts.fill } : {};
     }
 
     function cancelDrag() {
@@ -198,7 +206,7 @@ const PdfEditorPointer = host => {
         const [x0, y0, x1, y1] = normRect(d.start, d.end);
         if (d.type === 'draw') {
             d.el.setAttribute('points', d.points.map(p => p.join(',')).join(' '));
-            d.el.setAttribute('style', `fill:none;stroke:${o.ink};stroke-width:${o.width};stroke-linecap:round;stroke-linejoin:round`);
+            d.el.setAttribute('style', `fill:none;stroke:${o.ink};stroke-width:${o.width};opacity:${o.opacity};stroke-linecap:round;stroke-linejoin:round`);
         } else if (d.type === 'markup') {
             const rects = markupRects(d.page, d);
             d.el.innerHTML = rects.map(([a, b, c, e]) => {
@@ -207,7 +215,7 @@ const PdfEditorPointer = host => {
                 return `<line x1="${a}" y1="${y}" x2="${c}" y2="${y}" stroke="${markColor()}" stroke-width="1.2"/>`;
             }).join('');
         } else if (d.type === 'shape') {
-            const style = `fill:none;stroke:${o.ink};stroke-width:${o.width}`;
+            const style = `fill:${fillOption(o.shape).fill || 'none'};stroke:${o.ink};stroke-width:${o.width};opacity:${o.opacity}`;
             if (o.shape === 'rect') d.el.innerHTML = `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" style="${style}"/>`;
             else if (o.shape === 'ellipse') d.el.innerHTML = `<ellipse cx="${(x0 + x1) / 2}" cy="${(y0 + y1) / 2}" rx="${(x1 - x0) / 2}" ry="${(y1 - y0) / 2}" style="${style}"/>`;
             else d.el.innerHTML = `<line x1="${d.start[0]}" y1="${d.start[1]}" x2="${d.end[0]}" y2="${d.end[1]}" style="${style};stroke-linecap:round"/>`;
