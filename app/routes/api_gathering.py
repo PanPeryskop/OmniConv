@@ -1,14 +1,16 @@
 from flask import Blueprint, current_app
 
-from ..services.gathering import pages, sheet_print, work
+from ..services.gathering import pages, sheet_print, topic, work
+from ..services.doc_chat import MARK_RE
 from ..services.gathering.drafts import drafts
+from ..services.gathering.wording import content_stems
 from ..services.job_registry import registry
 from ..services.library import ALL, all_of, library, new_id
 from ..services.llm import LLMService
 from ..utils.client import client_id
 from ..utils.exceptions import CodedError
 from .api_anki import MAX_LIBRARY_FILES, handle_anki_error, safe_name, start_job
-from .api_common import api_response, conversion_jobs, json_body, unique_output_base
+from .api_common import api_response, conversion_jobs, json_body, text_field, unique_output_base
 from .api_library import owned_child, owned_library
 
 gathering_bp = Blueprint('gathering', __name__)
@@ -57,8 +59,14 @@ def gather(library_id):
         raise CodedError('err_anki_options', 'Unknown options')
     title = '' if everything else owned_library(library_id)['title']
     files = None if everything else files_wanted(library_id, data.get('file_ids'))
+    request = {'files': files}
+    if kind == 'topic':
+        title = text_field(data, 'topic', topic.MAX_TOPIC)
+        if not content_stems(title):
+            raise CodedError('err_gather_topic', 'Write a topic')
+        request.update(topic=MARK_RE.sub('', title), excluded=[] if everything else [file_id for file_id in library.file_ids(library_id) if file_id not in files])
     place = all_of(client_id()) if everything else library_id
-    return start(work.begin(place, kind, title, {'files': files}), place, kind)
+    return start(work.begin(place, kind, title, request), place, kind)
 
 
 @gathering_bp.route('/library/gathered/<study_id>', methods=['GET'])

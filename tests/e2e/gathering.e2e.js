@@ -15,7 +15,16 @@ const NOTES = [
 const SHOP = 'Klient może odstąpić od umowy w ciągu 14 dni od jej podpisania.';
 const TERMS = 'Od umowy klient może odstąpić w ciągu 30 dni od podpisania.';
 const PRICES = [['Bilet normalny do zoo kosztuje 40 zł.', 'Bilet ulgowy do zoo kosztuje 25 zł.']];
+const CONTROL = 'Próba kontrolna ma liczyć czterdzieści osób i musi być dobrana wiekiem.';
+const REVIEW = 'Bez próby kontrolnej recenzent odrzuci wnioski z badania.';
+const SCHOOL = 'Próba kontrolna została zebrana w szkole w Lublinie.';
+const fact = said => ({ passage: 1, quote: said, sentence: said });
 const RULES = [
+    { match: '^<outline>\\s*\\S.*Nowe|^<outline>.*<question>', steps: [text({ question: 'Próba kontrolna', scope: 'one_topic', terms: ['próba', 'kontrola', 'grupa', 'badanie', 'osoby', 'wiek', 'recenzent', 'szkoła'] })] },
+    { match: '^<outline>\\s*Wymagania', steps: [text({ facts: [{ number: 1, section: 'Zebranie danych' }] })] },
+    { match: '^<material>\\s*1\\. Próba kontrolna', steps: [text({ sections: [{ title: 'Wymagania', facts: [1] }, { title: 'Ocena pracy', facts: [2] }], intro: [{ text: 'Próba kontrolna ma liczyć czterdzieści osób.', facts: [1] }] })] },
+    { match: '^<material>.*zebrana w szkole.*<question>', steps: [text({ facts: [fact(SCHOOL)] })] },
+    { match: '^<material>.*recenzent odrzuci.*<question>', steps: [text({ facts: [fact(CONTROL), fact(REVIEW)] })] },
     { match: 'Sentence: Bilet', steps: [text({ first_about: 'x', second_about: 'y', first_value: '40 zł', second_value: '25 zł', verdict: 'other_scope' })] },
     { match: '^<first>\\s*File: Regulamin.*30 dni.*<second>', steps: [text({ first_about: 'x', second_about: 'x', first_value: '30 dni', second_value: '14 dni', verdict: 'conflict' })] },
     { match: '^<first>\\s*File: Umowa.*14 dni.*<second>', steps: [text({ how_both_could_be_true: '', both_can_be_true: false })] },
@@ -111,6 +120,33 @@ async function checks(page, url, name) {
     await page.click('.anki-dialog [data-close]');
 }
 
+async function topicPage(page, url, name, library) {
+    await page.goto(`${url}/chat?library=${library}&tab=gather&gather=topic`);
+    const body = page.locator('#gatherBody');
+    if (name === 'desktop') {
+        await page.waitForSelector('#gatherTopic');
+        check(await page.isDisabled('#gatherStart'), `${name}: a topic is needed`);
+        await page.fill('#gatherTopic', 'Próba kontrolna w akustyce');
+        await page.press('#gatherTopic', 'Enter');
+        await page.waitForSelector('.gather-fact');
+        check(await body.locator('h3').allInnerTexts().then(titles => titles.join()) === 'Wymagania,Ocena pracy', `${name}: the page has sections`);
+        check(/akustyce/.test(await body.innerText()), `${name}: a word that no file has is named`);
+        const added = (await (await page.request.post(`${url}/api/anki/sources`, { multipart: { file: { name: 'Nowe.txt', mimeType: 'text/plain', buffer: Buffer.from(SCHOOL) } } })).json()).data.file_id;
+        const known = (await (await page.request.get(`${url}/api/library/${library}`)).json()).data.files.map(file => file.file_id);
+        await page.request.put(`${url}/api/library/${library}`, { data: { file_ids: [...known, added] } });
+        await body.locator('[data-gather-again]').click();
+    }
+    await page.waitForSelector('.gather-fresh');
+    check(await page.locator('.gather-fresh').count() === 1 && /Nowe od ostatniego razu: 1/.test(await body.innerText()), `${name}: what came from the new file is marked`);
+    check(await page.locator('.gather-fact').count() === await page.locator('.gather-fact:has(.note-place)').count(), `${name}: every sentence has a place`);
+    check(await page.fits(), `${name}: the page fits the screen`);
+    await page.shot('topic');
+    await page.locator('.gather-fact', { hasText: 'recenzent' }).locator('.note-place').click();
+    await page.waitForSelector('.anki-dialog[open] mark');
+    check((await page.textContent('.anki-dialog mark')).includes('recenzent'), `${name}: a click opens the place of the sentence`);
+    await page.click('.anki-dialog [data-close]');
+}
+
 (async () => {
     const lm = await startFakeLm({ port: Number(process.env.FAKE_LM_PORT || 6152), rules: RULES });
     const app = await startApp({ port: Number(process.env.E2E_PORT || 5152), env: lm.env });
@@ -124,9 +160,12 @@ async function checks(page, url, name) {
         await choosing(desktop, 'desktop');
         await collection(desktop, app.url, 'Sklep', [['Umowa.txt', 'text/plain', Buffer.from(`${SHOP}\n${PRICES[0][0]}`)], ['Regulamin.txt', 'text/plain', Buffer.from(`${TERMS}\n${PRICES[0][1]}`)]]);
         await checks(desktop, app.url, 'desktop');
+        const thesis = await collection(desktop, app.url, 'Praca', [['Konsultacje.txt', 'text/plain', Buffer.from(`${CONTROL}\n${REVIEW}`)]]);
+        await topicPage(desktop, app.url, 'desktop', thesis);
         const mobile = await pageFor(browser, 'phone', phone, 'light');
         await readySheet(mobile, app.url, 'phone', course);
         await checks(mobile, app.url, 'phone');
+        await topicPage(mobile, app.url, 'phone', thesis);
         for (const page of [desktop, mobile]) check(!page.problems.length, page.problems.join('; ') || 'no errors');
     } finally {
         await browser.close();

@@ -2,7 +2,8 @@ const LibraryGathering = tools => {
     const { api, follow, cancelJob, showAlert, hideAlert, placeOf, button, dateText, libraryUrl, ready, sources, everywhere } = tools;
     const LAYOUT_MS = 250;
     const FEW = 6;
-    const PHASES = { reading: 'gather_phase_reading', picking: 'gather_phase_picking', pairs: 'gather_phase_pairs', judging: 'gather_phase_judging', loading: 'chat_state_loading' };
+    const MAX_PLACES = 4;
+    const PHASES = { reading: 'gather_phase_reading', picking: 'gather_phase_picking', pairs: 'gather_phase_pairs', judging: 'gather_phase_judging', facts: 'gather_phase_facts', arranging: 'gather_phase_arranging', search: 'chat_state_search', index: 'chat_state_index', loading: 'chat_state_loading' };
     const GROUPS = ['formula', 'definition', 'number'];
     const $ = id => document.getElementById(id);
     const panel = $('gatherPanel');
@@ -20,7 +21,7 @@ const LibraryGathering = tools => {
     const opened = () => state.open[state.kind] || null;
     const number = (value, digits = 1) => value.toLocaleString(i18n.currentLang, { maximumFractionDigits: digits });
     const wantedFiles = () => sources().filter(source => !state.off.has(source.file_id)).map(source => source.file_id);
-    const canStart = () => !state.job && !starting && (everywhere() || ready() && wantedFiles().length >= (state.kind === 'check' ? 2 : 1));
+    const canStart = () => !state.job && !starting && (everywhere() || ready() && wantedFiles().length >= (state.kind === 'check' ? 2 : 1)) && (state.kind !== 'topic' || Boolean($('gatherTopic').value.trim()));
     const placeButton = (place, quote) => `<button type="button" class="note-place" data-source="${escapeHtml(JSON.stringify(place))}" data-words="${escapeHtml(quote || '')}" title="${escapeHtml(t('chat_open_quote'))}">${'time' in place ? '▶ ' : ''}${escapeHtml(placeOf(place))}</button>`;
 
     const printButtons = [['pdf', 'PDF'], ['docx', 'Word']].map(([format, label]) => `<button type="button" class="btn btn-secondary btn-small" data-print="${format}">${label}</button>`).join('');
@@ -44,6 +45,7 @@ const LibraryGathering = tools => {
         $('gatherProgress').classList.toggle('hidden', !running);
         i18n.set($('gatherHint'), `gather_${state.kind}_hint`);
         i18n.set($('gatherStart'), `gather_${state.kind}_start`);
+        $('gatherTopicField').classList.toggle('hidden', state.kind !== 'topic');
         $('gatherFiles').classList.toggle('hidden', !many);
         $('gatherFileList').innerHTML = many ? sources().map(source => `<label class="check-row"><input type="checkbox" value="${escapeHtml(source.file_id)}" ${state.off.has(source.file_id) ? '' : 'checked'}><span>${escapeHtml(source.filename)}</span></label>`).join('') : '';
         $('gatherStart').disabled = !canStart();
@@ -176,7 +178,32 @@ const LibraryGathering = tools => {
             </div>`;
     }
 
-    const VIEWS = { sheet: sheetHtml, check: checkHtml };
+    const sourcesHtml = facts => {
+        const places = facts.flatMap(fact => fact.sources);
+        const known = new Set();
+        return places.filter(({ place }) => {
+            const key = placeOf(place);
+            return !known.has(key) && known.add(key);
+        }).slice(0, MAX_PLACES).map(({ place, quote }) => placeButton(place, quote)).join('');
+    };
+
+    function topicHtml(item) {
+        const { facts, intro, sections, missing, news } = item.body;
+        const factHtml = number => `
+            <li class="gather-fact"><p>${facts[number].fresh ? `<span class="gather-fresh">${escapeHtml(t('gather_topic_fresh'))}</span> ` : ''}${shapeHtml(facts[number])}</p><div class="note-places">${sourcesHtml([facts[number]])}</div></li>`;
+        return `
+            ${headHtml(item, `${facts.length ? printButtons : ''}${button('data-gather-again', 'gather_topic_refresh')}`)}
+            ${news ? `<p class="gather-news">${escapeHtml(t('gather_topic_news', news))}</p>` : ''}
+            ${facts.length ? '' : `<p>${escapeHtml(t('gather_topic_nothing'))}</p>`}
+            ${intro.length ? `<div class="note-summary">${intro.map(line => `<p>${escapeHtml(line.text)}</p><div class="note-places">${sourcesHtml(line.facts.map(number => facts[number]))}</div>`).join('')}</div>` : ''}
+            ${sections.map(section => `<section><h3>${escapeHtml(section.title || t('gather_topic_rest'))}</h3><ul class="gather-facts">${section.facts.map(factHtml).join('')}</ul></section>`).join('')}
+            <div>
+                ${missing.length ? `<p class="chat-note">${escapeHtml(t('gather_topic_missing', { words: missing.join(', ') }))}</p>` : ''}
+                ${scopeHtml(item.body, 'gather_topic_plain')}
+            </div>`;
+    }
+
+    const VIEWS = { sheet: sheetHtml, check: checkHtml, topic: topicHtml };
 
     function stoppedHtml(item) {
         const failure = item.body.error;
@@ -248,7 +275,7 @@ const LibraryGathering = tools => {
         if (here === state.library) await track({ id: started.job_id, kind, study: started.study_id });
     }
 
-    const start = () => begin(state.kind, `${libraryUrl()}/gather`, { kind: state.kind, file_ids: wantedFiles() });
+    const start = () => begin(state.kind, `${libraryUrl()}/gather`, { kind: state.kind, file_ids: wantedFiles(), topic: state.kind === 'topic' ? $('gatherTopic').value : '' });
 
     async function remove() {
         const item = opened();
@@ -270,6 +297,7 @@ const LibraryGathering = tools => {
     }
 
     function fresh() {
+        $('gatherTopic').value = '';
         state.open[state.kind] = null;
         paint();
     }
@@ -306,6 +334,8 @@ const LibraryGathering = tools => {
         $('gatherStart').disabled = !canStart();
     });
     $('gatherStart').addEventListener('click', start);
+    $('gatherTopic').addEventListener('input', () => { $('gatherStart').disabled = !canStart(); });
+    $('gatherTopic').addEventListener('keydown', event => { if (event.key === 'Enter' && canStart()) start(); });
     $('gatherStop').addEventListener('click', () => state.job && cancelJob(state.job.id));
     $('gatherList').addEventListener('click', event => {
         const item = event.target.closest('[data-gathered]');

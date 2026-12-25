@@ -146,6 +146,10 @@ class LibrarySearch:
         found = [(file_id, status, stamp, json.loads(about)['title']) for file_id, status, stamp, about in rows if files is None or file_id in files]
         return sorted(found, key=lambda row: (row[3].casefold(), row[0]))
 
+    def unknown_words(self, owner, words, files):
+        with closing(self.connect()) as db:
+            return [word for word in words if not self.by_words(db, owner, [word], files)]
+
     def find(self, owner, questions, terms=(), limit=LIMIT, files=None, patience=PATIENCE, check=lambda: None, on_progress=lambda *_: None):
         self.sync(owner, check, on_progress)
         with closing(self.connect()) as db:

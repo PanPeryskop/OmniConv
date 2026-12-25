@@ -20,6 +20,7 @@ const OmniActions = (() => {
         { id: 'ask', url: '/chat', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
         { id: 'cheat_sheet', url: '/chat?tab=gather&gather=sheet', takes: [...READABLE, 'image', ...MEDIA], several: true },
         { id: 'conflicts', url: '/chat?tab=gather&gather=check', takes: [...READABLE, 'image', ...MEDIA], several: true },
+        { id: 'topic_page', url: '/chat?tab=gather&gather=topic', takes: [...READABLE, 'image', ...MEDIA], several: true },
         { id: 'cards', url: '/anki', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
         { id: 'edit', url: '/pdf?tool=edit', takes: ['pdf'] },
         { id: 'sign', url: '/pdf?tool=edit&first=sign', takes: ['pdf'] },

@@ -38,7 +38,23 @@ I18n.extend('en', {
     gather_check_scope: 'Similar sentences compared: {compared}. About another year, person or thing: {other}.',
     gather_check_skipped: 'Not compared, because there were too many: {count}',
     gather_phase_pairs: 'Looking for similar sentences...',
-    gather_phase_judging: 'Comparing the sentences: {seen} of {total}'
+    gather_phase_judging: 'Comparing the sentences: {seen} of {total}',
+    gather_topic: 'Topic page',
+    gather_topic_hint: 'Everything your files say about one topic, in order, with the place of every sentence.',
+    gather_topic_field: 'Topic',
+    gather_topic_example: 'For example: Laplace transform',
+    gather_topic_start: 'Make the page',
+    gather_topic_new: 'New topic',
+    gather_topic_plain: 'Without the language model you see quotes from the files, without a written text.',
+    gather_topic_nothing: 'Nothing about this topic was found in your files.',
+    gather_topic_missing: 'These words are in none of the files that were read: {words}',
+    gather_topic_rest: 'Other',
+    gather_topic_refresh: 'Refresh',
+    gather_topic_news: 'New since last time: {added}. New or changed files: {files}. Removed sentences: {removed}.',
+    gather_topic_fresh: 'New',
+    gather_phase_facts: 'Collecting what the files say: part {seen} of {total}',
+    gather_phase_arranging: 'Arranging the page...',
+    err_gather_topic: 'Write the topic in a word or a few words.'
 });
 
 I18n.extend('pl', {
@@ -81,7 +97,23 @@ I18n.extend('pl', {
     gather_check_scope: 'Porównane podobne zdania: {compared}. O innym roku, osobie lub rzeczy: {other}.',
     gather_check_skipped: 'Nieporównane, bo było ich za dużo: {count}',
     gather_phase_pairs: 'Szukam podobnych zdań...',
-    gather_phase_judging: 'Porównuję zdania: {seen} z {total}'
+    gather_phase_judging: 'Porównuję zdania: {seen} z {total}',
+    gather_topic: 'Strona tematu',
+    gather_topic_hint: 'Wszystko, co mówią Twoje pliki o jednym temacie, po kolei i z miejscem każdego zdania.',
+    gather_topic_field: 'Temat',
+    gather_topic_example: 'Na przykład: transformata Laplace\u2019a',
+    gather_topic_start: 'Przygotuj stronę',
+    gather_topic_new: 'Nowy temat',
+    gather_topic_plain: 'Bez modelu językowego widać same cytaty z plików, bez napisanego tekstu.',
+    gather_topic_nothing: 'W Twoich plikach nie ma nic o tym temacie.',
+    gather_topic_missing: 'Tych słów nie ma w żadnym przeczytanym pliku: {words}',
+    gather_topic_rest: 'Pozostałe',
+    gather_topic_refresh: 'Odśwież',
+    gather_topic_news: 'Nowe od ostatniego razu: {added}. Nowe lub zmienione pliki: {files}. Usunięte zdania: {removed}.',
+    gather_topic_fresh: 'Nowe',
+    gather_phase_facts: 'Zbieram to, co mówią pliki: część {seen} z {total}',
+    gather_phase_arranging: 'Układam stronę...',
+    err_gather_topic: 'Wpisz temat, jedno słowo albo kilka.'
 });
 
 I18n.extend('de', {
@@ -124,7 +156,23 @@ I18n.extend('de', {
     gather_check_scope: 'Verglichene ähnliche Sätze: {compared}. Über ein anderes Jahr, eine andere Person oder Sache: {other}.',
     gather_check_skipped: 'Nicht verglichen, weil es zu viele waren: {count}',
     gather_phase_pairs: 'Ähnliche Sätze werden gesucht...',
-    gather_phase_judging: 'Sätze werden verglichen: {seen} von {total}'
+    gather_phase_judging: 'Sätze werden verglichen: {seen} von {total}',
+    gather_topic: 'Themenseite',
+    gather_topic_hint: 'Alles, was deine Dateien zu einem Thema sagen, geordnet und mit der Stelle jedes Satzes.',
+    gather_topic_field: 'Thema',
+    gather_topic_example: 'Zum Beispiel: Laplace-Transformation',
+    gather_topic_start: 'Seite erstellen',
+    gather_topic_new: 'Neues Thema',
+    gather_topic_plain: 'Ohne Sprachmodell siehst du nur Zitate aus den Dateien, ohne geschriebenen Text.',
+    gather_topic_nothing: 'In deinen Dateien wurde nichts zu diesem Thema gefunden.',
+    gather_topic_missing: 'Diese Wörter stehen in keiner gelesenen Datei: {words}',
+    gather_topic_rest: 'Weiteres',
+    gather_topic_refresh: 'Aktualisieren',
+    gather_topic_news: 'Neu seit dem letzten Mal: {added}. Neue oder geänderte Dateien: {files}. Entfernte Sätze: {removed}.',
+    gather_topic_fresh: 'Neu',
+    gather_phase_facts: 'Sammle, was die Dateien sagen: Teil {seen} von {total}',
+    gather_phase_arranging: 'Seite wird geordnet...',
+    err_gather_topic: 'Schreibe das Thema in einem oder wenigen Wörtern.'
 });
 
 I18n.extend('es', {
@@ -167,5 +215,21 @@ I18n.extend('es', {
     gather_check_scope: 'Frases parecidas comparadas: {compared}. Sobre otro año, persona o cosa: {other}.',
     gather_check_skipped: 'Sin comparar, porque había demasiadas: {count}',
     gather_phase_pairs: 'Buscando frases parecidas...',
-    gather_phase_judging: 'Comparando frases: {seen} de {total}'
+    gather_phase_judging: 'Comparando frases: {seen} de {total}',
+    gather_topic: 'Página de un tema',
+    gather_topic_hint: 'Todo lo que dicen tus archivos sobre un tema, en orden y con el lugar de cada frase.',
+    gather_topic_field: 'Tema',
+    gather_topic_example: 'Por ejemplo: transformada de Laplace',
+    gather_topic_start: 'Preparar la página',
+    gather_topic_new: 'Nuevo tema',
+    gather_topic_plain: 'Sin el modelo de lenguaje solo se ven citas de los archivos, sin texto escrito.',
+    gather_topic_nothing: 'No se encontró nada sobre este tema en tus archivos.',
+    gather_topic_missing: 'Estas palabras no están en ningún archivo leído: {words}',
+    gather_topic_rest: 'Otros',
+    gather_topic_refresh: 'Actualizar',
+    gather_topic_news: 'Nuevas desde la última vez: {added}. Archivos nuevos o cambiados: {files}. Frases quitadas: {removed}.',
+    gather_topic_fresh: 'Nuevo',
+    gather_phase_facts: 'Reuniendo lo que dicen los archivos: parte {seen} de {total}',
+    gather_phase_arranging: 'Ordenando la página...',
+    err_gather_topic: 'Escribe el tema en una o varias palabras.'
 });

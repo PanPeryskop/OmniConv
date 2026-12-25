@@ -168,9 +168,13 @@
         <div class="study-sheets" id="gatherKinds" role="group" aria-label="From many files" data-i18n-aria="library_tab_gather">
             <button type="button" data-gather="sheet" data-i18n="gather_sheet">Cheat sheet</button>
             <button type="button" data-gather="check" data-i18n="gather_check">Worth checking</button>
+            <button type="button" data-gather="topic" data-i18n="gather_topic">Topic page</button>
         </div>
         <div class="study-setup" id="gatherSetup">
             <p class="option-hint" id="gatherHint" data-i18n="gather_sheet_hint">Formulas, definitions and numbers from the chosen files on one A4 page.</p>
+            <label class="field hidden" id="gatherTopicField"><span class="field-label" data-i18n="gather_topic_field">Topic</span>
+                <input type="text" class="text-input" id="gatherTopic" maxlength="200" data-i18n="gather_topic_example" placeholder="For example: Laplace transform">
+            </label>
             <fieldset class="hidden" id="gatherFiles">
                 <legend class="field-label" data-i18n="gather_files">Files</legend>
                 <div class="gather-files" id="gatherFileList"></div>

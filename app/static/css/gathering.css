@@ -35,3 +35,10 @@
 @media (max-width: 560px) {
     .gather-pair { grid-template-columns: minmax(0, 1fr); }
 }
+.gather-facts { display: flex; flex-direction: column; gap: var(--space-4); }
+.gather-fact { display: flex; flex-direction: column; gap: var(--space-2); line-height: 1.65; }
+.gather-fact .note-places, .gathered .note-summary .note-places { margin: 0; }
+.gathered section > h3 { margin-bottom: var(--space-3); }
+.gathered .note-summary { display: flex; flex-direction: column; gap: var(--space-2); line-height: 1.65; }
+.gather-fresh { padding: 1px var(--space-2); font-size: var(--text-xs); font-weight: 600; color: var(--color-success); border: 1px solid currentColor; border-radius: var(--radius-full); }
+.gather-news { padding: var(--space-3) var(--space-4); background: var(--surface-glass); border-radius: var(--radius-lg); }
