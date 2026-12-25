@@ -127,7 +127,7 @@ def black_and_white(picture):
 
 
 def ink_of(picture):
-    gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
+    gray = picture if picture.ndim == 2 else cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
     scale = 1000 / max(gray.shape)
     small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     return cv2.threshold(small, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
@@ -217,22 +217,6 @@ def tidy(page, found):
         top, bottom, left, right = desk_margins(clean)
         clean = clean[top:bottom, left:right]
     return levelled(clean, shift(0, 0))[0]
-
-
-def unbent_versions(page, found, unbender):
-    clean = tidy(page, found)
-    before = waviness(clean)
-    if before < BENT:
-        return [clean]
-    once = unbender.flat(page)
-    flat = [tidy(version, found) for version in (once, unbender.flat(once))]
-    return [clean, *(version for version in flat if waviness(version) < before * STRAIGHTER)]
-
-
-def in_look(picture, look):
-    if look == 'gray':
-        return cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
-    return black_and_white(picture) if look == 'bw' else picture
 
 
 def unbent_versions(page, found, unbender):

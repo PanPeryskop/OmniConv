@@ -501,6 +501,13 @@ class PhotoTest(StepsCase):
                 self.assertEqual(numpy.array_equal(found, today), not better)
                 self.assertEqual(scan_photo.waviness(found) < scan_photo.waviness(today) / 2, better)
 
+    def test_flattening_works_with_every_look(self):
+        path, rows = self.bent()
+        for look, shape in (('color', 3), ('gray', 2), ('bw', 2)):
+            with self.subTest(look):
+                unbender = mock.Mock(flat=lambda page: cv2.resize(rows, page.shape[1::-1]), most_readable=lambda versions, strongly_bent: versions[1] if strongly_bent else None)
+                self.assertEqual(scan_photo.scan(path, look, unbender)[0].ndim, shape)
+
     def test_a_page_that_is_not_straighter_stays(self):
         path, _rows = self.bent()
         unbender = mock.Mock(flat=lambda page: page)
