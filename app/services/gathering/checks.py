@@ -248,10 +248,11 @@ def shown_pair(pair, values):
     return {'kind': pair['kind'], 'sides': [side(fact, value) for fact, value in zip(pair['facts'], values)]}
 
 
-def make(writer, material, with_model):
+def make(writer, material, with_model, wanted=None):
     facts = facts_of(material.sentences)
     writer.step('pairs', 0, 1, 25)
     pairs, scoped = candidates(facts)
+    pairs = [pair for pair in pairs if wanted is None or wanted(pair)]
     if not with_model:
         sure = [pair for pair in pairs if sure_without_model(pair)]
         shown = [shown_pair(pair, [value['text'] for value in pair['pairs'][0]]) for pair in sure[:MAX_PAIRS]]

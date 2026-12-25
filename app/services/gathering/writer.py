@@ -27,7 +27,7 @@ class Gatherer(StudyWriter):
                 self.units.keep(SCOPE, key, known)
         return known
 
-    def collect(self, owner, files=None):
+    def collect(self, owner, files=None, everything=()):
         from ..anki_decks import decks
         material = Material()
         state = library_search.files(owner, files, self.check_cancelled)
@@ -36,7 +36,7 @@ class Gatherer(StudyWriter):
             self.check_cancelled()
             source = library.source(file_id, owner) or decks.source(file_id, owner) if status not in UNREADABLE else None
             if source:
-                sentences, left_out = read_file(title, file_id, source['path'], source['material'], added_on(file_id))
+                sentences, left_out = read_file(title, file_id, source['path'], source['material'], added_on(file_id), file_id in everything)
                 material.sentences += sentences
                 material.files.append({'file_id': file_id, 'file': title})
                 material.stamps[file_id] = stamp

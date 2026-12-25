@@ -1,6 +1,6 @@
 from flask import Blueprint, current_app
 
-from ..services.gathering import pages, sheet_print, topic, work
+from ..services.gathering import gaps, pages, sheet_print, topic, work
 from ..services.doc_chat import MARK_RE
 from ..services.gathering.drafts import drafts
 from ..services.gathering.wording import content_stems
@@ -65,6 +65,14 @@ def gather(library_id):
         if not content_stems(title):
             raise CodedError('err_gather_topic', 'Write a topic')
         request.update(topic=MARK_RE.sub('', title), excluded=[] if everything else [file_id for file_id in library.file_ids(library_id) if file_id not in files])
+    if kind == 'gaps':
+        wanted = data.get('note_ids')
+        notes = [file_id for file_id in files if file_id in wanted] if isinstance(wanted, list) else []
+        if not notes:
+            raise CodedError('err_gather_no_notes', 'Mark at least one file as notes')
+        if len(notes) == len(files):
+            raise CodedError('err_gather_no_material', 'Leave at least one file as material')
+        request.update(notes=notes)
     place = all_of(client_id()) if everything else library_id
     return start(work.begin(place, kind, title, request), place, kind)
 
@@ -88,6 +96,16 @@ def carry_on(study_id):
     if found['body']['state'] == work.WORKING:
         raise CodedError('err_gather_busy', 'This is still being prepared')
     return start(study_id, all_of(client_id()) if found['library_id'] == ALL else found['library_id'], found['kind'])
+
+
+@gathering_bp.route('/library/gathered/<study_id>/tick', methods=['POST'])
+def tick(study_id):
+    found, data = owned_gathering(study_id), json_body()
+    if found['kind'] != 'gaps' or all(fact['id'] != data.get('id') for fact in found['body'].get('facts', ())):
+        raise CodedError('err_library_missing', 'This item no longer exists')
+    done = data.get('done') is True
+    library.change_study(study_id, lambda body: gaps.ticked(body, data['id'], done))
+    return api_response(data={'id': data['id'], 'done': done})
 
 
 def chosen_items(body, wanted):

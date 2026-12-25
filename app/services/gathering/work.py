@@ -1,9 +1,9 @@
 from ..library import library
-from . import checks, pages, sheet, sheet_print, topic
+from . import checks, gaps, pages, sheet, sheet_print, topic
 from .drafts import drafts
 from .writer import Gatherer
 
-KINDS = ('sheet', 'check', 'topic')
+KINDS = ('sheet', 'check', 'topic', 'gaps')
 WITH_ALL = ('check', 'topic')
 WORKING, STOPPED, DONE = 'working', 'stopped', 'done'
 
@@ -32,7 +32,12 @@ def make_topic(writer, owner, library_id, request, with_model, known):
     return topic.make(writer, owner, request['topic'], files, with_model, known)
 
 
-MAKERS = {'sheet': make_sheet, 'check': make_check, 'topic': make_topic}
+def make_gaps(writer, owner, _library_id, request, with_model, known):
+    material = writer.collect(owner, request['files'], request['notes'])
+    return {**gaps.make(writer, material, request['notes'], with_model, known), **material.about()}
+
+
+MAKERS = {'sheet': make_sheet, 'check': make_check, 'topic': make_topic, 'gaps': make_gaps}
 
 
 def running(body, jobs):
@@ -71,7 +76,9 @@ def carry_out(study_id, owner, library_id, kind, with_model, job, writer):
 
 
 def forgotten(kind, body, held):
-    if kind == 'check' and 'pairs' in body:
+    if kind == 'gaps' and 'facts' in body:
+        body = gaps.without_files(body, held)
+    if kind in ('check', 'gaps') and 'pairs' in body:
         return {**body, 'pairs': [pair for pair in body['pairs'] if all(side['place']['file_id'] in held for side in pair['sides'])], 'files': [file for file in body['files'] if file['file_id'] in held]}
     if kind == 'topic' and 'facts' in body:
         return {**topic.without_sources(body, {file_id for file_id in body['stamps'] if file_id not in held}, {}), 'files': [file for file in body['files'] if file['file_id'] in held],
