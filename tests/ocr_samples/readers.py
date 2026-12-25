@@ -9,7 +9,7 @@ def paragraph_blocks(paragraph):
     from docx.oxml.ns import qn
     name = paragraph.style.name if paragraph.style is not None else ''
     blocks = [Found('picture') for _ in paragraph._p.iter(qn('w:drawing'))]
-    text = paragraph.text
+    text = paragraph.text + ''.join(part.text or '' for field in paragraph._p.iter(qn('w:fldSimple')) for part in field.iter(qn('w:t')))
     if text.strip():
         heading = re.fullmatch(r'Heading (\d)', name)
         kind = 'heading' if heading or name == 'Title' else 'list_item' if name.startswith('List') else 'paragraph'

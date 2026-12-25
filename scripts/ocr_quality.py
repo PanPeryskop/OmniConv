@@ -4,11 +4,13 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import psutil
 
 from app.services import OCRService
+from app.services.ocr.models import page_models
 from tests.ocr_samples import measure, pages, pictures, readers
 
 MEGABYTE = 1024 * 1024
@@ -92,7 +94,10 @@ def main():
     parser.add_argument('--keep', help='folder for the converted files')
     parser.add_argument('--save', help='JSON file for the results')
     parser.add_argument('--compare', help='JSON file with earlier results')
+    parser.add_argument('--data', help='data folder with downloaded page layout models')
     options = parser.parse_args()
+    if options.data:
+        page_models.init_app(SimpleNamespace(config={'DATA_FOLDER': options.data}))
     for folder in filter(None, (options.samples, options.keep)):
         Path(folder).mkdir(parents=True, exist_ok=True)
     chosen = [name for name in pages.names() if not options.only or any(part in name for part in options.only)]
