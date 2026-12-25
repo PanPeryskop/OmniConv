@@ -5,6 +5,7 @@
     const WIDE = ['seller_name', 'buyer_name', 'account'];
     const LEVELS = { bad: 'invoices_level_bad', look: 'invoices_level_look', note: 'invoices_level_note' };
     const HISTORY = { first: 'invoices_history_first', same: 'invoices_history_same', other: 'invoices_history_other', unknown: 'invoices_history_unknown' };
+    const HISTORY_FAR = { ...HISTORY, same: 'invoices_history_same_far', other: 'invoices_history_other_far' };
     const REASONS = {
         schema: 'invoices_reason_schema', paid: 'invoices_reason_paid', correction: 'invoices_reason_correction', advance: 'invoices_reason_advance', check: 'invoices_reason_check', amount: 'invoices_reason_amount',
         no_account: 'invoices_reason_no_account', many_accounts: 'invoices_reason_many_accounts', account: 'invoices_reason_account', currency: 'invoices_reason_currency', names: 'invoices_reason_names',
@@ -99,7 +100,8 @@
     }
 
     function historyCard({ history }) {
-        if (!history) return local ? null : card(t('invoices_history'), make('p', '', t('invoices_history_far')));
+        if (!history) return null;
+        if (!local) return card(t('invoices_history'), make('p', '', t(HISTORY_FAR[history.state])), make('p', '', t('invoices_history_far')));
         const text = make('p', '', t(HISTORY[history.state], { count: history.count }));
         if (history.saved) return card(t('invoices_history'), text, make('p', '', t('invoices_saved')));
         return card(t('invoices_history'), text, history.state === 'unknown' ? null : button(t('invoices_save'), 'secondary', () => save(history.state === 'other')));

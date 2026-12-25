@@ -59,12 +59,11 @@ def one_of(job, index):
 
 
 def compared(invoice):
-    if not is_local_request():
-        return None
     try:
-        return accounts.compare(invoice)
+        history = accounts.compare(invoice)
     except CodedError:
         return None
+    return history if is_local_request() else {'state': history['state']}
 
 
 def remarks(job, index, invoice, history, twins):
@@ -74,7 +73,7 @@ def remarks(job, index, invoice, history, twins):
     elif history and history.get('again') and index not in job['_remembered']:
         found.insert(0, checks.problem(checks.BAD, 'repeated_saved'))
     if history and history['state'] == 'other':
-        found.insert(0, checks.problem(checks.BAD, 'other_account', count=history['count']))
+        found.insert(0, checks.problem(checks.BAD, 'other_account', count=history['count']) if 'count' in history else checks.problem(checks.BAD, 'other_account_far'))
     return found
 
 

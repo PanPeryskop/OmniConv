@@ -107,6 +107,25 @@ class InvoiceApiTest(StepsCase):
         self.assertEqual(self.call('delete', '/api/invoices/accounts'), {'removed': True})
         self.assertEqual(self.one(again)['history']['state'], 'first')
 
+    def test_a_phone_is_warned_about_another_account_but_learns_nothing_more(self):
+        accounts.remember([read_invoice(files.invoice_xml(f'A/{number}'), 'a.xml') for number in (1, 2)])
+        self.client = other_browser(self.app)
+        changed = files.invoice_xml('A/2', pay=files.payment(files.OTHER_ACCOUNT))
+        job_id = self.opened(('a.xml', files.invoice_xml('A/2')), ('b.xml', changed), ('c.xml', files.invoice_xml('A/3', nip=files.FACTOR_NIP)))['job_id']
+        same, other, first = (self.one(job_id, index) for index in range(3))
+        self.assertEqual([view['history'] for view in (same, other, first)], [{'state': 'same'}, {'state': 'other'}, {'state': 'first'}])
+        self.assertEqual((same['problems'], other['transfer']['reason'], other['transfer']['picture']), ([], 'other_account', ''))
+        warning = next(problem['text'] for problem in other['problems'] if problem['code'] == 'other_account_far')
+        self.assertIn('Zadzwoń do firmy pod numer, który znasz', warning)
+        self.assertNotRegex(warning, r'\d')
+        self.assertNotIn('repeated_saved', [problem['code'] for problem in other['problems']])
+        self.assertEqual(self.rows(job_id)[1]['level'], 'bad')
+        with mock.patch.object(payment, 'KSEF_IN_TITLE', date.max):
+            self.assertTrue(self.one(job_id, 1, '&known=1')['transfer']['picture'])
+        for method, path in (('post', f'/api/invoices/{job_id}/remember'), ('get', '/api/invoices/accounts'), ('delete', '/api/invoices/accounts')):
+            self.assertEqual(self.client.open(path, method=method.upper(), json={}).status_code, 403)
+        self.assertEqual(accounts.size(), {'invoices': 2, 'companies': 1})
+
     def test_two_accounts_of_one_company_in_one_batch_are_not_kept_together(self):
         job_id = self.opened(('a.xml', files.invoice_xml('A/1')), ('b.xml', files.invoice_xml('A/2', pay=files.payment(files.OTHER_ACCOUNT))))['job_id']
         self.assertEqual(self.call('post', f'/api/invoices/{job_id}/remember'), {'kept': 1, 'skipped': 1})
