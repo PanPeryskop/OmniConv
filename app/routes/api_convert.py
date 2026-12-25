@@ -305,7 +305,7 @@ def run_conversion(job, output_format, options, progress_callback):
         if getattr(converter, 'notes', None):
             job['notes'] = converter.notes
         if result_path.lower().endswith('.pdf'):
-            job['result_file_id'] = register_result_file(result_path, owner=job.get('owner'))
+            job['result_file_id'] = register_result_file(result_path, output_name(result_path, 'convert', job['original_filename']), owner=job.get('owner'))
         registry.complete(job['job_id'], result_path, job.get('input_size'), job.get('output_size'))
         job['progress'] = 100
         job['status'] = 'completed'

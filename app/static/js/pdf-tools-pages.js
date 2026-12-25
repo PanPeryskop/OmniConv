@@ -1,7 +1,7 @@
 const PdfPageTools = host => {
     const {
-        $, clearFieldErrors, els, fetchInfo, file, groupValue, isPdf, mergeEntry,
-        openFlashcards, openViewer, pageUrl, postJson, saveSession, showFieldError, state, uploadOne
+        $, clearFieldErrors, els, file, groupValue, intake, mergeEntry,
+        openFlashcards, openViewer, pageUrl, postJson, saveSession, showFieldError, state
     } = host;
 
     function initOrganize() {
@@ -154,13 +154,14 @@ const PdfPageTools = host => {
     $('organizeReset').addEventListener('click', initOrganize);
     $('organizeInsert').addEventListener('click', () => $('organizeInsertInput').click());
     $('organizeInsertInput').addEventListener('change', async e => {
-        const files = Array.from(e.target.files).filter(isPdf);
+        const files = intake.sort(e.target.files);
         e.target.value = '';
         if (!files.length) return;
         $('organizeInsert').disabled = true;
         try {
             for (const f of files) {
-                const info = await fetchInfo((await uploadOne(f)).file_id);
+                const [info] = await intake.open([f]);
+                if (!info) continue;
                 if (info.encrypted) {
                     Toast.error(t('pdf_err_merge_locked', { name: info.filename }));
                     continue;
@@ -375,18 +376,21 @@ const PdfPageTools = host => {
     });
 
     async function addToMerge(fileList) {
-        const files = Array.from(fileList).filter(isPdf);
+        const files = intake.sort(fileList);
         if (!files.length) return;
         els.mergeAdd.disabled = true;
+        const known = state.merge.length;
         try {
             for (const f of files) {
-                const info = await fetchInfo((await uploadOne(f)).file_id);
+                const [info] = await intake.open([f]);
+                if (!info) continue;
                 if (info.encrypted) {
                     Toast.error(t('pdf_err_merge_locked', { name: info.filename }));
                     continue;
                 }
                 state.merge.push(mergeEntry(info));
             }
+            if (state.merge.length > known) Toast.info(t('pdf_added_to_merge', { count: state.merge.length - known }));
             renderMerge();
             saveSession();
         } catch (err) {

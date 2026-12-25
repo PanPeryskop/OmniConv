@@ -172,25 +172,25 @@ document.addEventListener('DOMContentLoaded', () => {
     const isPdf = f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
     const isImage = f => /^image\/(png|jpeg|webp)$/.test(f.type);
 
+    const intake = PdfToolIntake({ $, fetchInfo, isPdf });
+
     async function openFiles(fileList) {
-        const files = Array.from(fileList).filter(isPdf);
-        if (!files.length) {
-            Toast.error(t('pdf_err_not_pdf'));
-            return;
-        }
+        const files = intake.sort(fileList);
+        if (!files.length) return;
         els.drop.classList.add('uploading');
         state.upload = new AbortController();
         const total = files.reduce((sum, f) => sum + f.size, 0) || 1;
         let done = 0;
         try {
-            const uploaded = [];
-            for (const f of files) {
-                const data = await uploadOne(f, ratio => updateUpload((done + f.size * ratio) / total), state.upload.signal);
-                done += f.size;
-                uploaded.push(data);
-            }
-            updateUpload(1);
-            const infos = await Promise.all(uploaded.map(u => fetchInfo(u.file_id)));
+            const infos = await intake.open(files, {
+                signal: state.upload.signal,
+                onUpload: (f, ratio) => {
+                    updateUpload((done + f.size * ratio) / total);
+                    if (ratio === 1) done += f.size;
+                },
+                onTurn: ratio => updateUpload(ratio, 'pdf_turning')
+            });
+            if (!infos.length) return;
             startSession(infos);
             if (infos.length > 1) openTool('merge');
         } catch (err) {
@@ -223,7 +223,8 @@ document.addEventListener('DOMContentLoaded', () => {
         return { file_id: info.file_id, filename: info.filename, pages: info.pages, size: info.size };
     }
 
-    function updateUpload(ratio) {
+    function updateUpload(ratio, key = 'uploading') {
+        i18n.set($('pdfUploadText'), key);
         els.uploadFill.style.width = `${Math.round(ratio * 100)}%`;
         els.uploadPercent.textContent = `${Math.round(ratio * 100)}%`;
     }
@@ -342,8 +343,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const { addToMerge, chapterParts, initOrganize, initSplit, renderMerge, renderOrganize } = PdfPageTools({
-        $, clearFieldErrors, els, fetchInfo, file, groupValue, isPdf, mergeEntry,
-        openFlashcards, openViewer, pageUrl, postJson, saveSession, showFieldError, state, uploadOne
+        $, clearFieldErrors, els, file, groupValue, mergeEntry,
+        intake, openFlashcards, openViewer, pageUrl, postJson, saveSession, showFieldError, state
     });
 
     const {
@@ -519,26 +520,19 @@ document.addEventListener('DOMContentLoaded', () => {
         updateUpload(0);
     }
 
-    function handleIncoming(files) {
-        const list = Array.from(files);
-        const pdfs = list.filter(isPdf);
+    function handleIncoming(incoming) {
+        const list = Array.from(incoming);
         const images = list.filter(isImage);
-        if (state.versions.length && state.tool === 'watermark' && images.length && !pdfs.length) {
+        if (state.versions.length && state.tool === 'watermark' && images.length && !list.some(isPdf)) {
             setGroupValue('watermarkKind', 'image');
             setWatermarkImage(images[0]);
             return;
         }
-        if (!pdfs.length) {
-            Toast.error(t('pdf_err_not_pdf'));
-            return;
-        }
-        if (state.versions.length && !state.expired) {
-            if (state.tool !== 'merge') openTool('merge');
-            addToMerge(pdfs);
-            Toast.info(t('pdf_added_to_merge', { count: pdfs.length }));
-            return;
-        }
-        openFiles(pdfs);
+        if (!state.versions.length || state.expired) return openFiles(list);
+        const files = intake.sort(list);
+        if (!files.length) return;
+        if (state.tool !== 'merge') openTool('merge');
+        addToMerge(files);
     }
 
     let dragDepth = 0;
