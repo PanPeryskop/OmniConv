@@ -116,6 +116,9 @@ const PdfToolRun = host => {
         els.resultNote.innerHTML = lines.map(([key, vars]) => i18n.html(key, vars)).join(' ');
         els.resultNote.classList.toggle('hidden', !lines.length);
 
+        els.resultOcr.classList.toggle('hidden', !OmniJobs.unread(data.notes));
+        els.resultOcr.dataset.format = OmniFormats.extension(data.filename);
+
         els.resultThumbs.classList.add('hidden');
         let locked = false;
         if (data.result_file_id) {

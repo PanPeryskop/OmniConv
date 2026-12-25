@@ -44,7 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
         mergeList: $('mergeList'), mergeAdd: $('mergeAdd'), mergeInput: $('mergeInput'),
         progress: $('pdfProgress'), progressTitle: $('pdfProgressTitle'), progressPercent: $('pdfProgressPercent'), progressFill: $('pdfProgressFill'), cancel: $('pdfCancel'),
         result: $('pdfResult'), resultName: $('pdfResultName'), resultSize: $('pdfResultSize'), resultSaving: $('pdfResultSaving'),
-        resultNote: $('pdfResultNote'), resultThumbs: $('pdfResultThumbs'), resultDownload: $('pdfResultDownload'), resultBack: $('pdfResultBack'),
+        resultNote: $('pdfResultNote'), resultOcr: $('pdfResultOcr'), resultThumbs: $('pdfResultThumbs'), resultDownload: $('pdfResultDownload'), resultBack: $('pdfResultBack'),
         resultCards: $('pdfResultCards'), cardsCurrent: $('pdfCardsCurrent'), resultAsk: $('pdfResultAsk'), askCurrent: $('pdfAskCurrent'),
         error: $('pdfError'), errorText: $('pdfErrorText'), errorBack: $('pdfErrorBack'),
         viewer: $('viewer'), viewerImg: $('viewerImg'), viewerCounter: $('viewerCounter')
@@ -307,6 +307,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     $('pdfExpiredReset').addEventListener('click', resetAll);
     els.resultBack.addEventListener('click', showTools);
+    els.resultOcr.addEventListener('click', () => {
+        openTool('ocr');
+        document.querySelector(`[data-group="ocrOutput"] [data-value="${CSS.escape(els.resultOcr.dataset.format)}"]`)?.click();
+    });
     els.errorBack.addEventListener('click', () => {
         if (state.tool === 'edit') {
             showTools();

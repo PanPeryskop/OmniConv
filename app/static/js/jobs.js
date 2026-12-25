@@ -7,6 +7,8 @@ const OmniJobs = (() => {
         }).join('\n');
     }
 
+    const unread = (found = []) => found.some(({ code }) => code === 'note_pages_no_text');
+
     const ACTIVE_POLL_MS = 1500;
     const BADGE_POLL_MS = 8000;
     const IDLE_POLL_MS = 30000;
@@ -404,5 +406,5 @@ const OmniJobs = (() => {
         refresh();
     });
 
-    return { alerts, notes, refresh, subscribe, remove, zipUrl, showNextSteps, showReviews, takeHandoff, takeHandoffs };
+    return { alerts, notes, unread, refresh, subscribe, remove, zipUrl, showNextSteps, showReviews, takeHandoff, takeHandoffs };
 })();

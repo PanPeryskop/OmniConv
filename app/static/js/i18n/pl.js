@@ -905,7 +905,7 @@ translations.pl = Object.assign({
         "dialog_download": "Pobierz",
         "dialog_discard": "Odrzuć zmiany",
         "dialog_clear": "Wyczyść",
-        "convert_use_ocr": "Rozpoznaj tekst (OCR)",
+        "convert_use_ocr": "Odczytaj tekst (OCR)",
         "err_pdf_no_text": "Ten PDF to skan i nie ma w nim tekstu. Użyj rozpoznawania tekstu (OCR).",
         "jobs_kind_note": "Notatka",
         "jobs_note_forever": "Wyniki czekają tu, dopóki ich nie usuniesz.",

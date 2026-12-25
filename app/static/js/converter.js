@@ -392,6 +392,7 @@
         const note = [result.ocr_info?.correction_failed && t('ocr_correction_failed'), OmniJobs.notes(result.notes)].filter(Boolean).join(' ');
         $('resultNote').classList.toggle('hidden', !note);
         $('resultNote').textContent = note;
+        $('resultOcr').classList.toggle('hidden', !OmniJobs.unread(result.notes));
         show('result');
         focusNext($('downloadBtn'));
         OmniJobs.showReviews($('resultReviews'), result.reviews);
@@ -420,14 +421,25 @@
         focusNext(scanned ? $('errorOcr') : damaged ? $('errorRepair') : canRetry ? $('tryAgain') : $('errorAnother'));
     }
 
-    function recognizeInstead() {
+    function chooseOcr() {
         const wanted = `ocr-${state.format}`;
         selectFormat(state.file.output_formats.includes(wanted) ? wanted : 'ocr-txt');
         show('setup');
+    }
+
+    function recognizeInstead() {
+        chooseOcr();
         $('convertBtn').focus();
     }
 
+    async function recognizeNow() {
+        chooseOcr();
+        await loadOcrEngines();
+        convert();
+    }
+
     $('errorOcr').addEventListener('click', recognizeInstead);
+    $('resultOcr').addEventListener('click', recognizeNow);
 
     function reset() {
         state.file = null;
