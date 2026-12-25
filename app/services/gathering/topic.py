@@ -19,12 +19,12 @@ from .wording import content_stems, negations, number_set
 
 MAX_TOPIC = 200
 PASSAGES = 30
-MIN_PASSAGE_STEMS = 0.5
 BLOCK_CHARS = 8000
 MAX_FACTS = 70
 MAX_QUOTES = 40
 MAX_TITLE = 90
 SHORTEST, LONGEST = 12, 420
+SHORTEST_STEM = 5
 KNOWN_SHARE, QUOTED_SHARE = 0.7, 0.4
 TEXT, NUMBER = {'type': 'string'}, {'type': 'integer'}
 NUMBERS = {'type': 'array', 'items': NUMBER}
@@ -146,15 +146,23 @@ def written(writer, topic, passages):
     return [fact for part in made for fact in part][:MAX_FACTS], len(failed)
 
 
+def mentioned(wanted, text):
+    said = content_stems(text)
+    return sum(any(stem == other or min(len(stem), len(other)) >= SHORTEST_STEM and (stem.startswith(other) or other.startswith(stem)) for other in said) for stem in wanted)
+
+
 def quoted(topic, passages):
     wanted, made = content_stems(topic), []
+    least = len(wanted) if len(wanted) < 3 else (len(wanted) + 1) // 2
     for passage in passages:
+        if mentioned(wanted, f'{passage["file"]} {passage["chapter"]} {passage["text"]}') < least:
+            continue
         for _unit, parts in itertools.groupby(passage['parts'], key=lambda part: part['unit']):
             parts = list(parts)
             text = ''.join(part['text'] for part in parts)
             for start, end in spans(text):
                 said = ' '.join(text[start:end].split())
-                if SHORTEST <= len(said) <= LONGEST and wanted and len(content_stems(said) & wanted) >= MIN_PASSAGE_STEMS * len(wanted):
+                if SHORTEST <= len(said) <= LONGEST and mentioned(wanted, said):
                     made.append({'text': said, 'quote': said, 'whole': said, 'place': {**place_of(parts[0]), 'added': passage.get('added')}})
     return made[:MAX_QUOTES]
 
