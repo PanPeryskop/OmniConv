@@ -6,6 +6,7 @@ from statistics import median
 import cv2
 
 from ..pages import EDGE_KINDS, Block, Cell, Page, Reading, Span
+from . import grids
 from .creases import without_creases
 from .formula import SIGNS, UNREAD
 from .layout import area, shared
@@ -450,7 +451,8 @@ def build_page(number, items, regions, picture, frame, store, read_table, partia
         if region.label == 'table' and lines:
             cells = read_table(picture, region.box)
             if cells:
-                cells = without_creases(picture, cells, lines)
+                cells = grids.finer(picture, without_creases(picture, cells, lines), lines)
+                lines = grids.parted_items(picture, cells, lines)
                 lines = equations.in_cells(lines, cells) if equations else lines
                 blocks.append(table_block(cells, lines, page_box, region.score))
                 continue

@@ -193,15 +193,19 @@ class Equations:
                 spot = max(spot[0], spot[0] + left - MARGIN), max(spot[1], spot[1] + high - MARGIN), min(spot[2], spot[0] + right + MARGIN), min(spot[3], spot[1] + low + MARGIN)
                 own = [item for item in items if not MARKS.search(item[0]) and place[0] <= (item[2][0] + item[2][2]) / 2 <= place[2] and min(item[2][3], spot[3]) - max(item[2][1], spot[1]) > (item[2][3] - item[2][1]) * 0.4]
                 reading = inside.read(self.read)
-                if own and not self.stands_out(own, reading) or not MATH.search(reading.text) or not any(sign.isdigit() for sign in reading.text):
+                if not self.stands_out(own, reading) or not MATH.search(reading.text) or not any(sign.isdigit() for sign in reading.text):
                     continue
                 items = [item for item in items if item not in own] + [self.hold(inside, reading, spot)]
         return items
 
     @staticmethod
     def stands_out(own, reading):
-        if any(RAW_MATH.search(item[0]) for item in own) or len(own) > 1 and all(SHORT_NUMBER.fullmatch(item[0].strip()) for item in own):
+        if not own:
+            return '=' in reading.text
+        if any(RAW_MATH.search(item[0]) for item in own):
             return True
+        if len(own) > 1 and all(SHORT_NUMBER.fullmatch(item[0].strip()) for item in own):
+            return sorted(''.join(item[0].strip() for item in own)) == sorted(PACKING.sub('', reading.text))
         return len(PACKING.sub('', reading.text)) > 2 * sum(len(item[0]) for item in own) + 4
 
     def settle(self, page, store):
