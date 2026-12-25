@@ -123,6 +123,8 @@ class InvoiceApiTest(StepsCase):
         view = self.one(job_id)
         fields = {field['name']: field for field in view['fields']}
         self.assertEqual((fields['total']['value'], fields['account']['value'], view['html'], bool(view['file_id'])), ('1230.00', f'PL{files.ACCOUNT}', '', True))
+        page = self.client.get(f'/api/anki/sources/{view["file_id"]}/page/1?quote=FV/12/2026')
+        self.assertEqual((page.status_code, page.mimetype), (200, 'image/jpeg'))
         address = f'/api/invoices/{job_id}/0'
         self.assertEqual(self.call('patch', address, 400, fields={'total': 'dużo'})['code'], 'err_invoice_value')
         self.assertEqual(self.call('patch', address, fields={'total': '1 231,00'}, ui_language='pl')['transfer']['amount'], '1\xa0231,00')

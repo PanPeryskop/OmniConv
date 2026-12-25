@@ -3,7 +3,7 @@ from datetime import date
 
 from flask import Blueprint, current_app, request
 
-from ..services.anki_source import IMAGE_FORMATS
+from ..services.anki_source import IMAGE_FORMATS, source_kind
 from ..services.file_table import FileTable
 from ..services.forms.fill import quiet_failures
 from ..services.forms.values import in_groups
@@ -142,8 +142,8 @@ def read_file(file, context, reader):
     if extension_of(file['name']) == 'xml':
         with open(file['path'], 'rb') as handle:
             return read_invoice(handle.read(), file['name']), True
-    invoice, helped = reading.read_document(file, context, reader)
-    invoice.pages = file['path']
+    invoice, helped, source = reading.read_document(file, context, reader)
+    conversion_jobs[file['id']]['anki'] = {**source, 'kind': source_kind(file['name'])}
     return invoice, helped
 
 

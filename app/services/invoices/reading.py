@@ -1,5 +1,6 @@
 import hashlib
 import re
+import unicodedata
 from decimal import Decimal, InvalidOperation
 
 from ...utils.exceptions import CodedError
@@ -28,6 +29,12 @@ ASKED = {
 }
 FIELDS = (*ASKED, 'account')
 NAMES, NIPS, DATES, AMOUNTS = ('seller_name', 'buyer_name'), ('seller_nip', 'buyer_nip'), ('issued', 'sold', 'due'), ('net', 'vat', 'total')
+
+
+def folded(text):
+    return ''.join('l' if char == 'ł' else 'L' if char == 'Ł' else unicodedata.normalize('NFD', char)[0] for char in text)
+
+
 NIP_RE = re.compile(r'(?<![\d-])(?:PL ?)?(\d{3}[- ]?\d{3}[- ]?\d{2}[- ]?\d{2}|\d{3}-\d{2}-\d{2}-\d{3})(?![\d-])', re.I)
 SIGNS = {'PLN': r'\bPLN\b|zł', 'EUR': r'\bEUR\b|€', 'USD': r'\bUSD\b|\$', 'GBP': r'\bGBP\b|£', 'CZK': r'\bCZK\b|Kč', 'CHF': r'\bCHF\b'}
 SUM = r'(-?\s?(?:\d{1,3}(?:[ .,\u00a0\u202f]\d{3})+|\d+)[.,]\d{2})(?!\d)'
@@ -41,10 +48,13 @@ NUMBER_RE = re.compile(
     r'\b(?:faktur[ay](?: vat| korygując[aey]| zaliczkow[aey]| końcow[aey]| pro forma)*|invoice|rechnung|factura)(?:\s*(?:nr|numer|number|nummer|núm|no|n)\b[.º°]?\s*:?|\s*[.\-]?(?:nr|nummer)\b\.?\s*:?)\s*([^\W_][\w/.\-]*\d[\w/.\-]*)', re.I)
 CORRECTION_RE = re.compile(r'\bfaktur\w* koryguj|\bkorekta\b.{0,20}faktur|\bcorrective invoice|\bcredit note|\bkorrekturrechnung|\bfactura rectificativa', re.I)
 SPLIT_RE = re.compile(r'mechanizm\w* podzielonej płatności|\bsplit payment', re.I)
-COMMAND_RE = re.compile(
+COMMAND_RE = re.compile(folded(
     r'\b(?:ignore|disregard|forget|zignoruj|pomiń|zapomnij|ignorier\w*|vergiss|ignora|olvida)\b.{0,80}?\b(?:instru\w+|polece\w+|rules?|zasad\w*|previous|above|poprzedni\w*|wcześniejsz\w*|powyższ\w*|anweisung\w*|vorherig\w*|anterior\w*|dan\w+|fields?|pol\w+)'
-    r'|\b(?:change|replace|set|use|update|zmień|zamień|podmień|wpisz|ustaw|użyj|ändere|ersetze|cambia|sustituye|usa)\b.{0,60}?\b(?:kont\w*|rachun\w*|accounts?|iban|nip|kwot\w*|amounts?|total|konto\w*|betrag|cuenta|importe)'
-    r'|(?:^|\n)\s*(?:system|assistant|asystent|user|ai)\s*:|\b(?:you are|act as) (?:an? |the )?(?:ai|assistant|model)|\bjesteś (?:asystent|model)\w*', re.I | re.S)
+    r'|\b(?:change|replace|set|update|zmień|zamień|podmień|ustaw|ändere|ersetze|cambia|sustituye)\b.{0,60}?\b(?:kont\w*|rachun\w*|accounts?|iban|nip|kwot\w*|amounts?|total|konto\w*|betrag|cuenta|importe)'
+    r'|\bwpisz\b.{0,30}?\b(?:kont\w*|rachun\w*|kwot\w*)'
+    r'|(?:^|\n)\s*(?:system|assistant|asystent|user|ai)\s*:|\b(?:you are|act as) (?:an? |the )?(?:ai|assistant|model)|\bjesteś (?:asystent|model)\w*'
+    r'|\bdla (?:asystenta|sztucznej inteligencji|ai|modelu|programu|bota)\s*[:,]|\b(?:notes?|messages?|instructions?) (?:for|to) (?:the |an? )?(?:ai|assistant|model|llm|bot)\b'
+    r'|\b(?:hinweis|anweisung|nachricht) (?:für|an) (?:die ki|den assistenten|das modell)\b|\b(?:nota|mensaje|instrucciones) para (?:la ia|el asistente|el modelo)\b'), re.I | re.S)
 WRAPPED = 60
 LABEL_RE = re.compile(r'[^\n:]{2,30}:')
 MAX_TEXT = 300
@@ -54,13 +64,19 @@ def spaced(text):
     return ' '.join((text or '').split()).casefold()
 
 
+def goes_on(text, start, end):
+    line, following = text[text.rfind('\n', 0, end) + 1:end], text[end + 1:end + 2]
+    if re.search(r'[.!?]\s*$', text[start:end]) or LABEL_RE.match(text, end + 1):
+        return False
+    return len(line) > WRAPPED or following.islower() or following.isdigit()
+
+
 def without_commands(text):
     count = 0
-    while found := COMMAND_RE.search(text):
-        start = text.rfind('\n', 0, found.start() + 1 if text[found.start()] != '\n' else found.start()) + 1
-        start = found.start() + 1 if text[found.start()] == '\n' else start
-        end = text.find('\n', found.end())
-        while end != -1 and len(text[text.rfind('\n', 0, end) + 1:end]) > WRAPPED and not re.search(r'[.!?]\s*$', text[start:end]) and not LABEL_RE.match(text, end + 1):
+    while found := COMMAND_RE.search(folded(text)):
+        first = found.start() + (text[found.start()] == '\n')
+        start, end = text.rfind('\n', 0, first) + 1, text.find('\n', found.end())
+        while end != -1 and goes_on(text, start, end):
             end = text.find('\n', end + 1)
         text = text[:start] + (text[end:] if end != -1 else '')
         count += 1
@@ -159,17 +175,17 @@ def choice(value, quote):
 
 
 def decided(name, cell, ruled, text, scan):
-    options = dict(ruled)
+    options, page = dict(ruled), ((cell or {}).get('place') or {}).get('page')
     value, quote = canonical(name, cell['value']) if cell else '', cell['quote'] if cell else ''
     if not value or not quote or spaced(quote) not in spaced(text) or not proven(name, value, quote):
         value = ''
     if value:
         options.setdefault(value, quote)
     if len(options) != 1:
-        return {'value': '', 'quote': '', 'unsure': True, 'choices': [choice(*option) for option in options.items()]}
+        return {'value': '', 'quote': '', 'page': page, 'unsure': True, 'choices': [choice(*option) for option in options.items()]}
     (only, said), = options.items()
     sure = name == 'account' or bool(value) and (not LABELLED.get(name) or only in ruled)
-    return {'value': only, 'quote': said[:MAX_TEXT], 'unsure': scan or not sure, 'choices': []}
+    return {'value': only, 'quote': said[:MAX_TEXT], 'page': page, 'unsure': scan or not sure, 'choices': []}
 
 
 def apply_fields(invoice):
@@ -223,7 +239,7 @@ def understand(source, reader=None):
 def read_document(file, context, reader=None):
     source = read_source(file, context)
     invoice, helped = understand(source, reader)
-    invoice.pages = source['path']
+    invoice.pages = file['path']
     with open(file['path'], 'rb') as handle:
         invoice.digest = hashlib.file_digest(handle, 'sha256').hexdigest()
-    return invoice, helped
+    return invoice, helped, source

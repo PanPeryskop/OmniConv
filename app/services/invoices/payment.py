@@ -77,12 +77,12 @@ def refusal(invoice, transfer, accounts):
 
 def zbp_text(nip, transfer):
     grosze = f'{int(transfer.amount * 100):06}'
-    return '|'.join((nip, 'PL', transfer.account[2:], grosze, transfer.name, transfer.title, '', '', ''))
+    return '|'.join((nip, 'PL', transfer.account[2:], grosze, transfer.name[:MAX_ZBP_NAME].strip(), transfer.title, '', '', ''))
 
 
 def epc_text(transfer):
     said = ' '.join(filter(None, (transfer.title, transfer.ksef)))
-    return '\n'.join(('BCD', '002', '1', 'SCT', '', transfer.name, transfer.account, f'EUR{transfer.amount.quantize(CENT):f}', '', '', said))
+    return '\n'.join(('BCD', '002', '1', 'SCT', '', transfer.name[:MAX_EPC_NAME].strip(), transfer.account, f'EUR{transfer.amount.quantize(CENT):f}', '', '', said))
 
 
 def zbp(invoice, transfer, today, private):
@@ -92,14 +92,12 @@ def zbp(invoice, transfer, today, private):
         transfer.notes.append('ksef_soon')
     if len(transfer.title) > MAX_ZBP_TITLE:
         return 'title'
-    transfer.name = transfer.name[:MAX_ZBP_NAME].strip()
     nip = '' if invoice.factor or not is_nip(invoice.seller.nip) else solid(invoice.seller.nip).removeprefix('PL')
     transfer.kind, transfer.code = 'zbp', zbp_text(nip, transfer)
     return '' if len(transfer.code) <= MAX_ZBP else 'title'
 
 
 def epc(invoice, transfer, today, private):
-    transfer.name = transfer.name[:MAX_EPC_NAME].strip()
     transfer.kind, transfer.code = 'epc', epc_text(transfer)
     if between_companies(invoice) and not private and not transfer.ksef:
         if today >= KSEF_IN_TITLE:
