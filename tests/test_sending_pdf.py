@@ -80,6 +80,12 @@ class SendingPdfTest(unittest.TestCase):
         for kept in ('Wiersz nad spodem gjpq gjpq gjpq gjpq gjpq gjpq gjpq', 'Pracownik: Jan', 'stanowisko: kierowca.', 'Wiersz pod spodem ABCDEFGH IJKLMNOP RSTUWXYZ', '7890, bank: Zielony', '7, Wymyslin'):
             self.assertIn(kept, text)
 
+    def test_the_box_of_a_note_stays_when_its_text_and_the_comments_go(self):
+        target, result = self.clean(self.file(files.pdf_covered()), 'covered', 'comments')
+        self.assertClean(result)
+        with pymupdf.open(target) as doc:
+            self.assertEqual([annot.type[1] for annot in doc[0].annots()], ['Square'])
+
     def test_removing_comments_does_not_uncover_the_text_under_a_note(self):
         path = self.file(files.pdf_covered())
         target, result = self.clean(path, 'comments')

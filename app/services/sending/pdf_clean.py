@@ -187,7 +187,7 @@ def clean_pdf(path, target, chosen, password=None, clock=None, report=lambda sha
     clock = clock or Clock()
     before, _texts, _details = look_pdf(path, password, clock, lambda share: report(share * 0.3))
     chosen = {kind: way for kind, way in chosen.items() if kind in before.kinds}
-    allowed, done = {}, set()
+    allowed, known_covers, done = {}, {}, set()
     with open_pdf(path, password) as doc:
         locked = bool((doc.metadata or {}).get('encryption'))
         text_kinds = [kind for kind in TEXT_KINDS if kind in chosen]
@@ -197,6 +197,7 @@ def clean_pdf(path, target, chosen, password=None, clock=None, report=lambda sha
             clock.check()
             with Upright(page) as upright:
                 covers = PageSecrets(page).covers if 'comments' in chosen and page.first_annot else []
+                known_covers[page.number] = [tuple(box) for box in covers]
                 if text_kinds:
                     clear_text(page, text_kinds, done)
                 if 'comments' in chosen:
@@ -227,11 +228,11 @@ def clean_pdf(path, target, chosen, password=None, clock=None, report=lambda sha
             if not locked:
                 doc.xref_set_key(-1, 'ID', 'null')
         doc.save(target, garbage=3, deflate=True, use_objstms=0 if locked else 1, encryption=pymupdf.PDF_ENCRYPT_KEEP if locked else pymupdf.PDF_ENCRYPT_NONE)
-    return prove(path, target, chosen, before, password, allowed, clock, report)
+    return prove(path, target, chosen, before, password, allowed, clock, report, known_covers)
 
 
-def prove(path, target, chosen, before, password, allowed, clock, report):
-    after, texts, _details = look_pdf(target, password, clock, lambda share: report(0.5 + 0.25 * share))
+def prove(path, target, chosen, before, password, allowed, clock, report, covers):
+    after, texts, _details = look_pdf(target, password, clock, lambda share: report(0.5 + 0.25 * share), covers)
     phrases = [phrase for kind in chosen for phrase in before.phrases.get(kind, ())]
     visible = proof.flat(' '.join(texts))
     with open_pdf(path, password) as one, open_pdf(target, password) as two:

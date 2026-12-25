@@ -139,7 +139,7 @@ def comments_of(page, covers):
         yield annot
 
 
-def look_page(page, found, turn):
+def look_page(page, found, turn, covers=()):
     secrets = PageSecrets(page)
 
     def place(rect):
@@ -150,7 +150,7 @@ def look_page(page, found, turn):
     for box in secrets.boxes:
         if not any(word.kind == 'covered' and word.rect.intersects(box) for word in secrets.words):
             found.add('covered', label='under_image', **place(box))
-    for annot in comments_of(page, secrets.covers):
+    for annot in comments_of(page, [*secrets.covers, *covers]):
         found.add('comments', annot_text(page, annot), author=short(annot.info.get('title'), 80), secret=bool(annot.info.get('content')), **place(annot.rect))
         found.remember('comments', annot.info.get('title') or '')
     for annot in page.annots():
@@ -188,11 +188,11 @@ class Upright:
         return [round(value, 4) for value in (shown.x0 / width, shown.y0 / height, shown.x1 / width, shown.y1 / height)]
 
 
-def look_pages(doc, found, clock, report):
+def look_pages(doc, found, clock, report, covers):
     for page in doc:
         clock.check()
         with Upright(page) as upright:
-            look_page(page, found, upright.share)
+            look_page(page, found, upright.share, covers.get(page.number, ()))
         report((page.number + 1) / doc.page_count)
 
 
@@ -251,7 +251,7 @@ def look_versions(doc, path, found):
             found.add('versions', line, count=0, label='old_text')
 
 
-def look_pdf(path, password=None, clock=None, report=lambda share: None):
+def look_pdf(path, password=None, clock=None, report=lambda share: None, covers=None):
     clock, found = clock or Clock(), Found()
     with open_pdf(path, password) as doc:
         if lost_pages(doc):
@@ -265,7 +265,7 @@ def look_pdf(path, password=None, clock=None, report=lambda share: None):
         images = look_objects(doc, found, clock)
         look_images(doc, found, images)
         look_layers(doc, path, password, found)
-        look_pages(doc, found, clock, report)
+        look_pages(doc, found, clock, report, covers or {})
         if doc.xref_get_key(doc.pdf_catalog(), 'AcroForm/XFA')[0] != 'null' and 'fields' in found.kinds:
             found.tell('fields', xfa=True)
         texts = [page.get_text() for page in doc]

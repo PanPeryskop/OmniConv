@@ -6,6 +6,9 @@ from .core import SHORTEST_PHRASE
 
 TAGS = re.compile(rb'<[^>]+>')
 SKIPPED_PARTS = ('.jpg', '.jpeg', '.png', '.gif', '.bmp', '.emf', '.wmf', '.wdp', '.mp4', '.mp3', '.wav', '.fntdata', '.odttf')
+REFERENCES = re.compile(r'\b\d+ \d+ R\b')
+OWN_WORDS = ('/ObjStm', '/XRef', '/Image', '/FontFile', '/Length1')
+LONG_PHRASE = 8
 MAX_PART = 200 * 1024 * 1024
 
 
@@ -23,7 +26,11 @@ def shapes_of(phrase):
     except UnicodeEncodeError:
         pass
     found |= {wide.encode(), wide.upper().encode()}
-    return [shape for shape in found if len(shape) >= SHORTEST_PHRASE]
+    return [re.compile(rb'(?<![0-9A-Za-z.])' + re.escape(shape) + rb'(?![0-9A-Za-z])') if len(phrase) < LONG_PHRASE and shape == phrase.encode() else shape for shape in found if len(shape) >= SHORTEST_PHRASE]
+
+
+def holds(data, shape):
+    return bool(shape.search(data)) if isinstance(shape, re.Pattern) else shape in data
 
 
 class Search:
@@ -34,7 +41,7 @@ class Search:
     def read(self, data):
         if not data or not self.waiting:
             return
-        for phrase in [phrase for phrase, shapes in self.waiting.items() if any(shape in data for shape in shapes)]:
+        for phrase in [phrase for phrase, shapes in self.waiting.items() if any(holds(data, shape) for shape in shapes)]:
             self.found.append(phrase)
             del self.waiting[phrase]
 
@@ -56,7 +63,7 @@ def in_pdf(doc, phrases):
     search = Search(phrases)
     for xref in range(1, doc.xref_length()):
         body = doc.xref_object(xref, compressed=True)
-        search.read(body.encode('utf-8', 'replace'))
-        if doc.xref_is_stream(xref) and '/Image' not in body and '/FontFile' not in body and '/Length1' not in body:
+        search.read(REFERENCES.sub('', body).encode('utf-8', 'replace'))
+        if doc.xref_is_stream(xref) and not any(word in body for word in OWN_WORDS):
             search.read(doc.xref_stream(xref))
     return search.found
