@@ -72,27 +72,33 @@ const PdfEditorSheets = host => {
     async function runAi(mode) {
         const ed = host.s.editor;
         if (!ed || host.s.ai.busy) return;
-        const text = host.serialize(ed).map(run => run.t).join('');
+        const runs = host.serialize(ed);
         const session = host.s;
         host.s.ai.busy = true;
         renderSheet();
         const task = coreTask('ai', null);
-        const { body } = await postJson('/api/pdf/edit/ai', { file_id: host.s.fileId, mode, text, language: languageName(host.s.ai.language, 'en') }).catch(() => ({ body: {} }));
+        const { body } = await postJson('/api/pdf/edit/ai', { file_id: host.s.fileId, mode, runs, language: languageName(host.s.ai.language, 'en') }).catch(() => ({ body: {} }));
         task.end(body.success ? 'done' : 'failed');
         if (host.s !== session) return;
         host.s.ai.busy = false;
-        if (body.success && host.s.editor === ed) host.s.ai.result = body.data.text;
+        if (body.success && host.s.editor === ed) Object.assign(host.s.ai, { result: body.data.text, runs: body.data.runs });
         else if (!body.success) Toast.error(errorText(body, 'err_ai_failed'));
         renderSheet();
     }
 
-    function applyAi() {
+    async function applyAi() {
         const ed = host.s.editor;
         const text = host.els.sheet.querySelector('[data-ai="result"]')?.value ?? host.s.ai.result;
         if (!ed || text === null) return;
-        const run = host.serialize(ed)[0] || {};
-        const style = { ...(ed.block?.lines[0]?.spans[0] || {}), ...run, rise: 0 };
-        ed.box.innerHTML = text.split('\n').map(line => host.spanHtml(style, line)).join('<br>');
+        let runs = host.s.ai.runs || [];
+        if (text !== host.s.ai.result) {
+            const { body } = await postJson('/api/pdf/edit/restyle', { runs, text });
+            if (host.s?.editor !== ed) return;
+            if (!body.success) return Toast.error(errorText(body, 'err_connection'));
+            runs = body.data.runs;
+        }
+        const names = new Map((ed.block?.lines || []).flatMap(line => line.spans).map(span => [span.f, span.n]));
+        ed.box.innerHTML = runs.map(run => run.t.split('\n').map(part => (part ? host.spanHtml({ ...run, n: names.get(run.f) }, part) : '')).join('<br>')).join('');
         closeSheet();
         ed.box.focus({ preventScroll: true });
     }

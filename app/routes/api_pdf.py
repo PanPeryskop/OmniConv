@@ -219,6 +219,12 @@ def pdf_edit_fonts_status():
     return api_response(data={'ready': library.ready.is_set(), 'done': done, 'total': total})
 
 
+def styled_text(data):
+    raw = data.get('runs')
+    runs = [{**run, 't': str(run['t'])} for run in raw if isinstance(run, dict) and run.get('t')] if isinstance(raw, list) else []
+    return runs or [{'t': str(data.get('text') or '')}]
+
+
 @pdf_bp.route('/pdf/edit/ai', methods=['POST'])
 def pdf_edit_ai():
     data = json_body()
@@ -227,7 +233,7 @@ def pdf_edit_ai():
     TASKS.update(task.id, status='running')
     try:
         with pdf_ai.stoppable(lambda: task.cancelled):
-            text = pdf_ai.rewrite(str(data.get('text') or ''), str(data.get('mode') or ''), str(data.get('language') or '')[:40])
+            runs = pdf_ai.rewrite_runs(styled_text(data), str(data.get('mode') or ''), str(data.get('language') or '')[:40])
     except pdf_ai.AiError as e:
         task_failed(task, e.code, str(e))
         return ai_error_response(e)
@@ -235,7 +241,13 @@ def pdf_edit_ai():
         task_failed(task, 'err_ai_failed', str(e))
         raise
     TASKS.finish(task.id)
-    return api_response(data={'text': text})
+    return api_response(data={'text': pdf_ai.op_text({'runs': runs}), 'runs': runs})
+
+
+@pdf_bp.route('/pdf/edit/restyle', methods=['POST'])
+def pdf_edit_restyle():
+    data = json_body()
+    return api_response(data={'runs': pdf_ai.restyle_chars(pdf_ai.run_chars(styled_text(data)), str(data.get('text') or ''))})
 
 
 @pdf_bp.route('/pdf/edit/translate', methods=['POST'])

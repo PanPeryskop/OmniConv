@@ -236,12 +236,12 @@ class TaskRoutesTest(unittest.TestCase):
         self.assertEqual(rec.events[-1][5]['code'], 'err_pdf_ranges')
 
     def test_ai_route_is_indeterminate_task(self):
-        with Recorder('ai') as rec, mock.patch.object(pdf_ai, 'rewrite', return_value='Krócej.'):
+        with Recorder('ai') as rec, mock.patch.object(pdf_ai, 'ask_in_parts', return_value='Krócej.'):
             body = self.client.post('/api/pdf/edit/ai', json={'mode': 'shorter', 'text': 'Długi tekst'}).get_json()
         self.assertEqual(body['data']['text'], 'Krócej.')
         self.assertEqual(rec.statuses(), ['queued', 'running', 'done'])
         self.assertIsNone(rec.events[1][3])
-        with Recorder('ai') as rec, mock.patch.object(pdf_ai, 'rewrite', side_effect=pdf_ai.AiError('err_ai_failed', 'x')):
+        with Recorder('ai') as rec, mock.patch.object(pdf_ai, 'ask_in_parts', side_effect=pdf_ai.AiError('err_ai_failed', 'x')):
             self.client.post('/api/pdf/edit/ai', json={'mode': 'shorter', 'text': 'x'})
         self.assertEqual(rec.statuses()[-1], 'failed')
 

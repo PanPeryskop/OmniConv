@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
-from itertools import groupby
+from itertools import accumulate, groupby
 
 from .llm import LLMService, text_parts
 from .llm_queue import TurnCancelled
@@ -125,8 +125,12 @@ def rewrite(text, mode, language=None):
     return ask_in_parts(rewrite_prompt(mode, language), text)
 
 
+def run_chars(runs):
+    return [(char, style_of(run)) for run in runs for char in run['t']]
+
+
 def rewrite_runs(runs, mode, language=None):
-    chars = [(char, style_of(run)) for run in runs for char in run['t']]
+    chars = run_chars(runs)
     marked = mark_styles(chars) if mode != 'fix' else Marked('', {})
     prompt = rewrite_prompt(mode, language)
     if not marked.styles or len(marked.text) > MAX_TEXT:
@@ -396,6 +400,16 @@ def restyle(block, text):
     return restyle_chars(block_chars(block), text, style_of(block['lines'][0]['spans'][0]))
 
 
+def text_changes(old, new):
+    if max(len(old), len(new)) <= MAX_TEXT:
+        matcher = SequenceMatcher(None, old, new, autojunk=False)
+        return matcher.ratio(), matcher.get_opcodes()
+    first, second = (re.findall(r'\w+\s*|\W', text) for text in (old, new))
+    matcher = SequenceMatcher(None, first, second, autojunk=False)
+    starts, ends = ([0, *accumulate(len(part) for part in parts)] for parts in (first, second))
+    return matcher.ratio(), [(tag, starts[i1], starts[i2], ends[j1], ends[j2]) for tag, i1, i2, j1, j2 in matcher.get_opcodes()]
+
+
 def restyle_chars(chars, text, fallback=None):
     fallback = fallback or {}
     if not text:
@@ -404,11 +418,11 @@ def restyle_chars(chars, text, fallback=None):
         return [dict(fallback, t=text)]
     old = ''.join(char for char, _style in chars)
     styles = [style for _char, style in chars]
-    matcher = SequenceMatcher(None, old, text, autojunk=False)
-    if matcher.ratio() < RESTYLE_RATIO:
+    same, changes = text_changes(old, text)
+    if same < RESTYLE_RATIO:
         return [dict(dominant_style(chars, fallback), t=text)]
     picked = []
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+    for tag, i1, i2, j1, j2 in changes:
         if tag == 'equal':
             picked.extend(styles[i1:i2])
         elif tag == 'replace':
