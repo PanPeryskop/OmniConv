@@ -136,6 +136,20 @@ class RulesTest(unittest.TestCase):
         self.weigh('Zapłata wynosi 48500 zł w całości.', 'Zapłata wynosi 48 500 zł w całości.', 'layout')
         self.weigh(['Zasady ogólne umowy.', '4. Wykonawca dba o sprzęt.'], ['Zasady ogólne umowy.', '5. Wykonawca dba o sprzęt.'], 'layout')
 
+    def test_a_scan_keeps_doubtful_places_apart(self):
+        for before, after, more, group, doubt in (
+            ('Kod dostępu to A0B dla stron.', 'Kod dostępu to AOB dla stron.', {}, 'misread', 'alike'),
+            ('Cena wynosi 10 zł za dzień.', 'Cena wynosi l0 zł za dzień.', {}, 'misread', 'alike'),
+            ('Płatność za usługę jest pewna.', 'Płatność za usluge jest pewna.', {}, 'misread', 'alike'),
+            ('Kara wynosi 5% za dzień zwłoki.', 'Kara wynosi 15% za dzień zwłoki.', {}, 'important', None),
+            ('Kara wynosi 8% za dzień zwłoki.', 'Kara wynosi 6% za dzień zwłoki.', {}, 'important', None),
+            ('Kara wynosi 5% za dzień zwłoki.', 'Kara wynosi 15% za dzień zwłoki.', {'unsure': True}, 'misread', 'unsure'),
+            ('Spotkanie jest w biurze firmy.', 'Spotkanie jest w siedzibie firmy.', {}, 'words', None),
+        ):
+            with self.subTest(before=before, after=after):
+                item, = found(before, after, scan=True, **more)
+                self.assertEqual((item['group'], item.get('doubt')), (group, doubt))
+
     def test_a_number_inside_a_moved_sentence_is_still_important(self):
         moved, others = 'Wykonawca zapłaci karę 5% wartości za każdy dzień zwłoki w oddaniu prac.', [f'Zdanie numer {name} opisuje zwykłe zasady wspólnej pracy stron.' for name in ('alfa', 'beta', 'gamma', 'delta')]
         items = found([moved, *others], [*others, moved.replace('5%', '15%')])

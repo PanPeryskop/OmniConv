@@ -69,6 +69,11 @@ def looks(text):
     return re.sub(r'[\W_]+', '', text)
 
 
+def alike(one, two):
+    first, second = re.sub(r'\D', '', one), re.sub(r'\D', '', two)
+    return looks(one) == looks(two) and (first == second or len(first) != len(second))
+
+
 def counted(words, patterns):
     found = Counter()
     for word in words:
@@ -224,7 +229,7 @@ class Judge:
         return len(words) >= SENTENCE_WORDS and begins and chosen[-1].key.endswith(ENDS)
 
     def misread(self, before, after):
-        if before and after and looks(text_of(before)) == looks(text_of(after)):
+        if before and after and alike(text_of(before), text_of(after)):
             return 'alike'
         for words, others, name in ((after, before, 'left'), (before, after, 'right')):
             scanned = [word for word in words if word.scan]
