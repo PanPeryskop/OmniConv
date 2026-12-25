@@ -7,7 +7,7 @@ import cv2
 import numpy
 import pymupdf
 
-from app.services.pile import facts, paper, reading
+from app.services.pile import borders, facts, order, paper, reading
 from app.services.steps.core import Context
 from tests import pile_files as files
 
@@ -108,3 +108,60 @@ class FactsTests(unittest.TestCase):
         self.assertEqual((found.title, found.day, found.number, found.total), ('Faktura VAT nr FV/101/2026', '2026-01-12', 1, 2))
         self.assertTrue(found.kind and found.letterhead and found.opening and found.closing)
         self.assertIn('fv/101/2026', found.numbers)
+
+
+class BorderTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+
+    def cut(self, sheets):
+        pages = pages_of(files.text_pdf(sheets), self.folder)
+        known = borders.know(pages)
+        return pages, known, borders.borders_of(pages, known)
+
+    def test_two_piles_are_cut_into_their_documents(self):
+        for sheets in (files.pile(), files.other_pile()):
+            pages, _, found = self.cut(sheets)
+            self.assertEqual(borders.groups_of(pages, found), files.truth(sheets))
+
+    def test_every_border_gives_its_reason(self):
+        _, _, found = self.cut(files.pile())
+        reasons = {item.after: item.reasons for item in found}
+        self.assertEqual(reasons[2][0], {'code': 'page_first', 'number': 1, 'total': 5})
+        self.assertEqual(reasons[4][0], {'code': 'page_next', 'number': 2, 'total': 5})
+        self.assertTrue(all(item.reasons for item in found if item.cut))
+
+    def test_an_unread_page_does_not_disappear(self):
+        pages, _, _ = self.cut(files.letter())
+        pages[1].unread, pages[1].lines = True, []
+        self.assertEqual(sum(borders.groups_of(pages, borders.borders_of(pages, borders.know(pages))), []), [0, 1])
+
+    def suggested(self, sheets):
+        pages, known, _ = self.cut(sheets)
+        return order.suggestions(pages, known)
+
+    def test_a_pile_in_good_order_gets_no_suggestion(self):
+        self.assertEqual(self.suggested(files.pile()), [])
+        self.assertEqual(self.suggested(files.other_pile()), [])
+
+    def test_backs_scanned_in_a_second_pass_are_suggested_between_the_fronts(self):
+        good = files.lease() + files.statement() + [files.Sheet('', blank='white')]
+        good = good if len(good) % 2 == 0 else good + [files.Sheet('', blank='white')]
+        for kind, backs in (('backs', good[1::2]), ('backs_reversed', good[1::2][::-1])):
+            mixed = good[::2] + backs
+            with self.subTest(kind=kind):
+                found, = self.suggested(mixed)
+                self.assertEqual(found['kind'], kind)
+                self.assertEqual([mixed[index].body for index in found['order']], [sheet.body for sheet in good])
+                self.assertEqual([len(group) for group in found['groups']], [len(files.lease()), len(files.statement())])
+
+    def test_a_whole_pile_scanned_backwards_is_noticed(self):
+        found, = self.suggested((files.lease() + files.statement())[::-1])
+        self.assertEqual((found['kind'], [len(group) for group in found['groups']]), ('reversed', [5, 8]))
+
+    def test_mixed_pages_of_one_document_are_sorted_only_as_a_suggestion(self):
+        one, two, three, *rest = files.lease()
+        found, = self.suggested(files.note() + [one, three, two, *rest] + files.receipt())
+        self.assertEqual((found['kind'], found['order'], found['groups']), ('sorted', [0, 1, 3, 2, 4, 5, 6], [[0], [1, 3, 2, 4, 5], [6]]))
