@@ -60,6 +60,8 @@ const OmniActions = (() => {
     const SHORT = 3;
     const ENDING = 2;
     const NEXT = 3;
+    const RECENT = 4;
+    const KEY = 'omniconv_actions';
 
     const fold = text => text.toLowerCase().replace(/ł/g, 'l').replace(/ß/g, 'ss').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
     const split = text => fold(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -136,6 +138,46 @@ const OmniActions = (() => {
         return (action.needs || []).map(id => abilities[id]).find(ability => ability && !['ready', 'limited'].includes(ability.state)) || null;
     }
 
+    const actionOf = id => LIST.find(action => action.id === id);
+
+    function stored() {
+        let value = null;
+        try { value = JSON.parse(localStorage.getItem(KEY)); } catch (error) {}
+        const ids = list => (Array.isArray(list) ? list.filter(actionOf) : []);
+        return { pinned: ids(value?.pinned), recent: ids(value?.recent) };
+    }
+
+    function store(value) {
+        try { localStorage.setItem(KEY, JSON.stringify(value)); } catch (error) {}
+    }
+
+    function used(id) {
+        if (!actionOf(id)) return;
+        const { pinned, recent } = stored();
+        store({ pinned, recent: [id, ...recent.filter(other => other !== id)].slice(0, RECENT) });
+    }
+
+    function finished({ kind, dst }) {
+        const url = { convert: `/?format=${dst}`, compress: '/compress', pdf: `/pdf?tool=${dst}` }[kind];
+        used(LIST.find(action => (url ? action.url === url : kind === 'steps' && action.url.endsWith(`?tool=${dst}`)))?.id);
+    }
+
+    const pinned = id => stored().pinned.includes(id);
+
+    function pin(id) {
+        const { pinned: before, recent } = stored();
+        store({ pinned: before.includes(id) ? before.filter(other => other !== id) : [...before, id], recent });
+    }
+
+    function mine() {
+        const { pinned: own, recent } = stored();
+        return [...new Set([...own, ...recent])].map(actionOf);
+    }
+
+    const forget = () => store({ ...stored(), recent: [] });
+
+    document.addEventListener('click', event => used(event.target.closest?.('a[data-action]')?.dataset.action), true);
+
     function after(job) {
         const done = action => action.id === job.dst || new URLSearchParams(action.url.split('?')[1]).get('tool') === job.dst || action.url === location.pathname;
         const fits = forFiles([job.output_name]).filter(action => !done(action) && !action.url.startsWith('/?') && !['convert', 'recipes'].includes(action.id) && works(action, known));
@@ -147,5 +189,5 @@ const OmniActions = (() => {
 
     if (document.querySelector('.next-steps')) load();
 
-    return { after, all: () => LIST, announce, find, fold, forFiles, link, load, missing, name, works };
+    return { after, all: () => LIST, announce, find, finished, fold, forFiles, forget, link, load, mine, missing, name, pin, pinned, works };
 })();

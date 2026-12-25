@@ -53,7 +53,7 @@ const OmniFind = (() => {
         return place.page ? t('find_page', { page: place.page }) : '';
     }
 
-    const option = (href, html, extra = '') => `<a class="find-option ${extra}" role="option" aria-selected="false" tabindex="-1" href="${escapeHtml(href)}">${html}</a>`;
+    const option = (href, html, extra = '', action = '') => `<a class="find-option ${extra}" role="option" aria-selected="false" tabindex="-1" ${action && `data-action="${action}"`} href="${escapeHtml(href)}">${html}</a>`;
 
     function itemHtml(item) {
         const about = [item.kind === 'deck' && item.count ? t('find_cards', { count: item.count }) : '', item.parent].filter(Boolean).join(' · ');
@@ -69,7 +69,7 @@ const OmniFind = (() => {
     function actionHtml(action) {
         const missing = OmniActions.missing(action, abilities);
         const note = missing ? `<small>${escapeHtml(t(missing.text, missing.details))}</small>` : '';
-        return option(OmniActions.link(action), `${svg('action')}<strong>${escapeHtml(OmniActions.name(action))}</strong>${note}`, 'find-item');
+        return option(OmniActions.link(action), `${svg('action')}<strong>${escapeHtml(OmniActions.name(action))}</strong>${note}`, 'find-item', action.id);
     }
 
     function named(question, found) {
@@ -90,9 +90,9 @@ const OmniFind = (() => {
         const places = pagesFor(question);
         const pages = places.map(([key, path]) => option(path, `${svg('page')}<strong>${escapeHtml(t(key))}</strong>`, 'find-item')).join('');
         const possible = OmniActions.find(question).slice(0, MOST_ACTIONS);
-        const actions = group('find_actions', possible.map(actionHtml).join(''));
+        const actions = question.trim() ? group('find_actions', possible.map(actionHtml).join('')) : group('find_mine', OmniActions.mine().slice(0, MOST_ACTIONS).map(actionHtml).join(''));
         const content = group('find_files', groups.file) + group('find_notes', groups.note) + group('find_decks', groups.deck) + group('find_talks', groups.talk) + group('find_jobs', jobs) + group('find_pages', pages);
-        const first = possible[0]?.whole && !places.length && !named(question, found);
+        const first = !question.trim() || possible[0]?.whole && !places.length && !named(question, found);
         const html = first ? actions + content : content + actions;
         const list = dialog.querySelector('.find-list');
         list.innerHTML = html;

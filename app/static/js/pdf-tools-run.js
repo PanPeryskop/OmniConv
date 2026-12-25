@@ -89,6 +89,7 @@ const PdfToolRun = host => {
     }
 
     async function showResult(tool, data, run) {
+        OmniActions.finished({ kind: 'pdf', dst: tool });
         els.resultName.textContent = data.filename;
         els.resultDownload.href = `/api/jobs/${state.jobId}/download`;
         els.resultSaving.classList.add('hidden');

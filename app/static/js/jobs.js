@@ -169,6 +169,7 @@ const OmniJobs = (() => {
         box.dataset.job = jobId;
         await load().catch(() => null);
         const job = state.jobs.find(({ id }) => id === jobId);
+        if (job) OmniActions.finished(job);
         if (box.dataset.job !== jobId || !job?.open_in?.length) return;
         const links = OmniActions.after(job).map(action => `<a href="${escapeHtml(OmniActions.link(action, { job: jobId }))}" data-action="${action.id}" data-i18n="action_${action.id}">${escapeHtml(OmniActions.name(action))}</a>`).join('');
         box.innerHTML = `<span data-i18n="action_then">${escapeHtml(t('action_then'))}</span>${links || openLinks(job)}`;

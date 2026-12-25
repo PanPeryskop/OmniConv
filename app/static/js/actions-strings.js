@@ -1,5 +1,7 @@
 I18n.extend('en', {
     find_actions: 'What you can do',
+    find_mine: 'Favourites and recent',
+    start_pin: 'Favourite',
     action_then: 'What next?',
     action_next: 'Choose a file. Next: {name}',
     start_wish: 'What do you want to do?',
@@ -101,6 +103,8 @@ I18n.extend('en', {
 });
 I18n.extend('pl', {
     find_actions: 'Co możesz zrobić',
+    find_mine: 'Ulubione i ostatnie',
+    start_pin: 'Ulubione',
     action_then: 'Co dalej?',
     action_next: 'Wybierz plik. Potem: {name}',
     start_wish: 'Co chcesz zrobić?',
@@ -202,6 +206,8 @@ I18n.extend('pl', {
 });
 I18n.extend('de', {
     find_actions: 'Was du tun kannst',
+    find_mine: 'Favoriten und zuletzt benutzt',
+    start_pin: 'Favorit',
     action_then: 'Wie weiter?',
     action_next: 'Wähle eine Datei. Danach: {name}',
     start_wish: 'Was möchtest du tun?',
@@ -303,6 +309,8 @@ I18n.extend('de', {
 });
 I18n.extend('es', {
     find_actions: 'Qué puedes hacer',
+    find_mine: 'Favoritas y recientes',
+    start_pin: 'Favorita',
     action_then: '¿Y ahora?',
     action_next: 'Elige un archivo. Después: {name}',
     start_wish: '¿Qué quieres hacer?',

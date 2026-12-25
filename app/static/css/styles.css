@@ -1885,5 +1885,13 @@ button.cselect-trigger.is-open .cselect-chevron { transform: rotate(180deg); }
 .start-option.is-off > span { color: var(--text-secondary); }
 .start-group { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-xs); font-weight: 600; text-align: left; color: var(--text-tertiary); }
 #startEvery .start-options { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+#startEvery .start-option { height: 100%; padding-right: 44px; }
+.start-item { position: relative; }
+.start-star { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--text-tertiary); cursor: pointer; }
+.start-star svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.start-star:hover { color: var(--text-primary); }
+.start-star:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; border-radius: var(--radius-lg); }
+.start-star[aria-pressed="true"] { color: var(--text-primary); }
+.start-star[aria-pressed="true"] svg { fill: currentColor; }
 #startAll { margin-top: var(--space-3); }
 @media (max-width: 560px) { .start-options, #startEvery .start-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -2,6 +2,7 @@ const OmniStart = (() => {
     const $ = id => document.getElementById(id);
     const MOST = 4;
     const WAIT = 100;
+    const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"/></svg>';
     const GROUPS = [
         ['nav_convert', ['/', '/compress', '/recipes']], ['pdf_btn', ['/pdf', '/scan', '/listen', '/compare', '/table']],
         ['nav_recordings', ['/recordings']], ['start_learn', ['/chat', '/anki']], ['nav_download', ['/youtube', '/sharepoint']]
@@ -32,14 +33,16 @@ const OmniStart = (() => {
         if (!files.length) return OmniActions.all();
         const works = action => OmniActions.works(action, state.abilities);
         const fits = OmniActions.forFiles(files.map(file => file.name));
-        return [...fits.filter(works), ...fits.filter(action => !works(action))];
+        const rank = action => (works(action) ? 0 : 2) + (OmniActions.pinned(action.id) ? 0 : 1);
+        return [...fits].sort((first, second) => rank(first) - rank(second));
     }
 
     function chosen() {
         const text = words();
         if (!state.files.length && isLink(text)) return linkAction(text);
         if (text) return OmniActions.find(text, state.possible);
-        return state.files.length ? state.possible : [];
+        const mine = OmniActions.mine();
+        return state.files.length ? state.possible : mine;
     }
 
     function card(action) {
@@ -59,6 +62,24 @@ const OmniStart = (() => {
         }
         link.addEventListener('click', event => open(event, action, link));
         return link;
+    }
+
+    function pinnable(action) {
+        const item = document.createElement('div');
+        const star = document.createElement('button');
+        item.className = 'start-item';
+        star.type = 'button';
+        star.className = 'start-star';
+        star.innerHTML = STAR;
+        star.setAttribute('aria-pressed', OmniActions.pinned(action.id));
+        star.setAttribute('aria-label', `${t('start_pin')}: ${OmniActions.name(action)}`);
+        star.title = t('start_pin');
+        star.addEventListener('click', () => {
+            OmniActions.pin(action.id);
+            star.setAttribute('aria-pressed', OmniActions.pinned(action.id));
+        });
+        item.append(card(action), star);
+        return item;
     }
 
     async function open(event, action, link) {
@@ -90,7 +111,7 @@ const OmniStart = (() => {
             i18n.set(title, key);
             const list = document.createElement('div');
             list.className = 'start-options';
-            list.append(...mine.map(card));
+            list.append(...mine.map(pinnable));
             return [title, list];
         });
     }
@@ -133,6 +154,7 @@ const OmniStart = (() => {
         state.all = !state.all;
         render();
     });
+    document.addEventListener('languagechange', render);
     OmniActions.load().then(abilities => {
         state.abilities = abilities;
         if (!state.sending) render();

@@ -206,6 +206,7 @@
             window.indexedDB?.deleteDatabase('omniconv-pdf-editor');
             sessionStorage.clear();
             OmniStats.clear();
+            OmniActions.forget();
             OmniJobs.refresh();
             Toast.success(t('settings_all_cleared'));
         } catch (error) {
