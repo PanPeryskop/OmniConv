@@ -38,6 +38,7 @@
 .yt-small { margin-top: var(--space-1); color: var(--text-muted); font-size: var(--text-xs); }
 .yt-quality { margin-top: var(--space-6); }
 .yt-detail { margin-top: var(--space-2); color: var(--text-tertiary); overflow-wrap: anywhere; }
+.yt-result-actions { flex-wrap: wrap; }
 .yt-missing { margin: var(--space-4) auto 0; max-width: 520px; text-align: left; font-size: var(--text-sm); }
 .yt-missing ul { margin-top: var(--space-2); padding-left: 0; max-height: 180px; overflow-y: auto; list-style: none; color: var(--text-tertiary); overflow-wrap: anywhere; }
 .yt-icon { width: 18px; height: 18px; }
