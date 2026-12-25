@@ -7,6 +7,11 @@ from docx.enum.text import WD_COLOR_INDEX
 from docx.oxml import parse_xml
 from docx.shared import RGBColor
 from PIL import Image
+from pptx import Presentation
+from pptx.chart.data import CategoryChartData
+from pptx.enum.chart import XL_CHART_TYPE
+from pptx.enum.text import MSO_AUTO_SIZE
+from pptx.util import Cm, Pt
 
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 NAMES = (
@@ -150,3 +155,45 @@ def book_file(path, **more):
         for name, data in files.items():
             made.writestr(name, data)
     return Path(path).read_bytes()
+
+
+def slides_file(path):
+    deck = Presentation()
+    deck.slide_width, deck.slide_height = Cm(33.867), Cm(19.05)
+    first = deck.slides.add_slide(deck.slide_layouts[1])
+    first.shapes.title.text = 'Umowa najmu lokalu na rok 2026'
+    body = first.placeholders[1].text_frame
+    line = body.paragraphs[0]
+    line.add_run().text = 'Najemca płaci '
+    amount = line.add_run()
+    amount.text, amount.font.bold = '1 250,50 zł', True
+    line.add_run().text = ' zgodnie z '
+    link = line.add_run()
+    link.text, link.hyperlink.address = 'regulaminem budynku', 'https://example.com/regulamin'
+    line.add_run().text = ' do 10 stycznia.'
+    for number in range(6):
+        more = body.add_paragraph()
+        more.text, more.level = f'Punkt {number + 1}: wynajmujący oddaje lokal w dobrym stanie i odpowiada za instalacje', number % 2
+    first.notes_slide.notes_text_frame.text = 'Przypomnij o kaucji'
+    second = deck.slides.add_slide(deck.slide_layouts[5])
+    second.shapes.title.text = 'Koszty i opłaty'
+    table = second.shapes.add_table(5, 3, Cm(1.5), Cm(5), Cm(20), Cm(6)).table
+    for row in range(5):
+        for column, text in enumerate(('Pozycja', 'Kwota', 'Uwagi do pozycji') if not row else (f'Czynsz podstawowy {row}', f'{row}00 zł', 'Płatne z góry co miesiąc')):
+            table.cell(row, column).text = text
+    chart = CategoryChartData()
+    chart.categories = ['Styczeń', 'Luty']
+    chart.add_series('Opłaty', (120, 150))
+    drawn = second.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Cm(22.5), Cm(5), Cm(10), Cm(8), chart).chart
+    drawn.has_title = True
+    drawn.chart_title.text_frame.text = 'Opłaty miesięczne'
+    box = second.shapes.add_textbox(Cm(1.5), Cm(15), Cm(9), Cm(1.6)).text_frame
+    box.word_wrap, box.auto_size = True, MSO_AUTO_SIZE.NONE
+    box.text = 'Mała ramka z tekstem, który ledwo się mieści w środku'
+    box.paragraphs[0].runs[0].font.size = Pt(18)
+    third = deck.slides.add_slide(deck.slide_layouts[6])
+    group = third.shapes.add_group_shape()
+    shape = group.shapes.add_shape(1, Cm(3), Cm(3), Cm(8), Cm(3))
+    shape.text_frame.text = 'Tekst w grupie\vdruga linia'
+    deck.save(path)
+    return path

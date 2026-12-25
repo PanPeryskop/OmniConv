@@ -34,8 +34,8 @@ def translate(item, options, context):
         for segment in group.segments:
             segment.marked = bool(group.reasons)
     made = context.product(item, extension, 'translated')
-    files.apply(path, content.segments, made.path, options)
-    for code, count in content.notes:
+    notes = files.apply(path, content.segments, made.path, options)
+    for code, count in [*content.notes, *(notes or ())]:
         context.note(code, count)
     if options['form'] != 'same' and extension not in files.BILINGUAL:
         context.note('note_translate_form')

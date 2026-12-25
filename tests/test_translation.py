@@ -7,6 +7,7 @@ from unittest import mock
 
 from docx import Document
 from docx.enum.text import WD_COLOR_INDEX
+from pptx import Presentation
 
 from app.routes.api_common import conversion_jobs
 from app.services.llm import LLMService
@@ -17,7 +18,7 @@ from app.services.translation.memory import glossaries, translation_memory
 from app.utils.client import LOCAL_OWNER
 from tests import other_browser
 from tests.fakes.translator import reply
-from tests.fakes.translation_files import book_file, word_file
+from tests.fakes.translation_files import book_file, slides_file, word_file
 from tests.test_anki import FakeModel
 from tests.test_night import NightCase
 
@@ -83,6 +84,14 @@ class TranslationCase(NightCase):
 
 
 class StepTest(TranslationCase):
+    def test_slides_are_translated(self):
+        with TranslatingModel():
+            state, data = self.translate('a.pptx', Path(slides_file(str(self.folder / 'slides.pptx'))).read_bytes())
+        self.assertEqual((state['result_names'], state['notes'][0]), (['a_tlumaczenie.pptx'], {'code': 'note_translate_charts', 'count': 1}))
+        slide = Presentation(io.BytesIO(data)).slides[0]
+        self.assertEqual(slide.shapes.title.text, 'xUmowa xnajmu xlokalu xna xrok 2026')
+        self.assertIn('1 250,50', slide.placeholders[1].text_frame.text.replace('\u00a0', ' ').replace('1,250.50', '1 250,50'))
+
     def test_text_files_are_translated(self):
         cases = (
             ('a.md', '# Kot *mały*\n\nKot pije `mleko`.\n', ('# xKot *xmaly*', '`mleko`')),
