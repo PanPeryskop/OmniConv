@@ -300,7 +300,7 @@ def pdf_edit_translate():
         raise
     touch_file(data.get('file_id'))
     TASKS.finish(task.id)
-    return api_response(data={'ops': result})
+    return api_response(data={'ops': result, 'names': context.strange})
 
 
 @pdf_bp.route('/pdf/edit/search', methods=['POST'])

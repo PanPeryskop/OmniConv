@@ -883,7 +883,7 @@ def redact(ctx, args):
 def translate(ctx, args):
     pages = as_pages(ctx, args.get('pages'))
     language = squash(as_text(args, 'language', 40))
-    proposals, done, terms = [], [], []
+    proposals, done, terms, strange = [], [], [], []
     for page in pages[:MAX_TRANSLATE_PAGES]:
         layout = load_page(ctx, page)
         progress(ctx, 'translate', len(done), min(len(pages), MAX_TRANSLATE_PAGES))
@@ -893,6 +893,7 @@ def translate(ctx, args):
             context = pdf_translate.page_context(ctx.path, page, language)
             terms = context.glossary
             ops = pdf_ai.translate_page(layout, page, language, context=context, blocks=blocks)
+            strange += [f'{name} (page {page + 1})' for name in context.strange]
         done.append(page)
         if not ops:
             continue
@@ -906,6 +907,9 @@ def translate(ctx, args):
                'note': 'Each translated page is one proposal covering all its text blocks. Do not translate these blocks again.'}
     if terms:
         content['glossary'] = [f'{term} => {target}' for term, target in terms]
+    if strange:
+        content['names_to_check'] = strange
+        content['warning'] = 'These names may stand in the wrong place. Tell the user to check them.'
     if content['truncated']:
         content['message'] = f'Translated {MAX_TRANSLATE_PAGES} pages. Call translate with pages={[page + 1 for page in pages[MAX_TRANSLATE_PAGES:]]} to continue.'
     progress(ctx, 'translate', len(done), len(done))

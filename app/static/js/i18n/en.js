@@ -476,6 +476,7 @@ const translations = {
         "pe_cert_note": "The certificate and password stay in memory only for this save.",
         "pe_cert_missing": "Choose the certificate file first.",
         "pe_sig_missing": "Draw, type or choose a signature first.",
+        "pe_translate_names": "Check these names, they may have got into the wrong place (page in brackets): {names}.",
         "pe_translate_skipped": "Skipped because they changed in the meantime: {pages}. Translate them again.",
         "err_cert_password": "Wrong password or damaged certificate file.",
         "err_cert_invalid": "This file is not a valid certificate with a private key.",

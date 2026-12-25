@@ -475,6 +475,7 @@ translations.es = Object.assign({
         "pe_cert_note": "El certificado y la contraseña se quedan en la memoria solo durante este guardado.",
         "pe_cert_missing": "Primero elige el archivo del certificado.",
         "pe_sig_missing": "Primero dibuja, escribe o elige una firma.",
+        "pe_translate_names": "Comprueba estos nombres, quizá estén en el lugar equivocado (página entre paréntesis): {names}.",
         "pe_translate_skipped": "Páginas omitidas porque cambiaron mientras tanto: {pages}. Tradúcelas de nuevo.",
         "err_cert_password": "Contraseña incorrecta o archivo de certificado dañado.",
         "err_cert_invalid": "Este archivo no es un certificado válido con clave privada.",

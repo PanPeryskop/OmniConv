@@ -475,6 +475,7 @@ translations.de = Object.assign({
         "pe_cert_note": "Zertifikat und Passwort bleiben nur für dieses Speichern im Speicher.",
         "pe_cert_missing": "Wähle zuerst die Zertifikatsdatei.",
         "pe_sig_missing": "Zeichne, tippe oder wähle zuerst eine Unterschrift.",
+        "pe_translate_names": "Prüfe diese Namen, sie stehen vielleicht an der falschen Stelle (Seite in Klammern): {names}.",
         "pe_translate_skipped": "Übersprungen, weil sie inzwischen geändert wurden: {pages}. Übersetze sie noch einmal.",
         "err_cert_password": "Falsches Passwort oder beschädigte Zertifikatsdatei.",
         "err_cert_invalid": "Diese Datei ist kein Zertifikat mit privatem Schlüssel.",

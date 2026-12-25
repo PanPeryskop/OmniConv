@@ -9,6 +9,7 @@ from itertools import accumulate, groupby
 from ..utils.language import digits, trusted_term
 from .llm import LLMService, text_parts
 from .llm_queue import TurnCancelled
+from .translation.checks import names_of, strange_names
 
 MODES = {
     'shorter': 'Rewrite the text so it is noticeably shorter but keeps the meaning.',
@@ -49,6 +50,7 @@ class TranslationContext:
     before: str = ''
     after: str = ''
     glossary: list = field(default_factory=list)
+    strange: list = field(default_factory=list)
 
     def __bool__(self):
         return bool(self.page or self.before or self.after or self.glossary)
@@ -487,12 +489,25 @@ def block_op(page, block, text, runs=None):
     }
 
 
+def right_names(source, text, names, terms, alone):
+    def strange(found):
+        return sorted(strange_names(LOOSE_MARK_RE.sub('', source.text), LOOSE_MARK_RE.sub('', found), names, terms))
+
+    first = strange(text)
+    if not first:
+        return text, [], False
+    second = alone()
+    others = strange(second)
+    return (second, others, True) if len(others) < len(first) else (text, first, True)
+
+
 def translate_page(layout, page, language, batch=12, context=None, blocks=None):
     candidates = layout['blocks'] if blocks is None else blocks
     blocks = [b for b in candidates if translatable(block_text(b))]
     if context is not None and not context.page:
         context.page = [text for text in (block_text(b) for b in layout['blocks']) if text]
     position = {id(b): i for i, b in enumerate(b for b in layout['blocks'] if block_text(b))}
+    names, terms = names_of(block_text(b) for b in layout['blocks']), context.glossary if context else ()
     ops = []
     for start in range(0, len(blocks), batch):
         chunk = blocks[start:start + batch]
@@ -503,8 +518,16 @@ def translate_page(layout, page, language, batch=12, context=None, blocks=None):
         texts = translate_many([m.text for m in marked], language, context, low, high, any(m.styles for m in marked))
         plain = replace(context, glossary=[]) if context else None
         for block, chars, source, text in zip(chunk, sources, marked, texts, strict=True):
-            runs = styled_runs(chars, source, text, lambda source=source, low=low, high=high, plain=plain: translate_one(source.text, language, plain, low, high, True), context.glossary if context else ())
-            ops.append(block_op(page, block, text, runs))
+            def again(source=source, low=low, high=high, plain=plain):
+                return translate_one(source.text, language, plain, low, high, True)
+
+            def alone(source=source):
+                return translate_one(source.text, language, marks=True)
+
+            text, strange, fooled = right_names(source, text, names, terms, alone)
+            ops.append(block_op(page, block, text, styled_runs(chars, source, text, alone if fooled else again, terms)))
+            if strange and context is not None:
+                context.strange += [name for name in strange if name not in context.strange]
     return ops
 
 

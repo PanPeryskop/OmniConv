@@ -119,6 +119,7 @@ const PdfEditorSheets = host => {
         const task = coreTask('translate', pages.length, () => run.stop(), { pages, page });
         const seen = new Map();
         const result = [];
+        const strange = [];
         let failed = false;
         renderSheet();
         for (const id of pages) {
@@ -133,6 +134,7 @@ const PdfEditorSheets = host => {
                 break;
             }
             result.push(...body.data.ops);
+            if (body.data.names?.length) strange.push([id, body.data.names]);
             run.done++;
             task.step(run.done);
             if (host.s.sheet === 'translate') renderSheet();
@@ -146,6 +148,8 @@ const PdfEditorSheets = host => {
             pushOps(ready);
             Toast.success(page ? t('pe_translate_done_page', { page }) : t('pe_translate_done'));
         }
+        const unsure = strange.filter(([id]) => ready.some(op => op.page === id));
+        if (unsure.length) Toast.info(t('pe_translate_names', { names: unsure.map(([id, names]) => `${names.join(', ')} (${pageNumber(id)})`).join(', ') }));
         if (changed.length) Toast.info(t('pe_translate_skipped', { pages: changed.map(pageNumber).join(', ') }));
         if (host.s.sheet === 'translate') closeSheet();
     }

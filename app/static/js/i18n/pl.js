@@ -499,6 +499,7 @@ translations.pl = Object.assign({
         "pe_cert_note": "Certyfikat i hasło są trzymane w pamięci tylko na czas tego zapisu.",
         "pe_cert_missing": "Najpierw wybierz plik certyfikatu.",
         "pe_sig_missing": "Najpierw narysuj podpis, wpisz go albo wybierz obraz.",
+        "pe_translate_names": "Sprawdź te nazwiska, mogły trafić w złe miejsce (w nawiasie strona): {names}.",
         "pe_translate_skipped": "Pominięte strony, bo zmieniły się w trakcie: {pages}. Przetłumacz je jeszcze raz.",
         "err_cert_password": "Złe hasło albo uszkodzony plik certyfikatu.",
         "err_cert_invalid": "Ten plik nie jest certyfikatem z kluczem prywatnym.",
