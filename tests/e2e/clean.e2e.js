@@ -97,7 +97,7 @@ async function main() {
         await phone.page.click('#stepsStart');
         await phone.page.waitForSelector('#stepsNext:not(.hidden)', { timeout: 60000 });
         const next = await phone.page.$$eval('#stepsNext a', links => links.map(link => link.dataset.action));
-        check(next.includes('transcript') && next.includes('lecture') && !next.includes('clean'), `a transcript and a note are offered next (${next})`);
+        check(next.length && !['transcript', 'lecture', 'subtitles', 'clean'].some(id => next.includes(id)), `text is not offered from a cleaned recording, only from the original (${next})`);
 
         await page.goto(`${app.url}/settings`);
         await page.waitForSelector('#packsList [data-pack="clean"]', { state: 'attached' });

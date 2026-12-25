@@ -185,8 +185,10 @@ const OmniActions = (() => {
 
     document.addEventListener('click', event => used(event.target.closest?.('a[data-action]')?.dataset.action), true);
 
+    const FROM_ORIGINAL = { clean: ['transcript', 'lecture', 'subtitles'] };
+
     function after(job) {
-        const done = action => action.id === job.dst || new URLSearchParams(action.url.split('?')[1]).get('tool') === job.dst || action.url === location.pathname;
+        const done = action => action.id === job.dst || FROM_ORIGINAL[job.dst]?.includes(action.id) || new URLSearchParams(action.url.split('?')[1]).get('tool') === job.dst || action.url === location.pathname;
         const fits = forFiles([job.output_name]).filter(action => !done(action) && !action.url.startsWith('/?') && !['convert', 'recipes'].includes(action.id) && works(action, known));
         const [check, convert] = ['check', 'convert'].map(actionOf);
         const first = fits.filter(action => action !== check).slice(0, fits.includes(check) ? NEXT - 1 : NEXT);
