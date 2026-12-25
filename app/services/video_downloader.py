@@ -245,6 +245,7 @@ class VideoDownloaderService:
             'windowsfilenames': True,
             'merge_output_format': 'mp4',
             'proxy': guarded_proxy.address(),
+            'js_runtimes': {'deno': {}, 'node': {}},
         }
 
         if use_cookies and self.cookies_file and os.path.exists(self.cookies_file):

@@ -14,7 +14,7 @@ from spotdl.utils.config import DEFAULT_CONFIG
 from app.services.ffmpeg import ffmpeg_path
 from app.services.job_registry import registry
 from app.services.scheduler import scheduled_cleanup
-from app.services.video_downloader import VideoDownloaderService
+from app.services.video_downloader import GuardedYoutubeDL, VideoDownloaderService
 from tests import other_browser
 from tests.test_anki import AppCase
 
@@ -187,6 +187,11 @@ class DownloadTest(AppCase):
         with mock.patch.object(MediaSite, 'playlist', ('clip', 'sound')):
             state = self.wait(self.start('list.xml', is_playlist=True))
         self.assertEqual((state['status'], 'missing' in state), ('completed', False), state)
+
+    def test_node_can_read_the_players_of_films(self):
+        opts = VideoDownloaderService(str(self.folder / 'outputs'))._get_base_opts()
+        with GuardedYoutubeDL(opts, lambda: None) as ydl:
+            self.assertEqual(set(ydl.params['js_runtimes']), {'deno', 'node'})
 
     def test_spotify_shows_the_real_quality(self):
         shown = VideoDownloaderService(str(self.folder / 'outputs')).get_video_info('https://open.spotify.com/track/abc')['formats'][0]
