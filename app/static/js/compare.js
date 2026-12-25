@@ -42,17 +42,20 @@
         if (entries.length === 2) entries.sort((a, b) => a.changed - b.changed);
         state.files.push(...entries);
         renderFiles();
+        const lost = [];
         for (const entry of entries) {
             if (entry.upload.signal.aborted) continue;
             try {
                 const data = await OmniApi.upload(entry.source, { signal: entry.upload.signal, onProgress: value => { entry.progress = value; renderFiles(); } });
                 entry.id = data.file_id;
             } catch (error) {
-                if (!(error instanceof JobCancelled)) Toast.error(`${entry.name}: ${error.message}`);
+                if (OmniApi.lost(error)) lost.push(entry.source);
+                else if (!(error instanceof JobCancelled)) Toast.error(`${entry.name}: ${error.message}`);
                 state.files = state.files.filter(file => file !== entry);
             }
             renderFiles();
         }
+        if (lost.length) Toast.retry(t('err_upload_failed'), () => add(lost));
         if (state.files.length === 2 && state.files.every(file => file.id)) run();
     }
 

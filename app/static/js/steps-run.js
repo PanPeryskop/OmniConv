@@ -89,6 +89,7 @@ const OmniStepsRun = (() => {
             show('setup');
             renderFiles();
             onFiles(state.files);
+            const lost = [];
             for (const entry of entries) {
                 if (entry.upload.signal.aborted) continue;
                 try {
@@ -96,12 +97,14 @@ const OmniStepsRun = (() => {
                     entry.id = data.file_id;
                     onFiles(state.files);
                 } catch (error) {
-                    if (!(error instanceof JobCancelled)) Toast.error(`${entry.name}: ${error.message}`);
+                    if (OmniApi.lost(error)) lost.push(entry.source);
+                    else if (!(error instanceof JobCancelled)) Toast.error(`${entry.name}: ${error.message}`);
                     drop(entry);
                 }
                 delete entry.source;
                 renderFiles();
             }
+            if (lost.length) Toast.retry(t('err_upload_failed'), () => add(lost));
         }
 
         function accept(data) {
@@ -244,6 +247,7 @@ const OmniStepsRun = (() => {
 
         OmniIntake.init({ zone: $('stepsSource'), input: $('stepsInput'), onFiles: add });
         OmniApi.keep(() => state.files.map(file => file.id));
+        OmniShelf.hold(() => (state.view === 'setup' ? state.files.filter(file => file.id) : []));
         $('stepsAdd').addEventListener('click', () => $('stepsInput').click());
         $('stepsStart').addEventListener('click', () => run());
         $('stepsCancel').addEventListener('click', () => {

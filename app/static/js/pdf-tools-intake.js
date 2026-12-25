@@ -48,5 +48,10 @@ const PdfToolIntake = ({ $, fetchInfo, isPdf }) => {
         return infos;
     }
 
-    return { open, sort };
+    function failed(error, again) {
+        if (OmniApi.lost(error)) Toast.retry(error.message, again);
+        else Toast.error(error.message);
+    }
+
+    return { failed, open, sort };
 };

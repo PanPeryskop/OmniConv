@@ -153,14 +153,19 @@ const PdfPageTools = host => {
     els.organizeUndo.addEventListener('click', undoOrganize);
     $('organizeReset').addEventListener('click', initOrganize);
     $('organizeInsert').addEventListener('click', () => $('organizeInsertInput').click());
-    $('organizeInsertInput').addEventListener('change', async e => {
-        const files = intake.sort(e.target.files);
+    $('organizeInsertInput').addEventListener('change', e => {
+        insertPages(e.target.files);
         e.target.value = '';
+    });
+
+    async function insertPages(list) {
+        const files = intake.sort(list);
         if (!files.length) return;
         $('organizeInsert').disabled = true;
         try {
-            for (const f of files) {
-                const [info] = await intake.open([f]);
+            while (files.length) {
+                const [info] = await intake.open([files[0]]);
+                files.shift();
                 if (!info) continue;
                 if (info.encrypted) {
                     Toast.error(t('pdf_err_merge_locked', { name: info.filename }));
@@ -173,13 +178,13 @@ const PdfPageTools = host => {
                 for (let i = 0; i < info.pages; i++) state.pages.push({ key: ++state.pageKey, src, index: i, rotate: 0, deleted: false });
                 Toast.success(t('pdf_inserted_pages', { count: info.pages, name: info.filename }));
             }
-            renderOrganize();
         } catch (err) {
-            Toast.error(err.message);
+            intake.failed(err, () => insertPages(files));
         } finally {
+            renderOrganize();
             $('organizeInsert').disabled = false;
         }
-    });
+    }
 
     function initSplit() {
         const bookmarks = file().bookmarks || 0;
@@ -381,8 +386,9 @@ const PdfPageTools = host => {
         els.mergeAdd.disabled = true;
         const known = state.merge.length;
         try {
-            for (const f of files) {
-                const [info] = await intake.open([f]);
+            while (files.length) {
+                const [info] = await intake.open([files[0]]);
+                files.shift();
                 if (!info) continue;
                 if (info.encrypted) {
                     Toast.error(t('pdf_err_merge_locked', { name: info.filename }));
@@ -390,12 +396,13 @@ const PdfPageTools = host => {
                 }
                 state.merge.push(mergeEntry(info));
             }
-            if (state.merge.length > known) Toast.info(t('pdf_added_to_merge', { count: state.merge.length - known }));
+        } catch (err) {
+            intake.failed(err, () => addToMerge(files));
+        } finally {
+            const added = state.merge.length - known;
+            if (added > 0) Toast.info(t('pdf_added_to_merge', { count: added }));
             renderMerge();
             saveSession();
-        } catch (err) {
-            Toast.error(err.message);
-        } finally {
             els.mergeAdd.disabled = false;
         }
     }

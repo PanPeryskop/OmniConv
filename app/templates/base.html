@@ -157,10 +157,10 @@
 
         {% if request.path in ('/', '/compress', '/recordings', '/recipes') %}
         <nav class="sub-nav" aria-label="Convert" data-i18n-aria="nav_convert">
-            <a href="/" {% if request.path == '/' %}class="active" aria-current="page"{% endif %} data-i18n="nav_convert">Convert</a>
-            <a href="/compress" {% if request.path == '/compress' %}class="active" aria-current="page"{% endif %} data-i18n="compress_btn">Compress</a>
-            <a href="/recordings" {% if request.path == '/recordings' %}class="active" aria-current="page"{% endif %} data-i18n="nav_recordings">Recordings</a>
-            <a href="/recipes" {% if request.path == '/recipes' %}class="active" aria-current="page"{% endif %} data-i18n="nav_recipes">Recipes</a>
+            <a href="/" data-takes="{{ accepted_extensions() }}" {% if request.path == '/' %}class="active" aria-current="page"{% endif %} data-i18n="nav_convert">Convert</a>
+            <a href="/compress" data-takes="{{ accepted_extensions('video', 'audio', 'image', 'pdf') }}" {% if request.path == '/compress' %}class="active" aria-current="page"{% endif %} data-i18n="compress_btn">Compress</a>
+            <a href="/recordings" data-many data-takes="{{ accepted_extensions('audio', 'video') }}" {% if request.path == '/recordings' %}class="active" aria-current="page"{% endif %} data-i18n="nav_recordings">Recordings</a>
+            <a href="/recipes" data-many data-takes="{{ accepted_extensions() }}" {% if request.path == '/recipes' %}class="active" aria-current="page"{% endif %} data-i18n="nav_recipes">Recipes</a>
         </nav>
         {% endif %}
         {% if request.path in ('/pdf', '/scan', '/listen', '/compare', '/table', '/repair', '/forms') %}
@@ -213,6 +213,7 @@
     <script src="{{ url_for('static', filename='js/ocr-options.js') }}"></script>
     <script src="{{ url_for('static', filename='js/size-slider.js') }}"></script>
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/shelf.js') }}"></script>
     <script src="{{ url_for('static', filename='js/find.js') }}"></script>
     <script src="{{ url_for('static', filename='js/network.js') }}"></script>
     <script src="{{ url_for('static', filename='js/install.js') }}"></script>

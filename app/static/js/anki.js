@@ -210,6 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!accepted.length) return;
         if (state.view !== 'setup') show('setup');
         els.drop.classList.add('uploading');
+        const lost = [];
         try {
             for (const [index, file] of accepted.entries()) {
                 els.uploadFill.style.width = `${Math.round((index + 0.5) / accepted.length * 100)}%`;
@@ -218,12 +219,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 try {
                     addSource(await api('/api/anki/sources', { method: 'POST', body }));
                 } catch (e) {
-                    showAlert(e.code, e.details);
+                    if (OmniApi.lost(e)) lost.push(file);
+                    else showAlert(e.code, e.details);
                 }
             }
         } finally {
             els.drop.classList.remove('uploading');
         }
+        if (lost.length) Toast.retry(t('err_upload_failed'), () => addFiles(lost));
     }
 
     function addSource(source) {

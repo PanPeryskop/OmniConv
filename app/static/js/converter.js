@@ -11,7 +11,7 @@
     };
     const UNUSABLE = ['err_file_missing', 'err_file_empty', 'err_pdf_damaged', 'err_pdf_not_pdf', 'err_office_damaged', 'err_image_damaged', 'err_document_empty', 'err_document_too_large', 'err_book_locked', 'err_speech_no_audio'];
     const DAMAGED = ['err_pdf_damaged', 'err_pdf_not_pdf', 'err_office_damaged', 'err_image_damaged'];
-    const state = { file: null, format: null, jobId: null, upload: null, engines: null, rapid: null, translate: null, tab: 'upload', view: 'source' };
+    const state = { file: null, again: null, format: null, jobId: null, upload: null, engines: null, rapid: null, translate: null, tab: 'upload', view: 'source' };
 
     function show(view) {
         state.view = view;
@@ -61,6 +61,8 @@
 
     async function selectFile(file) {
         if (!isSupported(file.name)) return fail(OmniFormats.unsupported(file.name));
+        state.tab = 'upload';
+        show('source');
         state.upload = new AbortController();
         setUploading(true);
         try {
@@ -68,7 +70,7 @@
             accept(data, file.name, file);
         } catch (error) {
             if (error instanceof JobCancelled) reset();
-            else fail(error);
+            else fail(error, () => selectFile(file));
         } finally {
             state.upload = null;
             setUploading(false);
@@ -83,6 +85,7 @@
         const url = $('urlInput').value.trim();
         if (!url || state.upload) return;
         if (!/^https?:\/\//i.test(url)) return Toast.error(t('yt_invalid_url'));
+        show('source');
         state.upload = new AbortController();
         $('uploadZone').classList.remove('hidden');
         $('urlZone').classList.add('hidden');
@@ -92,7 +95,7 @@
             accept(data, data.filename);
         } catch (error) {
             if (error instanceof JobCancelled) reset();
-            else fail(error);
+            else fail(error, submitUrl);
         } finally {
             state.upload = null;
             setUploading(false);
@@ -399,8 +402,9 @@
         });
     }
 
-    function fail(error) {
-        const canRetry = Boolean(state.file) && !UNUSABLE.includes(error.key);
+    function fail(error, again = null) {
+        state.again = OmniApi.lost(error) ? again : null;
+        const canRetry = Boolean(state.again) || Boolean(state.file) && !UNUSABLE.includes(error.key);
         error.show ? error.show($('errorText')) : i18n.set($('errorText'), 'err_conversion_failed');
         $('errorFormats').classList.toggle('hidden', !['err_unsupported_ext', 'unsupported_format'].includes(error.key));
         $('tryAgain').classList.toggle('hidden', !canRetry);
@@ -483,6 +487,7 @@
     OmniIntake.init({ zone: $('uploadZone'), input: $('fileInput'), onFiles: takeFiles });
     OmniBatch.onClose(reset);
     OmniApi.keep(() => [state.file?.file_id]);
+    OmniShelf.hold(() => (state.file && ['setup', 'error'].includes(state.view) ? [{ id: state.file.file_id, name: state.file.name }] : []));
 
     document.querySelectorAll('#sourceTabs [data-tab]').forEach(button => button.addEventListener('click', () => switchTab(button.dataset.tab)));
     $('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') submitUrl(); });
@@ -497,7 +502,7 @@
     $('convertAnother').addEventListener('click', reset);
     $('errorAnother').addEventListener('click', reset);
     $('otherFormat').addEventListener('click', () => show('setup'));
-    $('tryAgain').addEventListener('click', () => show('setup'));
+    $('tryAgain').addEventListener('click', () => (state.again ? state.again() : show('setup')));
     $('convertBtn').addEventListener('click', convert);
     OmniSteps.offerNight($('convertTonight'), convertTonight);
     $('cancelConversion').addEventListener('click', e => {

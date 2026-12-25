@@ -384,21 +384,25 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function addFiles(fileList) {
+    async function addFiles(fileList, place = { library: state.library }) {
         const files = Array.from(fileList);
         const extension = file => (/\.([^.]+)$/.exec(file.name)?.[1] || '').toLowerCase();
         const accepted = files.filter(file => formats.includes(extension(file)));
         const rejected = files.find(file => !accepted.includes(file));
         const failures = rejected ? [{ code: 'err_anki_format', details: { name: rejected.name, format: extension(rejected).toUpperCase() || '?' } }] : [];
-        const place = { library: state.library };
+        const lost = [];
         await whileUploading(async () => {
             for (const [index, file] of accepted.entries()) {
                 els.uploadFill.style.width = `${Math.round((index + 0.5) / accepted.length * 100)}%`;
                 const body = new FormData();
                 body.append('file', file);
-                try { await addSource(await api('/api/anki/sources', { method: 'POST', body }), place); } catch (e) { failures.push(e); }
+                try { await addSource(await api('/api/anki/sources', { method: 'POST', body }), place); } catch (e) {
+                    if (OmniApi.lost(e)) lost.push(file);
+                    else failures.push(e);
+                }
             }
         });
+        if (lost.length) Toast.retry(t('err_upload_failed'), () => addFiles(lost, place));
         els.input.value = '';
         if (failures.length) showAlert(failures[0]);
         else if (canAsk() && matchMedia('(hover: hover)').matches) els.question.focus();

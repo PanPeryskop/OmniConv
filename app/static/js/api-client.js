@@ -57,6 +57,8 @@ const OmniApi = (() => {
     const watchers = new Map();
     let socket = null;
 
+    const lost = error => ['err_upload_failed', 'err_connection'].includes(error.key || error.code);
+
     function toError(error, fallbackKey = 'err_generic') {
         const key = error?.code || TYPE_KEYS[error?.type];
         if (key && key in translations.en) return new AppError({ key, vars: error.details || null });
@@ -225,6 +227,7 @@ const OmniApi = (() => {
         request,
         upload,
         uploadLink,
+        lost,
         keep,
         waitForJob,
         follow,

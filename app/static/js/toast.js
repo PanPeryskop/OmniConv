@@ -71,6 +71,10 @@ const Toast = {
         return toast;
     },
 
+    retry(message, run) {
+        return this.ask(message, [{ label: t('cancel'), run: () => null }, { label: t('try_again'), primary: true, run }]);
+    },
+
     dismiss(toast) {
         if (!toast || toast.classList.contains('removing')) return;
         toast.classList.add('removing');

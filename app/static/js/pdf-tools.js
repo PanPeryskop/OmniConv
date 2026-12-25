@@ -164,9 +164,9 @@ document.addEventListener('DOMContentLoaded', () => {
         return body.data;
     }
 
-    function tell(err) {
+    function tell(err, again = () => location.reload()) {
         if (err.fileId && ['err_pdf_damaged', 'err_pdf_not_pdf'].includes(err.key)) OmniApi.askRepair(err.message, err.fileId);
-        else Toast.error(err.message);
+        else intake.failed(err, again);
     }
 
     const isPdf = f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
@@ -195,7 +195,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (infos.length > 1) openTool('merge');
         } catch (err) {
             if (err instanceof JobCancelled) Toast.info(err.message);
-            else tell(err);
+            else tell(err, () => openFiles(files));
         } finally {
             state.upload = null;
             els.drop.classList.remove('uploading');
