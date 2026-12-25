@@ -19,7 +19,7 @@ COMB_CELLS = 3
 TICK = (2.5, 14)
 TICK_STEP = (7, 22)
 WIDEST_LINE = 0.72
-CROWDED = 0.5
+CROWDED, UNDERLINED = 0.5, 0.35
 UNEVEN = 1.4
 UNITS = {'zl', 'z1', 'zt', 'z', 'zł', 'gr', '%', 'pln', 'eur', 'm2', 'm²', 'ha', ',', 'zł,', 'gr,', '€', 'usd', 'szt', 'szt.'}
 
@@ -209,8 +209,8 @@ def written_over(sheet, area):
     return any(overlap(piece.rect, area) > 0.45 * piece.rect.get_area() for piece in sheet.pieces)
 
 
-def covered(sheet, area):
-    return sum(overlap(piece.rect, area) for piece in sheet.pieces) > CROWDED * area.get_area()
+def covered(sheet, area, share=CROWDED):
+    return sum(overlap(piece.rect, area) for piece in sheet.pieces) > share * area.get_area()
 
 
 def fill_fields(sheet):
@@ -241,7 +241,7 @@ def underline_fields(sheet, found):
             continue
         if any((pymupdf.Rect(item.rect) + (-2, -2, 2, 2)).intersects(area) for item in found):
             continue
-        if is_box_edge(sheet, x0, y, x1) or written_over(sheet, area + (0, 2, 0, -1)):
+        if is_box_edge(sheet, x0, y, x1) or written_over(sheet, area + (0, 2, 0, -1)) or covered(sheet, area, UNDERLINED):
             continue
         yield as_field('text', area)
 
