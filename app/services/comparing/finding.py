@@ -157,6 +157,15 @@ def by_cells(change, left, right):
     return [[*one, *two] for one, two in zip(first, second)]
 
 
+def by_paragraphs(change, left, right):
+    i, a, j, b = change
+    if a == i or b == j or starts_paragraph(left, i) or starts_paragraph(right, j):
+        return [change]
+    first, second = (next((index for index in range(start + 1, end) if starts_paragraph(words, index)), end) for words, start, end in ((left, i, a), (right, j, b)))
+    rest = [first, a, second, b]
+    return [[i, first, j, second], *([rest] if a > first or b > second else [])]
+
+
 def without_same_ends(change, left, right):
     i, a, j, b = change
     while i < a and j < b and left[i].key == right[j].key:
@@ -284,7 +293,7 @@ class Finder:
         gaps = list(gaps_of(self.pairs, len(left), len(right)))
         blocks = moved_blocks(gaps, one, two)
         found = together(without_moved(gaps, blocks), left, right)
-        found = [without_same_ends(piece, left, right) for change in tidy(found, left, right) for piece in by_cells(change, left, right)]
+        found = [without_same_ends(piece, left, right) for change in tidy(found, left, right) for part in by_cells(change, left, right) for piece in by_paragraphs(part, left, right)]
         items = [self.item('moved', block[:4]) for block in blocks]
         for number, change in enumerate(found):
             low = (found[number - 1][1], found[number - 1][3]) if number else (0, 0)

@@ -238,9 +238,15 @@ class Judge:
         return plain and one not in self.known[side] and SequenceMatcher(None, one, two, autojunk=False).ratio() >= LIKE_WORD and not any(two == f'{prefix}{one}' or one == f'{prefix}{two}' for prefix in NEGATED)
 
 
+def own_sentence(context):
+    words = context.split()
+    start = next((number for number in range(len(words), 0, -1) if words[number - 1].endswith(ENDS) and len(words[number - 1]) > 2 or MARKER.fullmatch(words[number - 1])), 0)
+    return ' '.join(words[start:])
+
+
 def judged(items, left, right):
     judge = Judge(left, right)
-    return [judge.judge(item) for item in items]
+    return [{**item, 'context': own_sentence(item['context'])} for item in map(judge.judge, items)]
 
 
 
@@ -257,6 +263,6 @@ def mirrored(result):
         changes.append(turned)
     changes.sort(key=lambda item: (item['right_at']['page'], item['right_at']['y']))
     return {
-        **result, 'changes': changes, 'left': result['right'], 'right': result['left'], 'counts': {MIRROR.get(kind, kind): count for kind, count in result['counts'].items()},
+        **result, 'changes': changes, 'described': False, 'swaps': result.get('swaps', 0) + 1, 'left': result['right'], 'right': result['left'], 'counts': {MIRROR.get(kind, kind): count for kind, count in result['counts'].items()},
         'anchors': sorted(({'left': item['right'], 'right': item['left']} for item in result['anchors']), key=lambda item: (item['right']['page'], item['right']['y'])),
     }

@@ -5,9 +5,11 @@ import tempfile
 
 from flask import Blueprint, current_app, request, send_file
 
+from ..services.comparing.describing import Describer
 from ..services.comparing.files import COMPARABLE
 from ..services.comparing.report import FORMATS, file_name, make
 from ..services.comparing.rules import mirrored
+from ..services.llm import LLMService
 from ..services.reviews import reviews
 from ..services.step_jobs import step_jobs
 from ..services.steps import checked_steps, comparing
@@ -16,9 +18,9 @@ from ..utils.exceptions import CodedError
 from ..utils.file_handler import get_file_extension, save_uploaded_file
 from ..utils.remote import check_free_space
 from ..utils.ui_languages import UI_LANGUAGES
-from .api_anki import handle_anki_error
+from .api_anki import STATUS_ERRORS, handle_anki_error, start_job
 from .api_common import api_response, json_body, known, register_upload
-from .api_documents import owned_file
+from .api_documents import model_status, owned_file
 from .api_steps import ui_language
 
 compare_bp = Blueprint('compare', __name__)
@@ -37,8 +39,16 @@ def comparison(review_id):
     return review
 
 
+def model_state():
+    status, model = model_status()
+    if status != 'ok':
+        return ''
+    service = LLMService()
+    return 'loaded' if service.resolve_model(model) in [key for key, _instance in service.loaded_instances() or []] else 'ready'
+
+
 def shown(review):
-    return api_response(data={**review.data, 'id': review.id, 'title': review.title})
+    return api_response(data={**review.data, 'id': review.id, 'title': review.title, 'model': model_state()})
 
 
 @compare_bp.route('/compare/upload', methods=['POST'])
@@ -71,6 +81,30 @@ def swap_sides(review_id):
     review = comparison(review_id)
     reviews.keep_data(review_id, client_id(), mirrored(review.data), {'left': 'right', 'right': 'left'})
     return shown(comparison(review_id))
+
+
+@compare_bp.route('/compare/<review_id>/describe', methods=['POST'])
+def describe_changes(review_id):
+    review, owner = comparison(review_id), client_id()
+    status, model = model_status()
+    if status != 'ok':
+        raise CodedError(STATUS_ERRORS.get(status, 'err_anki_llm_offline'), 'The language model is not available', model=model)
+    worker, language = Describer(), ui_language(json_body())
+
+    def work(job):
+        def report(share):
+            job['progress'] = max(job['progress'], min(99, round(share * 100)))
+        found, asked = worker.describe(review.data['changes'], language, report)
+        with reviews.lock:
+            data = reviews.load(review_id, owner).data
+            if data.get('swaps', 0) == review.data.get('swaps', 0):
+                for number, sentence in found.items():
+                    data['changes'][number]['about'] = sentence
+                data['described'] = True
+                reviews.keep_data(review_id, owner, data)
+        return {'described': len(found), 'asked': asked}
+
+    return start_job('compare', worker, work)
 
 
 @compare_bp.route('/compare/<review_id>/report', methods=['GET'])
