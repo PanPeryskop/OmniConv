@@ -4,6 +4,7 @@ import tempfile
 import zipfile
 from dataclasses import dataclass, field
 
+import numpy
 import pymupdf
 
 from ...utils.exceptions import OCRError
@@ -12,6 +13,7 @@ from ..pages import Block, Document, DocumentStore, Page, Span
 from ..pages.scans import gather, pack, save_page
 from . import build, doubts, second
 from .build import UNREAD
+from .decimals import FEWEST_POINTS, NUMBER
 from .models import page_models
 from .order import reading_order
 from .service import BUILT_FORMATS, OCRService
@@ -20,6 +22,7 @@ KIND = 'ocr'
 VERSION = 1
 LABEL = 60
 READING = 0.9
+SHARP_ZOOM = 300 / 72
 PAGE = {'en': 'Page {}', 'pl': 'Strona {}', 'de': 'Seite {}', 'es': 'Página {}'}
 
 
@@ -154,11 +157,21 @@ def read_lines(pages, picture, settings, context, service):
             ]
         lines = context.unit(['lines', VERSION, index, service.rapid_quality, service.rapid_script], work, of=len(wanted))
         size = pages[index].rect
-        sheets.append(Sheet(Page(index + 1, size.width, size.height, blocks=[
+        made = Page(index + 1, size.width, size.height, blocks=[
             Block(f'l{number}', box=tuple(box), spans=[Span(text, box=tuple(box), score=score)]) for number, (text, score, box, _, _) in enumerate(lines)
-        ]), [], lines))
+        ])
+        mend_lines(made, pages[index])
+        sheets.append(Sheet(made, [], lines))
         context.report(done / len(wanted))
     return sheets, skipped
+
+
+def mend_lines(made, page):
+    if sum(bool(NUMBER.fullmatch(block.text)) and '.' in block.text for block in made.blocks) < FEWEST_POINTS:
+        return doubts.mended(made)
+    found = page.get_pixmap(matrix=pymupdf.Matrix(SHARP_ZOOM, SHARP_ZOOM), colorspace=pymupdf.csGRAY, alpha=False)
+    picture = numpy.frombuffer(found.samples, numpy.uint8).reshape(found.height, found.stride)[:, :found.width]
+    return doubts.mended(made, picture, lambda box: tuple(value * SHARP_ZOOM for value in box))
 
 
 def searchable(item, source, path, _target, settings, context, service):
@@ -168,7 +181,6 @@ def searchable(item, source, path, _target, settings, context, service):
         sheets, skipped = in_scope(context, 'pages', lambda: read_lines(pages, picture, settings, context, service))
     base = os.path.join(folder, 'picture.pdf') if picture else source
     for sheet in sheets:
-        doubts.mended(sheet.page)
         sheet.found = doubts.find_doubts(sheet.page)
     kept = [{'index': sheet.number - 1, 'lines': [[block.text, *line[3:]] for block, line in zip(sheet.page.blocks, sheet.lines, strict=True)]} for sheet in sheets]
     write_layer(base, kept, path)

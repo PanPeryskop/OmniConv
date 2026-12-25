@@ -7,6 +7,7 @@ from ..pages import Doubt, Reading
 from ..pages.text import as_printed
 from ..pages.write_xlsx import amount
 from .build import UNREAD
+from .decimals import COMMA_LETTERS, mend_decimals
 from .layout import area, shared
 
 SURE, SURE_DIGITS = 0.9, 0.95
@@ -20,13 +21,12 @@ DAY = re.compile(r'(?<![\d./-])(?:\d{1,2}([./-])\d{1,2}\1\d{4}|\d{4}-\d{2}-\d{2}
 MIXED = re.compile(r'(?<![^\W_])(?:\d+[OoIl|]+\d+|\d+O|[OIl|]\d*[.,]\d+|\d+[.,]\d*[OoIl|SB]\d*|\d*[SB]\d*[.,]\d{2})(?![^\W_])')
 ALIKE = str.maketrans({'O': '0', 'o': '0', 'I': '1', 'l': '1', '|': '1', 'S': '5', 'B': '8'})
 DECIMAL = re.compile(r'(?<![\d.,])(\d[\d ]*)([.,])(?=\d{1,2}(?![\d.,]*\d))')
-COMMA_LETTERS = re.compile(r'[ąęłśćżźńäöüßñáéíóú]', re.I)
 MONEY = re.compile(r'z[łl]|[€$£%]|\b(?:PLN|EUR|USD|CHF|GBP)\b')
 FEWEST_COMMAS = 2
 MEASURE = re.compile(r'([^\d\s-]{0,3} ?)(-?\d[\d.,\s]*?)(\s?[^\d\s]{0,6})')
 TOTAL = re.compile(r'\b(?:razem|suma|ogółem|łącznie|total|sum|summe|gesamt|insgesamt|importe)\b', re.I)
 POLISH = re.compile(r'[ąęłśćżźńĄĘŁŚĆŻŹŃ]')
-CERTAIN = ((re.compile(r'(?<=\d)(\s?)z[lI1|](?![^\W_])'), r'\1zł'), (re.compile(r'\bŻró([dt])'), r'Źró\1'), (re.compile(r'\bżró([dt])'), r'źró\1'), (re.compile(r'\bll(?=[^\W\d_])'), 'Il'))
+CERTAIN = ((re.compile(r'(?<=\d)(\s?)z[lI1|](?![^\W_])'), r'\1zł'), (re.compile(r'\bŻró([dt])'), r'Źró\1'), (re.compile(r'\bżró([dt])'), r'źró\1'), (re.compile(r'\bll(?=o[śs][ćc]|oczyn|oraz|ustr|umin)'), 'Il'))
 CENT = 0.0151
 WEIGHTS = ('unreadable', 'checksum', 'sum', 'no_such_date', 'digits', 'low_score')
 
@@ -74,8 +74,10 @@ def runs_of(page):
                 yield spots, inner.text
 
 
-def mended(page):
+def mended(page, picture=None, in_picture=None):
     runs = list(runs_of(page))
+    if picture is not None:
+        mend_decimals(runs, picture, in_picture)
     text = '\n'.join(run for _, run in runs)
     if COMMA_LETTERS.search(text):
         for block in page.blocks:
@@ -301,6 +303,9 @@ def is_sure(spot):
 
 def check_reading(spot):
     text, score = spot.text, spot.span.score
+    proposed = [reading for reading in spot.span.readings if reading.source == 'rule']
+    if proposed:
+        return spot.doubt('digits', *proposed)
     if UNREAD in text:
         return spot.doubt('unreadable')
     if score is None or spot.drawn or not any(sign.isalnum() for sign in text):

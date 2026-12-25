@@ -78,6 +78,11 @@ class LetterTests(unittest.TestCase):
         page, _ = found_in('Cena 640 zl', 'llość', 'Żródło wody', 'Będzie dobrze')
         self.assertEqual([block.text for block in page.blocks], ['Cena 640 zł', 'Ilość', 'Źródło wody', 'Będzie dobrze'])
 
+    def test_spanish_words_stay_in_a_document_with_polish_letters(self):
+        lines = ('Zażółć gęślą jaźń', 'llamar, llave, Llegada, lluvia', 'lleno y llorar, la llanura', 'llość: 4, lloczyn, llustracja', 'w ilości 5')
+        page, _ = found_in(*lines)
+        self.assertEqual([block.text for block in page.blocks], [*lines[:3], 'Ilość: 4, Iloczyn, Ilustracja', lines[4]])
+
     def test_other_languages_are_left_alone(self):
         page, _ = found_in('llama llega a la calle', '640 zl')
         self.assertEqual([block.text for block in page.blocks], ['llama llega a la calle', '640 zl'])

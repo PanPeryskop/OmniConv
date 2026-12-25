@@ -610,7 +610,7 @@ class OCRService(BaseConverter):
         regions = layout.regions(page_models.layout(), picture) if items and page_models.ready() else []
         page = build.build_page(index + 1, [*items, *build.unread_lines(items, unread, regions)], regions, picture, frame, store, tables.read_table)
         weight.mark_bold(page, picture, frame)
-        doubts.mended(page)
+        doubts.mended(page, picture, frame.in_picture)
         return page
 
     def read_page(self, input_path: str, index: int, folder: str, store, language: str = '') -> Optional[tuple]:
