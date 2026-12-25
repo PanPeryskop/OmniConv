@@ -4,7 +4,7 @@ const OmniStart = (() => {
     const WAIT = 100;
     const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"/></svg>';
     const GROUPS = [
-        ['nav_convert', ['/', '/compress', '/recipes']], ['pdf_btn', ['/pdf', '/scan', '/listen', '/compare', '/table']],
+        ['nav_convert', ['/', '/compress', '/recipes']], ['pdf_btn', ['/pdf', '/scan', '/listen', '/compare', '/table', '/forms', '/repair']],
         ['nav_recordings', ['/recordings']], ['start_learn', ['/chat', '/anki']], ['nav_download', ['/youtube', '/sharepoint']]
     ];
     const state = { files: [], possible: OmniActions.all(), send: null, choose: null, abilities: {}, all: false, sending: null };

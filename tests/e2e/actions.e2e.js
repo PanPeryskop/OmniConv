@@ -83,8 +83,13 @@ async function main() {
         check(await page.getAttribute('.format-option.active', 'data-format') === 'translate', 'a document goes straight to translation');
         await page.click('#removeFile');
         await page.setInputFiles('#fileInput', pdf);
-        await page.waitForSelector('#pdfEditor:not(.hidden)');
-        check(true, 'a PDF chosen for translation goes to the editor');
+        await page.waitForSelector('#translateOptions:not(.hidden) .settings-row');
+        check(await page.getAttribute('.format-option.active', 'data-format') === 'translate', 'a whole PDF can be translated too');
+        for (const [question, id] of [['wypełnij wniosek', 'forms'], ['uszkodzony plik', 'repair'], ['edytor tłumacz', 'translate_pdf']]) {
+            await search(question);
+            check(await page.getAttribute('.find-dialog [data-action]', 'data-action') === id, `"${question}" leads to ${id}`);
+            await page.keyboard.press('Escape');
+        }
         await page.goto(`${app.url}/?format=txt`);
         await page.setInputFiles('#fileInput', pdf);
         await page.waitForSelector('#formatSelection:not(.hidden)');
