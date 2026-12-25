@@ -1,7 +1,7 @@
 import re
 from collections import Counter
 
-from ...utils.language import WORDS
+from ...utils.language import WORDS, spoken_words
 from ..doc_search import stem, words
 from .dates import take_dates, take_times
 from .tagged import plain, problems
@@ -29,9 +29,9 @@ COMMON = {
     'uk': {'і', 'та', 'в', 'у', 'на', 'що', 'не', 'з', 'до', 'є', 'для', 'за', 'це', 'від', 'або', 'як', 'про', 'який', 'його', 'під'},
     'cs': {'a', 'je', 'se', 'na', 'že', 'v', 's', 'jsou', 'nebo', 'který', 'podle', 'pro', 'není', 'při', 'také', 'být', 'však', 'jako', 'ale', 've'},
 }
+OWN_LETTERS = {'pl': set('ąęłńśźż'), 'de': set('ßäöü'), 'es': set('ñ'), 'cs': set('ěřůťď'), 'uk': set('іїєґ')}
 ROMAN = re.compile(r'(?<![\w.-])(?=[IVX]{2,}|[VX])(X{0,3}(?:IX|IV|V?I{0,3}))(?![\w-])')
 ROMAN_VALUES = {'I': 1, 'V': 5, 'X': 10}
-SAMPLE = 20000
 SHORTEST, LONGEST = 0.4, 2.5
 FEW_LETTERS = 20
 ROOM = 30
@@ -41,9 +41,10 @@ INNER_NAME = re.compile(r'(?<=[^\W\d_][ ,;(])[^\W\d_]{3,}|(?<=[^\W\d_], )[^\W\d_
 REASONS = ('missing', 'number', 'date', 'currency', 'name', 'tag', 'style', 'term', 'length', 'language')
 
 
-def detect(text):
-    found = re.findall(r'[^\W\d_]+', text[:SAMPLE].casefold())
-    counts = {language: sum(word in common for word in found) for language, common in COMMON.items()}
+def detect(text, by_letters=True):
+    found = spoken_words(text)
+    own = OWN_LETTERS if by_letters else {}
+    counts = {language: sum(word in common or bool(own.get(language, set()) & set(word)) for word in found) for language, common in COMMON.items()}
     best = max(counts, key=counts.get)
     return best if counts[best] >= max(2, len(found) * 0.05) and list(counts.values()).count(counts[best]) == 1 else 'und'
 
@@ -107,7 +108,7 @@ def mentions(term, text):
 def untouched(source, text):
     if source.casefold().split() != text.casefold().split():
         return False
-    found = [word for word in re.findall(r'[^\W\d_]+', source) if len(word) > 2]
+    found = [word for word in re.findall(r'[^\W\d_]+(?![^\W\d_]|[(_])' if '=' in source else r'[^\W\d_]+', source) if len(word) > 2]
     names = [word for word in found if (word.isupper() and len(word) <= ACRONYM) or (word[0].isupper() and not word.isupper() and len(found) > 1)]
     return len(found) > len(names)
 
@@ -173,7 +174,7 @@ def check(source, text, languages, terms=(), notation='target', limit=None, kept
         found.append('length')
     if untouched(before, after):
         found.append('language')
-    elif len(words(after)) >= LANGUAGE_WORDS and languages[0] != 'und' and detect(after) == languages[0] != languages[1]:
+    elif len(words(after)) >= LANGUAGE_WORDS and languages[0] != 'und' and detect(after, by_letters=False) == languages[0] != languages[1]:
         found.append('language')
     return found
 

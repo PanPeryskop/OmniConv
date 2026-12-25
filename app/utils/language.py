@@ -8,10 +8,15 @@ WORDS = {
     'es': {'el', 'los', 'las', 'y', 'es', 'del', 'por', 'más', 'pero', 'también', 'muy', 'su', 'sus', 'según', 'está', 'hay', 'fue', 'cuando', 'desde', 'entre'},
 }
 SAMPLE = 20000
+SPOKEN = re.compile(r'[^\W\d_]{2,}|(?<!\S)[^\W\d_](?=\s+[\w„“”"«(])')
+
+
+def spoken_words(text):
+    return [word.lower() for word in SPOKEN.findall(text[:SAMPLE]) if len(word) > 1 or word.islower()]
 
 
 def guess_language(text, default='und'):
-    words = re.findall(r'[^\W\d_]+', text[:SAMPLE].lower())
+    words = spoken_words(text)
     counts = {language: sum(word in common for word in words) for language, common in WORDS.items()}
     best = max(counts, key=counts.get)
     return best if counts[best] >= max(2, len(words) * 0.05) else default
