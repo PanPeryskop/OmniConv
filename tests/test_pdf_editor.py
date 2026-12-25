@@ -161,6 +161,88 @@ class PdfEditorTest(unittest.TestCase):
         edited = self.block_with(TEXT_PAGE, 'NOWY', [text_op(TEXT_PAGE, block, 'NOWY NAGŁÓWEK')])
         self.assertAlmostEqual(edited['lines'][0]['spans'][0]['cs'], 3, delta=0.1)
 
+    def test_typed_and_drawn_letter_spacing_keep_words_apart(self):
+        path = os.path.join(self.tmp, 'spaced.pdf')
+        with pymupdf.open() as doc:
+            doc.new_page().insert_text((60, 90), 'S P I S  T R E S C I', fontsize=12)
+            doc.save(path)
+        block = pe.render_preview(path, 0, [], 200)['blocks'][0]
+        self.assertEqual(block['lines'][0]['spans'][0]['t'].strip(), 'SPIS TRESCI')
+
+    def wide_square(self, page, ops):
+        return next(a['rect'] for a in self.layout(page, ops)['annots'] if a['kind'] == 'Square' and a['rect'][0] > 250)
+
+    def test_moved_shape_keeps_its_size(self):
+        for page in (ANNOT_PAGE, ROTATED_PAGE):
+            ops = [{'type': 'annot', 'page': page, 'kind': 'rect', 'rect': [300, 400, 380, 440], 'width': 8}]
+            first = self.wide_square(page, ops)
+            for _step in range(3):
+                now = self.wide_square(page, ops)
+                ops.append({'type': 'annot_edit', 'page': page, 'target': now, 'rect': [now[0] + 10, now[1] + 5, now[2] + 10, now[3] + 5]})
+            last = self.wide_square(page, ops)
+            self.assertEqual([round(b - a, 1) for a, b in zip(first, last)], [30, 15, 30, 15])
+
+    def test_polish_letters_are_drawn_in_form_fields(self):
+        path = os.path.join(self.tmp, 'field.pdf')
+        for size in (0, 11):
+            with pymupdf.open() as doc:
+                page = doc.new_page(width=300, height=100)
+                widget = pymupdf.Widget()
+                widget.field_type, widget.field_name = pymupdf.PDF_WIDGET_TYPE_TEXT, 'name'
+                widget.rect, widget.text_fontsize = pymupdf.Rect(20, 30, 280, 54), size
+                page.add_widget(widget)
+                doc.save(path)
+            ink = {}
+            for text in ('Zazolc gesla jazn', 'Zażółć gęślą jaźń'):
+                with saved(path, [{'type': 'form', 'page': 0, 'name': 'name', 'value': text}]) as doc:
+                    samples = doc[0].get_pixmap(dpi=144, clip=(22, 32, 278, 52), colorspace=pymupdf.csGRAY).samples
+                    ink[text] = sum(1 for value in samples if value < 128)
+            plain, polish = ink.values()
+            self.assertGreater(plain, 100)
+            self.assertGreater(polish, plain * 0.95, size)
+
+    def form_with_shared_objects(self, name):
+        path = os.path.join(self.tmp, name)
+        with pymupdf.open() as doc:
+            page = doc.new_page(width=300, height=200)
+            for number, value in enumerate(('90010112345', 'Kowalski')):
+                widget = pymupdf.Widget()
+                widget.field_type, widget.field_name, widget.field_value = pymupdf.PDF_WIDGET_TYPE_TEXT, f'field{number}', value
+                widget.rect, widget.text_fontsize = pymupdf.Rect(20, 30 + number * 60, 280, 54 + number * 60), 11
+                page.add_widget(widget)
+            form, fields = doc.get_new_xref(), doc.get_new_xref()
+            doc.update_object(fields, doc.xref_get_key(doc.pdf_catalog(), 'AcroForm/Fields')[1])
+            doc.update_object(form, f'<< /Fields {fields} 0 R /DA (/Helv 0 Tf 0 g) >>')
+            doc.xref_set_key(doc.pdf_catalog(), 'AcroForm', f'{form} 0 R')
+            doc.save(path)
+        return path
+
+    def test_form_kept_in_a_separate_object_is_filled(self):
+        path = self.form_with_shared_objects('shared_fill.pdf')
+        with saved(path, [{'type': 'form', 'page': 0, 'name': 'field1', 'value': 'Żółć'}]) as doc:
+            self.assertEqual([w.field_value for w in doc[0].widgets()], ['90010112345', 'Żółć'])
+
+    def test_redacted_field_leaves_no_value_in_a_separate_form_object(self):
+        path = self.form_with_shared_objects('shared_redact.pdf')
+        with saved(path, [{'type': 'redact', 'page': 0, 'rect': [15, 25, 285, 60]}]) as doc:
+            self.assertEqual([w.field_value for w in doc[0].widgets()], ['Kowalski'])
+            objects = ' '.join(doc.xref_object(xref) for xref in range(1, doc.xref_length()))
+            self.assertNotIn('90010112345', objects)
+            self.assertIn('Kowalski', objects)
+
+    def test_second_copy_of_form_data_does_not_outlive_a_change(self):
+        path = self.form_with_shared_objects('xfa.pdf')
+        with pymupdf.open(path) as doc:
+            data = doc.get_new_xref()
+            doc.update_object(data, '<<>>')
+            doc.update_stream(data, b'<xfa:data><field0>90010112345</field0><field1>Kowalski</field1></xfa:data>')
+            doc.xref_set_key(int(doc.xref_get_key(doc.pdf_catalog(), 'AcroForm')[1].split()[0]), 'XFA', f'{data} 0 R')
+            doc.saveIncr()
+        for op in ({'type': 'redact', 'rect': [15, 25, 285, 60]}, {'type': 'form', 'name': 'field0', 'value': 'Nowak'}):
+            with saved(path, [{**op, 'page': 0}]) as doc:
+                streams = b''.join(doc.xref_stream(xref) or b'' for xref in range(1, doc.xref_length()) if doc.xref_is_stream(xref))
+                self.assertNotIn(b'90010112345', streams)
+
     def test_superscript_and_subscript_keep_their_offset(self):
         block = self.block_with(TEXT_PAGE, 'Energia')
         spans = block['lines'][0]['spans']

@@ -354,22 +354,55 @@ def without_ref(value, xref):
     return '[' + ' '.join(f'{num} {gen} R' for num, gen in refs) + ']'
 
 
+def key_place(doc, xref, key):
+    *path, name = key.split('/')
+    owner, inside = xref, []
+    for part in path:
+        kind, value = doc.xref_get_key(owner, '/'.join([*inside, part]))
+        owner, inside = (int(value.split()[0]), []) if kind == 'xref' else (owner, [*inside, part])
+    return owner, '/'.join([*inside, name])
+
+
+def array_text(doc, xref, key):
+    kind, value = doc.xref_get_key(xref, key)
+    if kind == 'xref':
+        value = doc.xref_object(int(value.split()[0]), compressed=True)
+        kind = 'array' if value.startswith('[') else 'null'
+    return value if kind == 'array' else None
+
+
+def drop_ref(doc, owner, key, xref):
+    refs = array_text(doc, owner, key)
+    if refs is None:
+        return None
+    left = without_ref(refs, xref)
+    doc.xref_set_key(owner, key, left)
+    return left
+
+
 def detach_field(doc, xref):
     kind, parent = doc.xref_get_key(xref, 'Parent')
     if kind == 'xref':
         owner = int(parent.split()[0])
-        kids = without_ref(doc.xref_get_key(owner, 'Kids')[1], xref)
-        doc.xref_set_key(owner, 'Kids', kids)
-        if kids == '[]':
+        if drop_ref(doc, owner, 'Kids', xref) == '[]':
             detach_field(doc, owner)
         return
-    fields = doc.xref_get_key(doc.pdf_catalog(), 'AcroForm/Fields')
-    if fields[0] == 'array':
-        doc.xref_set_key(doc.pdf_catalog(), 'AcroForm/Fields', without_ref(fields[1], xref))
+    drop_ref(doc, *key_place(doc, doc.pdf_catalog(), 'AcroForm/Fields'), xref)
+
+
+def set_form_key(doc, key, value):
+    doc.xref_set_key(*key_place(doc, doc.pdf_catalog(), f'AcroForm/{key}'), value)
+
+
+def drop_second_copy(doc):
+    owner, key = key_place(doc, doc.pdf_catalog(), 'AcroForm/XFA')
+    if doc.xref_get_key(owner, key)[0] != 'null':
+        doc.xref_set_key(owner, key, 'null')
 
 
 def remove_widgets(page, xrefs):
     doc = page.parent
+    drop_second_copy(doc)
     keep = [xref for xref, _kind, _id in page.annot_xrefs() if xref not in xrefs]
     doc.xref_set_key(page.xref, 'Annots', annots_array(keep))
     for xref in xrefs:
@@ -411,7 +444,8 @@ def op_form(ctx, page, op):
         else:
             widget.field_value = '' if value is None else str(value)
         widget.update()
-        ctx.doc.xref_set_key(ctx.doc.pdf_catalog(), 'AcroForm/NeedAppearances', 'true')
+        set_form_key(ctx.doc, 'NeedAppearances', 'true')
+        drop_second_copy(ctx.doc)
     return page
 
 
