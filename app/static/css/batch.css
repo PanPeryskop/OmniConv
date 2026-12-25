@@ -365,3 +365,9 @@
 .file-group-options { display: flex; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
 .file-group-option { display: grid; gap: var(--space-1); font-size: var(--text-xs); color: var(--text-secondary); }
 .file-group-control { min-width: 96px; padding: var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-tertiary); color: var(--text-primary); font: inherit; font-size: var(--text-sm); }
+
+@media (max-width: 640px) {
+    .file-item:has(.file-item-actions a + a) { flex-wrap: wrap; }
+    .file-item:has(.file-item-actions a + a) .file-item-info { flex: 1 1 calc(100% - 60px); }
+    .file-item:has(.file-item-actions a + a) .file-item-actions { flex: 1 1 100%; justify-content: flex-end; }
+}
