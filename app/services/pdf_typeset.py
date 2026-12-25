@@ -321,7 +321,8 @@ def typeset(page, op, tokens, scale=1.0):
 
 
 def readable_scale(op):
-    return op['fit'] if isinstance(op['fit'], float) and SMALLEST < op['fit'] < 1 else SMALLEST
+    limit = op.get('fit')
+    return limit if isinstance(limit, (int, float)) and limit is not True and SMALLEST < limit <= 1 else SMALLEST
 
 
 def fitted(page, op, tokens, spill=None):
@@ -379,9 +380,33 @@ def placed_chars(text, font, size, start, end):
     return chars
 
 
+class OrderedWriter:
+    def __init__(self, page):
+        self.page = page
+        self.parts = []
+
+    def at(self, color, font, source):
+        part = self.parts[-1] if self.parts else None
+        known = part['fonts'].get(font.name, (font, source)) if part else None
+        if not part or part['color'] != color or known != (font, source):
+            part = {'color': color, 'fonts': {}, 'writer': pymupdf.TextWriter(self.page.rect)}
+            self.parts.append(part)
+        part['fonts'][font.name] = (font, source)
+        return part['writer']
+
+    def write(self, ctx):
+        for part in self.parts:
+            added = pdf_text.write(part['writer'], self.page, *(font for font, _source in part['fonts'].values()), color=rgb(part['color']))
+            sources = {source for _font, source in part['fonts'].values()}
+            for xref, name in added.items():
+                source = next(iter(sources)) if len(sources) == 1 else part['fonts'].get(name, (None, 0))[1]
+                if source:
+                    ctx.origins[xref] = ctx.stable_font(source)
+
+
 def draw_layout(page, layout, align, ctx, rtl=False):
     rect, width = layout['rect'], layout['width']
-    writers, fonts, words = {}, {}, []
+    writer, words = OrderedWriter(page), []
     if rtl and align == 'left':
         align = 'right'
     for number, (line, last, baseline) in enumerate(layout['lines']):
@@ -404,9 +429,7 @@ def draw_layout(page, layout, align, ctx, rtl=False):
             if token['space']:
                 word = None
                 for text, font, source, _glyphs in token['pieces']:
-                    writer = writers.setdefault((color, source), pymupdf.TextWriter(page.rect))
-                    fonts.setdefault(writer, set()).add(font)
-                    writer.append((x, y), text, font=font, fontsize=token['size'])
+                    writer.at(color, font, source).append((x, y), text, font=font, fontsize=token['size'])
                 x += token['width'] + gap_extra
                 continue
             if word is None:
@@ -414,21 +437,16 @@ def draw_layout(page, layout, align, ctx, rtl=False):
                 words.append(word)
             pieces = token['pieces'][::-1] if rtl and any(shaping.is_rtl(p[0]) for p in token['pieces']) else token['pieces']
             for text, font, source, glyphs in pieces:
-                writer = writers.setdefault((color, source), pymupdf.TextWriter(page.rect))
-                fonts.setdefault(writer, set()).add(font)
+                target = writer.at(color, font, source)
                 start = x
                 if glyphs is not None:
-                    x += shaping.append(writer, (x, y), font, token['size'], glyphs, token['cs'])
+                    x += shaping.append(target, (x, y), font, token['size'], glyphs, token['cs'])
                 else:
                     for chunk in (text if token['cs'] else [text]):
-                        writer.append((x, y), chunk, font=font, fontsize=token['size'])
+                        target.append((x, y), chunk, font=font, fontsize=token['size'])
                         x += font.text_length(chunk, fontsize=token['size']) + token['cs'] * len(chunk)
                 word['chars'].extend(placed_chars(text, font, token['size'], start, x))
-    for (color, source), writer in writers.items():
-        added = pdf_text.write(writer, page, *fonts[writer], color=rgb(color))
-        if source:
-            for xref in added:
-                ctx.origins[xref] = ctx.stable_font(source)
+    writer.write(ctx)
     return words
 
 

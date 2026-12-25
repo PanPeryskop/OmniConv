@@ -9,7 +9,7 @@ from pymupdf import _make_PdfFilterOptions
 
 from . import pdf_collisions, pdf_marks, pdf_order, pdf_scan, pdf_tags
 from .pdf_page import DRAWN_ANNOTS, FRAMED_ANNOTS, KEEP_GRAPHICS, MARKUP_KINDS, WIDGET_TYPES, annot_frame, prepare_page, rect_of, rgb, used_chars
-from .pdf_typeset import write_text
+from .pdf_typeset import SMALLEST, readable_scale, write_text
 
 
 def shrink(rect):
@@ -90,7 +90,7 @@ def forget_written(ctx, page, rects):
 
 
 def with_room(ctx, page, op, others):
-    if not op.get('grow') and not isinstance(op.get('fit'), float):
+    if not op.get('grow') and readable_scale(op) == SMALLEST:
         return op, None, None
     size = max((float(run.get('s') or 12) for run in op['runs']), default=12)
     rules = pdf_collisions.page_rules(ctx.drawings(page))

@@ -43,4 +43,4 @@ def write(writer, page, *fonts, **options):
         fixed = plain_map(text, font)
         if fixed != text:
             doc.update_stream(stream, fixed)
-    return set(added)
+    return added
