@@ -60,7 +60,7 @@ async function run(browser, url, name, options, first) {
     await page.click('#libraryAll');
     await page.waitForSelector('#chatForm:not(.hidden)');
     if (await page.locator('#chatClear').isVisible()) await page.click('#chatClear');
-    check(await page.isHidden('#libraryTabs') && await page.isHidden('#chatDrop') && await page.isHidden('#chatSources') && await page.isVisible('#chatAllHint'), `${name}: only the question is on the screen`);
+    check(await page.locator('#libraryTabs button:visible').count() === 2 && await page.isHidden('#chatDrop') && await page.isHidden('#chatSources') && await page.isVisible('#chatAllHint'), `${name}: only the question is on the screen`);
     check((await page.getAttribute('#chatQuestion', 'placeholder')).includes('wszystkie'), `${name}: the field says what it searches`);
     const rent = await send('Ile wynosi czynsz?', 1);
     check(await rent.locator('.chat-differences li').count() === 2 && /2024.*dodano/.test(await rent.locator('.chat-differences').innerText()), `${name}: both values are shown with their files and days`);

@@ -19,6 +19,7 @@ const OmniActions = (() => {
         { id: 'check', url: '/check', takes: ['pdf', 'word', 'slides', 'sheet', 'image'], several: true, formats: ['pdf', 'docx', 'xlsx', 'pptx', 'jpg', 'jpeg', 'png', 'webp', 'tiff', 'tif', 'heic', 'heif', 'gif'] },
         { id: 'ask', url: '/chat', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
         { id: 'cheat_sheet', url: '/chat?tab=gather&gather=sheet', takes: [...READABLE, 'image', ...MEDIA], several: true },
+        { id: 'conflicts', url: '/chat?tab=gather&gather=check', takes: [...READABLE, 'image', ...MEDIA], several: true },
         { id: 'cards', url: '/anki', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
         { id: 'edit', url: '/pdf?tool=edit', takes: ['pdf'] },
         { id: 'sign', url: '/pdf?tool=edit&first=sign', takes: ['pdf'] },

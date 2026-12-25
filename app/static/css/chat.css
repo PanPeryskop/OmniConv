@@ -136,7 +136,7 @@ body.drag-over .chat-area .anki-sources:not(:empty) { outline: 2px dashed var(--
 .library-all { width: 100%; margin-top: var(--space-4); }
 .library-all-title { display: none; margin: 0; font-size: var(--text-xl); }
 .is-all .library-all-title { display: block; }
-.is-all :is(.library-title, .library-tabs, .chat-bar, #chatSources) { display: none; }
+.is-all :is(.library-title, .chat-bar, #chatSources, [data-tab="note"], [data-tab="study"], [data-tab="map"], [data-gather="sheet"]) { display: none; }
 .chat-quote mark { background: none; color: inherit; font-weight: 600; }
 .chat-differences { display: flex; flex-direction: column; gap: var(--space-2); }
 details.chat-note summary { cursor: pointer; }

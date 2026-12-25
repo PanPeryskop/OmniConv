@@ -10,6 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const AUDIO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v4"/></svg>';
     const TABS = ['talk', 'note', 'study', 'map', 'gather'];
     const ALL = 'all';
+    const ALL_TABS = ['talk', 'gather'];
     const ASK_KEY = 'omniconv_ask';
     const NOTE_FORMATS = ['docx', 'pdf', 'md'];
     const REMOVE_ICON = '<svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>';
@@ -719,6 +720,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         if (here !== visit) return;
+        tab = id === ALL && !ALL_TABS.includes(tab) ? 'talk' : tab;
         Object.assign(state, blank(), { tab, noteJob });
         useLibrary(data);
         [study, gathering].forEach(part => part.show(tab));
@@ -923,13 +925,14 @@ document.addEventListener('DOMContentLoaded', () => {
             if (query.get('source')) AnkiPages.showSource({ file_id: query.get('source'), unit: Number(query.get('unit')) }, query.get('quote') || '');
             return;
         }
-        if (saved.library) return openLibrary(saved.library, saved);
+        if (opened.tab === 'gather' && query.get('gather') !== 'sheet') return openLibrary(ALL, { tab: 'gather' });
+        if (saved.library && !query.get('gather')) return openLibrary(saved.library, saved);
         goHome();
     }
 
     const tools = {
         api, follow, cancelJob, showAlert, hideAlert, placesHtml, placeOf, inline, button, dateText, libraryUrl,
-        ready: canWork, sources: () => state.sources
+        ready: canWork, sources: () => state.sources, everywhere
     };
     const study = LibraryStudy(tools);
     const gathering = LibraryGathering(tools);

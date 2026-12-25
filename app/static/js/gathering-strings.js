@@ -27,7 +27,18 @@ I18n.extend('en', {
     err_gather_nothing: 'There are no formulas, definitions or numbers in these files.',
     err_gather_empty: 'Choose at least one item.',
     err_gather_full: 'It does not fit on one page. Items to remove: {count}',
-    gather_rest: 'Others: {count}'
+    gather_rest: 'Others: {count}',
+    gather_check: 'Worth checking',
+    gather_check_hint: 'Finds places in different files that say something else about the same thing, for example two dates or two prices.',
+    gather_check_start: 'Compare the files',
+    gather_check_new: 'Check other files',
+    gather_check_plain: 'Without the language model only different numbers and dates are shown. Some of them may be about two different things.',
+    gather_check_found: 'Places worth checking: {count}. The list may be incomplete.',
+    gather_check_nothing: 'No place worth checking was found. This does not mean that everything agrees.',
+    gather_check_scope: 'Similar sentences compared: {compared}. About another year, person or thing: {other}.',
+    gather_check_skipped: 'Not compared, because there were too many: {count}',
+    gather_phase_pairs: 'Looking for similar sentences...',
+    gather_phase_judging: 'Comparing the sentences: {seen} of {total}'
 });
 
 I18n.extend('pl', {
@@ -59,7 +70,18 @@ I18n.extend('pl', {
     err_gather_nothing: 'W tych plikach nie ma wzorów, definicji ani liczb.',
     err_gather_empty: 'Wybierz co najmniej jedną pozycję.',
     err_gather_full: 'To się nie mieści na jednej kartce. Pozycje do usunięcia: {count}',
-    gather_rest: 'Pozostałe: {count}'
+    gather_rest: 'Pozostałe: {count}',
+    gather_check: 'Warto sprawdzić',
+    gather_check_hint: 'Znajduje miejsca w różnych plikach, które o tym samym mówią co innego, na przykład dwie daty albo dwie ceny.',
+    gather_check_start: 'Porównaj pliki',
+    gather_check_new: 'Sprawdź inne pliki',
+    gather_check_plain: 'Bez modelu językowego widać tylko różne liczby i daty. Część może dotyczyć dwóch różnych rzeczy.',
+    gather_check_found: 'Miejsca warte sprawdzenia: {count}. Lista może być niepełna.',
+    gather_check_nothing: 'Nie znaleziono miejsc wartych sprawdzenia. To nie znaczy, że wszystko się zgadza.',
+    gather_check_scope: 'Porównane podobne zdania: {compared}. O innym roku, osobie lub rzeczy: {other}.',
+    gather_check_skipped: 'Nieporównane, bo było ich za dużo: {count}',
+    gather_phase_pairs: 'Szukam podobnych zdań...',
+    gather_phase_judging: 'Porównuję zdania: {seen} z {total}'
 });
 
 I18n.extend('de', {
@@ -91,7 +113,18 @@ I18n.extend('de', {
     err_gather_nothing: 'In diesen Dateien gibt es keine Formeln, Definitionen oder Zahlen.',
     err_gather_empty: 'Wähle mindestens einen Eintrag.',
     err_gather_full: 'Das passt nicht auf eine Seite. Zu entfernende Einträge: {count}',
-    gather_rest: 'Weitere: {count}'
+    gather_rest: 'Weitere: {count}',
+    gather_check: 'Zu prüfen',
+    gather_check_hint: 'Findet Stellen in verschiedenen Dateien, die zur gleichen Sache etwas anderes sagen, zum Beispiel zwei Termine oder zwei Preise.',
+    gather_check_start: 'Dateien vergleichen',
+    gather_check_new: 'Andere Dateien prüfen',
+    gather_check_plain: 'Ohne Sprachmodell siehst du nur unterschiedliche Zahlen und Daten. Manche betreffen vielleicht zwei verschiedene Dinge.',
+    gather_check_found: 'Stellen zum Prüfen: {count}. Die Liste kann unvollständig sein.',
+    gather_check_nothing: 'Keine Stelle zum Prüfen gefunden. Das heißt nicht, dass alles übereinstimmt.',
+    gather_check_scope: 'Verglichene ähnliche Sätze: {compared}. Über ein anderes Jahr, eine andere Person oder Sache: {other}.',
+    gather_check_skipped: 'Nicht verglichen, weil es zu viele waren: {count}',
+    gather_phase_pairs: 'Ähnliche Sätze werden gesucht...',
+    gather_phase_judging: 'Sätze werden verglichen: {seen} von {total}'
 });
 
 I18n.extend('es', {
@@ -123,5 +156,16 @@ I18n.extend('es', {
     err_gather_nothing: 'En estos archivos no hay fórmulas, definiciones ni números.',
     err_gather_empty: 'Elige al menos un elemento.',
     err_gather_full: 'No cabe en una hoja. Elementos que hay que quitar: {count}',
-    gather_rest: 'Otros: {count}'
+    gather_rest: 'Otros: {count}',
+    gather_check: 'Conviene comprobar',
+    gather_check_hint: 'Encuentra lugares de distintos archivos que dicen algo diferente sobre lo mismo, por ejemplo dos fechas o dos precios.',
+    gather_check_start: 'Comparar los archivos',
+    gather_check_new: 'Comprobar otros archivos',
+    gather_check_plain: 'Sin el modelo de lenguaje solo se ven números y fechas diferentes. Algunos pueden tratar de dos cosas distintas.',
+    gather_check_found: 'Lugares que conviene comprobar: {count}. La lista puede estar incompleta.',
+    gather_check_nothing: 'No se encontró ningún lugar que comprobar. Eso no significa que todo coincida.',
+    gather_check_scope: 'Frases parecidas comparadas: {compared}. Sobre otro año, persona o cosa: {other}.',
+    gather_check_skipped: 'Sin comparar, porque había demasiadas: {count}',
+    gather_phase_pairs: 'Buscando frases parecidas...',
+    gather_phase_judging: 'Comparando frases: {seen} de {total}'
 });

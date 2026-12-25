@@ -1,8 +1,8 @@
 const LibraryGathering = tools => {
-    const { api, follow, cancelJob, showAlert, hideAlert, placeOf, button, dateText, libraryUrl, ready, sources } = tools;
+    const { api, follow, cancelJob, showAlert, hideAlert, placeOf, button, dateText, libraryUrl, ready, sources, everywhere } = tools;
     const LAYOUT_MS = 250;
     const FEW = 6;
-    const PHASES = { reading: 'gather_phase_reading', picking: 'gather_phase_picking', loading: 'chat_state_loading' };
+    const PHASES = { reading: 'gather_phase_reading', picking: 'gather_phase_picking', pairs: 'gather_phase_pairs', judging: 'gather_phase_judging', loading: 'chat_state_loading' };
     const GROUPS = ['formula', 'definition', 'number'];
     const $ = id => document.getElementById(id);
     const panel = $('gatherPanel');
@@ -20,8 +20,11 @@ const LibraryGathering = tools => {
     const opened = () => state.open[state.kind] || null;
     const number = (value, digits = 1) => value.toLocaleString(i18n.currentLang, { maximumFractionDigits: digits });
     const wantedFiles = () => sources().filter(source => !state.off.has(source.file_id)).map(source => source.file_id);
-    const canStart = () => ready() && !state.job && !starting && wantedFiles().length > 0;
+    const canStart = () => !state.job && !starting && (everywhere() || ready() && wantedFiles().length >= (state.kind === 'check' ? 2 : 1));
     const placeButton = (place, quote) => `<button type="button" class="note-place" data-source="${escapeHtml(JSON.stringify(place))}" data-words="${escapeHtml(quote || '')}" title="${escapeHtml(t('chat_open_quote'))}">${'time' in place ? '▶ ' : ''}${escapeHtml(placeOf(place))}</button>`;
+
+    const printButtons = [['pdf', 'PDF'], ['docx', 'Word']].map(([format, label]) => `<button type="button" class="btn btn-secondary btn-small" data-print="${format}">${label}</button>`).join('');
+    const dayText = day => new Intl.DateTimeFormat(i18n.currentLang, { dateStyle: 'medium' }).format(new Date(`${day}T12:00`));
 
     function paintProgress() {
         const { phase, queued, parts_seen: seen = 0, parts_total: total = 0, progress: done = 0 } = progress || {};
@@ -32,7 +35,6 @@ const LibraryGathering = tools => {
     function paintForms() {
         const running = state.job?.kind === state.kind;
         const many = sources().length > 1;
-        $('gatherKinds').classList.toggle('hidden', $('gatherKinds').children.length < 2);
         $('gatherKinds').querySelectorAll('[data-gather]').forEach(tab => {
             const active = tab.dataset.gather === state.kind;
             tab.classList.toggle('active', active);
@@ -104,8 +106,7 @@ const LibraryGathering = tools => {
                     <div class="progress-track"><div class="progress-bar" data-fit-fill></div></div>
                     <div class="chat-actions">
                         ${button('data-fit-trim', 'gather_trim', 'btn-secondary')}
-                        <button type="button" class="btn btn-secondary btn-small" data-print="pdf">PDF</button>
-                        <button type="button" class="btn btn-secondary btn-small" data-print="docx">Word</button>
+                        ${printButtons}
                     </div>
                 </div>
                 <div class="gather-groups">${groups}</div>
@@ -148,7 +149,34 @@ const LibraryGathering = tools => {
         layOut();
     }
 
-    const VIEWS = { sheet: sheetHtml };
+    const sideHtml = ({ value, ...side }) => `
+        <div class="gather-side">
+            <p>${sideText(side, value)}</p>
+            ${placeButton(side.place, side.quote)}
+            ${side.place.added ? `<p class="chat-note">${escapeHtml(t('library_added', { date: dayText(side.place.added) }))}</p>` : ''}
+        </div>`;
+
+    function sideText(side, value) {
+        if (side.pieces) return shapeHtml(side);
+        const start = side.text.toLowerCase().indexOf(value.toLowerCase());
+        if (start < 0) return escapeHtml(side.text);
+        return `${escapeHtml(side.text.slice(0, start))}<mark>${escapeHtml(side.text.slice(start, start + value.length))}</mark>${escapeHtml(side.text.slice(start + value.length))}`;
+    }
+
+    function checkHtml(item) {
+        const { pairs, compared, other_scope: other, skipped } = item.body;
+        return `
+            ${headHtml(item, pairs.length ? printButtons : '')}
+            <p>${escapeHtml(pairs.length ? t('gather_check_found', { count: pairs.length }) : t('gather_check_nothing'))}</p>
+            <ol class="gather-pairs">${pairs.map(pair => `<li class="gather-pair">${pair.sides.map(sideHtml).join('')}</li>`).join('')}</ol>
+            <div>
+                <p class="chat-note">${escapeHtml(t('gather_check_scope', { compared, other }))}</p>
+                ${skipped ? `<p class="chat-note is-warning">${escapeHtml(t('gather_check_skipped', { count: skipped }))}</p>` : ''}
+                ${scopeHtml(item.body, 'gather_check_plain')}
+            </div>`;
+    }
+
+    const VIEWS = { sheet: sheetHtml, check: checkHtml };
 
     function stoppedHtml(item) {
         const failure = item.body.error;
@@ -247,7 +275,7 @@ const LibraryGathering = tools => {
     }
 
     function use(data) {
-        if (state.library !== data.id) Object.assign(state, blank(), { library: data.id, shown: state.shown, kind: preferred });
+        if (state.library !== data.id) Object.assign(state, blank(), { library: data.id, shown: state.shown, kind: data.id === 'all' && preferred === 'sheet' ? 'check' : preferred });
         state.items = data.studies;
         paintForms();
     }

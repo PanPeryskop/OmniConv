@@ -12,7 +12,13 @@ const NOTES = [
     'Entropia to, jak już mówiliśmy, miara nieuporządkowania układu.', 'Prąd elektryczny to uporządkowany ruch ładunków.', 'Napięcie w gniazdku wynosi 230 V.',
     ...Array.from({ length: 90 }, (_, index) => `Stała materiałowa numer ${index + 101} dla próbki z laboratorium wynosi ${index + 12},5 kg i zależy od temperatury otoczenia oraz od wilgotności powietrza w pomieszczeniu.`)
 ].join('\n');
+const SHOP = 'Klient może odstąpić od umowy w ciągu 14 dni od jej podpisania.';
+const TERMS = 'Od umowy klient może odstąpić w ciągu 30 dni od podpisania.';
+const PRICES = [['Bilet normalny do zoo kosztuje 40 zł.', 'Bilet ulgowy do zoo kosztuje 25 zł.']];
 const RULES = [
+    { match: 'Sentence: Bilet', steps: [text({ first_about: 'x', second_about: 'y', first_value: '40 zł', second_value: '25 zł', verdict: 'other_scope' })] },
+    { match: '^<first>\\s*File: Regulamin.*30 dni.*<second>', steps: [text({ first_about: 'x', second_about: 'x', first_value: '30 dni', second_value: '14 dni', verdict: 'conflict' })] },
+    { match: '^<first>\\s*File: Umowa.*14 dni.*<second>', steps: [text({ how_both_could_be_true: '', both_can_be_true: false })] },
     { match: '1\\. Entropia', steps: [text({ items: [{ number: 1, weight: 3, label: '', short: 'Entropia to miara nieuporządkowania układu.' }, { number: 2, weight: 2, label: '', short: '' }, { number: 3, weight: 3, label: '', short: '' }] })] },
     { match: '<material>\\s*\\d+\\. ', steps: [text({ items: [] })] },
 ];
@@ -38,7 +44,7 @@ async function pageFor(browser, name, options, theme = 'dark') {
     page.on('pageerror', error => errors.push(error.message));
     await answerDialogs(page);
     await page.addInitScript(value => { localStorage.setItem('lang', 'pl'); localStorage.setItem('theme-preference', value); }, theme);
-    page.shot = step => process.env.SHOTS && page.screenshot({ path: path.join(process.env.SHOTS, `gathering-${name}-${step}.png`), fullPage: name === 'desktop' && step !== 'sheet-over' });
+    page.shot = step => process.env.SHOTS && page.screenshot({ path: path.join(process.env.SHOTS, `gathering-${name}-${step}.png`), fullPage: !step.startsWith('sheet') || name === 'desktop' && step === 'sheet' });
     page.fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     page.problems = errors;
     return page;
@@ -86,6 +92,25 @@ async function choosing(page, name) {
     }
 }
 
+async function checks(page, url, name) {
+    await page.goto(`${url}/chat?tab=gather&gather=check`);
+    if (name === 'desktop') {
+        await page.waitForSelector('#gatherStart:not([disabled])');
+        check(await page.locator('#libraryTabs button:visible').count() === 2 && await page.isHidden('[data-gather="sheet"]'), `${name}: all files can be compared`);
+        await page.click('#gatherStart');
+    }
+    await page.waitForSelector('.gather-pair');
+    const pairs = page.locator('.gather-pair');
+    check(await pairs.count() === 1 && (await pairs.locator('mark').allInnerTexts()).sort().join() === '14 dni,30 dni', `${name}: only the true difference is shown, side by side`);
+    check(/Lista może być niepełna/.test(await page.innerText('#gatherBody')), `${name}: the list does not promise too much`);
+    check(await page.fits(), `${name}: the pairs fit the screen`);
+    await page.shot('check');
+    await pairs.locator('.note-place', { hasText: 'Regulamin' }).click();
+    await page.waitForSelector('.anki-dialog[open] mark');
+    check((await page.textContent('.anki-dialog mark')).includes('30 dni'), `${name}: a click opens the place of the difference`);
+    await page.click('.anki-dialog [data-close]');
+}
+
 (async () => {
     const lm = await startFakeLm({ port: Number(process.env.FAKE_LM_PORT || 6152), rules: RULES });
     const app = await startApp({ port: Number(process.env.E2E_PORT || 5152), env: lm.env });
@@ -97,8 +122,11 @@ async function choosing(page, name) {
         const course = await collection(desktop, app.url, 'Fizyka', [['wykład.pdf', 'application/pdf', physics()], ['notatki.txt', 'text/plain', Buffer.from(NOTES)]]);
         await readySheet(desktop, app.url, 'desktop', course);
         await choosing(desktop, 'desktop');
+        await collection(desktop, app.url, 'Sklep', [['Umowa.txt', 'text/plain', Buffer.from(`${SHOP}\n${PRICES[0][0]}`)], ['Regulamin.txt', 'text/plain', Buffer.from(`${TERMS}\n${PRICES[0][1]}`)]]);
+        await checks(desktop, app.url, 'desktop');
         const mobile = await pageFor(browser, 'phone', phone, 'light');
         await readySheet(mobile, app.url, 'phone', course);
+        await checks(mobile, app.url, 'phone');
         for (const page of [desktop, mobile]) check(!page.problems.length, page.problems.join('; ') || 'no errors');
     } finally {
         await browser.close();
