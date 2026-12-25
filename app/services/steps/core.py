@@ -1,12 +1,16 @@
+import hashlib
+import json
 import os
 import shutil
 import tempfile
 import threading
 from dataclasses import dataclass, field
+from functools import partial
 
 from ...utils.exceptions import CodedError
 from ...utils.file_handler import clean_filename, get_file_extension
 from ..worker import WorkerStopped, run_worker
+from .units import flush
 
 MAX_STEPS = 12
 MAX_TEXT = 300
@@ -79,7 +83,7 @@ def text(**extra):
 
 
 class Context:
-    def __init__(self, folder, language='en', owner=None, on_progress=None):
+    def __init__(self, folder, language='en', owner=None, on_progress=None, units=None):
         self.folder = folder
         self.language = language
         self.owner = owner
@@ -89,6 +93,8 @@ class Context:
         self.notes = []
         self.lock = threading.Lock()
         self.begin, self.width = 0.0, 1.0
+        self.units = units
+        self.scope = 'all'
 
     def cancel(self):
         self.cancelled = True
@@ -113,6 +119,50 @@ class Context:
 
     def note(self, code, count=1):
         self.notes.append({'code': code, 'count': count})
+
+    def unit(self, key, work, of=None, file=None):
+        self.check()
+        key = json.dumps(key)
+        if self.units:
+            self.units.enter(self.scope, of)
+            known = self.units.find(self.scope, key)
+            if known and (not file or os.path.isfile(known[0])):
+                return known[0]
+        if file:
+            value = self.unit_file(key, work, file)
+        else:
+            value = json.loads(json.dumps(work()))
+        if self.units:
+            self.units.keep(self.scope, key, [value])
+        return value
+
+    def unit_file(self, key, work, name):
+        if not self.units:
+            path = self.target(name)
+            work(path)
+            return path
+        path = self.units.file(hashlib.sha256(f'{self.scope} {key}'.encode()).hexdigest()[:20], clean_filename(name))
+        base, extension = os.path.splitext(path)
+        draft = f'{base}.part{extension}'
+        work(draft)
+        flush(draft)
+        os.replace(draft, path)
+        return path
+
+    def whole_step(self, number, work):
+        if not self.units:
+            return work()
+        known = self.units.find('steps', str(number))
+        if known and all(os.path.isfile(item['path']) for item in known['made']):
+            self.notes += known['notes']
+            return [Item(**item) for item in known['made']]
+        before = len(self.notes)
+        made = work()
+        paths = self.units.copies(f'step{number}', [item.path for item in made])
+        self.units.keep('steps', str(number), {
+            'made': [{'path': path, 'name': item.name, 'origin': item.origin} for path, item in zip(paths, made, strict=True)], 'notes': self.notes[before:],
+        })
+        return made
 
     def part(self, begin, width):
         return Share(self, begin, width)
@@ -224,7 +274,9 @@ def run_steps(steps, items, context):
             taken = [item for item in current if item.extension in step.accepts]
             if not taken:
                 raise CodedError('err_steps_order', 'A step cannot use the files it gets', step=step.id, number=number + 1, files=', '.join(sorted({item.extension for item in current})).upper() or '-')
-            made = produce(step, taken, chosen['options'], context)
+            context.scope = str(number)
+            work = partial(produce, step, taken, chosen['options'], context, number)
+            made = context.whole_step(number, work) if number < len(steps) - 1 else work()
         if step.aside:
             results += made
         else:
@@ -235,13 +287,14 @@ def run_steps(steps, items, context):
     return unique_names((current if changed else []) + results)
 
 
-def produce(step, taken, options, context):
+def produce(step, taken, options, context, number=0):
     if step.together:
         context.check()
         return step.run(taken, options, context)
     made = []
     for index, item in enumerate(taken):
         context.check()
+        context.scope = f'{number}/{index}'
         with context.part(index / len(taken), 1 / len(taken)):
             made += step.run(item, options, context)
     return made

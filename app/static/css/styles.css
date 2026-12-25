@@ -1056,6 +1056,7 @@ body {
 .job-meta span + span::before { content: '·'; margin-right: var(--space-2); color: var(--text-muted); }
 .job-row.is-failed .job-status { color: var(--color-error, #ef4444); }
 .job-row.is-cancelled .job-status { color: var(--text-muted); }
+.job-row.is-interrupted .job-status { color: var(--color-warning); }
 .job-progress { margin-top: var(--space-2); }
 .job-actions { display: flex; gap: var(--space-1); flex-shrink: 0; }
 .job-action {
@@ -1074,6 +1075,7 @@ body {
 .job-action:hover { color: var(--text-primary); background: var(--surface-glass-hover); }
 .job-action.primary { color: var(--text-primary); border-color: var(--border-default); }
 .job-action.primary:hover { border-color: var(--border-strong); }
+.job-resume { width: auto; padding: 0 var(--space-4); font: inherit; font-size: var(--text-xs); font-weight: 500; }
 .job-action:disabled { opacity: 0.4; cursor: default; }
 .jobs-panel { overflow: visible; }
 .job-open { position: relative; }
@@ -1122,6 +1124,7 @@ body {
 @media (max-width: 560px) {
     .job-row { flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
     .job-actions { width: 100%; justify-content: flex-end; }
+    .job-resume { height: 44px; }
 }
 .jobs-note {
     margin-top: var(--space-4);

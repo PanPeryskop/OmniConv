@@ -164,9 +164,14 @@ class CrashTest(NightCase):
         job_id = self.night_job()
         self.assertEqual([self.crash(job_id), self.crash(job_id)], [True, True])
         self.start_again()
-        self.assertEqual((self.rows(), os.listdir(step_jobs.folder)), ([], []))
+        self.assertEqual((self.rows(), os.listdir(step_jobs.folder)), ([], [job_id]))
         listed = next(job for job in self.client.get('/api/jobs').get_json()['data']['jobs'] if job['id'] == job_id)
-        self.assertEqual((listed['status'], listed['error_code']), ('failed', 'err_steps_crashed'))
+        self.assertEqual((listed['status'], listed['error_code']), ('interrupted', 'err_steps_crashed'))
+        self.start_again()
+        self.assertNotIn(job_id, conversion_jobs)
+        self.call('post', f'/api/jobs/{job_id}/resume')
+        self.assertEqual(self.finished(job_id)['result_names'], ['noc.jpg'])
+        self.wait_for(lambda: not os.listdir(step_jobs.folder))
 
     def test_closing_the_program_is_not_a_failed_try(self):
         job_id = self.night_job()

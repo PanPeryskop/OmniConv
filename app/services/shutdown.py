@@ -36,7 +36,7 @@ def needs_computer():
 def stop_jobs(seconds=STOP_SECONDS):
     from .job_registry import registry
     from .step_jobs import step_jobs
-    step_jobs.keep_night_jobs()
+    step_jobs.keep_unfinished()
     for job in active_jobs():
         job['cancel_requested'] = True
         worker = job.get('_worker')

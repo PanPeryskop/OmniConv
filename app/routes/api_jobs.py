@@ -1,9 +1,11 @@
+import json
 import logging
 import os
 import time
 
 from flask import Blueprint, Response, current_app, request, send_file
 
+from .api_anki import failure
 from .api_common import IDLE_STATUSES, api_response, conversion_jobs, output_name, register_upload
 from ..services.anki_decks import decks
 from ..services.database import database
@@ -13,11 +15,14 @@ from ..services.live_lecture import live_lectures
 from ..services.recipes import recipes
 from ..services.saved_files import keep_copy
 from ..services.scheduler import drop_old_indexes
+from ..services import steps as engine
+from ..services.step_jobs import step_jobs
 from ..services.formats import open_targets
 from ..services.job_registry import registry
 from ..utils.client import client_id
 from ..utils.cookies import delete_cookies
 from ..utils.doc_cache import previews
+from ..utils.exceptions import CodedError
 from ..utils.file_handler import generate_file_id, get_file_extension
 from ..utils.zip_stream import zip_stream
 
@@ -39,7 +44,7 @@ def reopen_files(job_id):
     return ids if ids and all(source and os.path.isfile(source.get('input_path', '')) for source in sources) else []
 
 
-def describe_job(job, deck_ids):
+def describe_job(job, deck_ids, stopped):
     extras = {'open_in': open_targets(job['output_name']) if job['file_available'] else []}
     if job['kind'] == 'anki':
         extras['deck_id'] = job['src'] if job['src'] in deck_ids else None
@@ -48,6 +53,8 @@ def describe_job(job, deck_ids):
     if job['kind'] == 'steps' and job['status'] == 'running':
         active = conversion_jobs.get(job['id']) or {}
         extras.update(phase=active.get('phase'), starts_at=active.get('starts_at'))
+    if job['status'] == 'interrupted' and job['id'] in stopped:
+        extras['kept'] = {key: stopped[job['id']][key] for key in ('done', 'total', 'size')}
     return {**job, **extras}
 
 
@@ -55,8 +62,9 @@ def describe_job(job, deck_ids):
 def list_jobs():
     owner = client_id()
     deck_ids = {deck['id'] for deck in decks.list(owner)}
+    stopped = step_jobs.stopped(owner)
     return api_response(data={
-        'jobs': [describe_job(job, deck_ids) for job in registry.list(owner)],
+        'jobs': [describe_job(job, deck_ids, stopped) for job in registry.list(owner)],
         'retention_hours': registry.retention_seconds / 3600,
         'server_time': time.time(),
     })
@@ -127,6 +135,21 @@ def cancel_job(job_id):
     return True
 
 
+@jobs_bp.route('/jobs/<job_id>/resume', methods=['POST'])
+def resume_job(job_id):
+    from .api_steps import check_needs
+    owner = client_id()
+    kept = step_jobs.stopped(owner).get(job_id)
+    if not kept:
+        return not_found()
+    try:
+        check_needs(engine.checked_steps(json.loads(kept['steps'])))
+        step_jobs.resume(job_id, owner)
+    except CodedError as error:
+        return failure(error)
+    return api_response(data={'job_id': job_id, 'status': 'processing'})
+
+
 @jobs_bp.route('/jobs/<job_id>', methods=['DELETE'])
 def delete_job(job_id):
     owner = client_id()
@@ -137,6 +160,8 @@ def delete_job(job_id):
         if not cancel_job(job_id):
             return api_response(error={'type': 'ConflictError', 'code': 'err_job_not_cancellable', 'message': 'This job cannot be cancelled'}, success=False), 409
         return api_response(data={'job_id': job_id, 'status': 'cancelling'})
+    if job['status'] == 'interrupted':
+        step_jobs.drop(job_id, owner)
     registry.delete(job_id, owner)
     return api_response(data={'job_id': job_id, 'deleted': True})
 
@@ -146,6 +171,7 @@ def clear_jobs(running):
     if running:
         for job_id in registry.running_jobs(owner):
             cancel_job(job_id)
+        step_jobs.drop_all(owner)
     return registry.delete_finished(owner, running)
 
 

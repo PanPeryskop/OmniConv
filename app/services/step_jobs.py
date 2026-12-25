@@ -13,7 +13,7 @@ from contextlib import closing
 from datetime import datetime, timedelta
 
 from ..utils.disk import DiskFullError, check_room_for_copies, check_room_for_work
-from ..utils.exceptions import error_code_of, public_message, shortage_code
+from ..utils.exceptions import CodedError, error_code_of, public_message, shortage_code
 from ..utils.file_handler import clean_filename, generate_file_id
 from ..utils.slots import JobSlots, heavy_slots
 from . import steps as engine
@@ -21,6 +21,7 @@ from .database import database
 from .job_registry import registry
 from .saved_files import keep_copy
 from .settings import settings
+from .steps.units import Units
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,22 @@ CREATE TABLE IF NOT EXISTS night_jobs (
     attempts INTEGER NOT NULL DEFAULT 0
 );
 """
+KEPT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS kept_jobs (
+    id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    title TEXT NOT NULL,
+    label TEXT NOT NULL,
+    steps TEXT NOT NULL,
+    files TEXT NOT NULL,
+    language TEXT NOT NULL,
+    stopped INTEGER NOT NULL DEFAULT 0,
+    done INTEGER NOT NULL DEFAULT 0,
+    total INTEGER,
+    size INTEGER NOT NULL DEFAULT 0
+);
+"""
+KEPT_COLUMNS = 'id, owner, title, label, steps, files, language'
 NIGHT_HOUR = 23
 NIGHT_LENGTH = 7
 CHECK_SECONDS = 20
@@ -59,6 +76,15 @@ def keep_awake(wanted):
         ctypes.windll.kernel32.SetThreadExecutionState(STAY_AWAKE if wanted else LET_SLEEP)
 
 
+def folder_size(folder):
+    total = 0
+    for place, _folders, names in os.walk(folder):
+        for name in names:
+            with contextlib.suppress(OSError):
+                total += os.path.getsize(os.path.join(place, name))
+    return total
+
+
 class StepJobs:
     def __init__(self):
         self.path = None
@@ -66,7 +92,7 @@ class StepJobs:
         self.outputs = None
         self.night_slots = JobSlots(1)
         self.generation = 0
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.announce = lambda kind, name: None
 
     def init_app(self, app):
@@ -76,6 +102,7 @@ class StepJobs:
         self.outputs = str(app.config['OUTPUT_FOLDER'])
         os.makedirs(self.folder, exist_ok=True)
         self.query(SCHEMA)
+        self.query(KEPT_SCHEMA)
         try:
             if 'attempts' not in {row['name'] for row in self.query('PRAGMA table_info(night_jobs)')}:
                 self.query('ALTER TABLE night_jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0')
@@ -83,12 +110,15 @@ class StepJobs:
             logger.exception('The list of night jobs could not be updated')
         self.generation += 1
         waiting = self.query('SELECT * FROM night_jobs')
-        known = {row['id'] for row in waiting}
+        kept = self.query('SELECT id FROM kept_jobs')
+        known = {row['id'] for row in [*waiting, *kept]}
         for name in os.listdir(self.folder):
             if name not in known and database.replaced:
                 database.set_aside(os.path.join(self.folder, name))
             elif name not in known:
                 shutil.rmtree(os.path.join(self.folder, name), ignore_errors=True)
+        for row in kept:
+            self.stop(row['id'], 'err_job_interrupted')
         for row in waiting:
             try:
                 self.restore(row)
@@ -129,18 +159,27 @@ class StepJobs:
             job.update(starts_at=starts_at, night='waiting')
             self.query('INSERT INTO night_jobs (id, owner, title, label, steps, files, language, starts_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                        job_id, owner, title, label, json.dumps(steps), json.dumps(items), language, starts_at)
+            job['durable'] = True
+        elif not on_done and not on_fail:
+            try:
+                self.query(f'INSERT INTO kept_jobs ({KEPT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                           job_id, owner, title, label, json.dumps(steps), json.dumps(items), language)
+                job['durable'] = True
+            except sqlite3.Error:
+                logger.warning('This job could not be saved, so it will not come back after a restart', exc_info=True)
         self.start(job, steps, language)
         return job_id
 
     def move_owner(self, owner, target):
         from ..routes.api_common import conversion_jobs
-        self.query('UPDATE night_jobs SET owner = ? WHERE owner = ?', target, owner)
+        for table in ('night_jobs', 'kept_jobs'):
+            self.query(f'UPDATE {table} SET owner = ? WHERE owner = ?', target, owner)
         for job in list(conversion_jobs.values()):
             if job.get('file_type') == 'steps' and job.get('owner') == owner:
                 job['owner'] = target
 
     def other_owners(self, target):
-        return {row['owner'] for row in self.query('SELECT DISTINCT owner FROM night_jobs WHERE owner != ?', target)}
+        return {row['owner'] for table in ('night_jobs', 'kept_jobs') for row in self.query(f'SELECT DISTINCT owner FROM {table} WHERE owner != ?', target)}
 
     @staticmethod
     def new_job(job_id, owner, title, items):
@@ -158,18 +197,70 @@ class StepJobs:
         steps = json.loads(row['steps'])
         registry.start(row['id'], row['owner'], 'steps', row['title'], src=items[0]['name'].rsplit('.', 1)[-1].lower(), dst=row['label'] or steps[0]['id'])
         if row['attempts'] >= MAX_ATTEMPTS:
-            registry.fail(row['id'], error_code='err_steps_crashed')
-            self.forget(row['id'])
+            self.stop(row['id'], 'err_steps_crashed')
             return
         registry.interrupted.pop(row['id'], None)
         job = self.new_job(row['id'], row['owner'], row['title'], items)
-        job.update(starts_at=row['starts_at'], night='waiting')
+        job.update(starts_at=row['starts_at'], night='waiting', durable=True)
         conversion_jobs[row['id']] = job
         self.start(job, steps, row['language'])
 
     def forget(self, job_id):
-        self.query('DELETE FROM night_jobs WHERE id = ?', job_id)
+        for table in ('night_jobs', 'kept_jobs'):
+            self.query(f'DELETE FROM {table} WHERE id = ?', job_id)
         shutil.rmtree(os.path.join(self.folder, job_id), ignore_errors=True)
+
+    def units(self, job_id):
+        return Units(os.path.join(self.folder, job_id))
+
+    def stop(self, job_id, code=None):
+        try:
+            with self.lock:
+                self.query(f'INSERT OR IGNORE INTO kept_jobs ({KEPT_COLUMNS}) SELECT {KEPT_COLUMNS} FROM night_jobs WHERE id = ?', job_id)
+                self.query('DELETE FROM night_jobs WHERE id = ?', job_id)
+                folder = os.path.join(self.folder, job_id)
+                shutil.rmtree(os.path.join(folder, 'work'), ignore_errors=True)
+                done, total = self.units(job_id).count()
+                self.query('UPDATE kept_jobs SET stopped = 1, done = ?, total = ?, size = ? WHERE id = ?', done, total, folder_size(folder), job_id)
+                registry.interrupt(job_id, code)
+        except (OSError, sqlite3.Error):
+            logger.exception('An interrupted job could not be put on the list')
+
+    def stopped(self, owner):
+        return {row['id']: row for row in self.query('SELECT * FROM kept_jobs WHERE owner = ? AND stopped = 1', owner)}
+
+    def resume(self, job_id, owner):
+        from ..routes.api_common import conversion_jobs
+        with self.lock:
+            row = self.stopped(owner).get(job_id)
+            if not row:
+                raise CodedError('err_job_gone', 'Job not found')
+            steps, items = json.loads(row['steps']), json.loads(row['files'])
+            if not all(os.path.isfile(item['path']) for item in items):
+                raise CodedError('err_file_missing', 'File not found')
+            self.query('UPDATE kept_jobs SET stopped = 0 WHERE id = ?', job_id)
+            registry.resume(job_id)
+            job = self.new_job(job_id, owner, row['title'], items)
+            job.update(durable=True, resumed=True)
+            conversion_jobs[job_id] = job
+        self.start(job, steps, row['language'])
+
+    def drop(self, job_id, owner):
+        with self.lock:
+            if job_id not in self.stopped(owner):
+                return False
+            self.forget(job_id)
+            return True
+
+    def drop_all(self, owner):
+        return sum(self.drop(job_id, owner) for job_id in self.stopped(owner))
+
+    def clean(self):
+        with self.lock:
+            listed = registry.known_ids()
+            for row in self.query('SELECT id FROM kept_jobs WHERE stopped = 1'):
+                if row['id'] not in listed:
+                    self.forget(row['id'])
 
     def start(self, job, steps, language):
         threading.Thread(target=self.work, args=(job, steps, language), daemon=True, name='steps').start()
@@ -191,13 +282,13 @@ class StepJobs:
                 job['night'] = 'started'
             return True
 
-    def keep_night_jobs(self):
+    def keep_unfinished(self):
         from ..routes.api_common import conversion_jobs
         with self.lock:
             for job in list(conversion_jobs.values()):
-                if job.get('night') and job.get('status') == 'processing':
+                if job.get('durable') and job.get('status') == 'processing':
                     job['kept'] = True
-                    if job['night'] == 'started':
+                    if job.get('night') == 'started':
                         with contextlib.suppress(sqlite3.Error):
                             self.query('UPDATE night_jobs SET attempts = MAX(0, attempts - 1) WHERE id = ?', job['job_id'])
 
@@ -231,9 +322,17 @@ class StepJobs:
             job.pop('_worker', None)
             if job.get('kept') and job['status'] != 'completed':
                 job['status'] = 'cancelled'
-                registry.fail(job['job_id'], error_code='err_cancelled', cancelled=True)
+                if job.get('night'):
+                    registry.fail(job['job_id'], error_code='err_cancelled', cancelled=True)
+                else:
+                    self.stop(job['job_id'])
+            elif self.can_go_on(job):
+                self.stop(job['job_id'], job.get('error_code'))
             else:
                 self.forget(job['job_id'])
+
+    def can_go_on(self, job):
+        return job['status'] == 'failed' and job.get('durable') and (job.get('resumed') or self.units(job['job_id']).any())
 
     @staticmethod
     def finish(job, status, code, message=None, details=None):
@@ -257,7 +356,7 @@ class StepJobs:
         folder = os.path.join(self.folder, job['job_id'], 'work')
         shutil.rmtree(folder, ignore_errors=True)
         os.makedirs(folder, exist_ok=True)
-        context = engine.Context(folder, language, job['owner'], report)
+        context = engine.Context(folder, language, job['owner'], report, self.units(job['job_id']) if job.get('durable') else None)
         job['_worker'] = context
         if job.get('cancel_requested'):
             context.cancel()

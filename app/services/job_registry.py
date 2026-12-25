@@ -33,9 +33,10 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE INDEX IF NOT EXISTS jobs_owner_created ON jobs (owner, created_at DESC);
 """
 
-FINISHED = ('completed', 'failed', 'cancelled')
+FINISHED = ('completed', 'failed', 'cancelled', 'interrupted')
 TEMPORARY = "kind IN ('convert', 'compress')"
 RECORD_SECONDS = 24 * 3600
+INTERRUPTED_SECONDS = 14 * 24 * 3600
 MAX_LISTED = 500
 DELETE_BATCH = 500
 
@@ -143,6 +144,25 @@ class JobRegistry:
             ('cancelled' if cancelled else 'failed', (public_message(error) if error else None), error_code, now,
              now + self.record_seconds, job_id),
         )
+
+    def interrupt(self, job_id, error_code=None):
+        self._progress.pop(job_id, None)
+        now = time.time()
+        self._write(
+            "UPDATE jobs SET status = 'interrupted', error = NULL, error_code = ?, output_path = NULL, finished_at = ?, expires_at = ? "
+            "WHERE id = ? AND status NOT IN ('interrupted', 'completed')",
+            (error_code, now, now + INTERRUPTED_SECONDS, job_id),
+        )
+
+    def resume(self, job_id):
+        self._write(
+            "UPDATE jobs SET status = 'running', error = NULL, error_code = NULL, finished_at = NULL, expires_at = NULL WHERE id = ? AND status = 'interrupted'",
+            (job_id,),
+        )
+        self._progress[job_id] = 0
+
+    def known_ids(self):
+        return {row['id'] for row in self._read('SELECT id FROM jobs')}
 
     def forget_deck_runs(self, owner, deck_id):
         self._write(
