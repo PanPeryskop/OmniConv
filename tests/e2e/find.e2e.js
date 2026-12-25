@@ -39,7 +39,7 @@ async function main() {
 
         await page.keyboard.press('Control+k');
         await page.waitForSelector('.find-dialog[open]');
-        check(await page.locator('.find-option').count() === 16, 'an empty search shows where to go');
+        check(await page.locator('.find-option').count() === 17, 'an empty search shows where to go');
         await shot('find-empty');
         await page.keyboard.press('Escape');
         check(await page.locator('.find-dialog[open]').count() === 0, 'Escape closes the search');

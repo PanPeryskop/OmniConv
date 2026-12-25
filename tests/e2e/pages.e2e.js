@@ -90,7 +90,7 @@ async function main() {
         await page.click('#convertBtn');
         await page.waitForSelector('#errorMessage:not(.hidden)');
         check(/damaged/.test(await page.textContent('#errorText')), 'a damaged PDF is named');
-        check(!(await page.isVisible('#tryAgain')) && await page.evaluate(() => document.activeElement.id) === 'errorAnother', 'another file is suggested instead of a retry');
+        check(!(await page.isVisible('#tryAgain')) && await page.evaluate(() => document.activeElement.id) === 'errorRepair', 'repair is suggested instead of a retry');
 
         const phone = await browser.newContext({ locale: 'en-US', viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
         const small = await phone.newPage();
