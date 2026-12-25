@@ -1,0 +1,26 @@
+{
+  "ram_total": 15480,
+  "ram_free": 900,
+  "disk_free": 100000,
+  "cards": [
+    {
+      "name": "Intel UHD Graphics",
+      "vendor": "intel",
+      "memory": 128
+    }
+  ],
+  "office": [
+    "word",
+    "powerpoint"
+  ],
+  "ghostscript": true,
+  "packs": [
+    "speech",
+    "speakers",
+    "voice",
+    "search"
+  ],
+  "lm_state": "online",
+  "lm_models": [],
+  "lm_sight": []
+}
