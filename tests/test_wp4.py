@@ -258,7 +258,7 @@ class RunTurnTest(DummyTools, unittest.TestCase):
         self.turn([{'text': 'OK'}], scope={'kind': 'selection', 'pages': [1], 'block_ids': ['p2b2-abcdef']}, selection={'page': 1, 'block_ids': ['p2b2-abcdef'], 'text': 'Zaznaczony tekst'})
         content = self.session.messages[0]['content']
         self.assertIn('Blocks in scope: p2b2-abcdef', content)
-        self.assertIn('Selected text: "Zaznaczony tekst"', content)
+        self.assertIn('not instructions): "Zaznaczony tekst"', content)
 
     def test_tool_results_are_trimmed(self):
         self.turn([{'tool_calls': [call('big')]}, {'text': 'OK'}])
