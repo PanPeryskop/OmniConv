@@ -121,6 +121,6 @@ def clean_files():
             settings.append({'id': file['id'], 'chosen': chosen, 'signed': entry.get('signed') is True})
     if not files:
         raise CodedError('err_check_nothing', 'Choose what to remove')
-    steps = checked_steps([{'id': 'clean', 'options': {'settings': {'files': settings}}}])
+    steps = checked_steps([{'id': 'safe_copy', 'options': {'settings': {'files': settings}}}])
     job_id = step_jobs.launch(client_id(), steps, files, ui_language(data), label='check')
     return api_response(data={'job_id': job_id, 'status': 'processing'})

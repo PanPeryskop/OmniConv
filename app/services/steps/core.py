@@ -217,6 +217,8 @@ STEPS = {}
 
 def register(*steps):
     for step in steps:
+        if step.id in STEPS:
+            raise ValueError(f'Two steps are called {step.id}')
         STEPS[step.id] = step
 
 

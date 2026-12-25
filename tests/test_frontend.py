@@ -47,6 +47,13 @@ class TranslationTest(unittest.TestCase):
             if found:
                 self.assertEqual(found, set(LANGUAGES), path.name)
 
+    def test_no_text_is_written_twice(self):
+        for path in own_scripts():
+            for part in re.split(r"^I18n\.extend\(", read(path), flags=re.M)[1:]:
+                keys = re.findall(r'^    ([a-z0-9_]+):', part, re.M)
+                with self.subTest(file=path.name, language=part[1:3]):
+                    self.assertEqual(sorted({key for key in keys if keys.count(key) > 1}), [])
+
     def test_placeholders_match(self):
         for language in LANGUAGES[1:]:
             for key, text in self.texts[language].items():

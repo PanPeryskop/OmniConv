@@ -98,4 +98,4 @@ def clean(items, options, context):
     return made
 
 
-register(Step('clean', 'file', CHECKED, clean, '', {'settings': {'type': 'settings'}}, together=True, hidden=True, gives=lambda extension, _options: extension))
+register(Step('safe_copy', 'file', CHECKED, clean, '', {'settings': {'type': 'settings'}}, together=True, hidden=True, gives=lambda extension, _options: extension))

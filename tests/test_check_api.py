@@ -98,7 +98,7 @@ class CheckApiTest(StepsCase):
         for given in ([], [{'file_id': file_id, 'chosen': {}}], [{'file_id': file_id, 'chosen': {'nieznane': 'remove'}}], [None], 'x'):
             with self.subTest(given=given):
                 self.assertEqual(self.call('post', '/api/check/clean', 400, files=given)['code'], 'err_check_nothing')
-        self.assertEqual(self.call('post', '/api/steps/run', 400, steps=[{'id': 'clean'}], file_ids=[file_id])['code'], 'err_steps_unknown')
+        self.assertEqual(self.call('post', '/api/steps/run', 400, steps=[{'id': 'safe_copy'}], file_ids=[file_id])['code'], 'err_steps_unknown')
         stranger = other_browser(self.app)
         self.assertEqual(stranger.post('/api/check', json={'file_id': file_id}).status_code, 404)
         self.assertEqual(stranger.get(f'/api/check/page/{file_id}/0').status_code, 404)

@@ -22,6 +22,7 @@ from app.workers.speech import is_quiet, loudness
 from app.services.step_jobs import night_start, step_jobs
 from app.services.worker import WorkerFailed, run_worker
 from app.services.steps import Context, Item, checked_steps, expected_types, run_steps
+from app.services.steps.core import STEPS, register
 from app.utils.client import LOCAL_OWNER
 from app.utils.exceptions import CodedError
 from tests import other_browser
@@ -95,6 +96,12 @@ class OrderTest(unittest.TestCase):
         for wrong in (None, [], [{'id': 'boom'}], ['scan']):
             with self.assertRaises(CodedError):
                 checked_steps(wrong)
+
+    def test_two_steps_cannot_share_a_name(self):
+        before = dict(STEPS)
+        with self.assertRaises(ValueError):
+            register(STEPS['silence'])
+        self.assertEqual(STEPS, before)
 
     def test_night_starts_at_once_during_the_night(self):
         self.assertEqual(night_start(datetime(2026, 12, 22, 15, 0), 23), datetime(2026, 12, 22, 23, 0).timestamp())
