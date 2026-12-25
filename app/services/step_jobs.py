@@ -292,12 +292,17 @@ class StepJobs:
         return target
 
     def watch_night(self, generation):
+        from .shutdown import needs_computer
         awake = False
         while generation == self.generation:
-            waiting = bool(self.query('SELECT id FROM night_jobs LIMIT 1')) if os.path.exists(self.path) else False
-            if waiting or awake:
-                keep_awake(waiting)
-            awake = waiting
+            try:
+                wanted = needs_computer() or bool(os.path.exists(self.path) and self.query('SELECT id FROM night_jobs LIMIT 1'))
+            except (OSError, sqlite3.Error):
+                logger.warning('It is not known if any work is running', exc_info=True)
+                wanted = awake
+            if wanted or awake:
+                keep_awake(wanted)
+            awake = wanted
             time.sleep(CHECK_SECONDS)
 
 

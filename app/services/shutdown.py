@@ -5,6 +5,7 @@ from .live_lecture import live_lectures
 from .office import OFFICE
 
 STOP_SECONDS = 8
+LONGEST_WORK = 24 * 3600
 
 
 def active_jobs():
@@ -21,6 +22,11 @@ def unfinished_work():
     started = sum(job.get('night') == 'started' for job in running)
     waiting = sum(job.get('night') == 'waiting' and job.get('status') == 'processing' for job in list(conversion_jobs.values()))
     return {'stopped': len(running) - started + len(TASKS.active()), 'live': live_lectures.being_recorded(), 'night_started': started, 'night_waiting': waiting}
+
+
+def needs_computer():
+    now = time.time()
+    return bool(TASKS.active() or live_lectures.being_recorded() or any(now - job.get('created_at', now) < LONGEST_WORK or job.get('night') for job in active_jobs()))
 
 
 def stop_jobs(seconds=STOP_SECONDS):

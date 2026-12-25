@@ -7,6 +7,7 @@ from unittest import mock
 
 import run
 from app.routes.api_common import conversion_jobs
+from app.services import step_jobs as module
 from app.services import steps as engine
 from app.services.editor_tasks import TASKS
 from app.services.live_lecture import live_lectures
@@ -185,6 +186,29 @@ class CrashTest(NightCase):
             self.start_again()
         self.assertIn(job_id, conversion_jobs)
         self.assertEqual({row['id'] for row in self.rows()}, {broken, job_id})
+
+
+class AwakeTest(NightCase):
+    def test_the_computer_does_not_sleep_during_any_work(self):
+        calls = []
+        with mock.patch.object(module, 'CHECK_SECONDS', 0.05), mock.patch.object(module, 'keep_awake', calls.append):
+            step_jobs.init_app(self.app)
+            time.sleep(0.3)
+            self.assertEqual(calls, [])
+            conversion_jobs['day'] = {'job_id': 'day', 'status': 'converting', 'owner': LOCAL_OWNER}
+            self.wait_for(lambda: calls)
+            conversion_jobs['day']['status'] = 'completed'
+            self.wait_for(lambda: calls[-1] is False)
+            count = len(calls)
+            conversion_jobs['day'].update(status='converting', created_at=time.time() - 3 * 24 * 3600)
+            time.sleep(0.3)
+            self.assertEqual(len(calls), count)
+            conversion_jobs.pop('day')
+            task = TASKS.create(LOCAL_OWNER, 'translate')
+            self.wait_for(lambda: calls[-1])
+            TASKS.finish(task.id)
+            self.wait_for(lambda: not calls[-1])
+        self.addCleanup(step_jobs.init_app, self.app)
 
 
 class QuestionTest(unittest.TestCase):
