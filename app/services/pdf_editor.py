@@ -10,7 +10,7 @@ import pymupdf
 from . import pdf_scan
 from .font_match import FontLibrary
 from .pdf_changes import apply_page_ops, ocr_able, page_images
-from .pdf_extras import Extras, keep_files, keep_labels, keep_language
+from .pdf_extras import Extras, forget_files, keep_files, keep_labels, keep_language
 from .pdf_page import MOVABLE_ANNOTS, WIDGET_TYPES, annot_frame, bare_name, page_fonts, prepare_page, rect_of, text_blocks
 from .pdf_privacy import clear_metadata, forget_hidden
 from .pdf_search import MAX_MATCHES, search_page
@@ -127,6 +127,8 @@ def sanitize(doc, options):
                     page.delete_annot(annot)
     if pick('metadata'):
         clear_metadata(doc)
+    if pick('attachments'):
+        forget_files(doc)
     doc.scrub(
         attached_files=pick('attachments'), embedded_files=pick('attachments'), hidden_text=pick('hidden_text'),
         javascript=pick('javascript'), metadata=pick('metadata'), xml_metadata=pick('metadata'),

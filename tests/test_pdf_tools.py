@@ -198,6 +198,17 @@ class PdfToolsTest(unittest.TestCase):
         self.assertEqual(len(self.attached(tools.run('split', [source], self.path('whole'), {'mode': 'every_n', 'n': 9}))[0]), 1)
         self.assertEqual(tools.notes, [])
 
+    def test_removed_attachments_leave_nothing_in_the_file(self):
+        for tree in (False, True):
+            source = self.with_attachment('a.pdf', b'<secret/>' * 5, tree)
+            for name, op in (('redact', {'type': 'redact', 'page': 0, 'rect': [60, 60, 200, 80]}), ('sanitize', {'type': 'sanitize', 'options': {'attachments': True}})):
+                with self.subTest(op=name, tree=tree):
+                    result = self.run_tool('edit', [source], ops=[op])
+                    self.assertEqual(self.attached(result)[:2], ({}, 0))
+                    with pymupdf.open(result) as doc:
+                        streams = [doc.xref_stream(xref) for xref in range(1, doc.xref_length()) if doc.xref_is_stream(xref)]
+                    self.assertFalse(any(b'<secret/>' in stream for stream in streams))
+
     def test_changed_metadata_removes_old_xmp(self):
         source = make_pdf(self.path('a.pdf'), title='Old', xmp=True)
         with pymupdf.open(self.run_tool('metadata', [source], author='New author')) as doc:
