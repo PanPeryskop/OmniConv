@@ -140,6 +140,12 @@ def repair():
     return render_template('tools.html', page='repair', drop='steps_drop_repair', tools=('repair',))
 
 
+@views_bp.route('/check')
+def check():
+    from ..services.sending import CHECKED
+    return render_template('check.html', formats=CHECKED)
+
+
 @views_bp.route('/share')
 def share():
     return render_template('share.html')

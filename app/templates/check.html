@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Check before you send - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="check_page_title"{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/anki.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/compress.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/check.css') }}">
+<section class="hero-section">
+    <h1 class="hero-heading" data-i18n="check_title">Check before you send</h1>
+    <p class="hero-description" data-i18n="check_desc">See what is hidden in a file, choose what to remove and get a clean copy. The original does not change.</p>
+</section>
+
+<section class="converter-area anki-area" id="toolsArea" data-formats="{{ formats|join(',') }}">
+    {% set drop, own_job = 'check_drop', True %}
+    {% include 'partials/steps_run.html' %}
+    <p class="option-hint check-old" id="checkOld" data-i18n="check_old_formats">Old Word, Excel and PowerPoint files (doc, xls, ppt) are not checked. Save them as docx, xlsx or pptx first.</p>
+    <div class="hidden" id="checkDone">
+        <div id="checkFiles"></div>
+        <div class="panel check-finish" id="checkFinish">
+            <button type="button" class="btn btn-primary" id="checkClean" data-i18n="check_clean">Make a clean copy</button>
+            <p class="option-hint" id="checkHint"></p>
+            <p class="option-hint hidden" id="checkSkipped"></p>
+            <div class="hidden" id="checkWorking">
+                <div class="progress-track large"><div class="progress-bar" id="checkBar"></div></div>
+                <button type="button" class="btn btn-ghost" id="checkCancel" data-i18n="cancel">Cancel</button>
+            </div>
+            <p class="check-warning hidden" id="checkProblem" role="alert"></p>
+            <div class="hidden" id="checkReady">
+                <h2 class="result-heading" id="checkReadyTitle" tabindex="-1"></h2>
+                <p class="result-filename" id="checkNames"></p>
+                <p class="result-note is-plain" id="checkNotes"></p>
+                <div class="result-actions">
+                    <a class="btn btn-primary" id="checkDownload" href="#" download data-i18n="download">Download File</a>
+                </div>
+                <div class="next-steps hidden" id="checkNext"></div>
+            </div>
+        </div>
+        <button type="button" class="btn btn-ghost check-other" data-steps-reset data-i18n="check_other">Check other files</button>
+        <p class="sr-only" id="checkStatus" aria-live="polite"></p>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/check-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
+<script src="{{ url_for('static', filename='js/abilities.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-run.js') }}"></script>
+<script src="{{ url_for('static', filename='js/check-file.js') }}"></script>
+<script src="{{ url_for('static', filename='js/check.js') }}"></script>
+{% endblock %}

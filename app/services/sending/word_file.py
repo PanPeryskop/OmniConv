@@ -226,7 +226,7 @@ def look_changes(book, found):
             found.add('changes', text, label=label, author=author, secret=name in ('del', 'moveFrom'), near=near(node))
             last = (paragraph, name, author, node)
     if formats:
-        found.add('changes', label='formats', count=formats, secret=False)
+        found.add('changes', label='formats', count=formats, number=formats, secret=False)
 
 
 def comment_parts(book):
