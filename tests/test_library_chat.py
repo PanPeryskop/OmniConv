@@ -107,7 +107,7 @@ class LibraryChatTest(LibraryCase):
         self.assertTrue(result['fragments'])
 
     def test_a_number_from_nowhere_is_pointed_out(self):
-        _started, result, _model = self.ask('Ile wynosi czynsz w 2026?', plan('Ile wynosi czynsz w 2026?'), answer('Czynsz to 2450 zł, a kaucja 7310 zł.', [NEW], subject='Najemca'))
+        _started, result, _model = self.ask('Ile wynosi czynsz w 2026?', plan('Ile wynosi czynsz w 2026?'), answer('Według Umowy 2024 i 2026 czynsz to 2450 zł, a kaucja 7310 zł.', [NEW], subject='Najemca'))
         self.assertEqual(result['check'], ['7310'])
 
     def test_missing_answer_is_said_plainly(self):

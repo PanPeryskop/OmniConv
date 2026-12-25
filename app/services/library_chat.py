@@ -195,6 +195,8 @@ class LibraryChat(DocumentChat):
             passages, left_out = safe(found['passages'])
             shown = passages[:FRAGMENTS]
             data = {'answer': '', 'found': bool(shown), 'quotes': [], 'verified': False, 'check': [], 'differences': [], 'unwritten': True, 'fragments': fragments(shown, questions)}
+        told = {place['file_id'] for name in ('quotes', 'fragments', 'differences') for place in data[name]}
+        left_out = [item for item in left_out if not told or item['file_id'] in told]
         return {
             **data, 'overview': False, 'whole': False, 'read': len(shown), 'total': len(passages), 'searched': found['searched'], 'used': len({passage['file_id'] for passage in shown}),
             'unsearched': found['unsearched'], 'left_out': left_out, 'precise': found['precise'],
@@ -214,6 +216,6 @@ class LibraryChat(DocumentChat):
         quotes = [{**quote, 'added': added.get(quote['file_id'])} for quote in data['quotes']]
         return {
             'answer': data['answer'], 'found': True, 'quotes': quotes, 'verified': True, 'fragments': [],
-            'check': unknown_numbers(data['answer'], [*shown, *({'text': question} for question in questions)]),
+            'check': unknown_numbers(data['answer'], [*shown, *({'text': passage['file']} for passage in shown), *({'text': question} for question in questions)]),
             'differences': differences(quotes, shown, questions[-1]),
         }
