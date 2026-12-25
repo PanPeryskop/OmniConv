@@ -5,8 +5,9 @@ from .live_lecture import live_lectures
 from .recipes import recipes
 from .reviews import reviews
 from .step_jobs import step_jobs
+from .translation.memory import glossaries, translation_memory
 
-STORES = (registry, decks, library, recipes, live_lectures, step_jobs, reviews)
+STORES = (registry, decks, library, recipes, live_lectures, step_jobs, reviews, glossaries, translation_memory)
 
 
 def adopt(owner, target):

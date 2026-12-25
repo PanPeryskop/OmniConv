@@ -22,7 +22,7 @@
             name.textContent = t(`batch_group_${group}`);
             const select = document.createElement('select');
             select.className = 'settings-select';
-            const formats = capabilities[group].output.filter(format => !format.startsWith('ocr-'));
+            const formats = capabilities[group].output.filter(format => !format.startsWith('ocr-') && format !== 'translate');
             select.append(...formats.map(format => new Option(OmniFormats.label(format), format)));
             select.value = OmniFormats.preferred(group, formats, capabilities[group].default);
             select.addEventListener('change', () => {

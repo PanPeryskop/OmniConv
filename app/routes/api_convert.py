@@ -2,29 +2,32 @@ import logging
 import os
 from flask import Blueprint, request, send_file, current_app
 
-from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, file_expiry, register_result_file, register_upload, uploaded_file, json_body, output_name, unique_output_base
-from .api_anki import start_job as start_model_job
+from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, file_expiry, register_result_file, register_upload, uploaded_file, json_body, known, output_name, unique_output_base
+from .api_anki import handle_anki_error, start_job as start_model_job
 from ..utils.file_handler import clean_filename, get_file_extension, get_file_type, save_uploaded_file, generate_file_id, download_file_from_url, DownloadStopped
 from ..utils.requested import link_downloads
-from ..utils.exceptions import ConversionError, UnsupportedFormatError, error_code_of, public_message
+from ..utils.exceptions import CodedError, ConversionError, UnsupportedFormatError, error_code_of, public_message
 from ..utils.disk import check_room_for_work
 from ..utils.local import is_local_request, local_only
 from ..utils.remote import check_free_space
-from ..services.formats import canonical, split_target
+from ..services import abilities
+from ..services.formats import TRANSLATE, canonical, split_target
 from ..services.ocr.models import page_models
 from ..services.speech_convert import SpeechConverter
 from ..services.reviews import reviews
 from ..services.step_jobs import step_jobs
-from ..services.steps import checked_steps
+from ..services.steps import checked_steps, missing_parts
 from ..services import AudioConverter, VideoConverter, ImageConverter, DocumentConverter, OCRService
 from ..utils.slots import heavy_slots, light_slots
 from .websocket import emit_progress, emit_complete, emit_error
 from ..services.job_registry import registry
 from ..utils.client import client_id
+from ..utils.ui_languages import UI_LANGUAGES
 
 logger = logging.getLogger(__name__)
 
 convert_bp = Blueprint('convert', __name__)
+convert_bp.register_error_handler(CodedError, handle_anki_error)
 
 ARCHIVE_EXTENSIONS = ('.zip', '.tar', '.tgz', '.gz')
 
@@ -172,6 +175,15 @@ def start_conversion():
 
     if not os.path.exists(source['input_path']):
         return api_response(error={'type': 'NotFoundError', 'message': 'File not found'}, success=False), 404
+
+    if output_format == TRANSLATE:
+        steps = checked_steps([{'id': TRANSLATE, 'options': options}])
+        abilities.require(missing_parts(steps))
+        touch_file(file_id)
+        language = data.get('ui_language') if known(data.get('ui_language'), UI_LANGUAGES) else 'en'
+        job_id = step_jobs.launch(
+            client_id(), steps, [(source['input_path'], source['original_filename'])], language, label=TRANSLATE, tonight=data.get('tonight') is True)
+        return api_response(data={'job_id': job_id, 'status': 'converting', 'starts_at': conversion_jobs[job_id].get('starts_at')})
 
     if data.get('tonight') is True:
         touch_file(file_id)

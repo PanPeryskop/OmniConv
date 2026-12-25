@@ -66,6 +66,9 @@ def create_app(config_class=Config):
     library.init_app(app)
     from .services.reviews import reviews
     reviews.init_app(app)
+    from .services.translation.memory import glossaries, translation_memory
+    glossaries.init_app(app)
+    translation_memory.init_app(app)
 
     from .services.speech import speech_models
     speech_models.init_app(app)

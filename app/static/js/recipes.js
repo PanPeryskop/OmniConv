@@ -25,7 +25,7 @@
     function summary(step, options) {
         return step.order.map(name => [name, step.options[name]])
             .filter(([name, rule]) => options[name] !== undefined && options[name] !== rule.default && Object.entries(rule.when || {}).every(([other, wanted]) => options[other] === wanted))
-            .map(([name, rule]) => (rule.type === 'switch' ? `${t(OmniSteps.optionKey(step.id, name))}: ${t(options[name] ? 'recipes_yes' : 'recipes_no')}` : rule.type === 'text' ? options[name] : OmniSteps.valueText(name, rule, options[name])))
+            .map(([name, rule]) => (rule.type === 'switch' ? `${t(OmniSteps.optionKey(step.id, name))}: ${t(options[name] ? 'recipes_yes' : 'recipes_no')}` : rule.type === 'text' && rule.kind !== 'glossary' ? options[name] : OmniSteps.valueText(name, rule, options[name])))
             .join(' · ');
     }
 

@@ -56,7 +56,18 @@ I18n.extend('en', {
     err_review_gone: 'This list no longer exists.',
     err_review_change: 'This change could not be saved.',
     err_review_depends: 'First undo the rejection of the place this one depends on.',
-    err_review_failed: 'The file could not be made.'
+    err_review_failed: 'The file could not be made.',
+    review_apply_translation: 'Save the document',
+    review_reason_missing: 'This could not be translated, so the original text stays.',
+    review_reason_number: 'Numbers are different than in the original.',
+    review_reason_date: 'Dates or hours are different than in the original.',
+    review_reason_currency: 'The currency is different than in the original.',
+    review_reason_tag: 'A link, picture or note may be in the wrong place.',
+    review_reason_style: 'Bold or colored words may be in the wrong place.',
+    review_reason_term: 'A word from the glossary was not used.',
+    review_reason_length: 'The translation is much shorter or longer than the original.',
+    review_reason_language: 'The text may still be in the original language.',
+    review_tag: 'Mark {number}. It keeps the look, link or picture of the original.'
 });
 I18n.extend('pl', {
     review_page_title: 'Sprawdź i zatwierdź - OmniConv',
@@ -120,7 +131,18 @@ I18n.extend('pl', {
     err_review_gone: 'Tej listy już nie ma.',
     err_review_change: 'Nie udało się zapisać tej zmiany.',
     err_review_depends: 'Najpierw cofnij odrzucenie miejsca, od którego to zależy.',
-    err_review_failed: 'Nie udało się zrobić pliku.'
+    err_review_failed: 'Nie udało się zrobić pliku.',
+    review_apply_translation: 'Zapisz dokument',
+    review_reason_missing: 'Tego nie udało się przetłumaczyć, więc zostaje oryginalny tekst.',
+    review_reason_number: 'Liczby są inne niż w oryginale.',
+    review_reason_date: 'Daty albo godziny są inne niż w oryginale.',
+    review_reason_currency: 'Waluta jest inna niż w oryginale.',
+    review_reason_tag: 'Link, obraz albo przypis może być w złym miejscu.',
+    review_reason_style: 'Pogrubienie albo kolor może być na złych słowach.',
+    review_reason_term: 'Nie użyto słowa ze słownika.',
+    review_reason_length: 'Tłumaczenie jest dużo krótsze albo dłuższe niż oryginał.',
+    review_reason_language: 'Tekst może nadal być w oryginalnym języku.',
+    review_tag: 'Znacznik {number}. Pilnuje wyglądu, linku albo obrazu z oryginału.'
 });
 I18n.extend('de', {
     review_page_title: 'Prüfen und bestätigen - OmniConv',
@@ -180,7 +202,18 @@ I18n.extend('de', {
     err_review_gone: 'Diese Liste gibt es nicht mehr.',
     err_review_change: 'Diese Änderung konnte nicht gespeichert werden.',
     err_review_depends: 'Nimm zuerst die Ablehnung der Stelle zurück, von der diese abhängt.',
-    err_review_failed: 'Die Datei konnte nicht erstellt werden.'
+    err_review_failed: 'Die Datei konnte nicht erstellt werden.',
+    review_apply_translation: 'Dokument speichern',
+    review_reason_missing: 'Das ließ sich nicht übersetzen, deshalb bleibt der Originaltext.',
+    review_reason_number: 'Zahlen sind anders als im Original.',
+    review_reason_date: 'Daten oder Uhrzeiten sind anders als im Original.',
+    review_reason_currency: 'Die Währung ist anders als im Original.',
+    review_reason_tag: 'Ein Link, Bild oder eine Fußnote steht vielleicht an der falschen Stelle.',
+    review_reason_style: 'Fett oder farbig sind vielleicht die falschen Wörter.',
+    review_reason_term: 'Ein Wort aus dem Glossar wurde nicht benutzt.',
+    review_reason_length: 'Die Übersetzung ist viel kürzer oder länger als das Original.',
+    review_reason_language: 'Der Text ist vielleicht noch in der Originalsprache.',
+    review_tag: 'Marke {number}. Sie bewahrt Aussehen, Link oder Bild des Originals.'
 });
 I18n.extend('es', {
     review_page_title: 'Comprobar y aprobar - OmniConv',
@@ -240,5 +273,16 @@ I18n.extend('es', {
     err_review_gone: 'Esta lista ya no existe.',
     err_review_change: 'No se pudo guardar este cambio.',
     err_review_depends: 'Primero deshaz el rechazo del lugar del que depende este.',
-    err_review_failed: 'No se pudo crear el archivo.'
+    err_review_failed: 'No se pudo crear el archivo.',
+    review_apply_translation: 'Guardar el documento',
+    review_reason_missing: 'Esto no se pudo traducir, así que queda el texto original.',
+    review_reason_number: 'Los números son distintos del original.',
+    review_reason_date: 'Las fechas u horas son distintas del original.',
+    review_reason_currency: 'La moneda es distinta del original.',
+    review_reason_tag: 'Un enlace, imagen o nota puede estar en el lugar equivocado.',
+    review_reason_style: 'La negrita o el color puede estar en palabras equivocadas.',
+    review_reason_term: 'No se usó una palabra del glosario.',
+    review_reason_length: 'La traducción es mucho más corta o más larga que el original.',
+    review_reason_language: 'El texto puede seguir en el idioma original.',
+    review_tag: 'Marca {number}. Conserva el aspecto, enlace o imagen del original.'
 });

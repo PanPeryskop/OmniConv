@@ -3,6 +3,7 @@ from ..utils.file_handler import get_file_extension, get_file_type
 OCR_TARGETS = ['ocr-txt', 'ocr-docx', 'ocr-xlsx', 'ocr-pdf', 'ocr-md', 'ocr-html']
 SPEECH_TARGETS = ['speech-txt', 'speech-srt', 'speech-docx', 'speech-md', 'speech-vtt']
 RECOGNIZERS = ('ocr', 'speech')
+TRANSLATE = 'translate'
 
 INPUTS = {
     'audio': ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac', 'ac3', 'alac', 'dts', 'eac3', 'tta', 'wv', 'aiff', 'ape', 'wma', 'opus'],
@@ -37,6 +38,8 @@ POPULAR = {
     'ebook': ['pdf', 'txt', 'docx'],
 }
 
+TRANSLATABLE = ('docx', 'doc')
+TRANSLATE_ONLY = {}
 DOCUMENT_GROUPS = ('pdf', 'markdown', 'word', 'slides', 'ebook')
 ALIASES = {'jpeg': 'jpg', 'tif': 'tiff', 'pdf_ocr': 'ocr-pdf', 'markdown': 'md', 'heif': 'heic', 'mpg': 'mpeg'}
 
@@ -55,12 +58,16 @@ def group_of(filename):
     kind = get_file_type(filename)
     if kind == 'document':
         extension = get_file_extension(filename)
-        return next(group for group in DOCUMENT_GROUPS if extension in INPUTS[group])
+        return next(group for group, names in {**{name: INPUTS[name] for name in DOCUMENT_GROUPS}, **TRANSLATE_ONLY}.items() if extension in names)
     return kind
 
 
 def outputs_for(filename):
     return list(OUTPUTS.get(group_of(filename), []))
+
+
+def with_translation(extensions, formats):
+    return [*formats, TRANSLATE] if any(extension in TRANSLATABLE for extension in extensions) else list(formats)
 
 
 def default_output(filename):
@@ -69,19 +76,20 @@ def default_output(filename):
 
 
 def describe_file(filename):
-    group = group_of(filename)
+    group, own = group_of(filename), [get_file_extension(filename)]
+    outputs = with_translation(own, outputs_for(filename))
     return {
         'group': group,
-        'output_formats': outputs_for(filename),
-        'popular_formats': list(POPULAR.get(group, [])),
-        'default_format': default_output(filename),
+        'output_formats': outputs,
+        'popular_formats': with_translation(own, POPULAR.get(group, [])),
+        'default_format': default_output(filename) or next(iter(outputs), None),
     }
 
 
 def open_targets(filename):
     from .anki_source import SUPPORTED_FORMATS
     extension = get_file_extension(filename)
-    group = next((name for name, formats in INPUTS.items() if extension in formats), None)
+    group = next((name for name, formats in {**INPUTS, **TRANSLATE_ONLY}.items() if extension in formats), None)
     targets = {
         'pdf': extension == 'pdf',
         'convert': group is not None,
@@ -96,9 +104,9 @@ def capabilities():
     return {
         group: {
             'input': sorted(INPUTS[group]),
-            'output': list(OUTPUTS[group]),
-            'popular': list(POPULAR[group]),
+            'output': with_translation(INPUTS[group], OUTPUTS[group]),
+            'popular': with_translation(INPUTS[group], POPULAR[group]),
             'default': OUTPUTS[group][0],
         }
         for group in OUTPUTS
-    }
+    } | {group: {'input': sorted(names), 'output': [TRANSLATE], 'popular': [TRANSLATE], 'default': TRANSLATE} for group, names in TRANSLATE_ONLY.items()}

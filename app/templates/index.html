@@ -136,6 +136,8 @@
             </div>
         </div>
 
+        <div class="translate-options hidden" id="translateOptions"></div>
+
         <p class="preset-hint pdf-more hidden" id="pdfMore"><span data-i18n="pdf_more_hint">Need chosen pages or picture quality?</span> <a data-i18n="pdf_more_link">Open it in PDF tools</a></p>
 
         <button type="button" class="btn btn-primary convert-btn" id="convertBtn" title="Ctrl + Enter">
@@ -180,6 +182,7 @@
             <button type="button" class="btn btn-ghost" id="otherFormat" data-i18n="other_format">Same file, another format</button>
             <button type="button" class="btn btn-ghost" id="convertAnother" data-i18n="next_file">Next file</button>
         </div>
+        <div class="next-steps hidden" id="resultReviews"></div>
         <div class="next-steps hidden" id="nextSteps"></div>
     </div>
 
@@ -203,6 +206,7 @@
 
     {% with mode='convert' %}{% include 'partials/batch.html' %}{% endwith %}
 </section>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
 {% endblock %}
 
 {% block scripts %}

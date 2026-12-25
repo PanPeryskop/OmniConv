@@ -70,7 +70,10 @@ I18n.extend('en', {
     err_need_lm_missing: 'This needs LM Studio. You can get it in Settings, in the AI part.',
     err_need_model_missing: 'The needed AI model is not in LM Studio. Settings, in the AI part, show which one.',
     err_need_weak: 'This computer has too little memory for a language model.',
-    err_lm_start: 'LM Studio did not start. Open it yourself and turn on the server.'
+    err_lm_start: 'LM Studio did not start. Open it yourself and turn on the server.',
+    ability_translate: 'Translation of documents',
+    ability_translate_card: 'Uses the model {model}.',
+    ability_translate_slow: 'Uses the model {model}. It does not fit on the graphics card, so it is slow.'
 });
 
 I18n.extend('pl', {
@@ -145,7 +148,10 @@ I18n.extend('pl', {
     err_need_lm_missing: 'Potrzebne jest LM Studio. Pobierzesz je w Ustawieniach, w części AI.',
     err_need_model_missing: 'W LM Studio nie ma potrzebnego modelu AI. Ustawienia, w części AI, pokazują którego.',
     err_need_weak: 'Ten komputer ma za mało pamięci na model językowy.',
-    err_lm_start: 'Nie udało się włączyć LM Studio. Otwórz je i włącz w nim serwer.'
+    err_lm_start: 'Nie udało się włączyć LM Studio. Otwórz je i włącz w nim serwer.',
+    ability_translate: 'Tłumaczenie dokumentów',
+    ability_translate_card: 'Używa modelu {model}.',
+    ability_translate_slow: 'Używa modelu {model}. Nie mieści się na karcie graficznej, więc działa wolno.'
 });
 
 I18n.extend('de', {
@@ -220,7 +226,10 @@ I18n.extend('de', {
     err_need_lm_missing: 'Dafür ist LM Studio nötig. Du findest es in den Einstellungen unter KI.',
     err_need_model_missing: 'In LM Studio fehlt das nötige KI-Modell. Welches, steht in den Einstellungen unter KI.',
     err_need_weak: 'Dieser Computer hat zu wenig Speicher für ein Sprachmodell.',
-    err_lm_start: 'LM Studio ist nicht gestartet. Öffne es selbst und schalte den Server ein.'
+    err_lm_start: 'LM Studio ist nicht gestartet. Öffne es selbst und schalte den Server ein.',
+    ability_translate: 'Übersetzung von Dokumenten',
+    ability_translate_card: 'Nutzt das Modell {model}.',
+    ability_translate_slow: 'Nutzt das Modell {model}. Es passt nicht auf die Grafikkarte und ist langsam.'
 });
 
 I18n.extend('es', {
@@ -295,5 +304,8 @@ I18n.extend('es', {
     err_need_lm_missing: 'Hace falta LM Studio. Lo encuentras en Ajustes, en la parte de IA.',
     err_need_model_missing: 'LM Studio no tiene el modelo de IA necesario. En Ajustes, en la parte de IA, ves cuál.',
     err_need_weak: 'Este ordenador tiene poca memoria para un modelo de lenguaje.',
-    err_lm_start: 'LM Studio no se inició. Ábrelo tú y activa el servidor.'
+    err_lm_start: 'LM Studio no se inició. Ábrelo tú y activa el servidor.',
+    ability_translate: 'Traducción de documentos',
+    ability_translate_card: 'Usa el modelo {model}.',
+    ability_translate_slow: 'Usa el modelo {model}. No cabe en la tarjeta gráfica, así que va lento.'
 });

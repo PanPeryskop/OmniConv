@@ -25,6 +25,7 @@ SUFFIXES = {
     'note': {'en': 'note', 'pl': 'notatka', 'de': 'Notiz', 'es': 'nota'},
     'cards': {'en': 'cards', 'pl': 'fiszki', 'de': 'Karten', 'es': 'tarjetas'},
     'smaller': {'en': 'smaller', 'pl': 'mniejszy', 'de': 'kleiner', 'es': 'pequeno'},
+    'translated': {'en': 'translated', 'pl': 'tlumaczenie', 'de': 'uebersetzt', 'es': 'traducido'},
     'merged': {'en': 'merged', 'pl': 'polaczone', 'de': 'zusammen', 'es': 'unido'},
 }
 

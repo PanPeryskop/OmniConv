@@ -9,6 +9,7 @@ from ..services.recipes import Planner, recipes
 from ..services.sound_models import SOUND_PACKS
 from ..services.speech import SpeechService
 from ..services.step_jobs import night_start, step_jobs
+from ..services.translation.memory import glossaries
 from ..utils.client import client_id
 from ..utils.exceptions import CodedError
 from ..utils.local import is_local_request, local_only
@@ -53,7 +54,7 @@ def check_needs(steps):
 def list_steps():
     return api_response(data={
         'steps': [step.describe() for step in engine.STEPS.values() if not step.hidden], 'ready': recipe_service.ready_recipes(),
-        'recipes': recipes.list(client_id()), 'night_starts_at': night_start(),
+        'recipes': recipes.list(client_id()), 'night_starts_at': night_start(), 'glossaries': glossaries.list(client_id()),
     })
 
 

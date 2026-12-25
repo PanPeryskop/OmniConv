@@ -18,6 +18,7 @@ from .api_local import local_bp
 from .api_reviews import reviews_bp
 from .api_steps import steps_bp
 from .api_study import study_bp
+from .api_translate import translate_bp
 
 api_bp = Blueprint('api', __name__)
 
@@ -38,6 +39,7 @@ api_bp.register_blueprint(local_bp)
 api_bp.register_blueprint(documents_bp)
 api_bp.register_blueprint(abilities_bp)
 api_bp.register_blueprint(reviews_bp)
+api_bp.register_blueprint(translate_bp)
 
 @api_bp.errorhandler(RequestEntityTooLarge)
 def handle_file_too_large(e):

@@ -171,7 +171,7 @@ class OfferedConversionsTest(ConversionCase):
     def test_every_offered_output_works(self):
         for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md'), ('word', 'docx'), ('slides', 'pptx'), ('ebook', 'epub')):
             uploaded = self.upload(self.prepare(group, [source])[0][1])
-            targets = [target for target in uploaded['output_formats'] if not formats.split_target(target)[0]]
+            targets = [target for target in uploaded['output_formats'] if not formats.split_target(target)[0] and target != formats.TRANSLATE]
             self.assertEqual(set(targets) | set(formats.OUTPUTS[group]), set(formats.OUTPUTS[group]))
             self.run_pairs([(source, uploaded['file_id'], target) for target in targets])
 

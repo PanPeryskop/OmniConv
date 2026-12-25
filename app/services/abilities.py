@@ -149,6 +149,10 @@ def language_model(computer):
     return model_plan.text_model('LLM_ANKI_MODEL', computer.card_gb, computer.ram_gb, computer.lm_models, settings.get('machine_level', 'auto'))
 
 
+def translation_model(computer):
+    return model_plan.text_model('LLM_TEXT_MODEL', computer.card_gb, computer.ram_gb, computer.lm_models, settings.get('machine_level', 'auto'))
+
+
 def picture_model(computer):
     level = settings.get('machine_level', 'auto')
     main = model_plan.text_model(None, computer.card_gb, computer.ram_gb, computer.lm_models, level)
@@ -174,6 +178,7 @@ VIDEO_READY = needs('ffmpeg', 'ffmpeg_missing')
 
 add('ocr', Variant('card', all_of(OCR_READY, needs('ocr_graphics', 'no_card'))), Variant('cpu', OCR_READY))
 add_model('model', language_model)
+add_model('translate', translation_model)
 add_model('sight', picture_model)
 add('speech', Variant('card', all_of(pack('speech'), ON_GRAPHICS)), Variant('cpu', pack('speech')))
 add('speakers', Variant('ready', pack('speakers')))

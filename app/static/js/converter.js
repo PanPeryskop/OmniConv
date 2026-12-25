@@ -10,7 +10,7 @@
         batch: []
     };
     const UNUSABLE = ['err_file_missing', 'err_file_empty', 'err_pdf_damaged', 'err_pdf_not_pdf', 'err_office_damaged', 'err_document_empty', 'err_document_too_large', 'err_book_locked', 'err_speech_no_audio'];
-    const state = { file: null, format: null, jobId: null, upload: null, engines: null, rapid: null, tab: 'upload', view: 'source' };
+    const state = { file: null, format: null, jobId: null, upload: null, engines: null, rapid: null, translate: null, tab: 'upload', view: 'source' };
 
     function show(view) {
         state.view = view;
@@ -207,17 +207,35 @@
         if (format.startsWith('ocr-')) loadOcrEngines();
         $('speechOptions').classList.toggle('hidden', !isSpeech(format));
         if (isSpeech(format)) OmniSpeech.languageOptions($('speechLanguage'));
+        $('translateOptions').classList.toggle('hidden', format !== 'translate');
+        if (format === 'translate') showTranslation();
         $('pdfMore').classList.toggle('hidden', state.file.group !== 'pdf');
         $('pdfMore').querySelector('a').href = `/pdf?file=${encodeURIComponent(state.file.file_id)}&tool=convert`;
         renderConvertLabel();
     }
 
     function renderConvertLabel() {
+        if (state.format === 'translate') return i18n.set($('convertLabel'), 'convert_translate');
         i18n.set($('convertLabel'), 'convert_to_format', { format: OmniFormats.label(state.format) });
+    }
+
+    async function showTranslation() {
+        const file = state.file;
+        const box = $('translateOptions');
+        try {
+            const { byId } = await OmniSteps.load();
+            if (state.file !== file || state.format !== 'translate') return;
+            const given = state.translate?.values() || { target: byId.translate.options.target.values.includes(i18n.currentLang) ? i18n.currentLang : 'en' };
+            state.translate = OmniSteps.translation(byId.translate, given, OmniFormats.extension(file.name));
+            box.replaceChildren(state.translate.box);
+        } catch (error) {
+            Toast.error(error.message);
+        }
     }
 
     function options() {
         const format = state.format;
+        if (format === 'translate') return state.translate?.values() || {};
         if (format.startsWith('ocr-')) return ocrValues();
         if (isSpeech(format)) return { speech_language: $('speechLanguage').value };
         if (state.file.group !== 'video') return {};
@@ -236,7 +254,7 @@
                 show('progress');
                 if (!await speechReady()) return show('setup');
             }
-            const { starts_at: at } = await OmniApi.post('/api/convert', { file_id: state.file.file_id, output_format: state.format, options: options(), tonight: true }, 'err_conversion_failed');
+            const { starts_at: at } = await OmniApi.post('/api/convert', { file_id: state.file.file_id, output_format: state.format, options: options(), tonight: true, ui_language: i18n.currentLang }, 'err_conversion_failed');
             Toast.success(t('steps_waiting_text', { time: OmniSteps.time(at) }));
             OmniJobs.refresh();
             reset();
@@ -259,7 +277,7 @@
         try {
             if (isSpeech(state.format) && !await speechReady()) return show('setup');
             const started = await OmniApi.post('/api/convert', {
-                file_id: state.file.file_id, output_format: state.format, options: options()
+                file_id: state.file.file_id, output_format: state.format, options: options(), ui_language: i18n.currentLang
             }, 'err_conversion_failed');
             state.jobId = started.job_id;
             OmniJobs.refresh();
@@ -329,7 +347,7 @@
 
     function statusKey(progress) {
         if (progress < 15) return 'conv_status_preparing';
-        if (progress < 95) return isSpeech(state.format || '') ? 'conv_status_listening' : 'conv_status_converting';
+        if (progress < 95) return state.format === 'translate' ? 'conv_status_translating' : isSpeech(state.format || '') ? 'conv_status_listening' : 'conv_status_converting';
         return 'conv_status_finalizing';
     }
 
@@ -342,9 +360,10 @@
         $('resultNote').textContent = note;
         show('result');
         focusNext($('downloadBtn'));
+        OmniJobs.showReviews($('resultReviews'), result.reviews);
         OmniJobs.showNextSteps($('nextSteps'), jobId);
         OmniStats.record({
-            jobId, kind: 'conversion', from: OmniFormats.extension(state.file.name), to: OmniFormats.extensionOf(state.format),
+            jobId, kind: 'conversion', from: OmniFormats.extension(state.file.name), to: state.format === 'translate' ? OmniFormats.extension(result.filename) : OmniFormats.extensionOf(state.format),
             inputSize: result.input_size, outputSize: result.output_size
         });
     }

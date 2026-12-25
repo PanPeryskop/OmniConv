@@ -71,8 +71,9 @@ def service_worker():
 
 @views_bp.app_template_global()
 def accepted_extensions(*groups):
-    from ..services.formats import INPUTS
-    return ','.join(f'.{extension}' for group in groups or INPUTS for extension in INPUTS[group])
+    from ..services.formats import INPUTS, TRANSLATE_ONLY
+    known = INPUTS if groups else {**INPUTS, **TRANSLATE_ONLY}
+    return ','.join(f'.{extension}' for group in groups or known for extension in known[group])
 
 
 @views_bp.app_template_global()
@@ -104,6 +105,11 @@ def recordings():
 @views_bp.route('/recipes')
 def recipes():
     return render_template('recipes.html')
+
+
+@views_bp.route('/glossaries')
+def glossary_list():
+    return render_template('glossaries.html')
 
 
 @views_bp.route('/scan')

@@ -73,6 +73,7 @@ class Review:
     notes: list
     items: list
     files: dict = field(default_factory=dict)
+    owner: str = ''
 
     def __post_init__(self):
         self.by_id = {item['id']: item for item in self.items}
@@ -199,7 +200,7 @@ class ReviewStore(SavedStore):
             for found in self.read('SELECT body, state, answer FROM review_items WHERE review_id = ? ORDER BY position', review_id)
         ]
         files = {found['file_id']: {'path': found['path'], 'name': found['name']} for found in self.read('SELECT file_id, path, name FROM review_files WHERE review_id = ?', review_id)}
-        return Review(row['id'], row['kind'], row['title'], row['language'], json.loads(row['data']), json.loads(row['notes']), items, files)
+        return Review(row['id'], row['kind'], row['title'], row['language'], json.loads(row['data']), json.loads(row['notes']), items, files, row['owner'])
 
     def change(self, review_id, owner, changes):
         with self.lock:

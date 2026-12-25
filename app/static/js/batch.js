@@ -152,6 +152,18 @@ const OmniBatch = (() => {
         control.value = value;
     }
 
+    async function translateOptions(box, values, group) {
+        try {
+            const { byId } = await OmniSteps.load();
+            values.target ??= byId.translate.options.target.values.includes(i18n.currentLang) ? i18n.currentLang : 'en';
+            const { box: form } = OmniSteps.form(byId.translate, values, found => Object.assign(values, found), byId.translate.order.filter(name => !['target', 'language', 'glossary', ...(group === 'word' ? ['form'] : [])].includes(name)));
+            form.querySelectorAll('select, input').forEach(field => { field.disabled = state.running; });
+            box.replaceChildren(form);
+        } catch (error) {
+            Toast.error(error.message);
+        }
+    }
+
     function renderOptions(group, format) {
         const values = chosen(group);
         const box = element('div', 'file-group-options');
@@ -183,7 +195,8 @@ const OmniBatch = (() => {
             const control = element('select', 'file-group-control file-group-engine');
             listEngines(control, values.ocr_engine);
             box.append(optionField('ocr_engine', control, values, 'ocr_engine', () => control.value));
-        } else return null;
+        } else if (format === 'translate') translateOptions(box, values, group);
+        else return null;
         return box;
     }
 
@@ -324,11 +337,11 @@ const OmniBatch = (() => {
                 item.fileId = uploaded.file_id;
             }
             if (state.stopped) throw new JobCancelled();
-            const working = compressing ? 'status_compressing' : 'conv_status_converting';
+            const working = compressing ? 'status_compressing' : format === 'translate' ? 'conv_status_translating' : 'conv_status_converting';
             progress(item, working, 30);
             const job = compressing
                 ? await OmniApi.post('/api/compress', compression(item, format), 'err_compress_failed')
-                : await OmniApi.post('/api/convert', { file_id: item.fileId, output_format: format, options: chosen(item.group) }, 'err_conversion_failed');
+                : await OmniApi.post('/api/convert', { file_id: item.fileId, output_format: format, options: chosen(item.group), ui_language: i18n.currentLang }, 'err_conversion_failed');
             item.jobId = job.job_id;
             if (state.stopped) OmniApi.cancel(item.jobId);
             OmniJobs.refresh();
@@ -336,7 +349,7 @@ const OmniBatch = (() => {
             Object.assign(item, { status: 'done', result: result.filename, resultSize: result.output_size || 0, notes: result.notes, inputSize: result.input_size || item.size });
             OmniStats.record({
                 jobId: job.job_id, kind: compressing ? 'compression' : 'conversion', from: OmniFormats.extension(item.name),
-                to: compressing ? OmniFormats.extension(result.filename) : OmniFormats.extensionOf(format),
+                to: compressing ? OmniFormats.extension(result.filename) : format === 'translate' ? OmniFormats.extension(result.filename) : OmniFormats.extensionOf(format),
                 inputSize: result.input_size, outputSize: result.output_size
             });
         } catch (error) {

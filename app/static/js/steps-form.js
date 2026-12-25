@@ -1,11 +1,15 @@
 const OmniSteps = (() => {
     let loading = null;
     let uid = 0;
+    let glossaries = [];
     const NAMED = ['language', 'target', 'pause', 'form', 'look', 'voice', 'speed', 'level', 'type'];
 
     const load = (fresh = false) => {
         if (!loading || fresh) {
-            loading = OmniApi.request('/api/steps').then(data => ({ ...data, byId: Object.fromEntries(data.steps.map(step => [step.id, step])) }));
+            loading = OmniApi.request('/api/steps').then(data => {
+                glossaries = data.glossaries || [];
+                return { ...data, byId: Object.fromEntries(data.steps.map(step => [step.id, step])) };
+            });
             loading.catch(() => { loading = null; });
         }
         return loading;
@@ -16,6 +20,7 @@ const OmniSteps = (() => {
     const time = seconds => new Date(seconds * 1000).toLocaleTimeString(i18n.currentLang, { hour: '2-digit', minute: '2-digit' });
 
     function valueText(name, rule, value) {
+        if (rule.kind === 'glossary') return glossaries.find(item => item.id === value)?.title || t('glossary_none');
         const key = `val_${name}_${value}`;
         if (known(key)) return t(key);
         if (rule.kind === 'language') {
@@ -35,8 +40,9 @@ const OmniSteps = (() => {
         field.className = 'settings-select';
         const label = () => {
             const chosen = field.value || value;
-            field.replaceChildren(...rule.values.map(item => new Option(valueText(name, rule, item), item)));
-            field.value = chosen;
+            const values = rule.kind === 'glossary' ? ['', ...glossaries.map(item => item.id)] : rule.values;
+            field.replaceChildren(...values.map(item => new Option(valueText(name, rule, item), item)));
+            field.value = values.includes(chosen) ? chosen : values[0];
         };
         label();
         field.relabel = label;
@@ -44,7 +50,7 @@ const OmniSteps = (() => {
     }
 
     function control(step, name, rule, value) {
-        if (rule.type === 'choice') return select(name, rule, value);
+        if (rule.type === 'choice' || rule.kind === 'glossary') return select(name, rule, value);
         const field = document.createElement('input');
         if (rule.type === 'switch') {
             field.type = 'checkbox';
@@ -61,11 +67,11 @@ const OmniSteps = (() => {
         return field;
     }
 
-    function form(step, given, onChange = () => null) {
+    function form(step, given, onChange = () => null, skipped = []) {
         const values = { ...defaults(step), ...given };
         const box = document.createElement('div');
         box.className = 'step-form';
-        const rows = step.order.map(name => {
+        const rows = step.order.filter(name => !skipped.includes(name)).map(name => {
             const rule = step.options[name];
             const row = document.createElement('div');
             row.className = 'settings-row';
@@ -77,8 +83,14 @@ const OmniSteps = (() => {
             const title = document.createElement('strong');
             i18n.set(title, optionKey(step.id, name));
             label.append(title);
-            row.append(label, field);
-            field.addEventListener(rule.type === 'text' ? 'input' : 'change', () => {
+            const manage = rule.kind === 'glossary' && document.createElement('a');
+            if (manage) {
+                manage.href = '/glossaries';
+                manage.className = 'step-manage';
+                i18n.set(manage, 'glossary_manage');
+            }
+            row.append(...(manage ? [label, manage, field] : [label, field]));
+            field.addEventListener(field.type === 'text' ? 'input' : 'change', () => {
                 values[name] = rule.type === 'switch' ? field.checked : field.value;
                 refresh();
                 onChange({ ...values });
@@ -98,6 +110,19 @@ const OmniSteps = (() => {
         return { box, values: () => ({ ...values }) };
     }
 
+    function translation(step, given, extension) {
+        const word = ['docx', 'doc'].includes(extension);
+        const made = form(step, given, () => null, word ? [] : ['form', 'changes', 'comments']);
+        const more = document.createElement('details');
+        more.className = 'more-formats';
+        const title = document.createElement('summary');
+        i18n.set(title, 'translate_more');
+        const rest = [...made.box.children].filter(row => !['target', 'language', 'form', 'glossary'].includes(row.dataset.option));
+        more.append(title, ...rest);
+        made.box.append(more);
+        return made;
+    }
+
     function describe(job) {
         const label = job.dst || '';
         if (label.startsWith('recipe:')) return `${t('steps_recipe')} · ${label.slice(7)}`;
@@ -114,5 +139,5 @@ const OmniSteps = (() => {
         button.addEventListener('click', start);
     }
 
-    return { offerNight, load, form, defaults, describe, time, known, valueText, optionKey };
+    return { offerNight, load, form, translation, defaults, describe, time, known, valueText, optionKey };
 })();

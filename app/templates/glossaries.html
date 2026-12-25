@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}Glossaries - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="glossaries_page_title"{% endblock %}
+
+{% block content %}
+<section class="hero-section">
+    <h1 class="hero-heading" data-i18n="glossaries_title">Glossaries</h1>
+    <p class="hero-description" data-i18n="glossaries_desc"></p>
+</section>
+
+<section class="converter-area glossaries">
+    <div class="glossary-bar">
+        <select class="settings-select" id="glossarySelect" aria-label="Glossary" data-i18n-aria="glossaries_choose"></select>
+        <button type="button" class="btn btn-ghost" id="glossaryNew" data-i18n="glossaries_new">New glossary</button>
+        <label class="btn btn-ghost glossary-file"><span data-i18n="glossaries_import">Import CSV</span><input type="file" id="glossaryImport" class="file-picker" accept=".csv,.txt,.tsv"></label>
+    </div>
+    <form class="panel" id="glossaryForm">
+        <label class="glossary-title"><span data-i18n="glossaries_name">Name</span><input type="text" class="glossary-input" id="glossaryName" maxlength="60" autocomplete="off"></label>
+        <ol class="glossary-terms" id="glossaryTerms"></ol>
+        <button type="button" class="btn btn-ghost" id="glossaryAdd" data-i18n="glossaries_add">Add a term</button>
+        <div class="glossary-actions">
+            <a class="btn btn-ghost hidden" id="glossaryExport" download data-i18n="glossaries_export">Save as CSV</a>
+            <button type="button" class="btn btn-ghost btn-danger hidden" id="glossaryDelete" data-i18n="glossaries_delete">Delete</button>
+            <button type="submit" class="btn btn-primary" data-i18n="glossaries_save">Save</button>
+        </div>
+    </form>
+    <div class="settings-row">
+        <div>
+            <strong data-i18n="memory_title">Approved translations</strong>
+            <span class="settings-hint" id="memoryCount"></span>
+        </div>
+        <button type="button" class="btn btn-outline btn-danger" id="memoryClear" data-i18n="memory_clear">Forget all</button>
+    </div>
+</section>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/glossaries.css') }}">
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/glossaries-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/glossaries.js') }}"></script>
+{% endblock %}

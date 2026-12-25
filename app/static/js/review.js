@@ -37,6 +37,24 @@
         return svg;
     }
 
+    const TAG = /(<\/?\d+\/?>)/;
+    const translated = () => state.review.kind === 'translation';
+    const plain = text => (translated() ? text.replace(/<\/?\d+\/?>/g, '') : text);
+
+    function words(className, text) {
+        const node = make('p', className);
+        if (!translated()) node.textContent = text;
+        else node.append(...text.split(TAG).filter(Boolean).map(piece => {
+            if (!TAG.test(piece)) return piece;
+            const number = piece.replace(/\D/g, '');
+            const tag = make('span', `review-tag${piece.includes('/>') ? ' is-single' : piece[1] === '/' ? ' is-end' : ''}`, number);
+            tag.title = t('review_tag', { number });
+            return tag;
+        }));
+        return node;
+    }
+
+    const reasonKey = name => (known(`review_reason_${name}`) ? `review_reason_${name}` : 'review_reason_other');
     const known = key => key in translations.en;
     const item = id => state.byId.get(id);
     const current = () => item(state.current);
@@ -83,7 +101,7 @@
         const node = make('button', 'review-row');
         node.type = 'button';
         node.dataset.action = 'choose';
-        node.append(mark(found), make('span', 'review-row-name', found.label), make('span', 'review-row-value', valueOf(found)));
+        node.append(mark(found), make('span', 'review-row-name', found.label), make('span', 'review-row-value', plain(valueOf(found))));
         return node;
     }
 
@@ -168,15 +186,15 @@
         names.append(make('p', 'review-label', found.label));
         head.append(names, make('span', 'review-state', t(`review_state_${found.state}`)));
         node.append(steps(found), head);
-        const value = make('p', 'review-value', valueOf(found));
+        const value = words('review-value', valueOf(found));
         value.classList.toggle('is-long', valueOf(found).length > LONG);
-        if (found.before) node.append(make('p', 'review-before', found.before));
+        if (found.before) node.append(words('review-before', found.before));
         node.append(value);
         if (found.unsure && found.state === 'open') {
-            node.append(make('p', 'review-reason', t(known(`review_reason_${found.reason}`) ? `review_reason_${found.reason}` : 'review_reason_other')));
+            node.append(make('p', 'review-reason', found.reason.split(' ').map(name => t(reasonKey(name))).join(' ')));
         }
         if (blocked) node.append(make('p', 'review-reason', t('review_blocked', { label: blocked.label })));
-        if (found.quote) node.append(make('p', 'review-quote', `${t('review_quote')} ${found.quote}`));
+        if (found.quote && !translated()) node.append(make('p', 'review-quote', `${t('review_quote')} ${found.quote}`));
         const picture = snippet(found);
         if (picture) node.append(picture);
         if (found.choices.length && found.state === 'open' && !blocked) node.append(choices(found));

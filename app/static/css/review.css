@@ -104,3 +104,6 @@
     .review-notes:empty { display: none; }
     .review-foot .btn { flex: 1 1 auto; padding: var(--space-2) var(--space-3); }
 }
+.review-tag { display: inline-block; min-width: 18px; margin: 0 1px; padding: 0 5px; font-size: 0.72em; font-weight: 600; line-height: 1.5; text-align: center; vertical-align: 0.1em; color: var(--text-secondary); background: var(--surface-glass-active); border-radius: 9px 3px 3px 9px; }
+.review-tag.is-end { border-radius: 3px 9px 9px 3px; }
+.review-tag.is-single { border-radius: 9px; }

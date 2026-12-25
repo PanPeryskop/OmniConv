@@ -18,6 +18,7 @@ from ..services.saved_files import keep_copy
 from ..services.scheduler import drop_old_indexes
 from ..services import steps as engine
 from ..services.step_jobs import step_jobs
+from ..services.translation.memory import glossaries, translation_memory
 from ..services.formats import open_targets
 from ..services.job_registry import registry
 from ..utils.client import client_id
@@ -205,7 +206,7 @@ def clear_job_list():
 
 @jobs_bp.route('/data', methods=['DELETE'])
 def clear_data():
-    cleared = {'reviews': reviews.delete_all(client_id()), 'jobs': clear_jobs(True), 'decks': decks.delete_all(client_id()), 'library': library.delete_all(client_id()), 'recipes': recipes.delete_all(client_id()), 'live': live_lectures.delete_all(client_id()), 'uploads': clear_uploads(), 'cookies': delete_cookies()}
+    cleared = {'reviews': reviews.delete_all(client_id()), 'jobs': clear_jobs(True), 'decks': decks.delete_all(client_id()), 'library': library.delete_all(client_id()), 'recipes': recipes.delete_all(client_id()), 'live': live_lectures.delete_all(client_id()), 'glossaries': glossaries.delete_all(client_id()), 'translations': translation_memory.clear(client_id()), 'uploads': clear_uploads(), 'cookies': delete_cookies()}
     database.renew_copies()
     drop_old_indexes()
     finder.sync(client_id(), now=True)
