@@ -2,6 +2,7 @@ import hashlib
 import io
 import subprocess
 import tempfile
+import tracemalloc
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -268,6 +269,19 @@ class PreviewTest(WorkerCase):
 
 
 class MemoryTest(unittest.TestCase):
+    def test_cleaning_a_longer_recording_does_not_take_more_memory(self):
+        peaks = []
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(worker, 'Cleaner', FakeCleaner), mock.patch.object(worker, 'send'), mock.patch.object(worker, 'threads', return_value=1):
+            for minutes in (1, 6):
+                path = Path(folder, f'{minutes}.raw')
+                with open(path, 'wb') as handle:
+                    handle.truncate(RATE * 4 * 60 * minutes)
+                tracemalloc.start()
+                worker.clean({'audio': str(path), 'channels': 2, 'model': 'x', 'limit': 12, 'weights': [0.5, 0.5], 'parts': [], 'output': str(Path(folder, 'made.raw'))})
+                peaks.append(tracemalloc.get_traced_memory()[1])
+                tracemalloc.stop()
+        self.assertLess(peaks[1] - peaks[0], 5_000_000)
+
     def test_a_long_recording_is_read_in_blocks(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'a.raw'

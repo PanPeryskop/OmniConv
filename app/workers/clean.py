@@ -204,7 +204,8 @@ def clean(task):
                 result = kept * original + (1 - kept) * made[:, None]
                 inside = max(0, min(len(result), end - at))
                 write(output, result[:inside])
-                tail.append(result[inside:])
+                if inside < len(result):
+                    tail.append(result[inside:].copy())
                 place = (at - len(rest) - first) // FRAME
                 rest = numpy.concatenate([rest, numpy.stack([sound.mono(original[:inside]), made[:inside], sound.mono(result[:inside])], axis=1)])
                 whole = len(rest) // FRAME
@@ -215,7 +216,7 @@ def clean(task):
                 with lock:
                     done[0] += inside
                     send('progress', share=done[0] / max(1, length))
-        tails[number] = numpy.concatenate(tail) if tail else rest[:0]
+        tails[number] = numpy.concatenate(tail) if tail else numpy.zeros((0, sound.channels), numpy.float32)
 
     def guarded(number):
         try:
