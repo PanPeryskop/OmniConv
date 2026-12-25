@@ -31,6 +31,10 @@ def confirmed(both):
     return json.dumps({'how_both_could_be_true': '', 'both_can_be_true': both})
 
 
+def scope(first='', second=''):
+    return json.dumps({'first_words': first, 'second_words': second})
+
+
 def files(*pairs):
     return [(name, text.encode()) for name, text in pairs]
 
@@ -84,9 +88,24 @@ class CheckTest(LibraryCase):
         self.assertEqual({(side['value'], side['place']['file']) for side in body['pairs'][0]['sides']}, {('14 dni', 'Umowa.txt'), ('30 dni', 'Regulamin.txt')})
 
     def test_a_doubtful_pair_is_not_shown(self):
-        for replies in ([judged('other_scope')], [judged('same')], [judged('conflict'), confirmed(True)], [judged('conflict', '99 dni', '14 dni')], [judged('conflict', 'dni', 'dni')]):
+        for replies in ([judged('same')], [judged('conflict', '99 dni', '14 dni')], [judged('conflict', 'dni', 'dni')]):
             body = self.check(replies, [SHOP, RULES])
             self.assertEqual((body['state'], body['pairs']), ('done', []), replies)
+
+    def test_a_made_up_reason_does_not_hide_a_difference(self):
+        for replies in ([judged('other_scope')], [judged('conflict'), confirmed(True)]):
+            body = self.check(replies, [SHOP, RULES])
+            self.assertEqual({(side['value'], side['place']['file']) for side in body['pairs'][0]['sides']}, {('14 dni', 'Umowa.txt'), ('30 dni', 'Regulamin.txt')})
+
+    def test_a_reason_must_be_written_beside_the_sentence(self):
+        dose = [('Ulotka.txt', 'Dzieci od 6 do 12 lat. Jednorazowa dawka syropu wynosi 5 ml.'), ('Zalecenia.txt', 'Dorośli biorą lek rano. Jednorazowa dawka syropu wynosi 15 ml.')]
+        for words, shown in ((scope('Dzieci', 'Dorośli'), 0), (scope('Dorośli', 'Dzieci'), 1), (scope(), 1), (scope('inna ulotka', 'inne zalecenia'), 1)):
+            body = self.check([judged('other_scope'), words], dose)
+            self.assertEqual(len(body['pairs']), shown, words)
+
+    def test_files_of_the_same_kind_may_differ(self):
+        body = self.check([judged('other_scope')], [('Umowa Kowalski.txt', 'Miesięczny czynsz za lokal wynosi 2100 zł.'), ('Umowa Nowak.txt', 'Miesięczny czynsz za lokal wynosi 2450 zł.')])
+        self.assertEqual((body['pairs'], body['other_scope']), ([], 1))
 
     def test_another_year_does_not_reach_the_model(self):
         body = self.check([], [('Umowa 2024.txt', 'Miesięczny czynsz za lokal wynosi 2100 zł.'), ('Umowa 2026.txt', 'Miesięczny czynsz za lokal wynosi 2450 zł.')])
