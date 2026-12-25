@@ -7,6 +7,7 @@ import numpy as np
 
 from .anki_text import TAG_RE, place_of, restore_math
 from ..utils.exceptions import CodedError
+from ..utils.spoken_numbers import spoken_numbers
 from .doc_chat import MARK_RE, PART_ERRORS, DocumentChat, Trail, context_room, material, schema, span_of
 from .doc_search import build_passages, stem, words
 from .speech import short_clock
@@ -21,6 +22,7 @@ MIN_MATCH = 0.12
 MATCHED_SHARE = 0.25
 MAX_TERMS = 40
 SUMMARY_CHARS = 14000
+FULL_HOUR = re.compile(r'\b(\d{1,2}):00\b')
 NUMBER_RE = re.compile(r'\d+(?:[.,]\d+)*')
 MAX_MARKS = 200
 MAX_MARK_CHARS = 600
@@ -160,7 +162,10 @@ def digits(text):
 
 
 def unknown_numbers(text, passages):
-    known = digits(' '.join(passage['text'] for passage in passages))
+    source = ' '.join(passage['text'] for passage in passages)
+    said = {str(number) for number in spoken_numbers(source)}
+    known = digits(source) | said
+    text = FULL_HOUR.sub(lambda hour: hour[1] if hour[1] in said else hour[0], text)
     return [number for number in dict.fromkeys(NUMBER_RE.findall(text)) if len(re.sub(r'\D', '', number)) > 1 and re.sub(r'\D', '', number) not in known]
 
 
