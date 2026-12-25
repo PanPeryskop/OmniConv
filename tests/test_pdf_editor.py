@@ -580,6 +580,16 @@ class TaggedTextTest(unittest.TestCase):
         ids = [s['mcid'] for s in pdf_tags.sequences(data) if s['mcid'] is not None]
         self.assertEqual(sorted(ids), [0, 1])
 
+    def test_tags_of_a_page_are_read_a_few_times_not_once_per_tag(self):
+        from app.services import pdf_tags
+        with pymupdf.open() as doc:
+            page = doc.new_page()
+            page.insert_text((60, 80), 'Tekst')
+            before = {number: 'P' for number in range(200)}
+            with mock.patch.object(pdf_tags, 'text_ids', wraps=pdf_tags.text_ids) as read:
+                pdf_tags.detach(page, before)
+        self.assertEqual(read.call_count, 1)
+
     def test_tokenizer_handles_strings_and_inline_images(self):
         from app.services import pdf_tags
         data = (b'/P <</MCID 3>> BDC BT (a\\) EMC \\(x\\)) Tj ET EMC '

@@ -158,7 +158,8 @@ def detach(page, before):
     doc = page.parent
     page.clean_contents()
     xrefs, data = contents(page)
-    removed = [m for m in before if m not in text_ids(data)]
+    present = text_ids(data)
+    removed = [m for m in before if m not in present]
     if not removed or len(xrefs) != 1 or not reliable(data):
         return None
     mcid = min(removed)
