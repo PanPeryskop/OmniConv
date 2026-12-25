@@ -72,6 +72,7 @@ translations.de = Object.assign({
         "find_notes": "Notizen",
         "find_decks": "Karteikarten",
         "find_talks": "Gespräche",
+        "find_ask": "Dazu fragen",
         "find_jobs": "Ergebnisse",
         "find_pages": "Gehe zu",
         "find_nothing": "Nichts gefunden. Durchsucht werden Dateien aus der Bibliothek und aus Kartenstapeln.",

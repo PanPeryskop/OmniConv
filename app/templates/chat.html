@@ -22,6 +22,7 @@
     <div class="library-head hidden" id="libraryOpen">
         <button type="button" class="btn btn-ghost btn-small" id="libraryBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-i18n="library_back">Library</span></button>
         <input type="text" class="library-title" id="libraryTitle" maxlength="200" aria-label="Name of the collection" data-i18n-aria="library_name">
+        <h2 class="library-all-title" data-i18n="library_all">All files</h2>
         <div class="anki-sources" id="chatSources" role="list"></div>
         <div class="chat-bar" id="chatBar">
             <button type="button" class="btn btn-ghost btn-small" id="chatAdd" data-i18n="chat_add_file">Add a file</button>
@@ -52,6 +53,10 @@
         <div class="panel anki-box hidden" id="libraryBox">
             <h2 class="anki-box-title" data-i18n="library_heading">Your library</h2>
             <p class="option-hint" data-i18n="library_hint">Files, conversations and notes stay here until you delete them.</p>
+            <button type="button" class="anki-deck-open library-all" id="libraryAll">
+                <span class="anki-source-name" data-i18n="library_all">All files</span>
+                <span class="anki-source-meta" data-i18n="library_all_hint">Ask one question to the whole library</span>
+            </button>
             <ul class="anki-deck-list" id="libraryList"></ul>
         </div>
     </div>
@@ -78,6 +83,7 @@
             <button type="button" class="icon-btn danger hidden" id="chatTalkRemove" aria-label="Delete the conversation" data-i18n-aria="chat_talk_remove"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>
         <div class="chat-thread" id="chatThread" role="log"></div>
+        <p class="option-hint hidden" id="chatAllHint" data-i18n="library_all_example">For example: "What did I agree with my supervisor about the control group?"</p>
         <div class="chat-suggestions hidden" id="chatSuggestions" role="group" aria-label="Example questions" data-i18n-aria="chat_examples"></div>
     </div>
 

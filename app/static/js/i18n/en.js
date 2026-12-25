@@ -73,6 +73,7 @@ const translations = {
         "find_notes": "Notes",
         "find_decks": "Flashcards",
         "find_talks": "Conversations",
+        "find_ask": "Ask about it",
         "find_jobs": "Results",
         "find_pages": "Go to",
         "find_nothing": "Nothing found. Files are searched when they are in the library or in a deck.",

@@ -133,3 +133,11 @@ body.drag-over .chat-area .anki-sources:not(:empty) { outline: 2px dashed var(--
 .note-terms dl { display: grid; gap: var(--space-3); margin: 0; }
 .note-terms dt { font-weight: 600; }
 .note-terms dd { margin: 0; color: var(--text-secondary); line-height: 1.6; }
+.library-all { width: 100%; margin-top: var(--space-4); }
+.library-all-title { display: none; margin: 0; font-size: var(--text-xl); }
+.is-all .library-all-title { display: block; }
+.is-all :is(.library-title, .library-tabs, .chat-bar, #chatSources) { display: none; }
+.chat-quote mark { background: none; color: inherit; font-weight: 600; }
+.chat-differences { display: flex; flex-direction: column; gap: var(--space-2); }
+details.chat-note summary { cursor: pointer; }
+details.chat-note ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }

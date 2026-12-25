@@ -72,6 +72,7 @@ translations.es = Object.assign({
         "find_notes": "Notas",
         "find_decks": "Tarjetas",
         "find_talks": "Conversaciones",
+        "find_ask": "Preguntar sobre esto",
         "find_jobs": "Resultados",
         "find_pages": "Ir a",
         "find_nothing": "No se ha encontrado nada. Se busca en los archivos de la biblioteca o de un mazo.",
