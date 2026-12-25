@@ -99,6 +99,7 @@ class Context:
         self.units = units
         self.scope = 'all'
         self.job_id = None
+        self.info = {}
 
     def cancel(self):
         self.cancelled = True

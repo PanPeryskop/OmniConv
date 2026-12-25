@@ -44,7 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
         mergeList: $('mergeList'), mergeAdd: $('mergeAdd'), mergeInput: $('mergeInput'),
         progress: $('pdfProgress'), progressTitle: $('pdfProgressTitle'), progressPercent: $('pdfProgressPercent'), progressFill: $('pdfProgressFill'), cancel: $('pdfCancel'),
         result: $('pdfResult'), resultName: $('pdfResultName'), resultSize: $('pdfResultSize'), resultSaving: $('pdfResultSaving'),
-        resultNote: $('pdfResultNote'), resultOcr: $('pdfResultOcr'), resultThumbs: $('pdfResultThumbs'), resultDownload: $('pdfResultDownload'), resultBack: $('pdfResultBack'),
+        resultNote: $('pdfResultNote'), resultReviews: $('pdfResultReviews'), resultOcr: $('pdfResultOcr'), resultThumbs: $('pdfResultThumbs'), resultDownload: $('pdfResultDownload'), resultBack: $('pdfResultBack'),
         resultCards: $('pdfResultCards'), cardsCurrent: $('pdfCardsCurrent'), resultAsk: $('pdfResultAsk'), askCurrent: $('pdfAskCurrent'),
         error: $('pdfError'), errorText: $('pdfErrorText'), errorBack: $('pdfErrorBack'),
         viewer: $('viewer'), viewerImg: $('viewerImg'), viewerCounter: $('viewerCounter')

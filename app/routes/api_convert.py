@@ -205,10 +205,13 @@ def start_conversion():
             client_id(), steps, [(source['input_path'], source['original_filename'])], language, label=TRANSLATE, tonight=data.get('tonight') is True)
         return api_response(data={'job_id': job_id, 'status': 'converting', 'starts_at': conversion_jobs[job_id].get('starts_at')})
 
-    if data.get('tonight') is True:
+    tonight = data.get('tonight') is True
+    if tonight or split_target(output_format)[0] == 'ocr':
         touch_file(file_id)
         steps = checked_steps([{'id': 'convert_fully', 'options': {'format': output_format, 'settings': options}}])
-        job_id = step_jobs.launch(client_id(), steps, [(source['input_path'], source['original_filename'])], label=f'convert:{output_format}', tonight=True)
+        language = data.get('ui_language') if known(data.get('ui_language'), UI_LANGUAGES) else 'en'
+        job_id = step_jobs.launch(
+            client_id(), steps, [(source['input_path'], source['original_filename'])], language, label=f'convert:{output_format}' if tonight else output_format, tonight=tonight)
         return api_response(data={'job_id': job_id, 'status': 'converting', 'starts_at': conversion_jobs[job_id].get('starts_at')})
 
     output_folder = current_app.config['OUTPUT_FOLDER']

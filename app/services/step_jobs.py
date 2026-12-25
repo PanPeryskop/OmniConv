@@ -85,6 +85,10 @@ def folder_size(folder):
     return total
 
 
+def converts(steps, label):
+    return len(steps) == 1 and steps[0]['id'] == 'convert_fully' and steps[0]['options']['format'] == label
+
+
 class StepJobs:
     def __init__(self):
         self.path = None
@@ -154,7 +158,7 @@ class StepJobs:
         job.update(on_done=on_done, on_fail=on_fail)
         conversion_jobs[job_id] = job
         starts_at = night_start() if tonight else None
-        registry.start(job_id, owner, 'steps', title, src=items[0]['name'].rsplit('.', 1)[-1].lower(), dst=label or steps[0]['id'])
+        self.announce_start(job, steps, label)
         if tonight:
             job.update(starts_at=starts_at, night='waiting')
             self.query('INSERT INTO night_jobs (id, owner, title, label, steps, files, language, starts_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -169,6 +173,11 @@ class StepJobs:
                 logger.warning('This job could not be saved, so it will not come back after a restart', exc_info=True)
         self.start(job, steps, language)
         return job_id
+
+    @staticmethod
+    def announce_start(job, steps, label):
+        kind = 'convert' if converts(steps, label) else 'steps'
+        registry.start(job['job_id'], job['owner'], kind, job['original_filename'], src=job['items'][0]['name'].rsplit('.', 1)[-1].lower(), dst=label or steps[0]['id'])
 
     def move_owner(self, owner, target):
         from ..routes.api_common import conversion_jobs
@@ -195,7 +204,7 @@ class StepJobs:
             self.forget(row['id'])
             return
         steps = json.loads(row['steps'])
-        registry.start(row['id'], row['owner'], 'steps', row['title'], src=items[0]['name'].rsplit('.', 1)[-1].lower(), dst=row['label'] or steps[0]['id'])
+        self.announce_start(self.new_job(row['id'], row['owner'], row['title'], items), steps, row['label'])
         if row['attempts'] >= MAX_ATTEMPTS:
             self.stop(row['id'], 'err_steps_crashed')
             return
@@ -312,7 +321,7 @@ class StepJobs:
         except Exception as error:
             if job.get('kept'):
                 return
-            code = 'err_cancelled' if job.get('cancel_requested') else error_code_of(error, 'err_steps_failed')
+            code = 'err_cancelled' if job.get('cancel_requested') else error_code_of(error, 'err_conversion_failed' if steps[0]['id'] == 'convert_fully' else 'err_steps_failed')
             if not getattr(error, 'code', None):
                 logger.exception('Steps failed')
             self.finish(job, 'cancelled' if code == 'err_cancelled' else 'failed', code, public_message(error), getattr(error, 'details', {}))
@@ -344,6 +353,7 @@ class StepJobs:
             job['on_fail']()
 
     def run(self, job, steps, language):
+        from ..routes.api_common import output_name, register_result_file
         from ..routes.websocket import emit_complete, emit_progress
 
         def report(progress, phase=None):
@@ -375,6 +385,12 @@ class StepJobs:
             output_path=path, result_names=[item.name for item in made], notes=[note for note in context.notes if note['count']],
             input_size=sum(os.path.getsize(item.path) for item in items), output_size=os.path.getsize(path),
         )
+        if context.info:
+            job['ocr_info'] = context.info
+        if (registry.get(job['job_id'], job['owner']) or {}).get('kind') == 'convert':
+            job['output_format'] = steps[0]['options']['format']
+            if path.lower().endswith('.pdf'):
+                job['result_file_id'] = register_result_file(path, output_name(path, 'convert', items[0].name), owner=job['owner'])
         registry.complete(job['job_id'], path, job['input_size'], job['output_size'])
         job.update(progress=100, status='completed')
         emit_complete(job['job_id'], os.path.basename(path))

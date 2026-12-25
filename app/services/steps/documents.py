@@ -47,14 +47,17 @@ def convert_with(item, target, settings, context):
 
 
 def convert_fully(item, options, context):
-    from .. import OCRService
+    from ..ocr.run import recognize
     from ..speech_convert import SpeechConverter
     recognizer, target = split_target(options['format'])
     if not recognizer:
         return convert_with(item, target, options['settings'], context)
-    converter = context.hold((OCRService if recognizer == 'ocr' else SpeechConverter)(lambda percent: context.report(percent / 100)))
+    if recognizer == 'ocr':
+        return [recognize(item, target, options['settings'], context)]
+    converter = context.hold(SpeechConverter(lambda percent: context.report(percent / 100)))
     made = context.product(item, target)
-    finished(converter.convert(item.path, made.path, target, {**options['settings'], 'title': item.stem, 'force_ocr': recognizer == 'ocr'}))
+    finished(converter.convert(item.path, made.path, target, {**options['settings'], 'title': item.stem}))
+    context.notes += converter.notes
     return [made]
 
 
