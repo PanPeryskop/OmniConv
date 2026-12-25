@@ -18,8 +18,21 @@ const PRICES = [['Bilet normalny do zoo kosztuje 40 zł.', 'Bilet ulgowy do zoo 
 const CONTROL = 'Próba kontrolna ma liczyć czterdzieści osób i musi być dobrana wiekiem.';
 const REVIEW = 'Bez próby kontrolnej recenzent odrzuci wnioski z badania.';
 const SCHOOL = 'Próba kontrolna została zebrana w szkole w Lublinie.';
+const ENGINE = 'Sprawność silnika Carnota zależy tylko od temperatur obu zbiorników.';
+const GROUP = 'Grupa badana musi liczyć co najmniej 60 osób i być dobrana losowo.';
+const RETURN = 'Zwrot kaucji następuje w ciągu 30 dni od zdania mieszkania.';
+const RULES_OF_HEAT = Array.from({ length: 12 }, (_, index) => `Zasada ${'abcdefghijkl'[index].repeat(4)}owa opisuje zjawisko ${'mnoprstuwxyz'[index].repeat(5)}ne w gazach.`);
+const SPOKEN = [ENGINE, GROUP, RETURN, ...RULES_OF_HEAT];
+const OWN = ['gr. badana: dobór losowy', 'Zwrot kaucji następuje w ciągu 14 dni od zdania mieszkania.', 'bilans energii U = Q + W'];
+const nothing = { line: 0, quote: '', verdict: 'missing', lacking: '' };
 const fact = said => ({ passage: 1, quote: said, sentence: said });
 const RULES = [
+    { match: '^<material>\\s*1\\. Sprawność silnika Carnota(?!.*<question>)', steps: [text({ facts: SPOKEN.map((sentence, index) => ({ number: index + 1, sentence, kind: index < 3 ? 'condition' : 'rule', weight: index < 3 ? 3 : 2 })) })] },
+    { match: '^<material>.*<question>\\s*1\\. Sprawność silnika Carnota', steps: [{ ...text({ facts: [{ number: 1, ...nothing }, { number: 2, line: 1, quote: 'gr. badana: dobór losowy', verdict: 'partly', lacking: 'co najmniej 60 osób' }, ...[3, 4, 5, 6].map(number => ({ number, ...nothing }))] }), delay: 1 }] },
+    { match: '^<material>.*<question>\\s*1\\. Zasada', steps: [text({ facts: [1, 2, 3, 4, 5, 6].map(number => ({ number, ...nothing })) })] },
+    { match: '^<material>.*<question>\\s*(?:Zasada|Sprawność silnika)', steps: [text(nothing)] },
+    { match: '^<first>.*Zwrot kaucji.*30 dni.*<second>', steps: [text({ first_about: 'x', second_about: 'x', first_value: '30 dni', second_value: '14 dni', verdict: 'conflict' })] },
+    { match: '^<first>.*Zwrot kaucji.*14 dni.*<second>', steps: [text({ how_both_could_be_true: '', both_can_be_true: false })] },
     { match: '^<outline>\\s*\\S.*Nowe|^<outline>.*<question>', steps: [text({ question: 'Próba kontrolna', scope: 'one_topic', terms: ['próba', 'kontrola', 'grupa', 'badanie', 'osoby', 'wiek', 'recenzent', 'szkoła'] })] },
     { match: '^<outline>\\s*Wymagania', steps: [text({ facts: [{ number: 1, section: 'Zebranie danych' }] })] },
     { match: '^<material>\\s*1\\. Próba kontrolna', steps: [text({ sections: [{ title: 'Wymagania', facts: [1] }, { title: 'Ocena pracy', facts: [2] }], intro: [{ text: 'Próba kontrolna ma liczyć czterdzieści osób.', facts: [1] }] })] },
@@ -35,6 +48,12 @@ const RULES = [
 function physics() {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'physics-'));
     execFileSync(PYTHON, ['-c', 'import sys; from tests.gathering_files import physics_pdf; open(sys.argv[1], "wb").write(physics_pdf())', path.join(folder, 'a.pdf')], { cwd: ROOT, stdio: 'ignore' });
+    return fs.readFileSync(path.join(folder, 'a.pdf'));
+}
+
+function spoken() {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'spoken-'));
+    execFileSync(PYTHON, ['-c', 'import json, sys, pymupdf; doc = pymupdf.open(); doc.new_page().insert_htmlbox((50, 50, 550, 750), "".join(f"<p>{line}</p>" for line in json.loads(sys.argv[2]))); doc.save(sys.argv[1])', path.join(folder, 'a.pdf'), JSON.stringify(SPOKEN)], { cwd: ROOT, stdio: 'ignore' });
     return fs.readFileSync(path.join(folder, 'a.pdf'));
 }
 
@@ -147,6 +166,57 @@ async function topicPage(page, url, name, library) {
     await page.click('.anki-dialog [data-close]');
 }
 
+async function gaps(page, url, name, library) {
+    await page.goto(`${url}/chat?library=${library}&tab=gather&gather=gaps`);
+    const body = page.locator('#gatherBody');
+    const mine = file => page.locator('.gather-role', { hasText: file }).locator('[data-mine]');
+    const need = () => page.locator('#gatherNeed').innerText();
+    if (name === 'desktop') {
+        await page.waitForSelector('#gatherStart:not([disabled])');
+        check(await mine('termo.txt').isChecked() && !await mine('wykład termo.pdf').isChecked(), `${name}: the notes are guessed`);
+        await mine('termo.txt').focus();
+        await page.keyboard.press('Space');
+        check(/Zaznacz co najmniej jeden plik/.test(await need()) && await page.isDisabled('#gatherStart'), `${name}: notes are needed`);
+        await page.keyboard.press('Space');
+        await mine('wykład termo.pdf').check();
+        check(/Zostaw co najmniej jeden plik/.test(await need()) && await page.isDisabled('#gatherStart'), `${name}: material is needed`);
+        await mine('wykład termo.pdf').uncheck();
+        await page.shot('gaps-setup');
+        await page.click('#gatherStart');
+        await page.waitForFunction(() => /Szukam w notatkach/.test(document.querySelector('#gatherState').textContent));
+        await page.click('#gatherStop');
+        await page.waitForSelector('#gatherBody [data-gather-again]');
+        await page.click('#gatherBody [data-gather-again]');
+    }
+    await page.waitForSelector('.gather-gap');
+    check(/Sprawdzono: 15\. Masz: 0\. Częściowo: 1\. Brakuje: 13\. Inaczej niż w materiale: 1/.test(await body.innerText()), `${name}: one sentence says how it went`);
+    const missing = page.locator('section', { has: page.locator('h3', { hasText: 'Brakuje' }) });
+    check(await missing.locator('> .gather-gaps > .gather-gap').count() === 10 && await missing.locator('details:not([open]) .gather-gap').count() === 3 && /Pozostałe: 3/.test(await missing.locator('summary').innerText()), `${name}: ten gaps are shown and the rest is under a button`);
+    check(await missing.locator('.gather-gap').first().innerText().then(said => said.includes('Carnota')), `${name}: the most important gap comes first`);
+    check(await page.locator('.gather-lacking', { hasText: 'co najmniej 60 osób' }).count() === 1, `${name}: what is only partly written is named`);
+    check((await page.locator('.gather-pair mark').allInnerTexts()).join() === '14 dni,30 dni', `${name}: another value is shown apart`);
+    const engine = page.locator('.gather-gap', { hasText: 'Carnota' });
+    if (name === 'desktop') {
+        await engine.locator('[data-tick]').focus();
+        await Promise.all([page.waitForResponse(response => response.url().endsWith('/tick')), page.keyboard.press('Space')]);
+        for (const format of ['pdf', 'docx']) {
+            const [download] = await Promise.all([page.waitForEvent('download'), page.click(`[data-print="${format}"]`)]);
+            check(download.suggestedFilename().endsWith(`.${format}`), `${name}: the gaps are saved as ${format}`);
+        }
+    }
+    check(await engine.locator('[data-tick]').isChecked() && await page.locator('.gather-gap.is-done').count() === 1, `${name}: the tick is kept`);
+    check(await page.fits(), `${name}: the gaps fit the screen`);
+    await page.shot('gaps');
+    await engine.locator('.note-place').click();
+    await page.waitForSelector('.anki-dialog[open] img');
+    check(await page.locator('.anki-dialog img').evaluate(async image => { await image.decode(); return decodeURIComponent(image.src).includes('Carnota') && image.naturalWidth > 0; }), `${name}: a click opens the page of the lecture`);
+    await page.click('.anki-dialog [data-close]');
+    await page.locator('.gather-gap', { hasText: 'Grupa badana' }).locator('.note-place', { hasText: 'termo.txt' }).last().click();
+    await page.waitForSelector('.anki-dialog[open] mark');
+    check((await page.textContent('.anki-dialog mark')).includes('dobór losowy'), `${name}: a click opens the line of the notes`);
+    await page.click('.anki-dialog [data-close]');
+}
+
 (async () => {
     const lm = await startFakeLm({ port: Number(process.env.FAKE_LM_PORT || 6152), rules: RULES });
     const app = await startApp({ port: Number(process.env.E2E_PORT || 5152), env: lm.env });
@@ -162,10 +232,13 @@ async function topicPage(page, url, name, library) {
         await checks(desktop, app.url, 'desktop');
         const thesis = await collection(desktop, app.url, 'Praca', [['Konsultacje.txt', 'text/plain', Buffer.from(`${CONTROL}\n${REVIEW}`)]]);
         await topicPage(desktop, app.url, 'desktop', thesis);
+        const heat = await collection(desktop, app.url, 'Termodynamika', [['wykład termo.pdf', 'application/pdf', spoken()], ['termo.txt', 'text/plain', Buffer.from(OWN.join('\n'))]]);
+        await gaps(desktop, app.url, 'desktop', heat);
         const mobile = await pageFor(browser, 'phone', phone, 'light');
         await readySheet(mobile, app.url, 'phone', course);
         await checks(mobile, app.url, 'phone');
         await topicPage(mobile, app.url, 'phone', thesis);
+        await gaps(mobile, app.url, 'phone', heat);
         for (const page of [desktop, mobile]) check(!page.problems.length, page.problems.join('; ') || 'no errors');
     } finally {
         await browser.close();

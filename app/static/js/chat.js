@@ -926,7 +926,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (query.get('source')) AnkiPages.showSource({ file_id: query.get('source'), unit: Number(query.get('unit')) }, query.get('quote') || '');
             return;
         }
-        if (opened.tab === 'gather' && query.get('gather') !== 'sheet') return openLibrary(ALL, { tab: 'gather' });
+        if (opened.tab === 'gather' && !['sheet', 'gaps'].includes(query.get('gather'))) return openLibrary(ALL, { tab: 'gather' });
         if (saved.library && !query.get('gather')) return openLibrary(saved.library, saved);
         goHome();
     }

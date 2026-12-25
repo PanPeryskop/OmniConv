@@ -3,12 +3,16 @@ const LibraryGathering = tools => {
     const LAYOUT_MS = 250;
     const FEW = 6;
     const MAX_PLACES = 4;
-    const PHASES = { reading: 'gather_phase_reading', picking: 'gather_phase_picking', pairs: 'gather_phase_pairs', judging: 'gather_phase_judging', facts: 'gather_phase_facts', arranging: 'gather_phase_arranging', search: 'chat_state_search', index: 'chat_state_index', loading: 'chat_state_loading' };
+    const PHASES = { reading: 'gather_phase_reading', picking: 'gather_phase_picking', pairs: 'gather_phase_pairs', judging: 'gather_phase_judging', facts: 'gather_phase_facts', arranging: 'gather_phase_arranging', taught: 'gather_phase_taught', noted: 'gather_phase_noted', sought: 'gather_phase_sought', search: 'chat_state_search', index: 'chat_state_index', loading: 'chat_state_loading' };
+    const TOP_GAPS = 10;
+    const NOTE_NAMES = /notat|notiz|mitschrift|apunte|(?<!lecture[ _-]?|class[ _-]?|[a-z])notes?(?![a-z])/i;
+    const WRITTEN = /\.(docx?|md|txt|rtf|odt)$/i;
+    const LECTURED = /\.(pdf|pptx?|odp)$/i;
     const GROUPS = ['formula', 'definition', 'number'];
     const $ = id => document.getElementById(id);
     const panel = $('gatherPanel');
     const body = $('gatherBody');
-    const blank = () => ({ library: null, items: [], kind: 'sheet', open: {}, job: null, off: new Set(), shown: false });
+    const blank = () => ({ library: null, items: [], kind: 'sheet', open: {}, job: null, off: new Set(), notes: new Map(), shown: false });
     const state = blank();
     let preferred = 'sheet';
     let progress = null;
@@ -21,7 +25,19 @@ const LibraryGathering = tools => {
     const opened = () => state.open[state.kind] || null;
     const number = (value, digits = 1) => value.toLocaleString(i18n.currentLang, { maximumFractionDigits: digits });
     const wantedFiles = () => sources().filter(source => !state.off.has(source.file_id)).map(source => source.file_id);
-    const canStart = () => !state.job && !starting && (everywhere() || ready() && wantedFiles().length >= (state.kind === 'check' ? 2 : 1)) && (state.kind !== 'topic' || Boolean($('gatherTopic').value.trim()));
+    const isLecture = source => source.kind === 'speech' || LECTURED.test(source.filename);
+    const guessed = source => {
+        const named = sources().some(other => NOTE_NAMES.test(other.filename));
+        return named ? NOTE_NAMES.test(source.filename) : WRITTEN.test(source.filename) && !isLecture(source) && sources().some(isLecture);
+    };
+    const isNote = source => state.notes.get(source.file_id) ?? guessed(source);
+    const noteIds = () => sources().filter(source => !state.off.has(source.file_id) && isNote(source)).map(source => source.file_id);
+    const need = () => {
+        if (state.kind !== 'gaps') return '';
+        const [chosen, notes] = [wantedFiles().length, noteIds().length];
+        return sources().length < 2 ? 'files' : !notes ? 'notes' : notes === chosen ? 'material' : '';
+    };
+    const canStart = () => !need() && !state.job && !starting && (everywhere() || ready() && wantedFiles().length >= (state.kind === 'check' ? 2 : 1)) && (state.kind !== 'topic' || Boolean($('gatherTopic').value.trim()));
     const placeButton = (place, quote) => `<button type="button" class="note-place" data-source="${escapeHtml(JSON.stringify(place))}" data-words="${escapeHtml(quote || '')}" title="${escapeHtml(t('chat_open_quote'))}">${'time' in place ? '▶ ' : ''}${escapeHtml(placeOf(place))}</button>`;
 
     const printButtons = [['pdf', 'PDF'], ['docx', 'Word']].map(([format, label]) => `<button type="button" class="btn btn-secondary btn-small" data-print="${format}">${label}</button>`).join('');
@@ -31,6 +47,21 @@ const LibraryGathering = tools => {
         const { phase, queued, parts_seen: seen = 0, parts_total: total = 0, progress: done = 0 } = progress || {};
         $('gatherState').textContent = queued ? t('ai_queued') : t(PHASES[phase] || 'chat_state_waiting', { seen: Math.min(seen + 1, total), total });
         $('gatherFill').style.width = `${done}%`;
+    }
+
+    function paintNeed() {
+        const lacking = need();
+        $('gatherNeed').classList.toggle('hidden', !lacking);
+        $('gatherNeed').textContent = lacking ? t(`gather_gaps_need_${lacking}`) : '';
+        $('gatherStart').disabled = !canStart();
+    }
+
+    function fileHtml(source) {
+        const id = escapeHtml(source.file_id);
+        const chosen = !state.off.has(source.file_id);
+        const row = `<label class="check-row"><input type="checkbox" value="${id}" ${chosen ? 'checked' : ''}><span>${escapeHtml(source.filename)}</span></label>`;
+        if (state.kind !== 'gaps') return row;
+        return `<div class="gather-role">${row}<label class="check-row"><input type="checkbox" data-mine="${id}" ${isNote(source) ? 'checked' : ''} ${chosen ? '' : 'disabled'} aria-label="${escapeHtml(t('gather_gaps_mine_of', { file: source.filename }))}"><span>${escapeHtml(t('gather_gaps_mine'))}</span></label></div>`;
     }
 
     function paintForms() {
@@ -47,8 +78,8 @@ const LibraryGathering = tools => {
         i18n.set($('gatherStart'), `gather_${state.kind}_start`);
         $('gatherTopicField').classList.toggle('hidden', state.kind !== 'topic');
         $('gatherFiles').classList.toggle('hidden', !many);
-        $('gatherFileList').innerHTML = many ? sources().map(source => `<label class="check-row"><input type="checkbox" value="${escapeHtml(source.file_id)}" ${state.off.has(source.file_id) ? '' : 'checked'}><span>${escapeHtml(source.filename)}</span></label>`).join('') : '';
-        $('gatherStart').disabled = !canStart();
+        $('gatherFileList').innerHTML = many ? sources().map(fileHtml).join('') : '';
+        paintNeed();
         paintProgress();
         paintList();
     }
@@ -203,7 +234,54 @@ const LibraryGathering = tools => {
             </div>`;
     }
 
-    const VIEWS = { sheet: sheetHtml, check: checkHtml, topic: topicHtml };
+    function gapHtml(fact) {
+        const partly = fact.status === 'partly' ? `
+                <p class="gather-noted">${escapeHtml(t('gather_gaps_noted'))} <q>${shapeHtml(fact.note)}</q></p>
+                <p class="gather-lacking">${escapeHtml(t('gather_gaps_lacking'))} <strong>${escapeHtml(fact.lacking)}</strong></p>` : '';
+        return `
+            <li class="gather-gap ${fact.done ? 'is-done' : ''}">
+                <p>${shapeHtml(fact)}</p>${partly}
+                <div class="note-places">${sourcesHtml([fact])}${fact.note ? placeButton(fact.note.place, fact.note.quote) : ''}</div>
+                <label class="check-row"><input type="checkbox" data-tick="${fact.id}" ${fact.done ? 'checked' : ''} aria-label="${escapeHtml(t('gather_gaps_tick_of', { text: fact.text }))}"><span>${escapeHtml(t('gather_gaps_tick'))}</span></label>
+            </li>`;
+    }
+
+    function gapsHtml(item) {
+        const { facts, counts, pairs, unwritten, unsearched, skipped } = item.body;
+        const list = own => `<ul class="gather-gaps">${own.map(gapHtml).join('')}</ul>`;
+        const [missing, partly] = ['missing', 'partly'].map(status => facts.filter(fact => fact.status === status));
+        const rest = missing.slice(TOP_GAPS);
+        const any = missing.length || partly.length || pairs.length;
+        const more = [!unwritten && counts.conflict && t('gather_gaps_conflicts', { count: counts.conflict }), !unwritten && counts.unsure && t('gather_gaps_unsure', { count: counts.unsure })].filter(Boolean).join(' ');
+        return `
+            ${headHtml(item, `${any ? printButtons : ''}${button('data-gather-again', 'gather_topic_refresh')}`)}
+            <p class="gather-news">${escapeHtml(counts.total ? t(unwritten ? 'gather_gaps_counts_plain' : 'gather_gaps_counts', counts) : t('gather_gaps_untaught'))} ${escapeHtml(more)}</p>
+            ${unsearched.length ? `<p class="chat-note is-warning">${escapeHtml(t('gather_gaps_unread', { files: unsearched.map(file => `${file.file} (${t(`library_unread_${file.reason}`)})`).join(', ') }))}</p>` : ''}
+            ${any || !counts.total ? '' : `<p>${escapeHtml(t('gather_gaps_nothing'))}</p>`}
+            ${missing.length ? `<section><h3>${escapeHtml(t('gather_gaps_missing'))}</h3>${list(missing.slice(0, TOP_GAPS))}${rest.length ? `<details class="gather-rest"><summary>${escapeHtml(t('gather_rest', { count: rest.length }))}</summary>${list(rest)}</details>` : ''}</section>` : ''}
+            ${partly.length ? `<section><h3>${escapeHtml(t('gather_gaps_partly'))}</h3>${list(partly)}</section>` : ''}
+            ${pairs.length ? `<section><h3>${escapeHtml(t('gather_gaps_against'))}</h3><ol class="gather-pairs">${pairs.map(pair => `<li class="gather-pair">${pair.sides.map(sideHtml).join('')}</li>`).join('')}</ol></section>` : ''}
+            <div>
+                ${skipped ? `<p class="chat-note is-warning">${escapeHtml(t('gather_gaps_skipped', { limit: facts.length, count: skipped }))}</p>` : ''}
+                ${scopeHtml({ ...item.body, unsearched: [] }, 'gather_gaps_plain')}
+            </div>`;
+    }
+
+    async function tick(box) {
+        const item = opened();
+        const fact = item.body.facts.find(found => found.id === Number(box.dataset.tick));
+        const done = box.checked;
+        try {
+            await api(url(item.id, '/tick'), { json: { id: fact.id, done } });
+            fact.done = done;
+        } catch (e) {
+            box.checked = !done;
+            showAlert(e);
+        }
+        box.closest('.gather-gap').classList.toggle('is-done', box.checked);
+    }
+
+    const VIEWS = { sheet: sheetHtml, check: checkHtml, topic: topicHtml, gaps: gapsHtml };
 
     function stoppedHtml(item) {
         const failure = item.body.error;
@@ -275,7 +353,7 @@ const LibraryGathering = tools => {
         if (here === state.library) await track({ id: started.job_id, kind, study: started.study_id });
     }
 
-    const start = () => begin(state.kind, `${libraryUrl()}/gather`, { kind: state.kind, file_ids: wantedFiles(), topic: state.kind === 'topic' ? $('gatherTopic').value : '' });
+    const start = () => begin(state.kind, `${libraryUrl()}/gather`, { kind: state.kind, file_ids: wantedFiles(), note_ids: state.kind === 'gaps' ? noteIds() : undefined, topic: state.kind === 'topic' ? $('gatherTopic').value : '' });
 
     async function remove() {
         const item = opened();
@@ -303,7 +381,7 @@ const LibraryGathering = tools => {
     }
 
     function use(data) {
-        if (state.library !== data.id) Object.assign(state, blank(), { library: data.id, shown: state.shown, kind: data.id === 'all' && preferred === 'sheet' ? 'check' : preferred });
+        if (state.library !== data.id) Object.assign(state, blank(), { library: data.id, shown: state.shown, kind: data.id === 'all' && ['sheet', 'gaps'].includes(preferred) ? 'check' : preferred });
         state.items = data.studies;
         paintForms();
     }
@@ -330,8 +408,12 @@ const LibraryGathering = tools => {
         openLatest();
     });
     $('gatherFileList').addEventListener('change', event => {
-        state.off[event.target.checked ? 'delete' : 'add'](event.target.value);
-        $('gatherStart').disabled = !canStart();
+        const { checked, value, dataset } = event.target;
+        if (dataset.mine) state.notes.set(dataset.mine, checked);
+        else state.off[checked ? 'delete' : 'add'](value);
+        const mine = event.target.closest('.gather-role')?.querySelector('[data-mine]');
+        if (mine) mine.disabled = state.off.has(mine.dataset.mine);
+        paintNeed();
     });
     $('gatherStart').addEventListener('click', start);
     $('gatherTopic').addEventListener('input', () => { $('gatherStart').disabled = !canStart(); });
@@ -342,6 +424,7 @@ const LibraryGathering = tools => {
         if (item && !state.job) openItem(item.dataset.gathered, state.kind);
     });
     body.addEventListener('change', event => {
+        if (event.target.matches('[data-tick]')) return tick(event.target);
         if (!event.target.matches('[data-pick]')) return;
         clearTimeout(layoutTimer);
         layoutTimer = setTimeout(layOut, LAYOUT_MS);

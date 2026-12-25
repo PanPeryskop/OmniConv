@@ -169,6 +169,7 @@
             <button type="button" data-gather="sheet" data-i18n="gather_sheet">Cheat sheet</button>
             <button type="button" data-gather="check" data-i18n="gather_check">Worth checking</button>
             <button type="button" data-gather="topic" data-i18n="gather_topic">Topic page</button>
+            <button type="button" data-gather="gaps" data-i18n="gather_gaps">What is missing in my notes</button>
         </div>
         <div class="study-setup" id="gatherSetup">
             <p class="option-hint" id="gatherHint" data-i18n="gather_sheet_hint">Formulas, definitions and numbers from the chosen files on one A4 page.</p>
@@ -179,6 +180,7 @@
                 <legend class="field-label" data-i18n="gather_files">Files</legend>
                 <div class="gather-files" id="gatherFileList"></div>
             </fieldset>
+            <p class="chat-note is-warning hidden" id="gatherNeed" aria-live="polite"></p>
             <button type="button" class="btn btn-primary" id="gatherStart" data-i18n="gather_sheet_start">Prepare the cheat sheet</button>
         </div>
         <div class="study-progress hidden" id="gatherProgress" aria-live="polite">
