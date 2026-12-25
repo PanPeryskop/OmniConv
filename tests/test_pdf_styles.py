@@ -94,6 +94,25 @@ class TranslatedStyleTest(unittest.TestCase):
         self.assertNotIn('<b1>', ask.call_args.args[0])
 
 
+class MisplacedStyleTest(unittest.TestCase):
+    def bold(self, before, bold, after, reply, again, terms=()):
+        chars = pdf_ai.run_chars([{'t': before, 's': 11}, {'t': bold, 's': 11, 'b': True}, {'t': after, 's': 11}])
+        runs = pdf_ai.styled_runs(chars, pdf_ai.mark_styles(chars), reply, lambda: again, terms)
+        return [run['t'] for run in runs if run.get('b')]
+
+    def test_bold_of_a_number_does_not_move_to_another_word(self):
+        wrong, right = 'The <b1>deposit</b1> is PLN 3,200 gross.', 'The deposit is <b1>PLN 3,200</b1> gross.'
+        self.assertEqual(self.bold('Kaucja wynosi ', '3 200 zł', ' brutto.', wrong, right), ['PLN 3,200'])
+        self.assertEqual(self.bold('Kaucja wynosi ', '3 200 zł', ' brutto.', wrong, wrong), [])
+        self.assertEqual(self.bold('Weź ', '5', ' jabłek.', 'Take <b1>five</b1> apples.', ''), ['five'])
+
+    def test_bold_does_not_move_to_a_glossary_term(self):
+        wrong, right = 'The <b1>notice period</b1> is three months.', 'The notice period is <b1>three months</b1>.'
+        terms = [('okres wypowiedzenia', 'notice period')]
+        self.assertEqual(self.bold('Okres wypowiedzenia to ', 'trzy miesiące', '.', wrong, right, terms), ['three months'])
+        self.assertEqual(self.bold('Czynsz zapisano dokładnie w ', 'umowie najmu', ' lokalu.', 'The rent is stated in the <b1>lease agreement</b1>.', '', [('umowa najmu', 'lease agreement')]), ['lease agreement'])
+
+
 class RewriteStyleTest(unittest.TestCase):
     def rewrite(self, mode, *replies, language=None):
         with mock.patch.object(pdf_ai, 'ask', side_effect=replies) as ask:
