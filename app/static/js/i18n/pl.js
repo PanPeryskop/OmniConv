@@ -1266,5 +1266,15 @@ translations.pl = Object.assign({
         "note_widgets": "Pominięte interaktywne wykresy: {count}. Działają tylko w notatniku.",
         "note_formulas_text": "Wzory są zapisane tekstem, na przykład \\frac{a}{b}.",
         "err_notebook_damaged": "Ten notatnik jest uszkodzony i nie da się go odczytać.",
-        "err_notebook_language": "Ten notatnik jest napisany w {language}, więc nie ma w nim kodu Python. Wybierz HTML albo PDF."
+        "err_notebook_language": "Ten notatnik jest napisany w {language}, więc nie ma w nim kodu Python. Wybierz HTML albo PDF.",
+        "batch_group_drawing": "Rysunki (SVG)",
+        "drawing_size": "Rozmiar",
+        "drawing_size_small": "Mały, 1024 px",
+        "drawing_size_medium": "Średni, 2048 px",
+        "drawing_size_large": "Duży, 4096 px",
+        "fmt_opus": "OPUS",
+        "fmt_opus_desc": "Bardzo małe pliki z dobrym dźwiękiem",
+        "note_drawing_simple": "Nie znaleziono Chrome ani Edge, więc może brakować części kolorów i efektów.",
+        "err_drawing_damaged": "Ten rysunek jest pusty albo uszkodzony.",
+        "err_psd_layers": "Ten plik PSD ma same warstwy, bez gotowego obrazu. Otwórz go w Photoshopie i zapisz z włączoną opcją Maksymalizuj zgodność."
 }, translations.pl);

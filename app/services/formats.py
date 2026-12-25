@@ -8,7 +8,8 @@ TRANSLATE = 'translate'
 INPUTS = {
     'audio': ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac', 'ac3', 'alac', 'dts', 'eac3', 'tta', 'wv', 'aiff', 'ape', 'wma', 'opus'],
     'video': ['mp4', 'avi', 'mkv', 'mov', 'wmv', 'flv', 'webm', '3gp', 'mpeg', 'mpg', 'm4v', 'ts', 'mts', 'vob'],
-    'image': ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'tif', 'webp', 'ico', 'heic', 'heif'],
+    'image': ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'tif', 'webp', 'ico', 'heic', 'heif', 'avif', 'psd'],
+    'drawing': ['svg'],
     'pdf': ['pdf'],
     'markdown': ['md', 'markdown'],
     'word': ['docx', 'doc'],
@@ -22,9 +23,10 @@ INPUTS = {
 }
 
 OUTPUTS = {
-    'audio': ['mp3', 'wav', 'm4a', 'flac', 'ogg', 'aiff', *SPEECH_TARGETS],
+    'audio': ['mp3', 'wav', 'm4a', 'flac', 'ogg', 'opus', 'aiff', *SPEECH_TARGETS],
     'video': ['mp4', 'mp3', 'gif', 'webm', 'mkv', 'mov', 'avi', 'wav', 'aac', 'ogg', *SPEECH_TARGETS],
     'image': ['jpg', 'png', 'webp', 'pdf', 'gif', 'bmp', 'tiff', 'ico', *OCR_TARGETS],
+    'drawing': ['png', 'jpg', 'pdf', 'webp'],
     'pdf': ['docx', 'txt', 'xlsx', 'images', 'md', 'html', 'epub', 'csv', 'cbz', *OCR_TARGETS],
     'markdown': ['pdf', 'docx', 'html', 'txt', 'epub'],
     'word': ['pdf', 'txt', 'md', 'html', 'epub'],
@@ -41,6 +43,7 @@ POPULAR = {
     'audio': ['mp3', 'wav', 'm4a', 'speech-txt'],
     'video': ['mp4', 'mp3', 'gif', 'speech-srt', 'speech-txt'],
     'image': ['jpg', 'png', 'webp', 'pdf'],
+    'drawing': ['png', 'pdf', 'jpg', 'webp'],
     'pdf': ['docx', 'txt', 'xlsx', 'images'],
     'markdown': ['pdf', 'docx', 'html'],
     'word': ['pdf', 'txt', 'epub'],
@@ -55,7 +58,7 @@ POPULAR = {
 
 TRANSLATABLE = ('docx', 'doc', 'md', 'markdown', 'html', 'htm', 'epub', 'srt', 'pptx', 'ppt', 'xlsx', 'pdf', 'jpg', 'jpeg', 'png', 'webp', 'tiff', 'tif', 'bmp', 'heic', 'heif')
 TRANSLATE_ONLY = {'captions': ['srt']}
-DOCUMENT_GROUPS = ('pdf', 'markdown', 'word', 'slides', 'ebook', 'sheet', 'page', 'text', 'open', 'notebook')
+DOCUMENT_GROUPS = ('pdf', 'markdown', 'word', 'slides', 'ebook', 'sheet', 'page', 'text', 'open', 'notebook', 'drawing')
 ALIASES = {'jpeg': 'jpg', 'tif': 'tiff', 'pdf_ocr': 'ocr-pdf', 'markdown': 'md', 'heif': 'heic', 'mpg': 'mpeg'}
 
 

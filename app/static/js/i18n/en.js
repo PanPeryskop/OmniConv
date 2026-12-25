@@ -1213,6 +1213,16 @@ const translations = {
         "note_widgets": "Interactive charts left out: {count}. They work only inside the notebook.",
         "note_formulas_text": "Formulas are written as text, for example \\frac{a}{b}.",
         "err_notebook_damaged": "This notebook is damaged and cannot be read.",
-        "err_notebook_language": "This notebook is written in {language}, so there is no Python code in it. Choose HTML or PDF."
+        "err_notebook_language": "This notebook is written in {language}, so there is no Python code in it. Choose HTML or PDF.",
+        "batch_group_drawing": "Drawings (SVG)",
+        "drawing_size": "Size",
+        "drawing_size_small": "Small, 1024 px",
+        "drawing_size_medium": "Medium, 2048 px",
+        "drawing_size_large": "Large, 4096 px",
+        "fmt_opus": "OPUS",
+        "fmt_opus_desc": "Very small files with good sound",
+        "note_drawing_simple": "Chrome or Edge was not found, so some colours and effects may be missing.",
+        "err_drawing_damaged": "This drawing is empty or damaged.",
+        "err_psd_layers": "This PSD has only layers, without a ready picture. Open it in Photoshop and save it with Maximize Compatibility on."
     }
 };

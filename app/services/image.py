@@ -19,10 +19,11 @@ KEPT_TAGS = (270, 271, 272, 305, 306, 315, 33432)
 KEPT_FOLDERS = (0x8769, 0x8825)
 SIZE_TAGS = (0xA002, 0xA003)
 ORIENTATION = 0x0112
+PSD_VERSION = 1057
 EXIF_FORMATS = {'jpg', 'png', 'webp', 'tiff'}
 PAGED_SOURCES = {'TIFF', 'HEIF'}
 ICO_SIZES = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
-READABLE_FORMATS = ('JPEG', 'PNG', 'WEBP', 'GIF', 'BMP', 'TIFF', 'ICO', 'HEIF', 'AVIF', 'JPEG2000')
+READABLE_FORMATS = ('JPEG', 'PNG', 'WEBP', 'GIF', 'BMP', 'TIFF', 'ICO', 'HEIF', 'AVIF', 'JPEG2000', 'PSD')
 OUTPUT_FORMATS = {'jpg', 'png', 'webp', 'pdf', 'gif', 'bmp', 'tiff', 'ico'}
 
 
@@ -42,7 +43,50 @@ def has_transparency(image: Image.Image) -> bool:
 
 def open_picture(source) -> Image.Image:
     register_heif_support()
-    return Image.open(source, formats=READABLE_FORMATS)
+    try:
+        picture = Image.open(source, formats=READABLE_FORMATS)
+    except UnidentifiedImageError:
+        if not is_layered(source):
+            raise
+        return deep_layers(source)
+    return whole_layers(picture) if picture.format == 'PSD' else picture
+
+
+def is_layered(source) -> bool:
+    if hasattr(source, 'getvalue'):
+        return source.getvalue()[:4] == b'8BPS'
+    if not isinstance(source, (str, os.PathLike)):
+        return False
+    with open(source, 'rb') as handle:
+        head = handle.read(26)
+    return head[:4] == b'8BPS' and int.from_bytes(head[14:18], 'big') * int.from_bytes(head[18:22], 'big') <= MAX_PIXELS
+
+
+def deep_layers(source) -> Image.Image:
+    import pymupdf
+    try:
+        pixels = pymupdf.Pixmap(source if isinstance(source, (str, os.PathLike)) else source.getvalue())
+        if pixels.colorspace.n != 3:
+            pixels = pymupdf.Pixmap(pymupdf.csRGB, pixels)
+    except Exception as error:
+        raise UnidentifiedImageError('The image could not be read') from error
+    whole = Image.frombytes('RGBA' if pixels.alpha else 'RGB', (pixels.width, pixels.height), pixels.samples)
+    whole.format, whole.filename = 'PSD', source if isinstance(source, str) else ''
+    return whole
+
+
+def whole_layers(source: Image.Image) -> Image.Image:
+    made = dict((number, data) for number, _name, data in getattr(source, 'resources', []) if isinstance(data, bytes)).get(PSD_VERSION, b'')
+    if len(made) > 4 and not made[4]:
+        source.close()
+        raise ConversionError('The file has only layers', code='err_psd_layers')
+    if source.width * source.height > MAX_PIXELS:
+        source.close()
+        raise ConversionError('The image is too large')
+    with source:
+        whole = source.copy()
+    whole.format, whole.filename = 'PSD', getattr(source, 'filename', '')
+    return whole
 
 
 def upright(source: Image.Image) -> Image.Image:

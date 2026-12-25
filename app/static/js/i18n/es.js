@@ -1212,5 +1212,15 @@ translations.es = Object.assign({
         "note_widgets": "Gráficos interactivos omitidos: {count}. Solo funcionan en el cuaderno.",
         "note_formulas_text": "Las fórmulas están escritas como texto, por ejemplo \\frac{a}{b}.",
         "err_notebook_damaged": "Este cuaderno está dañado y no se puede leer.",
-        "err_notebook_language": "Este cuaderno está escrito en {language}, así que no tiene código Python. Elige HTML o PDF."
+        "err_notebook_language": "Este cuaderno está escrito en {language}, así que no tiene código Python. Elige HTML o PDF.",
+        "batch_group_drawing": "Dibujos (SVG)",
+        "drawing_size": "Tamaño",
+        "drawing_size_small": "Pequeño, 1024 px",
+        "drawing_size_medium": "Mediano, 2048 px",
+        "drawing_size_large": "Grande, 4096 px",
+        "fmt_opus": "OPUS",
+        "fmt_opus_desc": "Archivos muy pequeños con buen sonido",
+        "note_drawing_simple": "No se ha encontrado Chrome ni Edge, así que pueden faltar colores y efectos.",
+        "err_drawing_damaged": "Este dibujo está vacío o dañado.",
+        "err_psd_layers": "Este PSD solo tiene capas, sin una imagen lista. Ábrelo en Photoshop y guárdalo con Maximizar compatibilidad."
 }, translations.es);

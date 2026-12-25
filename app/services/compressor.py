@@ -257,7 +257,7 @@ CLOSE_ENOUGH = 0.95
 
 
 class ImageCompressor(BaseCompressor):
-    SUPPORTED_FORMATS = {'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'tif', 'webp', 'ico', 'heic', 'heif'}
+    SUPPORTED_FORMATS = {'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'tif', 'webp', 'ico', 'heic', 'heif', 'avif', 'psd'}
     FORMATS = {'auto', 'jpg', 'png', 'webp'}
     MIN_QUALITY = 40
     MAX_QUALITY = 95

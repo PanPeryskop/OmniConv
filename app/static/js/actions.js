@@ -1,10 +1,10 @@
 const OmniActions = (() => {
     const DOCUMENTS = ['pdf', 'word', 'slides', 'ebook', 'markdown'];
-    const PRINTED = [...DOCUMENTS, 'sheet', 'page', 'text', 'open', 'notebook'];
+    const PRINTED = [...DOCUMENTS, 'sheet', 'page', 'text', 'open', 'notebook', 'drawing'];
     const READABLE = [...DOCUMENTS, 'text'];
     const MEDIA = ['video', 'audio'];
     const LIST = [
-        { id: 'to_pdf', url: '/?format=pdf', takes: ['image', 'word', 'slides', 'ebook', 'markdown', 'sheet', 'page', 'text', 'open', 'notebook'] },
+        { id: 'to_pdf', url: '/?format=pdf', takes: ['image', 'word', 'slides', 'ebook', 'markdown', 'sheet', 'page', 'text', 'open', 'notebook', 'drawing'] },
         { id: 'to_word', url: '/?format=docx', takes: ['pdf', 'slides', 'ebook', 'markdown', 'page', 'text', 'open', 'notebook'] },
         { id: 'ocr', url: '/pdf?tool=ocr', takes: ['pdf', 'image'], needs: ['ocr'] },
         { id: 'scan_word', url: '/?format=ocr-docx', takes: ['image', 'pdf'], needs: ['ocr'] },
@@ -49,16 +49,16 @@ const OmniActions = (() => {
         { id: 'live', url: '/recordings?tool=live', takes: [], needs: ['speech'] },
         { id: 'youtube', url: '/youtube', takes: [] },
         { id: 'sharepoint', url: '/sharepoint', takes: [] },
-        { id: 'to_jpg', url: '/?format=jpg', takes: ['image'] },
+        { id: 'to_jpg', url: '/?format=jpg', takes: ['image', 'drawing'] },
         { id: 'convert', url: '/', takes: [...PRINTED, 'image', ...MEDIA] },
         { id: 'recipes', url: '/recipes', takes: [...PRINTED, 'image', ...MEDIA], several: true }
     ];
-    const CONVERTED_ONLY = ['xls', 'ods', 'csv', 'tsv'];
-    const CONVERSIONS = ['to_pdf', 'to_word', 'to_jpg', 'merge', 'compare', 'convert', 'recipes'];
+    const CONVERTED_ONLY = ['xls', 'ods', 'csv', 'tsv', 'avif', 'psd'];
+    const CONVERSIONS = ['to_pdf', 'to_word', 'to_jpg', 'scan_word', 'compress', 'merge', 'compare', 'convert', 'recipes'];
     const FIRST = {
         pdf: ['compress', 'edit', 'translate', 'ask', 'cards', 'split', 'ocr'], word: ['translate', 'ask', 'cards', 'listen', 'table'], slides: ['translate', 'cards', 'ask', 'listen', 'table'],
         ebook: ['translate', 'cards', 'ask', 'listen', 'table'], markdown: ['cards', 'ask', 'listen', 'table'], text: ['to_pdf', 'cards', 'ask', 'listen', 'table'],
-        notebook: ['to_pdf', 'to_word', 'merge', 'convert'], open: ['to_pdf', 'to_word', 'merge', 'convert'], page: ['to_pdf', 'to_word', 'translate', 'convert'], sheet: ['to_pdf', 'translate', 'check', 'convert'], image: ['compress', 'ocr', 'translate', 'scan', 'ask'], video: ['compress', 'transcript', 'lecture', 'subtitles'], audio: ['transcript', 'lecture', 'compress', 'silence']
+        drawing: ['to_jpg', 'to_pdf', 'merge', 'convert'], notebook: ['to_pdf', 'to_word', 'merge', 'convert'], open: ['to_pdf', 'to_word', 'merge', 'convert'], page: ['to_pdf', 'to_word', 'translate', 'convert'], sheet: ['to_pdf', 'translate', 'check', 'convert'], image: ['compress', 'ocr', 'translate', 'scan', 'ask'], video: ['compress', 'transcript', 'lecture', 'subtitles'], audio: ['transcript', 'lecture', 'compress', 'silence']
     };
     const FIRST_TOGETHER = ['merge', 'transcript', 'lecture', 'ask', 'cards', 'compare', 'scan', 'pile'];
     const FORMATS = { ...JSON.parse(document.currentScript.dataset.formats), text: ['txt'], xml: ['xml'] };

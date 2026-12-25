@@ -52,6 +52,13 @@ async function main() {
         const code = await convert(text('zeszyt.ipynb', notebook, 'application/json'), 'py', () => look('ipynb-options'));
         check(code.name === 'zeszyt.py' && /# %time\r?\nprint\(1\)/.test(code.data.toString('utf8')), 'a notebook becomes a Python file');
 
+        const picture = await convert(text('ikona.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 12"><rect width="9" height="9"/></svg>', 'image/svg+xml'), 'png', async () => {
+            await page.selectOption('#choiceBox select', 'small');
+            await look('svg-options');
+            await fits('the size of a drawing');
+        });
+        check(picture.data.readUInt32BE(16) === 1024 && picture.data.readUInt32BE(20) === 512, 'a drawing gets the chosen size');
+
         await page.goto(app.url);
         await page.setInputFiles('#fileInput', [text('a.csv', TABLE), text('b.tsv', TABLE.replaceAll(';', '\t'))]);
         await page.waitForFunction(() => document.querySelectorAll('.file-item').length === 2);

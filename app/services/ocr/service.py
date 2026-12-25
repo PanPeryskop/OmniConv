@@ -34,7 +34,7 @@ RAPID_IDLE_SECONDS = 600
 IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff'}
 PAGED_PICTURES = {'.tif', '.tiff'}
 DAMAGED_PDF = {'FileDataError', 'EmptyFileError'}
-CONVERTED_EXTENSIONS = {'.heic', '.heif', '.gif', '.ico', '.webp'}
+CONVERTED_EXTENSIONS = {'.heic', '.heif', '.avif', '.psd', '.gif', '.ico', '.webp'}
 
 RAPID_QUALITIES = {
     'fast': {'det': 'tiny', 'rec': 'tiny', 'dpi': 150, 'max_side': 2000},

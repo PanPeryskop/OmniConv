@@ -20,7 +20,7 @@ from .office_links import UnsafeDocument
 from .open_docs import odf, plain_text, rtf_reader, rtf_tokens
 from .sheets.convert import convert_sheet
 from .sheets.writing import csv_cell
-from .web import browser, page_copy
+from .web import browser, drawing, page_copy
 from ..utils.language import guess_language
 from ..utils.exceptions import (
     CodedError,
@@ -45,7 +45,7 @@ class DocumentConverter(BaseConverter):
         output_format = output_format.lower()
         group = group_of(input_path)
         handlers = self._markdown_handlers() if group == 'markdown' else {
-            name: functools.partial({'sheet': self._from_sheet, 'page': self._from_page, 'text': self._from_text, 'open': self._from_open, 'notebook': self._from_notebook}.get(group, self._from_office), name) for name in OUTPUTS[group]
+            name: functools.partial({'sheet': self._from_sheet, 'page': self._from_page, 'text': self._from_text, 'open': self._from_open, 'notebook': self._from_notebook, 'drawing': self._from_drawing}.get(group, self._from_office), name) for name in OUTPUTS[group]
         } if group != 'pdf' else {
             'docx': self._pdf_to_docx,
             'txt': self._pdf_to_text,
@@ -152,6 +152,14 @@ class DocumentConverter(BaseConverter):
         if output_format in ('pdf', 'docx'):
             self.note('note_simple_layout')
         return self._from_body(output_format, body, self._title(output_path, options), output_path, options)
+
+    def _from_drawing(self, output_format, input_path, output_path, options):
+        self.report_progress(20)
+        with tempfile.TemporaryDirectory(prefix='omniconv_drawing_') as folder:
+            made, simple, outside = drawing.convert(input_path, output_path, output_format, options, Path(folder), lambda: self.is_cancelled)
+        self.note('note_drawing_simple', int(simple))
+        self.note('note_page_files', outside)
+        return made
 
     def _from_notebook(self, output_format, input_path, output_path, options):
         notebook = notebook_reader.read_notebook(input_path)

@@ -11,15 +11,19 @@ CODECS = {
     'm4a': ('ipod', 'aac'),
     'aac': ('adts', 'aac'),
     'ogg': ('ogg', 'libvorbis'),
+    'opus': ('opus', 'libopus'),
     'flac': ('flac', 'flac'),
     'wav': ('wav', 'pcm_s16le'),
     'aiff': ('aiff', 'pcm_s16be'),
 }
-COPY_CODECS = {'mp3': {'mp3'}, 'm4a': {'aac', 'alac'}, 'aac': {'aac'}, 'ogg': {'vorbis'}, 'flac': {'flac'}}
+COPY_CODECS = {'mp3': {'mp3'}, 'm4a': {'aac', 'alac'}, 'aac': {'aac'}, 'ogg': {'vorbis'}, 'opus': {'opus'}, 'flac': {'flac'}}
 HIGH_RES = {'wav': 'pcm_s24le', 'aiff': 'pcm_s24be'}
 COVER_CONTAINERS = {'mp3', 'ipod', 'flac'}
-LOSSY = {'mp3', 'm4a', 'aac', 'ogg'}
+LOSSY = {'mp3', 'm4a', 'aac', 'ogg', 'opus'}
 DEFAULT_BITRATE = '192k'
+OPUS_BITRATE = '128k'
+OPUS_RATES = (8000, 12000, 16000, 24000, 48000)
+OPUS_LAYOUTS = 'aformat=channel_layouts=7.1|5.1|stereo|mono'
 OGG_QUALITY = '6'
 OGG_MAX_QUALITY = '10'
 
@@ -48,7 +52,10 @@ def encode_args(output_format: str, info: Dict[str, Any], options: Dict[str, Any
     if output_format == 'ogg' and (bitrate is None or best_quality):
         args += ['-q:a', OGG_MAX_QUALITY if best_quality else OGG_QUALITY]
     elif output_format in LOSSY:
-        args += ['-b:a', str(bitrate or DEFAULT_BITRATE)]
+        args += ['-b:a', str(bitrate or (OPUS_BITRATE if output_format == 'opus' else DEFAULT_BITRATE))]
+    if output_format == 'opus':
+        args += ['-af', OPUS_LAYOUTS]
+        sample_rate = next((rate for rate in OPUS_RATES if rate >= int(sample_rate)), OPUS_RATES[-1]) if sample_rate else None
     if sample_rate:
         args += ['-ar', str(sample_rate)]
     return [*args, '-f', container]

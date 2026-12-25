@@ -1,8 +1,10 @@
 const OmniFormats = (() => {
     const KEY = 'omniconv_defaults';
-    const GROUPS = ['audio', 'video', 'image', 'pdf', 'word', 'slides', 'ebook', 'markdown', 'sheet', 'page', 'text', 'open', 'notebook'];
+    const GROUPS = ['audio', 'video', 'image', 'pdf', 'word', 'slides', 'ebook', 'markdown', 'sheet', 'page', 'text', 'open', 'notebook', 'drawing'];
     const TRANSLATE_ONLY = ['captions'];
+    const DRAWING_SIZE = { name: 'drawing_size', label: 'drawing_size', values: ['small', 'medium', 'large'], start: () => 'medium' };
     const CHOICES = {
+        'drawing:png': DRAWING_SIZE, 'drawing:jpg': DRAWING_SIZE, 'drawing:webp': DRAWING_SIZE,
         'sheet:csv': { name: 'csv_style', label: 'csv_style', values: ['local', 'standard'], start: () => (i18n.currentLang === 'en' ? 'standard' : 'local') }
     };
     const ICONS = {
@@ -13,7 +15,7 @@ const OmniFormats = (() => {
         other: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/>'
     };
     Object.assign(ICONS, {
-        markdown: ICONS.pdf, document: ICONS.pdf, word: ICONS.pdf, text: ICONS.pdf, open: ICONS.pdf, notebook: ICONS.pdf,
+        markdown: ICONS.pdf, document: ICONS.pdf, word: ICONS.pdf, text: ICONS.pdf, drawing: ICONS.image, open: ICONS.pdf, notebook: ICONS.pdf,
         sheet: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
         page: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
         captions: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 11h4M14 11h3M7 15h10"/>',

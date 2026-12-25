@@ -1212,5 +1212,15 @@ translations.de = Object.assign({
         "note_widgets": "Ausgelassene interaktive Diagramme: {count}. Sie funktionieren nur im Notebook.",
         "note_formulas_text": "Formeln stehen als Text da, zum Beispiel \\frac{a}{b}.",
         "err_notebook_damaged": "Dieses Notebook ist beschädigt und kann nicht gelesen werden.",
-        "err_notebook_language": "Dieses Notebook ist in {language} geschrieben und enthält keinen Python-Code. Wähle HTML oder PDF."
+        "err_notebook_language": "Dieses Notebook ist in {language} geschrieben und enthält keinen Python-Code. Wähle HTML oder PDF.",
+        "batch_group_drawing": "Zeichnungen (SVG)",
+        "drawing_size": "Größe",
+        "drawing_size_small": "Klein, 1024 px",
+        "drawing_size_medium": "Mittel, 2048 px",
+        "drawing_size_large": "Groß, 4096 px",
+        "fmt_opus": "OPUS",
+        "fmt_opus_desc": "Sehr kleine Dateien mit gutem Klang",
+        "note_drawing_simple": "Chrome oder Edge wurde nicht gefunden, daher können Farben und Effekte fehlen.",
+        "err_drawing_damaged": "Diese Zeichnung ist leer oder beschädigt.",
+        "err_psd_layers": "Diese PSD-Datei hat nur Ebenen und kein fertiges Bild. Öffne sie in Photoshop und speichere sie mit Kompatibilität maximieren."
 }, translations.de);

@@ -50,6 +50,10 @@ def make_video(path, extension):
 
 
 def make_image(path, extension):
+    if extension == 'psd':
+        from tests.test_drawings import layered
+        layered(Path(path))
+        return
     from pillow_heif import register_heif_opener
     register_heif_opener()
     image = Image.new('RGB', (80, 40), (200, 30, 30))
@@ -119,7 +123,12 @@ def make_notebook(path, _extension=None):
     Path(path).write_text(json.dumps({'nbformat': 4, 'metadata': {}, 'cells': cells}), encoding='utf-8')
 
 
+def make_drawing(path, _extension=None):
+    Path(path).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><rect width="9" height="9"/></svg>', encoding='utf-8')
+
+
 MAKERS = {
+    'drawing': make_drawing,
     'notebook': make_notebook,
     'text': make_text,
     'open': make_open,
@@ -202,7 +211,7 @@ class OfferedConversionsTest(ConversionCase):
             self.run_pairs(pairs)
 
     def test_every_offered_output_works(self):
-        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md'), ('word', 'docx'), ('slides', 'pptx'), ('ebook', 'epub'), ('sheet', 'xlsx'), ('page', 'html'), ('text', 'txt'), ('open', 'rtf'), ('notebook', 'ipynb')):
+        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md'), ('word', 'docx'), ('slides', 'pptx'), ('ebook', 'epub'), ('sheet', 'xlsx'), ('page', 'html'), ('text', 'txt'), ('open', 'rtf'), ('notebook', 'ipynb'), ('drawing', 'svg')):
             uploaded = self.upload(self.prepare(group, [source])[0][1])
             targets = [target for target in uploaded['output_formats'] if not formats.split_target(target)[0] and target != formats.TRANSLATE]
             self.assertEqual(set(targets) | set(formats.OUTPUTS[group]), set(formats.OUTPUTS[group]))
