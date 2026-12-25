@@ -23,6 +23,10 @@
     <div class="review-body hidden" id="reviewBody">
         <figure class="review-view">
             <figcaption class="review-bar">
+                <span class="review-filter review-sides hidden" id="reviewSides" role="group" aria-label="What to show" data-i18n-aria="review_sides">
+                    <button type="button" data-side="target" aria-pressed="true" data-i18n="review_side_target">Form</button>
+                    <button type="button" data-side="place" aria-pressed="false" data-i18n="review_side_place">Source</button>
+                </span>
                 <span class="review-file" id="reviewFile"></span>
                 <span class="review-pager hidden" id="reviewPager">
                     <button type="button" class="review-icon" data-page-step="-1" aria-label="Previous page" data-i18n-aria="review_page_prev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
@@ -40,6 +44,7 @@
             <div class="review-filter" id="reviewFilter" role="group" aria-label="Which places to show" data-i18n-aria="review_filter">
                 <button type="button" data-filter="unsure" aria-pressed="true"><span></span></button>
                 <button type="button" data-filter="all" aria-pressed="false"><span></span></button>
+                <button type="button" class="hidden" data-filter="empty" aria-pressed="false"><span></span></button>
             </div>
             <ol class="review-list" id="reviewList"></ol>
             <p class="review-nothing hidden" id="reviewNothing"></p>

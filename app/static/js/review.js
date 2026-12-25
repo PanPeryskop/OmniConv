@@ -10,7 +10,7 @@
     const MARKS = { accepted: 'M5 12l5 5 9-10', edited: 'M5 12l5 5 9-10', rejected: 'M6 6l12 12M18 6L6 18' };
     const root = $('review');
     const base = `/api/reviews/${encodeURIComponent(root.dataset.review)}`;
-    const state = { review: null, byId: new Map(), filter: 'unsure', current: null, limit: PORTION, editing: null, picked: null, zoom: 0, undo: [], spots: new Map(), view: null, page: 1 };
+    const state = { review: null, byId: new Map(), filter: 'unsure', current: null, limit: PORTION, editing: null, picked: null, zoom: 0, undo: [], spots: new Map(), view: null, page: 1, side: null };
     let saving = Promise.resolve();
 
     function make(tag, className, text) {
@@ -58,7 +58,11 @@
     const known = key => key in translations.en;
     const item = id => state.byId.get(id);
     const current = () => item(state.current);
-    const shown = () => state.review.items.filter(found => state.filter === 'all' || found.unsure);
+    const FILTERS = { all: () => true, unsure: found => found.unsure, empty: found => !found.unsure && !found.value };
+    const shown = () => state.review.items.filter(FILTERS[state.filter]);
+    const nameOf = found => found.label || t('review_unnamed', { page: found.target?.page || 1 });
+    const sideOf = found => (!found.target ? 'place' : !found.place ? 'target' : state.side || (found.reason === 'many_numbers' ? 'place' : 'target'));
+    const spotKey = found => `${sideOf(found)} ${found.id}`;
 
     function rejectedBase(found, seen = new Set()) {
         for (const id of found.depends_on) {
@@ -76,6 +80,7 @@
     const left = () => state.review.items.filter(waiting).length;
 
     function readable(found, value) {
+        if (found.kind === 'check') return t(value ? 'review_checked' : 'review_not_checked');
         if (!value) return t('review_empty');
         const unit = found.unit ? ` ${found.unit}` : '';
         if (found.kind !== 'number' || !/^-?\d+(\.\d+)?$/.test(value) || value.replace(/\D/g, '').length > 15) return value + unit;
@@ -101,7 +106,7 @@
         const node = make('button', 'review-row');
         node.type = 'button';
         node.dataset.action = 'choose';
-        node.append(mark(found), make('span', 'review-row-name', found.label), make('span', 'review-row-value', plain(valueOf(found))));
+        node.append(mark(found), make('span', 'review-row-name', nameOf(found)), make('span', 'review-row-value', plain(valueOf(found))));
         return node;
     }
 
@@ -147,7 +152,7 @@
     }
 
     function snippet(found) {
-        const place = state.spots.get(found.id);
+        const place = state.spots.get(spotKey(found));
         const img = make('img', 'review-snippet');
         img.alt = t('review_snippet_alt');
         img.addEventListener('error', () => img.remove());
@@ -170,6 +175,10 @@
             box.append(button('btn btn-ghost', 'cancel', 'leave'), button('btn btn-primary', 'review_save', 'save'));
         } else if (found.state !== 'open') {
             box.append(button('btn btn-secondary', 'review_change', 'open'));
+        } else if (!blocked && !found.value && !found.choices.length) {
+            box.append(button('btn btn-primary', 'review_type', 'edit'));
+        } else if (!blocked && found.kind === 'check') {
+            box.append(button('btn btn-primary', 'review_accept', 'accept'));
         } else if (!blocked) {
             box.append(button('btn btn-secondary', 'review_reject', 'reject'), button('btn btn-secondary', 'review_edit', 'edit'), button('btn btn-primary', 'review_accept', 'accept'));
         }
@@ -183,7 +192,7 @@
         const head = make('div', 'review-card-head');
         const names = make('div', 'review-card-names');
         if (found.group) names.append(make('p', 'review-group', found.group));
-        names.append(make('p', 'review-label', found.label));
+        names.append(make('p', 'review-label', nameOf(found)));
         head.append(names, make('span', 'review-state', t(`review_state_${found.state}`)));
         node.append(steps(found), head);
         const value = words('review-value', valueOf(found));
@@ -199,10 +208,15 @@
         if (picture) node.append(picture);
         if (found.choices.length && found.state === 'open' && !blocked) node.append(choices(found));
         if (state.editing === found.id) {
-            const input = make('textarea', 'review-input');
-            input.rows = 1;
+            const input = make(found.options.length ? 'select' : 'textarea', 'review-input');
+            if (found.options.length) {
+                input.dataset.native = '';
+                input.append(...[...new Set(['', ...found.options])].map(option => new Option(option || t('review_empty'), option)));
+            } else {
+                input.rows = 1;
+            }
             input.value = found.state === 'edited' ? found.answer : state.picked ?? found.value;
-            input.setAttribute('aria-label', found.label);
+            input.setAttribute('aria-label', nameOf(found));
             node.append(input);
         }
         node.append(actions(found, blocked));
@@ -238,7 +252,10 @@
         $('reviewSure').firstChild.textContent = t('review_accept_sure', { count: sure });
         $('reviewApply').firstChild.textContent = t(known(`review_apply_${kind}`) ? `review_apply_${kind}` : 'review_apply');
         $('reviewUndo').disabled = !state.undo.length;
-        $('reviewNotes').textContent = [OmniJobs.notes(notes), count ? t('review_unchecked_note') : ''].filter(Boolean).join(' ');
+        const empty = items.filter(FILTERS.empty).length;
+        buttons[2].firstChild.textContent = t('review_empty_places', { count: empty });
+        buttons[2].classList.toggle('hidden', kind !== 'form' || !empty);
+        $('reviewNotes').textContent = [OmniJobs.notes(notes), count ? t(kind === 'form' ? 'review_unchecked_form' : 'review_unchecked_note') : ''].filter(Boolean).join(' ');
     }
 
     function certain() {
@@ -263,20 +280,30 @@
     }
 
     async function placeOf(id) {
-        if (!state.spots.has(id)) state.spots.set(id, await OmniApi.request(`${base}/items/${encodeURIComponent(id)}/place`).catch(() => ({ visual: false })));
-        return state.spots.get(id);
+        const key = spotKey(item(id));
+        const side = sideOf(item(id)) === 'target' ? '?side=target' : '';
+        if (!state.spots.has(key)) state.spots.set(key, await OmniApi.request(`${base}/items/${encodeURIComponent(id)}/place${side}`).catch(() => ({ visual: false })));
+        return state.spots.get(key);
     }
 
     async function showPlace() {
         const id = state.current;
         if (!id) return;
-        const seen = state.spots.has(id);
+        const key = spotKey(current());
+        const seen = state.spots.has(key);
+        paintSides();
         const place = await placeOf(id);
-        if (state.current !== id) return;
+        if (state.current !== id || key !== spotKey(current())) return;
         if (!seen && PHONE.matches && state.editing !== id) repaint([id]);
         state.view = place;
         state.page = place.page || 1;
         paintPage();
+    }
+
+    function paintSides() {
+        const found = current();
+        $('reviewSides').classList.toggle('hidden', !found.target || !found.place);
+        $('reviewSides').querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed', node.dataset.side === sideOf(found)));
     }
 
     function excerpt(place) {
@@ -418,7 +445,7 @@
         repaint([state.current]);
         const input = nodeOf(state.current).querySelector('.review-input');
         input.focus();
-        input.select();
+        input.select?.();
     }
 
     function save() {
@@ -538,6 +565,12 @@
         if (!node) return;
         state.zoom += Number(node.dataset.zoom);
         paintPage();
+    });
+    $('reviewSides').addEventListener('click', event => {
+        const node = event.target.closest('[data-side]');
+        if (!node) return;
+        state.side = node.dataset.side;
+        showPlace();
     });
     $('reviewUndo').addEventListener('click', undo);
     $('reviewSure').addEventListener('click', acceptSure);

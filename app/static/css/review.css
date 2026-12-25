@@ -25,6 +25,9 @@
 .review-filter { display: flex; gap: 3px; align-self: flex-start; margin-bottom: var(--space-2); padding: 3px; border: 1px solid var(--border-default); border-radius: var(--radius-md); }
 .review-filter button { min-height: 36px; padding: 0 var(--space-3); font: inherit; font-size: var(--text-sm); color: var(--text-secondary); background: none; border: 0; border-radius: var(--radius-sm); cursor: pointer; }
 .review-filter button[aria-pressed="true"] { color: var(--bg-primary); background: var(--accent-primary); }
+.review-filter .hidden, .review-sides.hidden { display: none; }
+.review-sides { flex: none; margin: 0; }
+select.review-input { appearance: auto; }
 .review-list { max-height: calc(100vh - 320px); margin: 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
 .review-list:empty { display: none; }
 .review-item + .review-item { border-top: 1px solid var(--border-subtle); }
