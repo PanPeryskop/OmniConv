@@ -229,6 +229,7 @@
             const given = state.translate?.values() || { target: byId.translate.options.target.values.includes(i18n.currentLang) ? i18n.currentLang : 'en' };
             state.translate = OmniSteps.translation(byId.translate, given, OmniFormats.extension(file.name));
             box.replaceChildren(state.translate.box);
+            if (state.translate.read) offerLayout(box);
         } catch (error) {
             Toast.error(error.message);
         }
@@ -312,6 +313,32 @@
         $('ocrLayoutHint').textContent = [t(found.ready ? kept : missing), tip && t('ocr_tip_structure')].filter(Boolean).join(' ');
         i18n.set($('ocrLayoutButton'), 'ocr_layout_download', { size: OmniSpeech.size(found.size) });
         $('ocrLayoutButton').classList.toggle('hidden', found.ready);
+    }
+
+    async function offerLayout(box) {
+        const found = await layoutModels.status().catch(() => null);
+        if (!found || found.ready || !box.contains(state.translate.box)) return;
+        const hint = document.createElement('p');
+        hint.className = 'preset-hint';
+        hint.setAttribute('role', 'status');
+        i18n.set(hint, 'translate_layout');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-ghost night-btn';
+        i18n.set(button, 'ocr_layout_download', { size: OmniSpeech.size(found.size) });
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            try {
+                await layoutModels.ready(percent => { hint.textContent = `${t('ocr_model_loading')} ${percent}%`; });
+                hint.remove();
+                button.remove();
+            } catch (error) {
+                i18n.set(hint, 'translate_layout');
+                button.disabled = false;
+                if (error.code !== 'err_cancelled') Toast.error(t(error.code || 'err_page_model_download', error.details));
+            }
+        });
+        box.append(hint, button);
     }
 
     async function downloadLayout() {

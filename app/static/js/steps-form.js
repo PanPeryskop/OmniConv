@@ -2,7 +2,7 @@ const OmniSteps = (() => {
     let loading = null;
     let uid = 0;
     let glossaries = [];
-    const NAMED = ['language', 'target', 'pause', 'form', 'look', 'voice', 'speed', 'level', 'type'];
+    const NAMED = ['language', 'target', 'pause', 'form', 'look', 'voice', 'speed', 'level', 'type', 'output'];
 
     const load = (fresh = false) => {
         if (!loading || fresh) {
@@ -112,17 +112,43 @@ const OmniSteps = (() => {
         return { box, values: () => ({ ...values }) };
     }
 
+    const PICTURES = ['jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff', 'bmp', 'heic', 'heif'];
+    const FORMS = { docx: ['same', 'below', 'beside'], pdf: ['same', 'pages'] };
+
     function translation(step, given, extension) {
         const word = ['docx', 'doc'].includes(extension);
-        const made = form(step, given, () => null, word ? [] : ['form', 'changes', 'comments']);
-        const more = document.createElement('details');
-        more.className = 'more-formats';
-        const title = document.createElement('summary');
-        i18n.set(title, 'translate_more');
-        const rest = [...made.box.children].filter(row => !['target', 'language', 'form', 'glossary'].includes(row.dataset.option));
-        more.append(title, ...rest);
-        made.box.append(more);
-        return made;
+        const outputs = extension === 'pdf' ? ['pdf', 'docx'] : PICTURES.includes(extension) ? ['docx', 'pdf', 'picture'] : null;
+        const box = document.createElement('div');
+        let made = null;
+
+        function build(values) {
+            const output = outputs ? (outputs.includes(values.output) ? values.output : outputs[0]) : word ? 'docx' : null;
+            const forms = FORMS[output];
+            const options = { ...step.options };
+            if (outputs) options.output = { ...options.output, values: outputs, default: outputs[0] };
+            if (forms) options.form = { ...options.form, values: forms };
+            const skipped = [...(outputs ? [] : ['output']), ...(forms ? [] : ['form']), ...(word ? [] : ['changes', 'comments'])];
+            const wanted = { ...values, output: outputs ? output : 'auto', form: forms?.includes(values.form) ? values.form : 'same' };
+            made = form({ ...step, options }, wanted, found => { if (outputs && found.output !== output) rebuild(found); }, skipped);
+            const more = document.createElement('details');
+            more.className = 'more-formats';
+            const title = document.createElement('summary');
+            i18n.set(title, 'translate_more');
+            const rest = [...made.box.children].filter(row => !['target', 'language', 'output', 'form', 'glossary'].includes(row.dataset.option));
+            more.append(title, ...rest);
+            made.box.append(more);
+            box.replaceChildren(made.box);
+        }
+
+        function rebuild(values) {
+            const open = box.querySelector('details').open;
+            build(values);
+            box.querySelector('details').open = open;
+            box.querySelector('[data-option=output] select').focus();
+        }
+
+        build(given);
+        return { box, values: () => made.values(), read: Boolean(outputs) };
     }
 
     function describe(job) {
