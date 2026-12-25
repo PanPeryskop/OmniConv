@@ -7,7 +7,7 @@ from flask import Blueprint, current_app, request, send_file
 
 from ..services import anki_view
 from ..services.job_registry import registry
-from ..services.reviews import ADAPTERS, reviews
+from ..services.reviews import ADAPTERS, PRIVATE, reviews
 from ..utils.client import client_id
 from ..utils.exceptions import CodedError
 from ..utils.file_handler import clean_filename, generate_file_id
@@ -23,6 +23,12 @@ MAX_CHANGES = 50000
 
 def states(review, ids):
     return {'items': [{key: review.by_id[name][key] for key in ('id', 'state', 'answer')} for name in ids]}
+
+
+@reviews_bp.before_request
+def keep_private():
+    if request.environ.get('omniconv.extension') and reviews.kind_of((request.view_args or {}).get('review_id'), client_id()) in PRIVATE:
+        raise CodedError('err_access_local_only', 'Browser extensions cannot use this')
 
 
 @reviews_bp.route('/reviews/<review_id>', methods=['GET'])
@@ -46,7 +52,7 @@ def accept_certain(review_id):
 
 @reviews_bp.route('/reviews/<review_id>/items/<item_id>/place', methods=['GET'])
 def item_place(review_id, item_id):
-    return api_response(data=reviews.spot(review_id, client_id(), item_id))
+    return api_response(data=reviews.spot(review_id, client_id(), item_id, 'target' if request.args.get('side') == 'target' else 'place'))
 
 
 @reviews_bp.route('/reviews/<review_id>/files/<file_id>/page/<int:page>', methods=['GET'])

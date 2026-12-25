@@ -31,7 +31,7 @@ TAILNET_NETWORKS = (ipaddress.ip_network('100.64.0.0/10'), ipaddress.ip_network(
 TAILNET_CHECK_SECONDS = 30
 MAX_EXTENSIONS = 10
 ACCESS_RENEW = 24 * 3600
-EXTENSION_BLOCKED = ('/api/network', '/api/settings', '/api/local', '/api/data', '/connect')
+EXTENSION_BLOCKED = ('/api/network', '/api/settings', '/api/local', '/api/data', '/api/forms', '/connect')
 
 
 def get_local_ip():
@@ -320,6 +320,7 @@ class AccessGuard:
         if from_extension(environ) and method != 'OPTIONS' and path.startswith(EXTENSION_BLOCKED):
             return self.reject(environ, start_response, '403 Forbidden', 'err_access_local_only', 'Browser extensions cannot use this')
 
+        environ['omniconv.extension'] = from_extension(environ)
         environ['omniconv.client'] = client_address(environ, host)
         local = self.is_local(environ, host)
         environ['omniconv.local'] = local

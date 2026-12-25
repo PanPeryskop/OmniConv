@@ -1,6 +1,9 @@
+import base64
 import ctypes
 import os
 import sys
+
+SEALED = 'sealed:'
 
 
 class _Blob(ctypes.Structure):
@@ -31,3 +34,15 @@ def read_protected(path):
     with open(path, 'rb') as handle:
         data = handle.read()
     return _crypt('CryptUnprotectData', data) if sys.platform == 'win32' else data
+
+
+def seal(text):
+    data = text.encode()
+    return SEALED + base64.b64encode(_crypt('CryptProtectData', data) if sys.platform == 'win32' else data).decode()
+
+
+def unseal(text):
+    if not text or not text.startswith(SEALED):
+        return text
+    data = base64.b64decode(text[len(SEALED):])
+    return (_crypt('CryptUnprotectData', data) if sys.platform == 'win32' else data).decode()

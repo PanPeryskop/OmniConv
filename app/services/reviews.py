@@ -10,6 +10,7 @@ import pymupdf
 
 from ..utils.doc_cache import previews
 from ..utils.exceptions import CodedError
+from ..utils.protect import seal, unseal
 from .anki_view import open_document, quote_areas, render_page
 from .database import database
 from .library import new_id
@@ -52,15 +53,32 @@ STATES = ('open', 'accepted', 'rejected', 'edited')
 VISUAL = ('.pdf', '.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff', '.gif')
 FILE_ID = re.compile(r'[\w-]{1,80}')
 MAX_CHOICES = 9
+MAX_OPTIONS = 500
 MAX_ANSWER = 20000
 SHORTEST_QUOTE = 3
 MOST_PLACES = 3
 
 ADAPTERS = {}
+PRIVATE = set()
 
 
-def register(kind, apply, label=None):
+def register(kind, apply, label=None, private=False):
     ADAPTERS[kind] = (apply, label or kind)
+    if private:
+        PRIVATE.add(kind)
+
+
+def closed(kind, text):
+    return seal(text) if text and kind in PRIVATE else text
+
+
+def opened(kind, text):
+    if not text or kind not in PRIVATE:
+        return text
+    try:
+        return unseal(text)
+    except (OSError, ValueError):
+        raise CodedError('err_review_locked', 'This list can be opened only on the computer and account that made it') from None
 
 
 @dataclass
@@ -131,9 +149,10 @@ def checked_items(items, files):
         checked.append({
             'id': str(item['id']), 'kind': str(item.get('kind') or 'text'), 'label': str(item.get('label') or ''), 'group': str(item.get('group') or ''),
             'before': None if item.get('before') is None else str(item['before']), 'value': str(item.get('value') or ''), 'unit': str(item.get('unit') or ''),
-            'place': checked_place(item.get('place'), files), 'crop': item.get('crop') or None, 'quote': str(item.get('quote') or ''),
+            'place': checked_place(item.get('place'), files), 'target': checked_place(item.get('target'), files), 'crop': item.get('crop') or None, 'quote': str(item.get('quote') or ''),
             'unsure': bool(item.get('unsure')), 'reason': str(item.get('reason') or ''),
             'choices': [{'text': str(choice['text']), 'source': str(choice.get('source') or '')} for choice in choices],
+            'options': [str(option) for option in item.get('options') or []][:MAX_OPTIONS],
             'depends_on': [str(name) for name in item.get('depends_on') or [] if str(name) in ids and str(name) != str(item['id'])],
         })
     return checked
@@ -179,11 +198,11 @@ class ReviewStore(SavedStore):
             with self.lock, closing(self.connect()) as db, db:
                 db.execute(
                     'INSERT INTO reviews (id, owner, job_id, slot, kind, title, language, data, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                    (review_id, owner, job_id, slot, kind, title, language, json.dumps(data or {}, ensure_ascii=False), json.dumps(list(notes)), now, now))
+                    (review_id, owner, job_id, slot, kind, title, language, closed(kind, json.dumps(data or {}, ensure_ascii=False)), json.dumps(list(notes)), now, now))
                 db.executemany('INSERT INTO review_files (review_id, file_id, name, path) VALUES (?, ?, ?, ?)', kept)
                 db.executemany(
                     'INSERT INTO review_items (review_id, id, position, body, unsure, state) VALUES (?, ?, ?, ?, ?, ?)',
-                    ((review_id, item['id'], position, json.dumps(item, ensure_ascii=False), item['unsure'], 'open') for position, item in enumerate(items)))
+                    ((review_id, item['id'], position, closed(kind, json.dumps(item, ensure_ascii=False)), item['unsure'], 'open') for position, item in enumerate(items)))
         except BaseException:
             shutil.rmtree(folder, ignore_errors=True)
             raise
@@ -196,11 +215,11 @@ class ReviewStore(SavedStore):
         if not row:
             raise CodedError('err_review_gone', 'This list no longer exists')
         items = [
-            {**json.loads(found['body']), 'state': found['state'], 'answer': found['answer']}
+            {**json.loads(opened(row['kind'], found['body'])), 'state': found['state'], 'answer': opened(row['kind'], found['answer'])}
             for found in self.read('SELECT body, state, answer FROM review_items WHERE review_id = ? ORDER BY position', review_id)
         ]
         files = {found['file_id']: {'path': found['path'], 'name': found['name']} for found in self.read('SELECT file_id, path, name FROM review_files WHERE review_id = ?', review_id)}
-        return Review(row['id'], row['kind'], row['title'], row['language'], json.loads(row['data']), json.loads(row['notes']), items, files, row['owner'])
+        return Review(row['id'], row['kind'], row['title'], row['language'], json.loads(opened(row['kind'], row['data'])), json.loads(row['notes']), items, files, row['owner'])
 
     def change(self, review_id, owner, changes):
         with self.lock:
@@ -214,7 +233,7 @@ class ReviewStore(SavedStore):
             changed = {change['id']: review.by_id[change['id']] for change in changes}
             if any(item['state'] in ('accepted', 'edited') and review.blocked(item) for item in changed.values()):
                 raise CodedError('err_review_depends', 'This place depends on a rejected one')
-            self.save(review_id, changed.values())
+            self.save(review, changed.values())
             return review, list(changed)
 
     def accept_certain(self, review_id, owner):
@@ -223,13 +242,13 @@ class ReviewStore(SavedStore):
             certain = review.certain()
             for item in certain:
                 item['state'] = 'accepted'
-            self.save(review_id, certain)
+            self.save(review, certain)
             return review, [item['id'] for item in certain]
 
-    def save(self, review_id, items):
+    def save(self, review, items):
         with closing(self.connect()) as db, db:
-            db.executemany('UPDATE review_items SET state = ?, answer = ? WHERE review_id = ? AND id = ?', [(item['state'], item['answer'], review_id, item['id']) for item in items])
-            db.execute('UPDATE reviews SET updated_at = ? WHERE id = ?', (time.time(), review_id))
+            db.executemany('UPDATE review_items SET state = ?, answer = ? WHERE review_id = ? AND id = ?', [(item['state'], closed(review.kind, item['answer']), review.id, item['id']) for item in items])
+            db.execute('UPDATE reviews SET updated_at = ? WHERE id = ?', (time.time(), review.id))
 
     def size(self, review_id):
         return sum(os.path.getsize(path) for path in self.stored(review_id).values())
@@ -265,12 +284,15 @@ class ReviewStore(SavedStore):
             raise CodedError('err_file_missing', 'This file has no pages')
         return render_page(path, page - 1, width, crop=crop)
 
-    def spot(self, review_id, owner, item_id):
-        rows = self.read('SELECT i.body FROM review_items i JOIN reviews r ON r.id = i.review_id WHERE r.id = ? AND r.owner = ? AND i.id = ?', review_id, owner, item_id)
+    def kind_of(self, review_id, owner):
+        return (self.owned(review_id, owner) or {}).get('kind')
+
+    def spot(self, review_id, owner, item_id, side='place'):
+        rows = self.read('SELECT i.body, r.kind FROM review_items i JOIN reviews r ON r.id = i.review_id WHERE r.id = ? AND r.owner = ? AND i.id = ?', review_id, owner, item_id)
         if not rows:
             raise CodedError('err_review_gone', 'This place no longer exists')
-        item = json.loads(rows[0]['body'])
-        place = item['place']
+        item = json.loads(opened(rows[0]['kind'], rows[0]['body']))
+        place = item.get(side)
         if not place:
             return {'visual': False}
         path, name = self.file(review_id, owner, place['file']) if place['file'] else ('', '')
@@ -286,7 +308,7 @@ class ReviewStore(SavedStore):
                 area = pymupdf.Rect(0, 0, *place['size']) if place['size'] else page.rect
                 boxes = [share(pymupdf.Rect(place['box']), area)]
             else:
-                boxes = [share(found * page.rotation_matrix, page.rect) for found in found_areas(page, item['quote'])]
+                boxes = [share(found * page.rotation_matrix, page.rect) for found in found_areas(page, item['quote'] if side == 'place' else '')]
             return {**about, 'visual': True, 'pages': document.page_count, 'width': page.rect.width, 'height': page.rect.height, 'boxes': boxes}
 
 
