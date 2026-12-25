@@ -9,7 +9,7 @@
         error: ['errorMessage'],
         batch: []
     };
-    const UNUSABLE = ['err_file_missing', 'err_file_empty', 'err_pdf_damaged', 'err_office_damaged', 'err_document_empty', 'err_document_too_large', 'err_book_locked', 'err_speech_no_audio'];
+    const UNUSABLE = ['err_file_missing', 'err_file_empty', 'err_pdf_damaged', 'err_pdf_not_pdf', 'err_office_damaged', 'err_document_empty', 'err_document_too_large', 'err_book_locked', 'err_speech_no_audio'];
     const state = { file: null, format: null, jobId: null, upload: null, engines: null, rapid: null, tab: 'upload', view: 'source' };
 
     function show(view) {

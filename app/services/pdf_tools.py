@@ -14,6 +14,7 @@ from . import pdf_text
 from .image import eight_bit, open_picture
 from .pdf_editor import apply_ops
 from .pdf_extras import Extras, keep_files, keep_labels, keep_language
+from .pdf_health import fill_gaps, lost_pages
 from .pdf_privacy import clear_metadata
 from .pdf_sign import SignError, sign_pdf
 
@@ -163,17 +164,53 @@ class PdfTools:
             self.progress_callback(min(100, max(0, int(progress))))
 
     @staticmethod
-    def open(path: str, password: Optional[str] = None) -> pymupdf.Document:
+    def _opened(path: str) -> pymupdf.Document:
         try:
             doc = pymupdf.open(path)
         except Exception:
             raise PdfToolError('err_pdf_damaged', "The PDF could not be opened")
+        if not doc.is_pdf:
+            doc.close()
+            raise PdfToolError('err_pdf_not_pdf', "This file is not a PDF")
+        if not doc.needs_pass:
+            PdfTools._require_pages(doc)
+        return doc
+
+    @staticmethod
+    def _require_pages(doc: pymupdf.Document):
+        try:
+            pages = doc.page_count
+        except Exception:
+            pages = 0
+        if not pages:
+            doc.close()
+            raise PdfToolError('err_pdf_damaged', "The PDF has no readable pages")
+
+    def _source(self, path: str) -> pymupdf.Document:
+        doc = self.open(path)
+        self._note_damage(doc)
+        return doc
+
+    def _note_damage(self, doc: pymupdf.Document):
+        lost = lost_pages(doc)
+        if lost:
+            fill_gaps(doc)
+        known = next((note for note in self.notes if note['code'] == 'note_pdf_damaged'), None)
+        if known:
+            known['count'] += lost
+        else:
+            self.note('note_pdf_damaged', lost)
+
+    @staticmethod
+    def open(path: str, password: Optional[str] = None) -> pymupdf.Document:
+        doc = PdfTools._opened(path)
         if doc.needs_pass:
             if not password or not doc.authenticate(password):
                 doc.close()
                 if password:
                     raise PdfToolError('err_pdf_wrong_password', "Wrong password")
                 raise PdfToolError('err_pdf_password', "PDF is password protected")
+            PdfTools._require_pages(doc)
         return doc
 
     @staticmethod
@@ -182,11 +219,7 @@ class PdfTools:
 
     @staticmethod
     def info(path: str) -> Dict[str, Any]:
-        try:
-            doc = pymupdf.open(path)
-        except Exception:
-            raise PdfToolError('err_pdf_damaged', "The PDF could not be opened")
-        with doc:
+        with PdfTools._opened(path) as doc:
             info = {
                 'pages': doc.page_count,
                 'encrypted': bool(doc.needs_pass),
@@ -200,6 +233,7 @@ class PdfTools:
             info['restricted'] = bool(meta.get('encryption')) or (doc.permissions & needed) != needed
             info['metadata'] = {key: meta.get(key) or '' for key in ('title', 'author', 'subject', 'keywords')}
             info['has_forms'] = bool(doc.is_form_pdf)
+            info['lost_pages'] = lost_pages(doc)
             try:
                 info['signed'] = doc.get_sigflags() > 0
             except Exception:
@@ -245,7 +279,7 @@ class PdfTools:
         pages = options.get('pages') or []
         if not pages:
             raise PdfToolError('err_pdf_no_pages', "At least one page must remain")
-        docs = [self.open(p) for p in paths]
+        docs = [self._source(p) for p in paths]
         try:
             main = docs[0]
             counts = [doc.page_count for doc in docs]
@@ -312,7 +346,7 @@ class PdfTools:
     def tool_split(self, paths, out_base, options):
         mode = options.get('mode', 'every')
         name = os.path.basename(out_base)
-        with self.open(paths[0]) as doc:
+        with self._source(paths[0]) as doc:
             labels, extras = None, Extras(doc)
             if mode == 'every':
                 groups = [[i] for i in range(doc.page_count)]
@@ -377,7 +411,7 @@ class PdfTools:
         with pymupdf.open() as merged:
             toc, extras, places = [], [], []
             for n, path in enumerate(paths):
-                with self.open(path) as doc:
+                with self._source(path) as doc:
                     start = merged.page_count
                     merged.insert_pdf(doc)
                     title = names[n] if n < len(names) and names[n] else os.path.basename(path)
@@ -417,6 +451,7 @@ class PdfTools:
         if not done:
             raise PdfToolError('err_cancelled', "Cancelled")
         self.info_result = compressor.info
+        self.notes += compressor.notes
         return out_path
 
     def tool_protect(self, paths, out_base, options):
@@ -436,7 +471,7 @@ class PdfTools:
             permissions |= pymupdf.PDF_PERM_COPY
         if allow_edit:
             permissions |= pymupdf.PDF_PERM_MODIFY | pymupdf.PDF_PERM_ANNOTATE | pymupdf.PDF_PERM_FORM | pymupdf.PDF_PERM_ASSEMBLE
-        with self.open(paths[0]) as doc:
+        with self._source(paths[0]) as doc:
             out_path = out_base + '.pdf'
             doc.save(out_path, garbage=3, deflate=True,
                      encryption=pymupdf.PDF_ENCRYPT_AES_256,
@@ -446,13 +481,11 @@ class PdfTools:
 
     def tool_unlock(self, paths, out_base, options):
         password = options.get('password') or ''
-        try:
-            doc = pymupdf.open(paths[0])
-        except Exception:
-            raise PdfToolError('err_pdf_damaged', "The PDF could not be opened")
-        with doc:
+        with self._opened(paths[0]) as doc:
             if doc.needs_pass and not doc.authenticate(password):
                 raise PdfToolError('err_pdf_wrong_password', "Wrong password")
+            self._require_pages(doc)
+            self._note_damage(doc)
             out_path = out_base + '.pdf'
             doc.save(out_path, garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_NONE)
         return out_path
@@ -500,7 +533,7 @@ class PdfTools:
         font = pymupdf.Font('helv')
         image = self._load_watermark_image(image_path, opacity) if kind == 'image' else None
 
-        with self.open(paths[0]) as doc:
+        with self._source(paths[0]) as doc:
             targets = selected_pages(options.get('pages'), doc.page_count)
             for n, index in enumerate(targets):
                 page = doc[index]
@@ -554,7 +587,7 @@ class PdfTools:
         fontsize = min(36.0, max(6.0, float(options.get('font_size', 11))))
         margin = MARGINS.get(options.get('margin'), MARGINS['normal'])
         font = pymupdf.Font('helv')
-        with self.open(paths[0]) as doc:
+        with self._source(paths[0]) as doc:
             spec = options.get('pages')
             if not spec and options.get('skip_first') and doc.page_count > 1:
                 spec = '2-'
@@ -590,7 +623,7 @@ class PdfTools:
     def tool_edit(self, paths, out_base, options):
         out_path = out_base + '.pdf'
         certificate = options.get('certificate')
-        with self.open(paths[0]) as doc:
+        with self._source(paths[0]) as doc:
             self.report_progress(20)
             info = apply_ops(doc, options.get('ops') or [], lambda done, total: self.report_progress(20 + done / total * 50))
             for code, count in info['cleaned'].items():
@@ -623,7 +656,7 @@ class PdfTools:
         return out_path
 
     def tool_metadata(self, paths, out_base, options):
-        with self.open(paths[0]) as doc:
+        with self._source(paths[0]) as doc:
             if options.get('strip'):
                 clear_metadata(doc)
             else:
@@ -642,7 +675,7 @@ class PdfTools:
         out_path = out_base + '.zip'
         count = 0
         seen = set()
-        with self.open(paths[0]) as doc, zipfile.ZipFile(out_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+        with self._source(paths[0]) as doc, zipfile.ZipFile(out_path, 'w', zipfile.ZIP_DEFLATED) as zf:
             for n, page in enumerate(doc):
                 for img in page.get_images(full=True):
                     xref = img[0]
@@ -669,7 +702,7 @@ class PdfTools:
         dpi = min(300, max(50, int(options.get('dpi', 150))))
         fmt = 'jpg' if options.get('format') == 'jpg' else 'png'
         name = os.path.basename(out_base)
-        with self.open(paths[0]) as doc:
+        with self._source(paths[0]) as doc:
             targets = selected_pages(options.get('pages'), doc.page_count)
 
             def render(page):

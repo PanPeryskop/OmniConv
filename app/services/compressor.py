@@ -15,6 +15,7 @@ from ..utils.processes import start_child, stop_tree
 from . import ffmpeg
 from .audio import CODECS as AUDIO_CODECS, cover_args
 from .image import eight_bit, flatten, has_transparency, kept_exif, open_picture, open_upright
+from .pdf_health import lost_pages
 from .pdf_privacy import clear_metadata
 
 logger = logging.getLogger(__name__)
@@ -411,10 +412,13 @@ class PdfCompressor(BaseCompressor):
         target_bytes = target_size_mb * 1024 * 1024 if mode == 'target' else None
 
         with pymupdf.open(input_path) as doc:
+            if not doc.is_pdf:
+                raise CompressionError('err_pdf_not_pdf', 'This file is not a PDF')
             if doc.needs_pass:
                 raise CompressionError('err_pdf_password', "PDF is password protected - remove the password first")
             page_count = doc.page_count
             has_forms = bool(doc.is_form_pdf)
+            self.note('note_pdf_damaged', lost_pages(doc))
 
         gs_path = None if has_forms else self.find_ghostscript()
         self.info = {

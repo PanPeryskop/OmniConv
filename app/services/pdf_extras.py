@@ -8,6 +8,8 @@ PLAIN_LABEL = {'prefix': '', 'style': 'D', 'firstpagenum': 1}
 
 
 def catalog(doc):
+    if not doc.is_pdf:
+        raise ValueError('This file is not a PDF')
     return mupdf.pdf_dict_gets(mupdf.pdf_trailer(mupdf.pdf_document_from_fz_document(doc.this)), 'Root')
 
 

@@ -360,6 +360,18 @@ class ConversionDetailsTest(ConversionCase):
         self.assertEqual(markdown_doc.as_text('<ul> <li> <p>a</p> </li> <li><b>b</b> <i>c</i> </li> </ul> <p> x <b>y</b> </p>'), '- a\n\n- b c\n\nx y\n')
         self.assertEqual(anki_bold.phrases(markdown_doc.outline('Pisze **Jan** **Kowalski** dzisiaj')['lines'])[0]['text'], 'Jan Kowalski')
 
+    def test_a_web_page_named_pdf_is_named_in_the_editor_and_tools(self):
+        fake = self.samples / 'invoice.pdf'
+        fake.write_text('<!DOCTYPE html><html><body><h1>Log in</h1></body></html>', encoding='utf-8')
+        file_id = self.upload(fake)['file_id']
+        for path in ('/api/pdf/info', '/api/pdf/edit/pages', '/api/pdf/edit/page'):
+            with self.subTest(path=path):
+                response = self.client.post(path, json={'file_id': file_id})
+                self.assertEqual((response.status_code, response.get_json()['error']['code']), (400, 'err_pdf_not_pdf'))
+        response = self.client.post('/api/pdf/process', json={'file_id': file_id, 'tool': 'compress'})
+        self.assertEqual(response.get_json()['error']['code'], 'err_pdf_not_pdf')
+        self.assertEqual(self.wait(self.convert(file_id, 'txt'))['error_code'], 'err_pdf_not_pdf')
+
     def test_big_wide_table_is_tried_on_a_few_rows_and_stops_on_request(self):
         from app.services import story_pdf
         cells = lambda number: ''.join(f'<td>{"dlugiewyrazybezprzerwy" * (number == 150)}{number}</td>' for _ in range(14))

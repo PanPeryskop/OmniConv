@@ -117,11 +117,11 @@ const PdfToolView = host => {
     });
     els.versionUndo.addEventListener('click', () => switchVersion(state.current - 1));
 
-    function note(kind, key, action) {
+    function note(kind, key, action, vars) {
         return `
             <div class="pdf-note ${kind}">
                 <svg viewBox="0 0 24 24">${NOTE_ICONS[kind]}</svg>
-                <span data-i18n="${key}">${escapeHtml(t(key))}</span>
+                ${i18n.html(key, vars)}
                 ${action ? `<button type="button" class="btn btn-ghost btn-small" data-open-tool="${action.tool}" data-i18n="${action.key}">${escapeHtml(t(action.key))}</button>` : ''}
             </div>
         `;
@@ -132,6 +132,7 @@ const PdfToolView = host => {
         const notes = [];
         if (info.encrypted) notes.push(note('warn', 'pdf_locked_note'));
         else {
+            if (info.lost_pages) notes.push(note('warn', 'note_pdf_damaged', null, { count: info.lost_pages }));
             if (info.signed) notes.push(note('warn', 'pdf_note_signed'));
             if (info.restricted) notes.push(note('info', 'pdf_note_restricted', { tool: 'unlock', key: 'pdf_tool_unlock' }));
             if (info.has_forms) notes.push(note('info', 'pdf_note_forms'));

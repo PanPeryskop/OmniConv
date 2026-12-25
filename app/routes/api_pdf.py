@@ -7,7 +7,7 @@ from flask import Blueprint, request, current_app, send_file, g
 from .api_common import conversion_jobs, start_job, api_response, unique_output_base, touch_file, file_expiry, register_result_file, json_body
 from ..utils.file_handler import generate_file_id
 from ..services.pdf_tools import PdfTools, PdfToolError
-from ..services import pdf_ai, pdf_chapters, pdf_editor, pdf_translate
+from ..services import pdf_ai, pdf_chapters, pdf_editor, pdf_health, pdf_translate
 from ..services.editor_tasks import TASKS
 from ..services.font_match import FontLibrary
 from ..services.pdf_sign import CERTIFICATES, MAX_CERT_BYTES, SignError
@@ -50,6 +50,9 @@ def get_pdf_job(file_id):
         return None, (api_response(error={'type': 'NotFoundError', 'message': 'File not found'}, success=False), 404)
     if not job['original_filename'].lower().endswith('.pdf'):
         return None, (api_response(error={'type': 'UnsupportedError', 'message': 'Not a PDF file'}, success=False), 400)
+    if not job.get('is_pdf') and not pdf_health.is_pdf(job['input_path']):
+        return None, (api_response(error={'type': 'PdfToolError', 'code': 'err_pdf_not_pdf', 'message': 'This file is not a PDF'}, success=False), 400)
+    job['is_pdf'] = True
     return job, None
 
 

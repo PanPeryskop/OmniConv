@@ -1,5 +1,6 @@
 import io
 import os
+import re
 import tempfile
 import unittest
 import zipfile
@@ -9,7 +10,8 @@ import pymupdf
 from PIL import Image
 
 from app.services import pdf_extras
-from app.services.compressor import PdfCompressor
+from app.services.compressor import CompressionError, PdfCompressor
+from app.services.document import DocumentConverter
 from app.services.pdf_tools import PdfToolError, PdfTools
 from app.utils.doc_cache import DocumentCache
 
@@ -208,6 +210,79 @@ class PdfToolsTest(unittest.TestCase):
                     with pymupdf.open(result) as doc:
                         streams = [doc.xref_stream(xref) for xref in range(1, doc.xref_length()) if doc.xref_is_stream(xref)]
                     self.assertFalse(any(b'<secret/>' in stream for stream in streams))
+
+    def damaged(self, share=0.6):
+        whole = self.path('whole.pdf')
+        with pymupdf.open() as doc:
+            for number in range(10):
+                page = doc.new_page()
+                page.insert_text((72, 72), f'Page {number + 1}')
+                page.insert_image(pymupdf.Rect(72, 100, 500, 700), stream=noisy_picture(number))
+            doc.save(whole, deflate=True)
+        with open(whole, 'rb') as handle:
+            data = handle.read()
+        cut, small_fault = self.path('cut.pdf'), self.path('fault.pdf')
+        with open(cut, 'wb') as handle:
+            handle.write(data[:int(len(data) * share)])
+        with open(small_fault, 'wb') as handle:
+            handle.write(re.sub(rb'startxref\s+\d+', b'startxref\n7', data))
+        return cut, small_fault
+
+    def test_missing_pages_are_counted_and_small_faults_are_not(self):
+        cut, small_fault = self.damaged()
+        lost = PdfTools.info(cut)['lost_pages']
+        self.assertIn(lost, (4, 5))
+        self.assertEqual(PdfTools.info(small_fault)['lost_pages'], 0)
+        for tool, paths, options, expected in (
+            ('watermark', [cut], {'text': 'x'}, lost), ('merge', [cut, cut], {}, lost * 2), ('compress', [cut], {'mode': 'lossless'}, lost),
+            ('unlock', [cut], {}, lost), ('watermark', [small_fault], {'text': 'x'}, 0),
+        ):
+            with self.subTest(tool=tool, expected=expected):
+                tools = PdfTools()
+                tools.run(tool, paths, self.path(f'damaged_{tool}'), options)
+                self.assertEqual([note['count'] for note in tools.notes if note['code'] == 'note_pdf_damaged'], [expected] if expected else [])
+        for path, expected in ((cut, [lost]), (small_fault, [])):
+            converter = DocumentConverter()
+            converter.convert(path, self.path('text.txt'), 'txt')
+            self.assertEqual([note['count'] for note in converter.notes if note['code'] == 'note_pdf_damaged'], expected)
+
+    def test_a_cut_file_can_still_be_merged_and_arranged(self):
+        cut, _ = self.damaged(0.4)
+        for tool, paths, options, pages in (
+            ('merge', [cut, cut], {}, 20), ('organize', [cut], {'pages': [{'src': 0, 'index': 9}, {'src': 0, 'index': 0}]}, 2),
+            ('split', [cut], {'mode': 'extract', 'ranges': '1-10'}, 10), ('page_numbers', [cut], {}, 10),
+        ):
+            with self.subTest(tool=tool), pymupdf.open(self.run_tool(tool, paths, **options)) as doc:
+                self.assertEqual(doc.page_count, pages)
+                self.assertTrue(any('Page 1' in page.get_text() for page in doc))
+
+    def test_a_pdf_without_any_page_is_damaged(self):
+        path = self.path('nothing.pdf')
+        with open(path, 'wb') as handle:
+            handle.write(b'%PDF-1.7\n1 0 obj\n<</Type/Catalog>>\nendobj\n')
+        for call in (PdfTools.info, PdfTools.open):
+            with self.assertRaises(PdfToolError) as caught:
+                call(path)
+            self.assertEqual(caught.exception.code, 'err_pdf_damaged')
+
+    def test_a_web_page_named_pdf_is_refused_everywhere(self):
+        fake = self.path('fake.pdf')
+        with open(fake, 'w', encoding='utf-8') as handle:
+            handle.write('<!DOCTYPE html><html><body><h1>Log in</h1></body></html>')
+        real = make_pdf(self.path('real.pdf'))
+        page = [{'src': 0, 'index': 0}]
+        for tool, paths, options in (
+            ('compress', [fake], {}), ('merge', [real, fake], {}), ('split', [fake], {}), ('organize', [real, fake], {'pages': page}),
+            ('protect', [fake], {'password': 'sekret'}), ('unlock', [fake], {}), ('watermark', [fake], {'text': 'x'}), ('page_numbers', [fake], {}),
+            ('metadata', [fake], {'title': 'x'}), ('extract_images', [fake], {}), ('to_images', [fake], {}), ('edit', [fake], {'ops': []}),
+        ):
+            with self.subTest(tool=tool), self.assertRaises(PdfToolError if tool != 'compress' else CompressionError) as caught:
+                self.run_tool(tool, paths, **options)
+            self.assertEqual(caught.exception.code, 'err_pdf_not_pdf')
+        for call in (PdfTools.info, lambda path: DocumentConverter().convert(path, self.path('x.docx'), 'docx')):
+            with self.assertRaises(Exception) as caught:
+                call(fake)
+            self.assertEqual(caught.exception.code, 'err_pdf_not_pdf')
 
     def test_changed_metadata_removes_old_xmp(self):
         source = make_pdf(self.path('a.pdf'), title='Old', xmp=True)

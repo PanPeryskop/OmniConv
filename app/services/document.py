@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 from typing import Any, Dict, Iterator, List, Optional
 
-from . import markdown_doc, office, office_text, story_pdf
+from . import markdown_doc, office, office_text, pdf_health, story_pdf
 from .converter import BaseConverter
 from .formats import DOCUMENT_GROUPS, INPUTS, OUTPUTS, group_of, split_target
 from ..utils.language import guess_language
@@ -59,6 +59,9 @@ class DocumentConverter(BaseConverter):
             raise UnsupportedFormatError(output_format, sorted(handlers))
         try:
             self.report_progress(5)
+            if group == 'pdf':
+                with self._open_pdf(input_path, options) as doc:
+                    self.note('note_pdf_damaged', pdf_health.lost_pages(doc))
             result = handler(input_path, output_path, options)
         except ConversionError:
             self._discard(output_path)
@@ -177,6 +180,8 @@ class DocumentConverter(BaseConverter):
     def _open_pdf(path: str, options: Dict[str, Any]):
         import pymupdf
         with pymupdf.open(path) as doc:
+            if not doc.is_pdf:
+                raise ConversionError('This file is not a PDF', code='err_pdf_not_pdf')
             if doc.needs_pass:
                 password = options.get('password')
                 if not password:
