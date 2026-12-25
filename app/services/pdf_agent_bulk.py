@@ -207,6 +207,8 @@ def replace_all(ctx, args):
             before='\n\n'.join(change['before'] for change in changes)[:MAX_BEFORE], after='\n\n'.join(change['after'] for change in changes)[:MAX_BEFORE],
             reason=word_changes(query, replacement) if replacement.strip() else f'− {query}', rects=[change['block']['bbox'] for change in changes],
         )])
+    if by_page:
+        progress(ctx, 'replace_all', len(by_page), len(by_page))
     content = {'found': len(found), 'replaced': count}
     if missed:
         content['cannot_change'] = missed

@@ -266,8 +266,9 @@ const PdfEditorInput = host => {
         page.layer.appendChild(tip);
         const left = Math.min(Math.max(8, e.clientX - box.left + 14), box.width - tip.offsetWidth - 8);
         const below = e.clientY - box.top + 18;
+        const bottom = Math.min(box.bottom, host.els.dock.getBoundingClientRect().top) - box.top;
         tip.style.left = `${Math.max(8, left)}px`;
-        tip.style.top = `${below + tip.offsetHeight > box.height ? below - tip.offsetHeight - 30 : below}px`;
+        tip.style.top = `${below + tip.offsetHeight > bottom ? below - tip.offsetHeight - 30 : below}px`;
     }
 
     function bindInput() {

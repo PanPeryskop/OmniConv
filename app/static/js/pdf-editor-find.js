@@ -239,7 +239,7 @@ const PdfEditorFind = host => {
         const row = host.els.sheet.querySelector(`[data-row="${index}"]`);
         row?.classList.add('current');
         row?.scrollIntoView({ block: 'nearest' });
-        host.goTo(page, { block: 'center', rect: match.rects[0] });
+        host.goTo(page, { block: 'upper', rect: match.rects[0] });
         setTimeout(() => page.layer.querySelectorAll(`[data-hit="${index}"]`).forEach(el => {
             el.classList.remove('flash');
             void el.offsetWidth;
@@ -281,7 +281,7 @@ const PdfEditorFind = host => {
         else if (action === 'go') goMatch(index);
         else if (action === 'note') {
             const note = host.s.find.done?.notes[index];
-            if (note) host.goTo(host.s.pages[note.page], { block: 'center', rect: note.rect });
+            if (note) host.goTo(host.s.pages[note.page], { block: 'upper', rect: note.rect });
         }
     }
 

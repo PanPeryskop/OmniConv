@@ -188,6 +188,9 @@ const PdfEditorPages = host => {
         }
     }
 
+    const UPPER_COMPACT_PX = 24;
+    const UPPER_PART = 0.12;
+
     function goTo(page, { block = 'start', rect } = {}) {
         const scroll = host.els.scroll;
         const view = scroll.getBoundingClientRect();
@@ -195,7 +198,8 @@ const PdfEditorPages = host => {
         const top = box.top + (rect ? rect[1] / page.h * box.height : 0);
         const height = rect ? (rect[3] - rect[1]) / page.h * box.height : box.height;
         const lead = parseFloat(getComputedStyle(page.el).scrollMarginTop) || 0;
-        const target = scroll.scrollTop + top - view.top - (block === 'center' ? Math.max(lead, (view.height - height) / 2) : lead);
+        const above = { center: (view.height - height) / 2, upper: compact() ? UPPER_COMPACT_PX : view.height * UPPER_PART }[block] || 0;
+        const target = scroll.scrollTop + top - view.top - Math.max(lead, above);
         const far = Math.abs(target - scroll.scrollTop) > view.height * FAR_VIEWS;
         scroll.scrollTo({ top: target, behavior: far || compact() ? 'instant' : 'smooth' });
         if (far) onScroll({ settled: true });

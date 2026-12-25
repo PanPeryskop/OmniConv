@@ -495,7 +495,8 @@ const PdfEditor = (() => {
             const { page, items } = s.selection;
             const styled = styleTarget();
             const style = styled ? selectionStyle(styled) : '';
-            const actions = `${style}${chip('duplicate', icon('duplicate'), { title: 'pe_duplicate' })}${chip('delete-object', icon('trash') + label('pe_delete'))}`;
+            const common = `${chip('duplicate', icon('duplicate'), { title: 'pe_duplicate' })}${chip('delete-object', icon('trash') + label('pe_delete'))}`;
+            const actions = compact() ? common + style : style + common;
             if (items.length > 1) {
                 html = `<span class="pe-count">${escapeHtml(t('pe_selected', { count: items.length }))}</span>${actions}`;
             } else if (items[0].kind === 'image') {
