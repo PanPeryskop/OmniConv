@@ -14,7 +14,7 @@ from ..services.anki_prompts import ACTIONS, CARD_TYPES, LANGUAGES
 from ..services.anki_text import locate
 from ..services.anki_decks import decks
 from ..services.anki_similar import RepeatFinder
-from ..utils.exceptions import CodedError
+from ..utils.exceptions import CodedError, error_code_of
 from ..services.doc_index import document_index
 from ..services.job_registry import registry
 from ..services.library import library
@@ -203,7 +203,7 @@ def start_job(stage, worker, target, *args, input_path=None, deck=None, details=
             code = getattr(e, 'code', None)
             if not code:
                 logger.exception('Anki %s job failed', stage)
-            code = 'err_cancelled' if job.get('cancel_requested') else code or FAILURES.get(stage, 'err_anki_failed')
+            code = 'err_cancelled' if job.get('cancel_requested') else error_code_of(e, FAILURES.get(stage, 'err_anki_failed'))
             job['error_code'] = code
             job['error_details'] = getattr(e, 'details', {})
             job['status'] = 'cancelled' if code == 'err_cancelled' else 'failed'

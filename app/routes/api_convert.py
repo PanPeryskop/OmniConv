@@ -5,7 +5,7 @@ from flask import Blueprint, request, send_file, current_app
 from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, file_expiry, register_result_file, register_upload, uploaded_file, json_body, output_name, unique_output_base
 from ..utils.file_handler import clean_filename, get_file_extension, get_file_type, save_uploaded_file, generate_file_id, download_file_from_url, DownloadStopped
 from ..utils.requested import link_downloads
-from ..utils.exceptions import ConversionError, UnsupportedFormatError, public_message
+from ..utils.exceptions import ConversionError, UnsupportedFormatError, error_code_of, public_message
 from ..utils.remote import check_free_space
 from ..services.formats import canonical, split_target
 from ..services.speech_convert import SpeechConverter
@@ -41,7 +41,7 @@ def ocr_file():
             text = OCRService().get_text_from_image(job['input_path'], lang)
         return api_response(data={'text': text, 'file_id': file_id})
     except Exception as e:
-        return api_response(error={'type': 'OCRError', 'message': str(e)}, success=False), 500
+        return api_response(error={'type': 'OCRError', 'code': error_code_of(e, 'err_ocr_failed'), 'message': str(e)}, success=False), 500
 
 @convert_bp.route('/upload', methods=['POST'])
 def upload_file():
@@ -64,7 +64,7 @@ def upload_file():
         file_id, saved_path, original_filename = save_uploaded_file(file, upload_folder)
         return api_response(data=register_upload(file_id, saved_path, original_filename))
     except Exception as e:
-        return api_response(error={'type': 'UploadError', 'message': str(e)}, success=False), 500
+        return api_response(error={'type': 'UploadError', 'code': error_code_of(e, 'err_upload_failed'), 'message': str(e)}, success=False), 500
 
 @convert_bp.route('/upload-url', methods=['POST'])
 def upload_from_url():
@@ -92,7 +92,7 @@ def upload_from_url():
     except ValueError as e:
         return api_response(error={'type': 'InvalidRequestError', 'code': getattr(e, 'code', 'err_url_failed'), 'message': str(e)}, success=False), 400
     except Exception as e:
-        return api_response(error={'type': 'DownloadError', 'message': str(e)}, success=False), 500
+        return api_response(error={'type': 'DownloadError', 'code': error_code_of(e, 'err_url_failed'), 'message': str(e)}, success=False), 500
     finally:
         link_downloads.finish(cancelled)
 
@@ -127,7 +127,7 @@ def upload_archive():
         return api_response(error={'type': 'ArchiveError', 'code': e.code, 'message': str(e)}, success=False), 400
     except Exception as e:
         logger.exception('Archive upload failed')
-        return api_response(error={'type': 'ArchiveError', 'message': str(e)}, success=False), 500
+        return api_response(error={'type': 'ArchiveError', 'code': error_code_of(e, 'err_archive_failed'), 'message': str(e)}, success=False), 500
     finally:
         if saved_path and os.path.exists(saved_path):
             os.remove(saved_path)
@@ -284,7 +284,7 @@ def run_conversion(job, output_format, options, progress_callback):
         logger.warning('Conversion %s failed: %s', job['job_id'], e)
         job['status'] = 'failed'
         job['error'] = public_message(e)
-        job['error_code'] = getattr(e, 'code', None) or ('err_disk_full' if isinstance(e, OSError) and e.errno == 28 else 'err_conversion_failed')
+        job['error_code'] = error_code_of(e, 'err_conversion_failed')
         registry.fail(job['job_id'], job['error'], job['error_code'])
         emit_error(job['job_id'], job['error'])
     finally:

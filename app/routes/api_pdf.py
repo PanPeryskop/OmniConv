@@ -15,7 +15,7 @@ from ..utils.slots import heavy_slots, light_slots
 from .websocket import emit_progress, emit_complete, emit_error
 from ..services.job_registry import registry
 from ..utils.client import client_id
-from ..utils.exceptions import public_message
+from ..utils.exceptions import error_code_of, public_message
 
 pdf_bp = Blueprint('pdf', __name__)
 
@@ -456,7 +456,7 @@ def run_pdf_tool(job, tools, tool, input_paths, out_base, options):
         job['status'] = 'completed'
         emit_complete(job['job_id'], os.path.basename(result_path))
     except Exception as e:
-        code = getattr(e, 'code', 'err_pdf_failed')
+        code = error_code_of(e, 'err_pdf_failed')
         job['status'] = 'cancelled' if code == 'err_cancelled' else 'failed'
         job['error'] = public_message(e)
         job['error_code'] = code

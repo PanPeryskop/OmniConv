@@ -11,7 +11,7 @@ import zipfile
 from contextlib import closing
 from datetime import datetime, timedelta
 
-from ..utils.exceptions import public_message
+from ..utils.exceptions import error_code_of, public_message
 from ..utils.file_handler import clean_filename, generate_file_id
 from ..utils.slots import JobSlots, heavy_slots
 from . import steps as engine
@@ -150,6 +150,7 @@ class StepJobs:
             registry.fail(row['id'], error_code='err_steps_crashed')
             self.forget(row['id'])
             return
+        registry.interrupted.pop(row['id'], None)
         job = self.new_job(row['id'], row['owner'], row['title'], items)
         job.update(starts_at=row['starts_at'], night='waiting')
         conversion_jobs[row['id']] = job
@@ -208,23 +209,24 @@ class StepJobs:
         except Exception as error:
             if job.get('kept'):
                 return
-            code = 'err_cancelled' if job.get('cancel_requested') else getattr(error, 'code', None)
-            if not code:
+            code = 'err_cancelled' if job.get('cancel_requested') else error_code_of(error, 'err_steps_failed')
+            if not getattr(error, 'code', None):
                 logger.exception('Steps failed')
-            self.finish(job, 'cancelled' if code == 'err_cancelled' else 'failed', code or 'err_steps_failed', public_message(error), getattr(error, 'details', {}))
+            self.finish(job, 'cancelled' if code == 'err_cancelled' else 'failed', code, public_message(error), getattr(error, 'details', {}))
         finally:
             for slots in reversed(entered):
                 slots.leave()
             job.pop('_worker', None)
             if job.get('kept') and job['status'] != 'completed':
                 job['status'] = 'cancelled'
+                registry.fail(job['job_id'], error_code='err_cancelled', cancelled=True)
             else:
                 self.forget(job['job_id'])
 
     @staticmethod
     def finish(job, status, code, message=None, details=None):
         from ..routes.websocket import emit_error
-        job.update(status=status, error=message or 'Cancelled', error_code=code, error_details=details or {})
+        job.update(status=status, error=message or ('Cancelled' if status == 'cancelled' else code), error_code=code, error_details=details or {})
         registry.fail(job['job_id'], message, code, cancelled=status == 'cancelled')
         emit_error(job['job_id'], job['error'])
         if job.get('on_fail') and status == 'failed':

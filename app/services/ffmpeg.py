@@ -14,6 +14,10 @@ class FFmpegError(Exception):
     pass
 
 
+class FFmpegMissing(FFmpegError):
+    code = 'err_ffmpeg_missing'
+
+
 @functools.lru_cache(maxsize=1)
 def ffmpeg_path() -> str:
     path = shutil.which('ffmpeg')
@@ -23,7 +27,7 @@ def ffmpeg_path() -> str:
         import imageio_ffmpeg
         return imageio_ffmpeg.get_ffmpeg_exe()
     except Exception:
-        raise FFmpegError('FFmpeg is not installed')
+        raise FFmpegMissing('FFmpeg is not installed')
 
 
 @functools.lru_cache(maxsize=1)

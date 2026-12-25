@@ -2,7 +2,7 @@ import os
 from flask import Blueprint, current_app
 
 from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, unique_output_base, json_body, known
-from ..utils.exceptions import ConversionError, public_message
+from ..utils.exceptions import ConversionError, error_code_of, public_message
 from ..utils.file_handler import generate_file_id
 from ..services import VideoCompressor, AudioCompressor, ImageCompressor, PdfCompressor
 from ..services.compressor import CompressionError
@@ -176,7 +176,7 @@ def run_compression(job, kind, target_size_mb, options, progress_callback):
     except Exception as e:
         job['status'] = 'failed'
         job['error'] = public_message(e)
-        job['error_code'] = getattr(e, 'code', 'err_compress_failed')
+        job['error_code'] = error_code_of(e, 'err_compress_failed')
         registry.fail(job['job_id'], job['error'], job['error_code'])
         emit_error(job['job_id'], job['error'])
     finally:
