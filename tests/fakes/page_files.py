@@ -59,8 +59,9 @@ def table(page, x, y):
 
 def joined():
     document = pymupdf.open()
-    first, second = (document.new_page(width=WIDTH, height=HEIGHT) for _ in range(2))
+    first = document.new_page(width=WIDTH, height=HEIGHT)
     lines(first, 60, 740, ('Strony ustalaja takze, ze drobne naprawy w lokalu wykonuje najemca na wlasny koszt,', 'natomiast powazne awarie instalacji usuwa wynajmujacy w ciagu siedmiu dni i pokrywa'))
+    second = document.new_page(width=WIDTH, height=HEIGHT)
     lines(second, 60, 80, ('wszystkie koszty czesci oraz pracy fachowcow wezwanych do naprawy tej awarii.',))
     write(second, 60, 130, 'Zupelnie osobny akapit konczy dokument.')
     return document

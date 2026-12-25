@@ -67,19 +67,25 @@ def is_pdf(path):
     return path.lower().endswith('.pdf')
 
 
+def opened(path):
+    document = pymupdf.open(path)
+    if document.needs_pass:
+        document.close()
+        raise PasswordRequiredError()
+    return document
+
+
 def page_count(path):
     if not is_pdf(path):
         return 1
-    with pymupdf.open(path) as document:
-        if document.needs_pass:
-            raise PasswordRequiredError()
+    with opened(path) as document:
         return document.page_count
 
 
 def without_text(path):
     if not is_pdf(path):
         return {0}
-    with pymupdf.open(path) as document:
+    with opened(path) as document:
         return {page.number for page in document if not page.get_text().strip() and (page.get_images() or page.get_cdrawings())}
 
 

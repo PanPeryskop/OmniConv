@@ -9,7 +9,6 @@ import numpy as np
 import pymupdf
 from PIL import Image
 
-from ...utils.exceptions import PasswordRequiredError
 from .. import pdf_marks, pdf_scan
 from ..pdf_changes import apply_page_ops
 from ..pdf_collisions import is_upright, page_rules
@@ -17,6 +16,7 @@ from ..pdf_page import page_fonts, prepare_page, text_blocks
 from . import pdf_fit
 from .paragraphs import CLOSED, LINES, group_known, group_lines
 from .pdf_fonts import TranslationContext
+from .reading import opened
 from .segments import Content, make_segment, translations
 from .tagged import Coded, Pair, Single, Text, cuts, plain, repair
 
@@ -51,14 +51,6 @@ class Sheet:
     blocks: list
     turned: list = field(default_factory=list)
     links: list = field(default_factory=list)
-
-
-def opened(path):
-    document = pymupdf.open(path)
-    if document.needs_pass:
-        document.close()
-        raise PasswordRequiredError()
-    return document
 
 
 def inside(rect, box):
@@ -285,7 +277,7 @@ def read(document):
         segment.spot, unit.key = spot_of(first, document[first['page']]), segment.key
         segments.append(segment)
     for index, (_level, title, *_rest) in enumerate(document.get_toc(simple=False)):
-        segments.append(make_segment('toc', index, Coded([Text(title)]), 'bookmark', number=len(segments) + 1))
+        segments.append(make_segment('toc', index, Coded([Text(title)]), kind='bookmark', number=len(segments) + 1))
     return ctx, sheets, units, segments
 
 
