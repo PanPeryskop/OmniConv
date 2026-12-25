@@ -220,6 +220,15 @@ def as_text(body: str) -> str:
     return re.sub(r'\n{3,}', '\n\n', '\n'.join(lines)).strip() + '\n'
 
 
+def list_numbering(document, style, start):
+    from docx.oxml.ns import qn
+    numbering = document.part.numbering_part.element
+    base = numbering.num_having_numId(document.styles[style].element.pPr.numPr.numId.val).abstractNumId.val
+    number = numbering.add_num(base)
+    number.add_lvlOverride(ilvl=0).add_startOverride(start)
+    return number.get(qn('w:numId'))
+
+
 class _DocxWriter(HTMLParser):
     def __init__(self, document):
         super().__init__()
@@ -241,16 +250,7 @@ class _DocxWriter(HTMLParser):
     def _start_list(self, tag, start):
         depth = min(3, len(self.lists) + 1)
         style = ('List Number' if tag == 'ol' else 'List Bullet') + (f' {depth}' if depth > 1 else '')
-        self.lists.append((style, self._numbering(style, int(start) if str(start).isdigit() else 1) if tag == 'ol' else None))
-
-    def _numbering(self, style, start):
-        from docx.oxml.ns import qn
-        numbering = self.document.part.numbering_part.element
-        properties = self.document.styles[style].element.pPr
-        base = numbering.num_having_numId(properties.numPr.numId.val).abstractNumId.val
-        number = numbering.add_num(base)
-        number.add_lvlOverride(ilvl=0).add_startOverride(start)
-        return number.get(qn('w:numId'))
+        self.lists.append((style, list_numbering(self.document, style, int(start) if str(start).isdigit() else 1) if tag == 'ol' else None))
 
     def _start_item(self):
         style, number = self.lists[-1] if self.lists else ('List Bullet', None)
