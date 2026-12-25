@@ -5,7 +5,7 @@ import pymupdf
 import pymupdf.mupdf as mupdf
 from pymupdf import _make_PdfFilterOptions
 
-from . import pdf_marks, pdf_scan, pdf_tags
+from . import pdf_collisions, pdf_marks, pdf_scan, pdf_tags
 from .pdf_page import KEEP_GRAPHICS, MARKUP_KINDS, MOVABLE_ANNOTS, WIDGET_TYPES, annot_frame, prepare_page, rect_of, rgb, used_chars
 from .pdf_typeset import write_text
 
@@ -62,12 +62,14 @@ def remove_text(ctx, page, op):
             area |= r
         area = (area + (-1, -1, 1, 1)) & page.rect
         snapshot = page.get_pixmap(clip=area, matrix=pymupdf.Matrix(2, 2), alpha=False)
-        carried = pdf_marks.collect(page, [shrink(r) for r in removes])
+        carried = pdf_marks.collect(page, [shrink(r) for r in removes], ctx.drawings(page))
+        forget_written(ctx, page, removes)
         page = apply_own_redactions(page, [shrink(r) for r in removes], False, **KEEP_GRAPHICS)
         lines = [rect + (-0.6, -0.6, 0.6, 0.6) for mark in carried.marks for rect in mark.drawn]
         if lines:
             page = apply_own_redactions(page, lines, False, images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED, text=pymupdf.PDF_REDACT_TEXT_NONE)
             pdf_marks.forget_kept_rules(page, carried)
+            ctx.drawn.pop(page.number, None)
         page = pdf_marks.restore_untouched(page, carried)
         if before:
             marker = pdf_tags.detach(page, before)
@@ -78,12 +80,37 @@ def remove_text(ctx, page, op):
     return page, (marker, carried)
 
 
-def place_text(ctx, page, op, left):
+def forget_written(ctx, page, rects):
+    middle = lambda box: pymupdf.Point((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2)
+    for (number, _index), item in ctx.written.items():
+        if number == page.number:
+            item['words'] = [word for word in item['words'] if not any(rect.contains(middle(pdf_collisions.tight(word))) for rect in rects)]
+
+
+def with_room(ctx, page, op, others):
+    if not op.get('grow'):
+        return op, None
+    size = max((float(run.get('s') or 12) for run in op['runs']), default=12)
+    rules = pdf_collisions.page_rules(ctx.drawings(page))
+    words = page.get_text('words') + [(*rect, '', -1, number, 0) for number, rect in enumerate(others)]
+    *room, cell = pdf_collisions.side_room(page, rect_of(op['rect']), size, rules, [pymupdf.Rect(word[:4]) for word in words])
+    limited = {**op, 'room': room, 'cell': cell}
+    if cell or op.get('fit'):
+        return limited, None
+    home = [rect_of(r) for r in op.get('remove') or []]
+    return limited, lambda placed: pdf_collisions.score(page, {'words': placed, 'home': home, 'rules': []}, words, pdf_collisions.page_images(page), rules)
+
+
+def place_text(ctx, page, op, left, others=()):
     marker, carried = left
     if op.get('runs') and op.get('rect'):
         previous = set(page.get_contents())
-        overflow, words = write_text(page, op, ctx.picker(page), ctx)
-        pdf_marks.place(page, carried, words)
+        limited, judge = with_room(ctx, page, op, others)
+        overflow, words = write_text(page, limited, ctx.picker(page), ctx, judge)
+        rules = pdf_marks.place(page, carried, words)
+        if rules:
+            ctx.drawn.pop(page.number, None)
+        ctx.written[ctx.current] = {'words': words, 'home': [rect_of(r) for r in op.get('remove') or []], 'rules': rules}
         if marker:
             pdf_tags.attach(page, marker, previous)
         if overflow:
@@ -422,6 +449,7 @@ def remove_widgets(page, xrefs):
 def op_redact(ctx, page, op, fill=(0, 0, 0)):
     rects = [rect_of(r) for r in op.get('rects') or [op['rect']]]
     ctx.hidden.add(page, rects)
+    forget_written(ctx, page, rects)
     hits = lambda area: any(area.intersects(r) for r in rects)
     covered = [w.xref for w in page.widgets() if hits(w.rect)]
     if covered:
@@ -495,7 +523,8 @@ def apply_text_batch(ctx, page, batch):
         removed.append(left)
     for (index, op), left in zip(batch, removed, strict=True):
         ctx.current = (page.number, index)
-        page = ctx.doc.reload_page(place_text(ctx, page, op, left))
+        others = [rect_of(other['rect']) for number, other in batch if number != index and other.get('rect') and other.get('runs')]
+        page = ctx.doc.reload_page(place_text(ctx, page, op, left, others))
     return page
 
 
@@ -512,6 +541,8 @@ def apply_page_ops(ctx, page, ops):
             continue
         ctx.current = (page.number, index)
         page = handler(ctx, page, op)
+        if op.get('type') != 'text':
+            ctx.drawn.pop(page.number, None)
         if op.get('type') in RELOAD_AFTER:
             page = ctx.doc.reload_page(page)
     return page

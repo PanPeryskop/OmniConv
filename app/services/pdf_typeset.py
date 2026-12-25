@@ -23,6 +23,8 @@ class EditContext:
         self.profiles = {}
         self.matches = {}
         self.overflow = {}
+        self.written = {}
+        self.drawn = {}
         self.current = None
         self.programs = {}
         self.scan_fonts = {}
@@ -82,6 +84,11 @@ class EditContext:
             if entry:
                 names.append(entry['family'])
         return [n for n in dict.fromkeys(names) if n]
+
+    def drawings(self, page):
+        if page.number not in self.drawn:
+            self.drawn[page.number] = page.get_cdrawings()
+        return self.drawn[page.number]
 
     def picker(self, page):
         return FontPicker(self, page)
@@ -250,21 +257,36 @@ def wrap_tokens(tokens, width):
     return lines
 
 
-def text_rect(page, op):
+def text_rect(page, op, needed=0):
     rect = rect_of(op['rect'])
     if not op.get('grow'):
         return rect
     width = page.rect.width
+    low, high = op.get('room') or (0, width)
     align = op.get('align') or 'left'
     if align == 'right':
-        rect.x0 = min(rect.x0, width - rect.x1)
+        rect.x0 = min(rect.x0, max(low, width - rect.x1))
+        if low > width - rect.x1 and needed > rect.width:
+            rect.x1 = max(rect.x1, min(high, rect.x0 + needed + 0.5))
     elif align == 'center':
-        half = max(rect.width / 2, min(rect.x0 + rect.width / 2, width - rect.x0 - rect.width / 2))
         center = rect.x0 + rect.width / 2
+        half = max(rect.width / 2, min(center - low, high - center))
         rect.x0, rect.x1 = center - half, center + half
     else:
-        rect.x1 = max(rect.x1, width - min(rect.x0, 36))
+        rect.x1 = max(rect.x1, min(high, width - min(rect.x0, 36)))
+        if op.get('cell') and needed > rect.width:
+            rect.x0 = min(rect.x0, max(low, rect.x1 - needed - 0.5))
     return rect
+
+
+def widest_line(tokens):
+    widths = [0.0]
+    for token in tokens:
+        if token is None:
+            widths.append(0.0)
+        else:
+            widths[-1] += token['width']
+    return max(widths)
 
 
 def scaled(tokens, scale):
@@ -274,8 +296,8 @@ def scaled(tokens, scale):
 
 
 def typeset(page, op, tokens, scale=1.0):
-    rect = text_rect(page, op)
     tokens = scaled(tokens, scale)
+    rect = text_rect(page, op, widest_line(tokens))
     lh = max(0.8, min(3.0, float(op.get('lh') or 1.2)))
     width = max(rect.width, 4)
     first = next(t for t in tokens if t and not t['space'])
@@ -398,12 +420,37 @@ def draw_layout(page, layout, align, ctx, rtl=False):
     return words
 
 
-def write_text(page, op, picker, ctx):
+def rough_words(layout, align):
+    words = []
+    for line, _last, baseline in layout['lines']:
+        spare = layout['width'] - sum(token['width'] for token in line)
+        x = layout['rect'].x0 + {'center': spare / 2, 'right': spare}.get(align, 0)
+        for token in line:
+            if not token['space']:
+                words.append({'chars': [('', x, x + token['width'])], 'baseline': baseline, 'size': token['size']})
+            x += token['width']
+    return words
+
+
+def roomiest(page, op, tokens, judge):
+    layout = fitted(page, op, tokens)
+    if not judge:
+        return layout, False
+    free = fitted(page, {**op, 'room': None}, tokens)
+    if len(free['lines']) == len(layout['lines']) and abs(free['rect'].x0 - layout['rect'].x0) < 0.1:
+        return layout, False
+    align = op.get('align') or 'left'
+    if judge(rough_words(free, align)) < judge(rough_words(layout, align)):
+        return free, True
+    return layout, False
+
+
+def write_text(page, op, picker, ctx, judge=None):
     tokens = layout_runs(op, picker)
     if not any(t and not t['space'] for t in tokens):
         return 0.0, []
-    layout = fitted(page, op, tokens)
+    layout, beyond = roomiest(page, op, tokens, judge)
     text = ''.join(str(run.get('t') or '') for run in op.get('runs') or [])
     words = draw_layout(page, layout, op.get('align') or 'left', ctx, shaping.mostly_rtl(text))
-    overflow = layout['bottom'] - layout['rect'].y1
+    overflow = layout['size'] if beyond else layout['bottom'] - layout['rect'].y1
     return overflow if overflow > layout['size'] * 0.35 else 0.0, words

@@ -107,13 +107,13 @@ def joined_rules(shapes, words):
     return rules
 
 
-def collect(page, removed):
+def collect(page, removed, drawings):
     area = pymupdf.Rect(removed[0])
     for rect in removed[1:]:
         area |= rect
     links = [link for link in page.get_links() if any(link['from'].intersects(r) for r in removed)]
     below = area + (-2, -2, 2, 4)
-    shapes = [shape for shape in map(thin_shape, page.get_cdrawings()) if shape and below.contains(shape.rect)]
+    shapes = [shape for shape in map(thin_shape, drawings) if shape and below.contains(shape.rect)]
     if not links and not shapes:
         return Carried()
     words, others = page_words(page, removed)
@@ -223,8 +223,9 @@ def restore_untouched(page, carried):
 
 
 def place(page, carried, new):
+    drawn = []
     if not carried.marks or not new:
-        return
+        return drawn
     found = word_map(carried.words, new)
     links = []
     for mark in carried.marks:
@@ -237,5 +238,7 @@ def place(page, carried, new):
             continue
         for rect in rects:
             page.draw_rect(rect, color=None, fill=mark.fill, fill_opacity=mark.opacity, overlay=True)
+        drawn += rects
     if links:
         add_links(page, links)
+    return drawn

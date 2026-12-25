@@ -7,7 +7,7 @@ from collections import OrderedDict
 
 import pymupdf
 
-from . import pdf_scan
+from . import pdf_collisions, pdf_scan
 from .font_match import FontLibrary
 from .pdf_changes import apply_page_ops, ocr_able, page_images
 from .pdf_extras import Extras, forget_files, keep_files, keep_labels, keep_language
@@ -267,7 +267,9 @@ def build_preview(path, index, ops, width):
             return {'ocr_pending': True, **({'task_id': pending.task_id} if pending.task_id else {})}
         layout = page_layout(page, ctx)
         layout['ocr_able'] = able
-        layout['overflow'] = {str(i): by for (number, i), by in ctx.overflow.items() if number == index}
+        written = {i: item for (number, i), item in ctx.written.items() if number == index}
+        layout['collisions'] = {str(i): hits for i, hits in pdf_collisions.report(page, written).items()}
+        layout['overflow'] = {str(i): by for (number, i), by in ctx.overflow.items() if number == index and str(i) in layout['collisions']}
         zoom = max(0.05, min(5.0, width / max(1.0, page.rect.width)))
         pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
         layout['image'] = 'data:image/jpeg;base64,' + base64.b64encode(pix.tobytes(output='jpeg', jpg_quality=85)).decode()

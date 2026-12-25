@@ -255,7 +255,7 @@ class PdfEditorTest(unittest.TestCase):
 
     def test_overflow_is_reported_and_fit_shrinks_text(self):
         block = self.layout(TEXT_PAGE)['blocks'][1]
-        op = text_op(TEXT_PAGE, block, ' '.join(['Bardzo długi tekst, który nie zmieści się w ramce.'] * 8))
+        op = text_op(TEXT_PAGE, block, ' '.join(['Bardzo długi tekst, który nie zmieści się w ramce.'] * 20))
         self.assertIn('0', self.layout(TEXT_PAGE, [op])['overflow'])
         fitted = self.layout(TEXT_PAGE, [dict(op, fit=True)])
         self.assertEqual(fitted['overflow'], {})
