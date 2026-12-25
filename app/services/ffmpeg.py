@@ -78,6 +78,9 @@ def _probe_with_ffmpeg(path: str) -> Dict[str, Any]:
         fps = re.search(r'([\d.]+) fps', match.group(4))
         if size:
             stream.update(width=int(size.group(1)), height=int(size.group(2)))
+        rate = re.search(r'(\d+) Hz, (\w+)', match.group(4))
+        if rate:
+            stream.update(sample_rate=int(rate.group(1)), channels=1 if rate.group(2) == 'mono' else 2)
         if fps:
             stream['avg_frame_rate'] = fps.group(1)
         if 'attached pic' in match.group(4):
@@ -124,6 +127,8 @@ def probe(path: str) -> Dict[str, Any]:
         'audio': audio and {
             'codec': audio.get('codec_name'),
             'bitrate': _number(audio.get('bit_rate')),
+            'channels': int(_number(audio.get('channels'))),
+            'rate': int(_number(audio.get('sample_rate'))),
             'bits': int(_number(audio.get('bits_per_raw_sample')) or _number(audio.get('bits_per_sample'))),
         },
     }

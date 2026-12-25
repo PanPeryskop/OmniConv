@@ -88,7 +88,10 @@ I18n.extend('en', {
     packs_deleted: 'The model was deleted.',
     packs_ocr: 'Layout of pages in scans and photos',
     ability_do_cancel: 'Cancel ({progress}%)',
-    err_model_in_use: 'This model is in use or being downloaded right now. Try again in a moment.'
+    err_model_in_use: 'This model is in use or being downloaded right now. Try again in a moment.',
+    ability_clean: 'Clear voice in recordings',
+    ability_clean_ready: 'Removes noise and hum from speech.',
+    ability_why_clean_missing: 'A small model for cleaning the voice is not downloaded yet.'
 });
 
 I18n.extend('pl', {
@@ -181,7 +184,10 @@ I18n.extend('pl', {
     packs_deleted: 'Model został usunięty.',
     packs_ocr: 'Układ stron na skanach i zdjęciach',
     ability_do_cancel: 'Anuluj ({progress}%)',
-    err_model_in_use: 'Ten model jest teraz używany albo pobierany. Spróbuj za chwilę.'
+    err_model_in_use: 'Ten model jest teraz używany albo pobierany. Spróbuj za chwilę.',
+    ability_clean: 'Czysty głos w nagraniach',
+    ability_clean_ready: 'Usuwa z mowy szum i buczenie.',
+    ability_why_clean_missing: 'Mały model do czyszczenia głosu nie jest jeszcze pobrany.'
 });
 
 I18n.extend('de', {
@@ -274,7 +280,10 @@ I18n.extend('de', {
     packs_deleted: 'Das Modell wurde gelöscht.',
     packs_ocr: 'Layout von Seiten in Scans und Fotos',
     ability_do_cancel: 'Abbrechen ({progress}%)',
-    err_model_in_use: 'Dieses Modell wird gerade benutzt oder geladen. Versuche es gleich noch einmal.'
+    err_model_in_use: 'Dieses Modell wird gerade benutzt oder geladen. Versuche es gleich noch einmal.',
+    ability_clean: 'Klare Stimme in Aufnahmen',
+    ability_clean_ready: 'Entfernt Rauschen und Brummen aus der Sprache.',
+    ability_why_clean_missing: 'Ein kleines Modell für die klare Stimme ist noch nicht geladen.'
 });
 
 I18n.extend('es', {
@@ -367,5 +376,8 @@ I18n.extend('es', {
     packs_deleted: 'El modelo se ha borrado.',
     packs_ocr: 'Diseño de páginas en escaneos y fotos',
     ability_do_cancel: 'Cancelar ({progress}%)',
-    err_model_in_use: 'Este modelo se está usando o descargando ahora. Inténtalo de nuevo en un momento.'
+    err_model_in_use: 'Este modelo se está usando o descargando ahora. Inténtalo de nuevo en un momento.',
+    ability_clean: 'Voz limpia en grabaciones',
+    ability_clean_ready: 'Quita ruido y zumbido de la voz.',
+    ability_why_clean_missing: 'El modelo pequeño para limpiar la voz aún no está descargado.'
 });

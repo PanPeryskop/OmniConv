@@ -27,6 +27,7 @@
     "speakers",
     "voice",
     "unbend",
+    "clean",
     "search"
   ],
   "lm_state": "online",

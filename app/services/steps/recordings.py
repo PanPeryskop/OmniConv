@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 from ...utils.exceptions import CodedError
-from .. import ffmpeg, markdown_doc, silence, slides_video, speakers, speech, subtitles
+from .. import clean_voice, ffmpeg, markdown_doc, silence, slides_video, speakers, speech, subtitles
 from ..formats import INPUTS
 from ..sound_models import speaker_models
 from .core import Step, StepsStopped, choice, register, switch, text
@@ -24,6 +24,10 @@ def listen(item, language, context):
 
 def cut(item, options, context):
     return [silence.cut_silence(item, options, context, WORKER)]
+
+
+def clean(item, options, context):
+    return [clean_voice.clean_voice(item, options, context)]
 
 
 def slides(item, options, context):
@@ -140,6 +144,8 @@ register(
     }, needs=lambda options: ('speech', 'speakers') if options['people'] else ('speech',), gives=lambda _extension, options: options['format']),
     Step('silence', 'recording', MEDIA, cut, 'Cuts long pauses and silence out of a recording or film.', {'pause': choice('short', 'normal', 'long', default='normal')},
          gives=lambda extension, _options: 'mp4' if extension in VIDEO else extension if extension in silence.KEPT_SOUND else 'mp3'),
+    Step('clean', 'recording', MEDIA, clean, 'Removes noise, hum and echo from speech in a recording or film and evens its loudness.', {'strength': choice(*clean_voice.LIMITS)},
+         needs=lambda _options: ('clean',), gives=lambda extension, _options: clean_voice.result_type(extension, extension in VIDEO)),
     Step('subtitles', 'recording', MEDIA, add_subtitles, 'Adds subtitles to a film, also translated into another language, or gives an SRT file.', {
         'target': choice(*subtitles.TARGETS, kind='language'), 'form': choice('burned', 'track', 'srt'), 'language': LANGUAGE,
     }, needs=lambda options: ('speech',) if options['target'] == 'same' else ('speech', 'model'),

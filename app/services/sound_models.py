@@ -8,6 +8,7 @@ from . import model_files
 
 RELEASES = 'https://github.com/k2-fsa/sherpa-onnx/releases/download'
 PAPER = 'https://huggingface.co/PaddlePaddle/UVDoc_grid_v1_onnx/resolve/5bc4999aa3f5f2f47297bed660bba01e3782bda9'
+CLEANER = 'https://huggingface.co/Ceva-IP/DPDFNet/resolve/dd6818d00f50c836fed43a6243ebe49116de5964/onnx'
 PACKS = {
     'speakers': (
         {
@@ -28,6 +29,9 @@ PACKS = {
     ),
     'unbend': (
         {'address': f'{PAPER}/inference.onnx', 'size': 31664242, 'sha256': '2b1d1dbb0340f2f5bb855d840993a21baece3b141a5e0ba6d76b0f0ed506a96b', 'file': 'grid.onnx'},
+    ),
+    'clean': (
+        {'address': f'{CLEANER}/dpdfnet2_48khz_hr.onnx', 'size': 10493337, 'sha256': '7f0575a5cec0ba4ffd8f8bd657e06d007e4ccdd955d76faab922b9d3291dc14b', 'file': 'model.onnx'},
     ),
 }
 READY = 'ready'
@@ -86,4 +90,5 @@ class SoundPack(model_files.ModelPack):
 speaker_models = SoundPack('speakers')
 voice_models = SoundPack('voice')
 unbend_model = SoundPack('unbend')
-SOUND_PACKS = {pack.name: pack for pack in (speaker_models, voice_models, unbend_model)}
+clean_model = SoundPack('clean')
+SOUND_PACKS = {pack.name: pack for pack in (speaker_models, voice_models, unbend_model, clean_model)}

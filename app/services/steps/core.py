@@ -16,6 +16,7 @@ MAX_STEPS = 12
 MAX_TEXT = 300
 SUFFIXES = {
     'silence': {'en': 'no_silence', 'pl': 'bez_ciszy', 'de': 'ohne_Pausen', 'es': 'sin_silencios'},
+    'clean': {'en': 'clean_voice', 'pl': 'czysty_glos', 'de': 'klare_Stimme', 'es': 'voz_limpia'},
     'slides': {'en': 'slides', 'pl': 'slajdy', 'de': 'Folien', 'es': 'diapositivas'},
     'subtitles': {'en': 'subtitles', 'pl': 'napisy', 'de': 'Untertitel', 'es': 'subtitulos'},
     'transcript': {'en': 'text', 'pl': 'tekst', 'de': 'Text', 'es': 'texto'},

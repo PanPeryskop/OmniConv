@@ -22,18 +22,18 @@ MACHINES = ROOT / 'tests' / 'machines'
 BEST, TWELVE, SMALL, TINY = 'google/gemma-4-26b-a4b-qat', 'google/gemma-4-12b-qat', 'google/gemma-4-e4b', 'mistralai/ministral-3-3b'
 SCANS = 'qwen/qwen3-vl-8b'
 MODEL_SETTINGS = ('LLM_MODEL', 'LLM_TEXT_MODEL', 'LLM_FORMATTING_MODEL', 'LLM_ANKI_MODEL', 'LLM_AGENT_MODEL', 'LLM_OCR_MODEL')
-NAMES = ('ocr', 'model', 'translate', 'sight', 'forms', 'speech', 'speakers', 'voice', 'search', 'office', 'video', 'compress', 'unbend')
+NAMES = ('ocr', 'model', 'translate', 'sight', 'forms', 'speech', 'speakers', 'voice', 'search', 'office', 'video', 'compress', 'unbend', 'clean')
 EXPECTED = {
-    'p0': ('ready', 'unavailable', 'unavailable', 'unavailable', 'limited', 'download', 'download', 'download', 'limited', 'limited', 'ready', 'limited', 'download'),
-    'p1': ('ready', 'limited', 'limited', 'limited', 'ready', 'ready', 'download', 'download', 'limited', 'ready', 'ready', 'limited', 'download'),
-    'p1_amd': ('ready', 'download', 'download', 'download', 'limited', 'ready', 'download', 'download', 'limited', 'ready', 'ready', 'ready', 'download'),
-    'p2': ('ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'download', 'ready', 'limited', 'ready', 'ready', 'limited', 'download'),
-    'p2_12gb': ('ready', 'download', 'download', 'download', 'limited', 'ready', 'download', 'ready', 'limited', 'ready', 'ready', 'limited', 'download'),
-    'p3': ('ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready'),
-    'p3_no_lm': ('ready', 'start_lm', 'start_lm', 'start_lm', 'limited', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'download'),
-    'no_office': ('ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'limited', 'ready', 'ready', 'download'),
-    'no_ghostscript': ('ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'limited', 'download'),
-    'ram_15_12': ('ready', 'download', 'download', 'download', 'limited', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'download'),
+    'p0': ('ready', 'unavailable', 'unavailable', 'unavailable', 'limited', 'download', 'download', 'download', 'limited', 'limited', 'ready', 'limited', 'download', 'download'),
+    'p1': ('ready', 'limited', 'limited', 'limited', 'ready', 'ready', 'download', 'download', 'limited', 'ready', 'ready', 'limited', 'download', 'download'),
+    'p1_amd': ('ready', 'download', 'download', 'download', 'limited', 'ready', 'download', 'download', 'limited', 'ready', 'ready', 'ready', 'download', 'download'),
+    'p2': ('ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'download', 'ready', 'limited', 'ready', 'ready', 'limited', 'download', 'download'),
+    'p2_12gb': ('ready', 'download', 'download', 'download', 'limited', 'ready', 'download', 'ready', 'limited', 'ready', 'ready', 'limited', 'download', 'download'),
+    'p3': ('ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready'),
+    'p3_no_lm': ('ready', 'start_lm', 'start_lm', 'start_lm', 'limited', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'download', 'download'),
+    'no_office': ('ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'limited', 'ready', 'ready', 'download', 'download'),
+    'no_ghostscript': ('ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'limited', 'download', 'download'),
+    'ram_15_12': ('ready', 'download', 'download', 'download', 'limited', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'download', 'download'),
 }
 WANTED = {'p1': SMALL, 'p1_amd': BEST, 'p2': SMALL, 'p2_12gb': TWELVE, 'p3': BEST, 'ram_15_12': SMALL}
 SHELL = 'powershell.exe'
