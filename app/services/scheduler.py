@@ -105,8 +105,10 @@ def drop_old_indexes():
     from .doc_index import document_index
     from .finder import finder
     from .library import library
+    from .library_search import library_search
     document_index.forget_missing(set(conversion_jobs) | decks.saved_ids() | library.saved_ids())
     finder.clean()
+    library_search.clean()
 
 
 def scheduled_cleanup(app):

@@ -101,6 +101,8 @@ def create_app(config_class=Config):
     document_index.init_app(app)
     from .services.finder import finder
     finder.init_app(app)
+    from .services.library_search import library_search
+    library_search.init_app(app)
 
     from .utils.client import init_client_id
     init_client_id(app)
