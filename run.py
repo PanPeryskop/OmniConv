@@ -85,6 +85,7 @@ TEXTS = {
         'close_night_waiting': 'Zadania czekające na noc: {count}. Nie znikną, ale ruszą dopiero, gdy OmniConv będzie włączony.',
         'close_question': 'Zamknąć?',
         'ended_suddenly': 'Ostatnio OmniConv nagle się zamknął podczas pracy nad: {names}. Szczegóły są w Zadaniach.',
+        'folders_started_over': 'Spis plików z obserwowanych folderów był uszkodzony. Pliki, które już w nich były, zostały pominięte. Nowe będą przerabiane jak dotąd.',
         'port_taken': 'Port {port} zajmuje inny program, więc OmniConv nie może wystartować. Zamknij ten program albo ustaw inny port w pliku .env, na przykład OMNICONV_PORT=5050.',
     },
     'en': {
@@ -119,6 +120,7 @@ TEXTS = {
         'close_night_waiting': 'Jobs waiting for the night: {count}. They are kept, but they start only while OmniConv is open.',
         'close_question': 'Close it?',
         'ended_suddenly': 'Last time OmniConv closed suddenly while working on: {names}. See Jobs for details.',
+        'folders_started_over': 'The list of files in watched folders was damaged. Files already there were left alone. New ones are handled as before.',
         'port_taken': 'Another program uses port {port}, so OmniConv cannot start. Close that program or set another port in the .env file, for example OMNICONV_PORT=5050.',
     },
     'de': {
@@ -153,6 +155,7 @@ TEXTS = {
         'close_night_waiting': 'Aufgaben, die auf die Nacht warten: {count}. Sie bleiben erhalten, starten aber nur, wenn OmniConv geöffnet ist.',
         'close_question': 'Schließen?',
         'ended_suddenly': 'OmniConv wurde zuletzt plötzlich beendet, während es daran arbeitete: {names}. Einzelheiten stehen unter Aufgaben.',
+        'folders_started_over': 'Die Dateiliste der überwachten Ordner war beschädigt. Vorhandene Dateien wurden ausgelassen. Neue werden wie bisher bearbeitet.',
         'port_taken': 'Port {port} wird von einem anderen Programm benutzt, deshalb kann OmniConv nicht starten. Schließe das Programm oder stelle in der Datei .env einen anderen Port ein, zum Beispiel OMNICONV_PORT=5050.',
     },
     'es': {
@@ -187,6 +190,7 @@ TEXTS = {
         'close_night_waiting': 'Tareas que esperan a la noche: {count}. No se pierden, pero solo empiezan con OmniConv abierto.',
         'close_question': '¿Cerrarlo?',
         'ended_suddenly': 'La última vez OmniConv se cerró de repente mientras trabajaba en: {names}. Los detalles están en Tareas.',
+        'folders_started_over': 'La lista de archivos de las carpetas vigiladas estaba dañada. Los que ya estaban se omitieron. Los nuevos se procesan como antes.',
         'port_taken': 'Otro programa usa el puerto {port}, así que OmniConv no puede iniciarse. Cierra ese programa o indica otro puerto en el archivo .env, por ejemplo OMNICONV_PORT=5050.',
     },
 }
@@ -766,6 +770,9 @@ class TrayApp:
             from app.services.job_registry import registry
             if registry.interrupted:
                 self.notify(tr('ended_suddenly', names=interrupted_names(list(registry.interrupted.values()))))
+            from app.services.watched import watched_folders
+            if watched_folders.lost or watched_folders.started_over:
+                self.notify(tr('folders_started_over'))
         except Exception:
             logging.exception('App initialisation failed')
             self.fail()
