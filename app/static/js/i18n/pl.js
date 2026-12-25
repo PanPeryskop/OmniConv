@@ -1080,6 +1080,7 @@ translations.pl = Object.assign({
         "fmt_epub_desc": "Do czytników e-booków",
         "speech_language": "Język nagrania",
         "speech_language_auto": "Wykryj automatycznie",
+        "note_other_language": "W nagraniu słychać raczej inny język: {heard}. Wybrany był: {chosen}. Jeśli tekst wygląda źle, zrób go jeszcze raz z automatycznym wykrywaniem.",
         "speech_hint": "Nagranie jest rozpoznawane na tym komputerze i nigdzie nie jest wysyłane.",
         "speech_model_ask": "Rozpoznawanie mowy wymaga modelu ({size}). Pobiera się raz, z Hugging Face. Pobrać teraz?",
         "speech_model_loading": "Pobieram model mowy...",

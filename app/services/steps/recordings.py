@@ -17,9 +17,12 @@ LANGUAGE = choice(*speech.LANGUAGES, kind='language')
 def listen(item, language, context):
     service = context.hold(speech.SpeechService(lambda **values: context.report(values.get('progress', 0) / 100)))
     try:
-        return service.transcribe(item.path, language), service.segments
+        found = service.transcribe(item.path, language)
     except speech.SpeechCancelled as error:
         raise StepsStopped() from error
+    if found.get('other'):
+        context.note('note_other_language', file=item.name, chosen=language, heard=found['other'])
+    return found, service.segments
 
 
 def cut(item, options, context):

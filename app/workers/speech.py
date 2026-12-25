@@ -3,6 +3,9 @@ import os
 import sys
 from pathlib import Path
 
+PARTS_HEARD = 4
+SURE = 0.8
+
 
 def send(event, **values):
     print(json.dumps({'event': event, **values}), flush=True)
@@ -39,6 +42,11 @@ def is_quiet(sound, loud, begin, end):
     return bool(len(said)) and float(numpy.sqrt(numpy.mean(said ** 2))) < max(0.1 * loud, 0.001)
 
 
+def other_language(model, audio, chosen):
+    heard, sure, _all = model.detect_language(audio, vad_filter=True, language_detection_segments=PARTS_HEARD, language_detection_threshold=SURE)
+    return heard if heard != chosen and sure >= SURE else None
+
+
 def run(task, device, compute, batch):
     import numpy
     from faster_whisper import BatchedInferencePipeline, WhisperModel
@@ -47,9 +55,10 @@ def run(task, device, compute, batch):
     send('loaded', device=device, compute=compute)
     segments, info = BatchedInferencePipeline(model).transcribe(
         audio, batch_size=batch, language=task['language'], hotwords=task['hotwords'], word_timestamps=True, beam_size=5,
-        vad_filter=True, vad_parameters={'min_silence_duration_ms': 500},
+        vad_filter=True, vad_parameters={'min_silence_duration_ms': 500}, language_detection_segments=PARTS_HEARD,
     )
-    send('info', language=info.language, duration=info.duration)
+    other = other_language(model, audio, task['language']) if task['language'] else None
+    send('info', language=info.language, duration=info.duration, other=other)
     loud = loudness(audio)
     for segment in segments:
         words = [[round(word.start, 2), round(word.end, 2), word.word] for word in segment.words or ()]

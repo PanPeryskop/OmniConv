@@ -18,7 +18,8 @@ from app.services import ffmpeg, read_aloud, scan_photo, silence, slides_video, 
 from app.services.settings import settings
 from app.services.sound_models import SOUND_PACKS
 from app.services.speech import SpeechService, as_srt, invented, readable, speech_models
-from app.workers.speech import is_quiet, loudness
+from app.workers.speech import is_quiet, loudness, other_language
+from app.services.speech_convert import SpeechConverter
 from app.services.step_jobs import night_start, step_jobs
 from app.services.worker import WorkerFailed, run_worker
 from app.services.steps import Context, Item, checked_steps, expected_types, run_steps
@@ -76,6 +77,12 @@ class StepsCase(AppCase):
             time.sleep(0.05)
         self.fail('The job did not finish')
 
+    def assert_no_work_left(self):
+        end = time.time() + 10
+        while os.listdir(step_jobs.folder) and time.time() < end:
+            time.sleep(0.05)
+        self.assertEqual(os.listdir(step_jobs.folder), [])
+
     def context(self, language='pl'):
         folder = self.folder / 'work'
         folder.mkdir(exist_ok=True)
@@ -124,7 +131,7 @@ class RunTest(StepsCase):
         with pymupdf.open(stream=self.client.get(f'/api/download/{job["job_id"]}').data) as doc:
             self.assertEqual(doc.page_count, 1)
             self.assertAlmostEqual(doc[0].rect.height / doc[0].rect.width, 1.41, delta=0.06)
-        self.assertEqual(os.listdir(step_jobs.folder), [])
+        self.assert_no_work_left()
 
     def test_two_results_come_in_one_archive(self):
         ids = [self.upload(f'{name}.png', png_bytes(name)) for name in ('raz', 'dwa')]
@@ -254,6 +261,23 @@ class SoundTest(StepsCase):
             made = run_steps(checked_steps([{'id': 'transcript', 'options': {'people': True, 'format': 'txt'}}]), [Item(str(path), 'rozmowa.mp4')], context)[0]
         self.assertEqual(Path(made.path).read_text(encoding='utf-8'), 'Person 1: Czym jest entropia?\n\nPerson 2: Miarą nieporządku w układzie.\n')
         self.assertIn({'code': 'note_speakers', 'count': 2}, context.notes)
+
+    def test_another_language_than_the_chosen_one_is_told(self):
+        path = film(self.folder / 'rozmowa.mp4')
+        with mock.patch.object(SpeechService, 'transcribe', return_value={**HEARD, 'other': 'en'}):
+            context = self.context('pl')
+            run_steps(checked_steps([{'id': 'transcript', 'options': {'language': 'pl'}}]), [Item(str(path), 'rozmowa.mp4')], context)
+            converter = SpeechConverter()
+            converter.convert(str(path), str(self.folder / 'rozmowa.txt'), 'txt', {'speech_language': 'pl'})
+        expected = {'code': 'note_other_language', 'count': 1, 'chosen': 'pl', 'heard': 'en'}
+        self.assertEqual((context.notes, converter.notes), ([{**expected, 'file': 'rozmowa.mp4'}], [expected]))
+
+    def test_only_a_sure_other_language_counts(self):
+        for heard, sure, expected in (('en', 0.98, 'en'), ('en', 0.6, None), ('pl', 0.99, None)):
+            model = mock.Mock()
+            model.detect_language.return_value = (heard, sure, [])
+            with self.subTest(heard=heard, sure=sure):
+                self.assertEqual(other_language(model, None, 'pl'), expected)
 
     def test_subtitles_are_translated_and_put_into_the_film(self):
         path = film(self.folder / 'wyklad.mp4')

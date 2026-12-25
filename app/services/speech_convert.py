@@ -15,6 +15,8 @@ class SpeechConverter(BaseConverter):
             found = service.transcribe(input_path, language if language in speech.LANGUAGES else 'auto')
         except speech.SpeechCancelled:
             return None
+        if found.get('other'):
+            self.note('note_other_language', chosen=language, heard=found['other'])
         title = (options or {}).get('title') or os.path.splitext(os.path.basename(output_path))[0]
         if output_format == 'docx':
             markdown_doc.write_docx(speech.as_markdown(title, found['cues']), output_path)

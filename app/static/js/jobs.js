@@ -1,8 +1,14 @@
 const OmniJobs = (() => {
+    const languageName = code => new Intl.DisplayNames([i18n.currentLang], { type: 'language' }).of(code);
+
+    function sentence({ code, ...vars }) {
+        return t(code, vars.heard ? { ...vars, chosen: languageName(vars.chosen), heard: languageName(vars.heard) } : vars);
+    }
+
     function notes(found = []) {
         const files = [...new Set(found.map(note => note.file || ''))];
         return files.map(file => {
-            const text = found.filter(note => (note.file || '') === file).map(({ code, ...vars }) => t(code, vars)).join(' ');
+            const text = found.filter(note => (note.file || '') === file).map(sentence).join(' ');
             return file && files.length > 1 ? `${file}: ${text}` : text;
         }).join('\n');
     }

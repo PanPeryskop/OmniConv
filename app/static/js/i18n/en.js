@@ -1027,6 +1027,7 @@ const translations = {
         "fmt_epub_desc": "For e-book readers",
         "speech_language": "Language of the recording",
         "speech_language_auto": "Detect automatically",
+        "note_other_language": "This recording seems to be in another language: {heard}. You chose: {chosen}. If the text looks wrong, run it again with automatic detection.",
         "speech_hint": "The recording is recognized on your computer and is not sent anywhere.",
         "speech_model_ask": "Speech recognition needs a model ({size}). It is downloaded once from Hugging Face. Download it now?",
         "speech_model_loading": "Downloading the speech model...",

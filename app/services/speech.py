@@ -234,7 +234,7 @@ class SpeechService:
         lines.put(None)
 
     def collect(self, lines, duration):
-        segments, language = [], None
+        segments, language, other = [], None, None
         while True:
             self.check()
             try:
@@ -255,7 +255,7 @@ class SpeechService:
                 logger.warning('Speech model is tried with smaller settings: %s', found['message'])
                 segments = []
             elif event == 'info':
-                language = found['language']
+                language, other = found['language'], found.get('other')
             elif event == 'segment':
                 if found['text'] and not invented(found):
                     segments.append(found)
@@ -266,7 +266,7 @@ class SpeechService:
                 if not segments:
                     raise SpeechError('No speech was found', code='err_speech_none')
                 self.segments = segments
-                return {'language': language, 'duration': round(duration, 1), 'cues': cues_from(segments)}
+                return {'language': language, 'other': other, 'duration': round(duration, 1), 'cues': cues_from(segments)}
 
 
 def compact_sound(path, target, stopped):
