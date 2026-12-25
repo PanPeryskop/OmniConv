@@ -110,7 +110,10 @@ class Finder:
         self.synced.clear()
         with self.lock, closing(self.connect()) as db, db:
             db.executescript(SCHEMA)
-            db.execute("INSERT INTO found_text (found_text, rank) VALUES ('secure-delete', 1)")
+            try:
+                db.execute("INSERT INTO found_text (found_text, rank) VALUES ('secure-delete', 1)")
+            except sqlite3.OperationalError:
+                logger.warning('The search index could not be prepared', exc_info=True)
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)

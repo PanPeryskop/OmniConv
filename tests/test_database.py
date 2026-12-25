@@ -1,4 +1,6 @@
+import builtins
 import contextlib
+import errno
 import os
 import shutil
 import sqlite3
@@ -16,6 +18,7 @@ from app.services.database import KEPT_COPIES, database, healthy
 from app.services.job_registry import registry
 from app.services.live_lecture import live_lectures
 from app.services.recipes import recipes
+from app.services.settings import settings
 from app.services.step_jobs import step_jobs
 from app.utils.client import LOCAL_OWNER
 from tests.test_anki import AppCase
@@ -185,6 +188,49 @@ class ClearedTest(AppCase):
         self.assertEqual(len(database.found_copies()), 1)
         with contextlib.closing(sqlite3.connect(database.found_copies()[0])) as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM recipes').fetchone()[0], 0)
+
+
+class FullDiskTest(DataCase):
+    def full(self):
+        plain_open, plain_connect = builtins.open, sqlite3.connect
+
+        def no_space(path, mode='r', *args, **kwargs):
+            if isinstance(path, (str, os.PathLike)) and any(letter in mode for letter in 'wax+') and str(self.folder) in str(path):
+                raise OSError(errno.ENOSPC, 'No space left on device', str(path))
+            return plain_open(path, mode, *args, **kwargs)
+
+        def connect(path, *args, **kwargs):
+            db = plain_connect(path, *args, **kwargs)
+            pages = db.execute('PRAGMA page_count').fetchone()[0]
+            db.execute(f'PRAGMA max_page_count = {pages}')
+            return db
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch('builtins.open', no_space))
+        stack.enter_context(mock.patch('sqlite3.connect', connect))
+        return stack
+
+    def test_a_full_disk_does_not_stop_the_start(self):
+        self.filled(3)
+        settings.update(retention_hours=72)
+        code = settings.get('access_code')
+        self.start()
+        registry.start('cut', LOCAL_OWNER, 'convert', 'a.pdf')
+        with self.full():
+            client = self.start().test_client()
+            self.assertEqual(client.get('/api/jobs').status_code, 200)
+            self.assertEqual((settings.get('retention_hours'), settings.get('access_code')), (72, code))
+        self.start()
+        self.assertEqual((settings.get('retention_hours'), settings.get('access_code'), self.titles()), (72, code, ['Moje']))
+
+    def test_unchanged_settings_are_not_written(self):
+        self.start()
+        self.start()
+        before = {name: os.stat(self.data / name).st_mtime_ns for name in ('settings.json', 'settings.json.bak', 'secrets.bin')}
+        self.start()
+        self.assertEqual({name: os.stat(self.data / name).st_mtime_ns for name in before}, before)
+        settings.update(retention_hours=6)
+        self.start()
+        self.assertEqual((self.data / 'settings.json').read_bytes(), (self.data / 'settings.json.bak').read_bytes())
 
 
 if __name__ == '__main__':

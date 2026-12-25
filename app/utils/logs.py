@@ -1,3 +1,4 @@
+import contextlib
 import os
 import re
 import threading
@@ -34,14 +35,17 @@ class LogFile:
     def write(self, data):
         text = private_text(data)
         with self._lock:
-            if self._size > self.limit:
-                self._rotate()
-            self._file.write(text)
-            self._size += len(text)
+            try:
+                if self._size > self.limit:
+                    self._rotate()
+                self._file.write(text)
+                self._size += len(text)
+            except OSError:
+                return len(data)
         return len(data)
 
     def flush(self):
-        with self._lock:
+        with self._lock, contextlib.suppress(OSError):
             self._file.flush()
 
     def fileno(self):

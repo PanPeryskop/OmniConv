@@ -58,6 +58,14 @@ class JobRegistry:
             db.executescript(SCHEMA)
             if 'url' not in {row['name'] for row in db.execute('PRAGMA table_info(jobs)')}:
                 db.execute('ALTER TABLE jobs ADD COLUMN url TEXT')
+        self.interrupted = {}
+        try:
+            self._end_interrupted()
+        except sqlite3.OperationalError:
+            logger.exception('The list of jobs could not be updated')
+
+    def _end_interrupted(self):
+        with self._lock, contextlib.closing(self._connect()) as db, db:
             interrupted = db.execute("SELECT id, title, output_path FROM jobs WHERE status = 'running' ORDER BY created_at").fetchall()
             db.execute(
                 "UPDATE jobs SET status = 'failed', error_code = 'err_job_interrupted', output_path = NULL, finished_at = ?, expires_at = ? "
