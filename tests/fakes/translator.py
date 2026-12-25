@@ -25,7 +25,7 @@ def translated(text, again=False):
     if 'PSUJE' in text:
         return re.sub(r'</\d+>', '', words(text)) + '<99>'
     if 'LICZBA' in text:
-        return re.sub(r'\d', '7', words(text))
+        return re.sub(r'(?<![<\/])\d', '7', words(text))
     if 'PETLA' in text:
         return 'xword and ' * 700
     return words(text)

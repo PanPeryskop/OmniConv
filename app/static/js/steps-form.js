@@ -89,7 +89,9 @@ const OmniSteps = (() => {
                 manage.className = 'step-manage';
                 i18n.set(manage, 'glossary_manage');
             }
-            row.append(...(manage ? [label, manage, field] : [label, field]));
+            const names = manage && document.createElement('div');
+            if (manage) names.append(label, manage);
+            row.append(names || label, field);
             field.addEventListener(field.type === 'text' ? 'input' : 'change', () => {
                 values[name] = rule.type === 'switch' ? field.checked : field.value;
                 refresh();

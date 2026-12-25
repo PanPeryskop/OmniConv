@@ -30,8 +30,9 @@
 .step-form .settings-row strong { font-size: var(--text-sm); }
 .step-form .text-input { width: 260px; max-width: 58%; padding: var(--space-2) var(--space-3); font: inherit; font-size: var(--text-sm); color: var(--text-primary); background: var(--bg-tertiary); border: 1px solid var(--border-default); border-radius: var(--radius-md); }
 .step-form .text-input:focus { outline: none; border-color: var(--accent-primary); }
-.step-manage { margin-left: auto; font-size: var(--text-sm); color: var(--text-secondary); text-underline-offset: 3px; }
+.step-manage { display: inline-block; padding: var(--space-1) 0; font-size: var(--text-sm); color: var(--text-secondary); text-underline-offset: 3px; }
 .step-manage:hover { color: var(--text-primary); }
+.file-group-options .step-form { flex: 1 1 100%; width: 100%; min-width: 0; }
 .translate-options { margin-top: var(--space-6); }
 .translate-options .more-formats { margin-top: var(--space-2); }
 .steps-actions { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); margin-top: var(--space-5); }
@@ -40,7 +41,8 @@
 .result-note.is-plain { color: var(--text-secondary); }
 
 @media (max-width: 640px) {
-    .step-form .settings-select { max-width: 70%; }
+    .step-form .settings-row { gap: var(--space-3); }
+    .step-form .settings-select { flex: 0 0 56%; width: 56%; max-width: 56%; min-width: 0; }
     .tool-choice { grid-template-columns: 1fr 1fr; gap: var(--space-2); }
     .tool-choice .mode-option { padding: var(--space-3); }
     .step-form .text-input { font-size: 16px; }

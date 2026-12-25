@@ -254,6 +254,12 @@ const OmniBatch = (() => {
             const link = element('a', 'btn btn-ghost btn-sm', t('jobs_download'));
             link.href = `/api/jobs/${item.jobId}/download`;
             link.download = '';
+            const doubts = item.reviews.find(review => review.unsure);
+            if (doubts) {
+                const look = element('a', 'btn btn-ghost btn-sm', t('review_to_check', { count: doubts.unsure }));
+                look.href = `/review/${encodeURIComponent(doubts.id)}`;
+                actions.append(look);
+            }
             actions.append(link);
         } else if (!state.running) {
             const remove = element('button', 'file-item-remove');
@@ -346,7 +352,7 @@ const OmniBatch = (() => {
             if (state.stopped) OmniApi.cancel(item.jobId);
             OmniJobs.refresh();
             const result = await OmniApi.waitForJob(job.job_id, (percent, queued) => progress(item, queued?.key || working, 30 + percent * 0.7));
-            Object.assign(item, { status: 'done', result: result.filename, resultSize: result.output_size || 0, notes: result.notes, inputSize: result.input_size || item.size });
+            Object.assign(item, { status: 'done', result: result.filename, resultSize: result.output_size || 0, notes: result.notes, reviews: result.reviews || [], inputSize: result.input_size || item.size });
             OmniStats.record({
                 jobId: job.job_id, kind: compressing ? 'compression' : 'conversion', from: OmniFormats.extension(item.name),
                 to: compressing ? OmniFormats.extension(result.filename) : format === 'translate' ? OmniFormats.extension(result.filename) : OmniFormats.extensionOf(format),
