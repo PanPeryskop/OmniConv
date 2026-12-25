@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.ocr_samples import measure, pages, pictures, readers
+from tests.ocr_samples import hard, measure, pages, pictures, readers
 from tests.ocr_samples.measure import Found
 
 
@@ -17,6 +17,14 @@ class SampleTests(unittest.TestCase):
             self.assertEqual(sample.document.page_count, 1)
             lowest = max(block[3] for block in sample.document[0].get_text('blocks'))
             self.assertLess(lowest, pages.HEIGHT, name)
+
+    def test_every_hard_page_has_all_its_text_drawn(self):
+        for name in hard.names():
+            sample = hard.sample(name)
+            if name.startswith('formulas'):
+                continue
+            drawn = measure.words(measure.tidy(sample.document[0].get_text()))
+            self.assertEqual(measure.missing(measure.words(measure.whole_text(sample.blocks)), drawn), 0, name)
 
     def test_three_versions_of_the_picture_are_repeatable(self):
         page = pages.sample('report-pl').document[0]

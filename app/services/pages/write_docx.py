@@ -9,6 +9,8 @@ from .text import HEADINGS, body, clean, edges, numbered
 BODY_SIZE = 11
 SMALLEST_MARGIN, LARGEST_MARGIN = 36, 90
 EMU = 12700
+LONGEST_PAGE = 1584
+PAGE_SHAPE = 842 / 595
 ALIGNS = {'center': 'CENTER', 'right': 'RIGHT', 'justify': 'JUSTIFY'}
 NUMBER = re.compile(r'\d+')
 
@@ -16,6 +18,11 @@ NUMBER = re.compile(r'\d+')
 def typical_size(document):
     sizes = [block.size for page in document.pages for block in body(page) if block.size and block.kind in ('paragraph', 'list_item')]
     return round(median(sizes) * 2) / 2 if sizes else BODY_SIZE
+
+
+def paper(page):
+    width, height = min(page.width, LONGEST_PAGE), page.height
+    return width, height if height <= LONGEST_PAGE else min(LONGEST_PAGE, width * PAGE_SHAPE)
 
 
 def margins(page):
@@ -45,7 +52,7 @@ class DocxWriter:
         self.made = Document()
         self.size = typical_size(document)
         self.number = None
-        self.width = 0
+        self.width = self.height = 0
 
     def write(self, path):
         from docx.shared import Pt
@@ -72,12 +79,13 @@ class DocxWriter:
         from docx.enum.section import WD_ORIENT
         from docx.shared import Pt
         section = self.made.sections[0]
-        section.page_width, section.page_height = Pt(page.width), Pt(page.height)
-        section.orientation = WD_ORIENT.LANDSCAPE if page.width > page.height else WD_ORIENT.PORTRAIT
+        width, height = paper(page)
+        section.page_width, section.page_height = Pt(width), Pt(height)
+        section.orientation = WD_ORIENT.LANDSCAPE if width > height else WD_ORIENT.PORTRAIT
         left, top, right, bottom = margins(page)
         section.left_margin, section.top_margin, section.right_margin, section.bottom_margin = (Pt(round(side, 1)) for side in (left, top, right, bottom))
         section.header_distance = section.footer_distance = Pt(min(28, top / 2, bottom / 2))
-        self.width = page.width - left - right
+        self.width, self.height = width - left - right, height - top - bottom
 
     def set_styles(self):
         from docx.shared import Pt, RGBColor
@@ -232,6 +240,8 @@ class DocxWriter:
         if not data:
             return
         wanted = min(self.width, block.box[2] - block.box[0] if block.box else self.width)
+        if block.box and self.height > 0:
+            wanted = min(wanted, self.height * (block.box[2] - block.box[0]) / max(1, block.box[3] - block.box[1]))
         paragraph = self.made.add_paragraph()
         try:
             paragraph.add_run().add_picture(io.BytesIO(data), width=Pt(max(8, wanted)))

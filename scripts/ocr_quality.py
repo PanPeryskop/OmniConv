@@ -11,7 +11,7 @@ import psutil
 
 from app.services import OCRService
 from app.services.ocr.models import page_models
-from tests.ocr_samples import measure, pages, pictures, readers
+from tests.ocr_samples import hard, measure, pages, pictures, readers
 
 MEGABYTE = 1024 * 1024
 
@@ -43,10 +43,12 @@ def page_size(path):
 
 
 def check(sample, variant, target, options, folder, keep):
-    seed = pages.names().index(sample.name)
     source = Path(folder, f'{sample.name}-{variant}.jpg')
     if not source.exists():
-        pictures.write(sample.document[0], variant, source, seed)
+        if sample.name in hard.names():
+            pictures.write(sample.document[0], variant, source, 0, hard.dots(sample.name))
+        else:
+            pictures.write(sample.document[0], variant, source, pages.names().index(sample.name))
     made = Path(keep or folder, f'{sample.name}-{variant}.{target}')
     read = OCRService._rapid_raw
     lines = []
@@ -71,7 +73,7 @@ def check(sample, variant, target, options, folder, keep):
 
 def groups(results):
     found = {variant: [result for result in results if result['variant'] == variant] for variant in pictures.VARIANTS}
-    for kind in pages.MAKERS:
+    for kind in (*pages.MAKERS, *hard.MAKERS):
         found[kind] = [result for result in results if result['name'].startswith(f'{kind}-')]
     return {name: measure.summary(values) for name, values in found.items() if values}
 
@@ -90,6 +92,7 @@ def main():
     parser.add_argument('--quality', choices=('accurate', 'standard', 'fast'), default='accurate')
     parser.add_argument('--only', nargs='*', default=[])
     parser.add_argument('--variants', nargs='*', choices=pictures.VARIANTS, default=list(pictures.VARIANTS))
+    parser.add_argument('--hard', action='store_true', help='long pages, small print, formulas, drawings and tables without lines')
     parser.add_argument('--samples', help='folder with pictures of the pages, made when missing')
     parser.add_argument('--keep', help='folder for the converted files')
     parser.add_argument('--save', help='JSON file for the results')
@@ -100,12 +103,13 @@ def main():
         page_models.init_app(SimpleNamespace(config={'DATA_FOLDER': options.data}))
     for folder in filter(None, (options.samples, options.keep)):
         Path(folder).mkdir(parents=True, exist_ok=True)
-    chosen = [name for name in pages.names() if not options.only or any(part in name for part in options.only)]
+    source = hard if options.hard else pages
+    chosen = [name for name in source.names() if not options.only or any(part in name for part in options.only)]
     results = []
     with tempfile.TemporaryDirectory() as folder, MemoryPeak() as memory:
         for name in chosen:
-            sample = pages.sample(name)
-            for variant in options.variants:
+            sample = source.sample(name)
+            for variant in ('clean',) if options.hard else options.variants:
                 result = check(sample, variant, options.target, {'ocr_quality': options.quality}, options.samples or folder, options.keep)
                 results.append(result)
                 print(f'{name:14}{variant:7}{result["seconds"]:7.1f} s  mistakes {measure.percent(result["mistakes"], result["characters"]):6.2f}%', flush=True)

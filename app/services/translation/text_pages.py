@@ -4,7 +4,7 @@ from statistics import median
 
 import pymupdf
 
-from ..ocr import build, layout, tables
+from ..ocr import build, layout, strips, tables
 from ..ocr.layout import Region
 from ..ocr.models import page_models
 from ..ocr.prepare import Rendered
@@ -16,6 +16,7 @@ from ..scan_photo import load
 from .paragraphs import box_of, group_lines
 
 ZOOM = 2.0
+LONG_SIDE = 2500
 PALE = 0.6
 SMALL_PICTURE = 16
 WHOLE_PAGE = 0.7
@@ -154,7 +155,7 @@ def read_text_page(source, index, folder):
         pixels.save(path)
         ready = page_models.ready()
         picture = load(path)
-        regions, read_table = (layout.regions(page_models.layout(), picture), tables.read_table) if ready else known_regions(page, rows)
+        regions, read_table = (strips.regions_of(page_models.layout(), picture, LONG_SIDE), tables.read_table) if ready else known_regions(page, rows)
     os.remove(path)
     items = [(line['text'].strip(), 1.0, tuple(value * ZOOM for value in line['box'])) for line in lines]
     store = DocumentStore(folder)

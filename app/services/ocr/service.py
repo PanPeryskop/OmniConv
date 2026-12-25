@@ -14,12 +14,15 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Tuple
 
+import numpy
+
 from .. import pdf_health, pdf_text
 from ..converter import BaseConverter
 from ..image import ImageConverter, eight_bit, flatten, open_picture, open_upright
 from ...utils.exceptions import OCRError
 from ...utils.xml_lock import one_at_a_time
 from ..llm import LLMService
+from . import strips
 from .models import page_models
 from .order import paragraphs, reading_order
 from .prepare import Rendered, level_copy, line_pieces, prepared, turn_over
@@ -370,11 +373,26 @@ class OCRService(BaseConverter):
     def rapid_dpi(self) -> int:
         return RAPID_QUALITIES[self.rapid_quality]['dpi']
 
+    @property
+    def rapid_side(self) -> int:
+        return RAPID_QUALITIES[self.rapid_quality]['max_side']
+
+    def _page_zoom(self, page) -> float:
+        zoom, short, long = self.rapid_dpi / 72.0, min(page.rect.width, page.rect.height), max(page.rect.width, page.rect.height)
+        return min(zoom, self.rapid_side / short) if strips.is_long(short * zoom, long * zoom, self.rapid_side) else zoom
+
     @staticmethod
-    def _padded_image(image_path: str):
-        from PIL import Image
+    def _opened_image(image_path: str):
         with open_picture(image_path) as source:
-            image = eight_bit(source).convert('RGB')
+            return eight_bit(source).convert('RGB')
+
+    @classmethod
+    def _padded_image(cls, image_path: str):
+        return cls._padded(cls._opened_image(image_path))
+
+    @staticmethod
+    def _padded(image):
+        from PIL import Image
         width, height = image.size
         if min(width, height) >= DET_MIN_SIDE:
             return image
@@ -384,7 +402,21 @@ class OCRService(BaseConverter):
 
     def _rapid_raw(self, image_path: str, quality: Optional[str] = None, script: Optional[str] = None):
         engine = self._get_rapid(quality or self.rapid_quality, script or self.rapid_script)
-        image = self._padded_image(image_path)
+        image = self._opened_image(image_path)
+        if not strips.is_long(*image.size, engine.max_side_len):
+            return self._rapid_items(engine, image)
+        parts, down = strips.strips_of(numpy.asarray(image)[:, :, ::-1], engine.max_side_len)
+        if not parts:
+            return self._rapid_items(engine, image)
+        found = []
+        for part in parts:
+            if self.is_cancelled:
+                break
+            found.append(self._rapid_items(engine, image.crop((0, part.start, image.width, part.end) if down else (part.start, 0, part.end, image.height))))
+        return strips.joined_items(found, parts, down)
+
+    def _rapid_items(self, engine, image) -> list:
+        image = self._padded(image)
         with self.rapid_guard():
             result = engine(image)
         boxes = result.boxes if result.boxes is not None else []
@@ -399,9 +431,16 @@ class OCRService(BaseConverter):
         return items
 
     def _text_boxes(self, picture) -> list:
+        engine = self._get_rapid(self.rapid_quality, self.rapid_script)
+        parts, down = strips.strips_of(picture, engine.max_side_len)
+        if not parts:
+            return self._boxes_in(engine, picture)
+        found = [[('', 1.0, box) for box in self._boxes_in(engine, strips.piece_of(picture, part, down))] for part in parts]
+        return [box for _, _, box in strips.joined_items(found, parts, down)]
+
+    def _boxes_in(self, engine, picture) -> list:
         from rapidocr.main import RapidOCRError
         from rapidocr.utils.process_img import map_boxes_to_original
-        engine = self._get_rapid(self.rapid_quality, self.rapid_script)
         height, width = picture.shape[:2]
         image, record = engine.preprocess_img(picture)
         try:
@@ -508,7 +547,7 @@ class OCRService(BaseConverter):
 
     def _ocr_pdf_page(self, page, engine: str, output_format: str, options: Dict[str, Any], temp_path: str, with_layout: bool = False, source=None) -> OcrPage:
         import pymupdf
-        zoom = (self.rapid_dpi if engine == 'rapid' else OCR_DPI) / 72.0
+        zoom = self._page_zoom(page) if engine == 'rapid' else OCR_DPI / 72.0
         if engine != 'rapid':
             matrix = pymupdf.Matrix(zoom, zoom)
             pix = page.get_pixmap(matrix=matrix)
@@ -597,17 +636,17 @@ class OCRService(BaseConverter):
                     return
                 if pages is not None and i not in pages:
                     continue
-                items, path, back, zoom = self._read_turned(page, self.rapid_dpi / 72.0, os.path.join(temp_dir, 'page.png'))
+                items, path, back, zoom = self._read_turned(page, self._page_zoom(page), os.path.join(temp_dir, 'page.png'))
                 with open_picture(path) as picture:
                     width, height = picture.size
                 yield i, doc.page_count, Rendered(path, width, height, zoom, tuple(back)), items
 
     @staticmethod
-    def _built_page(index: int, frame, items: list, store, unread=()):
+    def _built_page(index: int, frame, items: list, store, unread=(), side: int = RAPID_QUALITIES[DEFAULT_RAPID_QUALITY]['max_side']):
         from .. import scan_photo
-        from . import build, doubts, layout, tables, weight
+        from . import build, doubts, tables, weight
         picture = scan_photo.load(frame.path)
-        regions = layout.regions(page_models.layout(), picture) if items and page_models.ready() else []
+        regions = strips.regions_of(page_models.layout(), picture, side) if items and page_models.ready() else []
         page = build.build_page(index + 1, [*items, *build.unread_lines(items, unread, regions)], regions, picture, frame, store, tables.read_table)
         weight.mark_bold(page, picture, frame)
         doubts.mended(page, picture, frame.in_picture)
@@ -620,7 +659,7 @@ class OCRService(BaseConverter):
         if found is None:
             return None
         frame, items = found[2:]
-        return self._built_page(index, frame, items, store, self._text_boxes(scan_photo.load(frame.path))), frame
+        return self._built_page(index, frame, items, store, self._text_boxes(scan_photo.load(frame.path)), self.rapid_side), frame
 
     def _build_document(self, input_path: str, folder: str):
         from ..pages import Document, DocumentStore
@@ -628,7 +667,7 @@ class OCRService(BaseConverter):
         document, store = Document(source_name=Path(input_path).name), DocumentStore(os.path.join(folder, 'document'))
         try:
             for i, total, frame, items in self._read_pages(input_path, folder):
-                document.pages.append(self._built_page(i, frame, items, store))
+                document.pages.append(self._built_page(i, frame, items, store, side=self.rapid_side))
                 self.report_progress(5 + int((i + 1) / total * 85))
                 if self.is_cancelled:
                     break

@@ -6,6 +6,7 @@ from .image import flatten, open_upright
 WORK = 720
 MIN_AREA = 0.18
 LONG_SIDE = 3500
+LONG_SHAPE = 1.9
 STRIPS = 20
 BENT, STRONGLY_BENT, STRAIGHTER = 0.08, 1.2, 0.75
 A4 = 297 / 210
@@ -98,7 +99,8 @@ def straightened(picture, corners):
         height = width * A4
     elif 1.2 < 1 / max(ratio, 0.01) < 1.65:
         width = height * A4
-    shrink = min(1.0, LONG_SIDE / max(width, height))
+    limit = LONG_SIDE if max(width, height) < min(width, height) * LONG_SHAPE else LONG_SIDE / A4 * max(width, height) / min(width, height)
+    shrink = min(1.0, limit / max(width, height))
     width, height = int(width * shrink), int(height * shrink)
     target = numpy.array([[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]], dtype=numpy.float32)
     return cv2.warpPerspective(picture, cv2.getPerspectiveTransform(corners.astype(numpy.float32), target), (width, height), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)

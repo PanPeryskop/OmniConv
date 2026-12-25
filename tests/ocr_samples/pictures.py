@@ -37,13 +37,13 @@ def weakened(picture, dice):
     return numpy.clip(cv2.GaussianBlur(turned, (0, 0), 0.7) + dice.normal(0, 8, turned.shape), 0, 255).astype(numpy.uint8)
 
 
-def write(page, variant, path, seed=0):
+def write(page, variant, path, seed=0, dots=200):
     dice = numpy.random.default_rng(seed)
     if variant == 'photo':
         picture, quality = photographed(rendered(page, 200), dice), 82
     elif variant == 'weak':
         picture, quality = weakened(rendered(page, 100), dice), 30
     else:
-        picture, quality = rendered(page, 200), 92
+        picture, quality = rendered(page, dots), 92
     with open(path, 'wb') as handle:
         handle.write(cv2.imencode('.jpg', picture, [cv2.IMWRITE_JPEG_QUALITY, quality])[1].tobytes())
