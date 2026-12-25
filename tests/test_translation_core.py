@@ -64,6 +64,19 @@ class CheckTest(unittest.TestCase):
     def reasons(self, source, text, languages=('pl', 'en'), **values):
         return checks.check(source, text, languages, **values)
 
+    def test_centuries_and_ranges_of_days_are_not_a_mistake(self):
+        for source, text, languages, reasons in (
+            ('Zamek pochodzi z XIII wieku.', 'The castle dates from the 13th century.', ('pl', 'en'), []),
+            ('Zamek pochodzi z XIII wieku.', 'The castle dates from the 14th century.', ('pl', 'en'), ['number']),
+            ('Das Haus stammt aus dem 19. Jahrhundert.', 'Dom pochodzi z XIX wieku.', ('de', 'pl'), []),
+            ('Das Haus stammt aus dem 19. Jahrhundert.', 'Dom pochodzi z XX wieku.', ('de', 'pl'), ['number']),
+            ('Spotkanie przeniesiono z 12 maja na 19 maja.', 'La reunión se ha trasladado del 12 al 19 de mayo.', ('pl', 'es'), []),
+            ('Spotkanie przeniesiono z 12 maja na 19 maja.', 'La reunión se ha trasladado del 13 al 19 de mayo.', ('pl', 'es'), ['date']),
+            ('Biuro jest zamknięte od 12 do 19 maja.', 'The office is closed from 12 May to 19 May.', ('pl', 'en'), []),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(checks.number_reasons(source, text, languages), reasons)
+
     def test_the_same_numbers_in_another_notation_are_fine(self):
         for source, text, languages in (
             ('Kwota 1 250,50 zł', 'Amount 1,250.50 zł', ('pl', 'en')), ('Betrag 1.250,50 €', 'Kwota 1250,50 €', ('de', 'pl')),

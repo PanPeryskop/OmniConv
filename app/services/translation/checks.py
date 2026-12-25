@@ -29,6 +29,8 @@ COMMON = {
     'uk': {'і', 'та', 'в', 'у', 'на', 'що', 'не', 'з', 'до', 'є', 'для', 'за', 'це', 'від', 'або', 'як', 'про', 'який', 'його', 'під'},
     'cs': {'a', 'je', 'se', 'na', 'že', 'v', 's', 'jsou', 'nebo', 'který', 'podle', 'pro', 'není', 'při', 'také', 'být', 'však', 'jako', 'ale', 've'},
 }
+ROMAN = re.compile(r'(?<![\w.-])(?=[IVX]{2,}|[VX])(X{0,3}(?:IX|IV|V?I{0,3}))(?![\w-])')
+ROMAN_VALUES = {'I': 1, 'V': 5, 'X': 10}
 SAMPLE = 20000
 SHORTEST, LONGEST = 0.4, 2.5
 FEW_LETTERS = 20
@@ -118,12 +120,21 @@ def term_reasons(source, text, terms):
     return False
 
 
+def roman(text):
+    found = []
+    for word in ROMAN.findall(text):
+        values = [ROMAN_VALUES[letter] for letter in word]
+        found.append(str(sum(-value if value < following else value for value, following in zip(values, [*values[1:], 0]))))
+    return Counter(frozenset({value}) for value in found)
+
+
 def number_reasons(source, text, languages, notation='target'):
     first, second = languages
     before, after = facts(source, first), facts(text, first if notation == 'source' else second)
     loose = 'und' in languages
     found = []
-    if not alike(before[2], after[2], loose):
+    numbers = before[2] + (roman(source) & (after[2] - before[2])), after[2] + (roman(text) & (before[2] - after[2]))
+    if not alike(*numbers, loose):
         found.append('number')
     if not alike(before[0], after[0], loose) or before[1] != after[1]:
         found.append('date')

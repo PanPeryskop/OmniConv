@@ -13,6 +13,7 @@ NAMES = {
 }
 CAPITAL = ('en', 'de')
 DAY = r'(\d{1,2})(?:st|nd|rd|th|er|\.|º|ª)?'
+UNTIL = '(?:bis zum|bis|to|do|al|au|až|до|auf den)'
 NUMERIC = re.compile(r'(?<![\d.,/-])(\d{1,2})([./-])\s?(\d{1,2})\2\s?(\d{4}|\d{2})(?![\d/-])')
 ISO = re.compile(r'(?<![\d-])(\d{4})([-./])(\d{1,2})\2(\d{1,2})(?![\d-])')
 TIME = re.compile(r'(?<![\d:])([01]?\d|2[0-4]):([0-5]\d)(?::([0-5]\d))?(?!:?\d)(?:\s*([ap])\.?\s?m\b\.?)?', re.I)
@@ -29,7 +30,7 @@ def month_patterns(language):
     name = rf'({"|".join(ordered)})(?!\w)\.?'
     flags = 0 if language in CAPITAL else re.I
     year = r'(?:,?\s+(?:de\s+|del\s+)?(\d{4})(?!\d))?'
-    day_first = re.compile(rf'(?<![\d.,])(?:{DAY}\s?(?:[-–]|bis|to)\s?)?{DAY}\s+(?:de\s+|of\s+)?{name}{year}', flags)
+    day_first = re.compile(rf'(?<![\d.,])(?:{DAY}\s?(?:[-–]|{UNTIL}\s)\s?)?{DAY}\s+(?:de\s+|of\s+)?{name}{year}', flags)
     month_first = re.compile(rf'(?<!\w){name}\s+(\d{{1,2}})(?:st|nd|rd|th)?(?:\s?[-–]\s?(\d{{1,2}}))?(?![\d.]){year}') if language == 'en' else None
     month_only = re.compile(rf'(?<!\w){name}\s+(?:de\s+|del\s+)?(\d{{4}})(?!\d)', flags)
     return months, day_first, month_first, month_only
