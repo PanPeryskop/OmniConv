@@ -22,6 +22,7 @@ CONDITIONS = {name: re.compile(rf'(?:{pattern})', re.I) for name, pattern in {
     'duty': r'zobowiązan\w*|obowiązkow\w*|obowiązek|obowiązan\w*|obligat\w+|obliged|required|mandatory|verpflicht\w*|obligad\w*|obligaci\w*|obligatori\w*',
     'right': r'praw[oa]|uprawnion\w*|dobrowoln\w*|entitled|optional\w*|voluntar\w*|berechtigt\w*|freiwillig\w*|derecho|voluntari\w*',
     'or': r'lub|albo|bądź|or|oder|o|u', 'and': r'i|oraz|and|und|y|e',
+    'soon': r'niezwłoczn\w*|natychmiast\w*|immediate\w*|promptly|unverzüglich\w*|sofort\w*|umgehend\w*|inmediat\w*',
     'except': r'oprócz|poza|chyba|wyjątk\w+|except|unless|außer|sofern|salvo|excepto',
     'limit': r'najwyżej|maksymaln\w*|maksimum|minimaln\w*|minimum|najmniej|najpóźniej|maximum|maximal|maximale[nrs]?|mindestens|höchstens|spätestens|least|most|máxim\w+|mínim\w+|nieograniczon\w*|unlimited|unbegrenzt\w*|ilimitad\w*',
     'before': r'przed|before|vor|antes', 'after': r'po|after|nach|después|tras',
@@ -40,6 +41,7 @@ COUNTED = re.compile(
     r'|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|ninety|hundred|thousand|million|half|double|triple|twice'
     r'|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|\w+zehn|\w+zig|dreißig|hundert|tausend|million\w*|halb\w*|hälfte|doppelt\w*'
     r'|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta|cincuenta|sesenta|noventa|cien|ciento|mil|mill[oó]n\w*|mitad|doble|triple)', re.I)
+CURRENCIES = ('PLN', 'EUR', 'USD', 'GBP', 'CHF', 'CZK')
 BIGGER = {'sixty', 'seventy', 'eighty', 'ninety'}
 ROMAN = re.compile(r'(?=[IVXLC])(?:X{0,3}(?:IX|IV|V?I{0,3})|[LC]X{0,3}(?:IX|IV|V?I{0,3}))')
 SIDES = re.compile(
@@ -128,7 +130,7 @@ class Judge:
             found.append('amount')
         if counted(before, TERMS) != counted(after, TERMS) or not same_counts(before, after):
             found.append('term')
-        if self.months(before, item) != self.months(after, item):
+        if not (first[0] and first[0] == second[0]) and self.months(before, item) != self.months(after, item):
             found.append('date')
         if self.conditions(before, after):
             found.append('condition')
@@ -170,7 +172,7 @@ class Judge:
             replaced = bool(before) and bool(after)
             return any(name not in WEAK_CONDITIONS for name in different) or replaced and len(before) + len(after) <= 4 or len(different) > 1 and replaced
         pairs = list(zip(map(bare, before), map(bare, after))) if len(before) == len(after) else []
-        return any(one != two and (two.removeprefix(prefix) == one or one.removeprefix(prefix) == two) for one, two in pairs for prefix in NEGATED if min(len(one), len(two)) > 2)
+        return any(one != two and (two.removeprefix(prefix).lstrip('-') == one or one.removeprefix(prefix).lstrip('-') == two) for one, two in pairs for prefix in NEGATED if min(len(one), len(two)) > 2)
 
     def is_side(self, word):
         text = bare(word)
@@ -191,7 +193,7 @@ class Judge:
         found = []
         for number, word in enumerate(words):
             text = word.key.strip('.,;:!?()[]"\'„”»«')
-            if not (len(text) > 1 and text[0].isupper()) or MARKER.fullmatch(word.key):
+            if not (len(text) > 1 and text[0].isupper()) or MARKER.fullmatch(word.key) or text in CURRENCIES:
                 continue
             previous = words[number - 1].key if number else (item['context'].split() or ['.'])[-1]
             if COMPANY.fullmatch(text) and text not in ('Z', 'z') and len(text) > 1:

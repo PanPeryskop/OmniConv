@@ -108,6 +108,9 @@ class RulesTest(unittest.TestCase):
             ('Wykonawca może odmówić pracy.', 'Wykonawca musi odmówić pracy.', 'condition'),
             ('Koszty ponosi najemca lokalu.', 'Koszty ponosi wynajmujący lokalu.', 'name'),
             ('Usługa jest odpłatna dla stron.', 'Usługa jest nieodpłatna dla stron.', 'condition'),
+            ('Saldo wynosi -5 punktów za etap.', 'Saldo wynosi 5 punktów za etap.', 'number'),
+            ('Dostawa nastąpi niezwłocznie po wpłacie.', 'Dostawa nastąpi po wpłacie.', 'condition'),
+            ('The fee is non-refundable for users.', 'The fee is refundable for users.', 'condition'),
             ('The supplier may refuse the order.', 'The supplier must refuse the order.', 'condition'),
             ('The supplier is liable for damage.', 'The supplier is not liable for damage.', 'condition'),
             ('Payment is due within thirty days here.', 'Payment is due within sixty days here.', 'term'),
@@ -122,6 +125,7 @@ class RulesTest(unittest.TestCase):
     def test_other_words_are_only_words(self):
         for before, after in (
             ('Spotkanie odbędzie się w biurze firmy.', 'Spotkanie odbędzie się w siedzibie firmy.'),
+            ('Kara wynosi 100 zł za dzień.', 'Kara wynosi 100 PLN za dzień.'), ('Umowa z dnia 14 marca 2026 r. jest ważna.', 'Umowa z dnia 14.03.2026 r. jest ważna.'),
             ('Das Treffen findet im Büro der Firma statt.', 'Das Treffen findet im Gebäude der Firma statt.'),
             ('The parties meet in the office weekly.', 'The parties meet in the building weekly.'),
         ):

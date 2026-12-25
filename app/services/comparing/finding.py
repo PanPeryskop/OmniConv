@@ -44,7 +44,7 @@ def without_same_end(before, after):
 
 
 def numbers_of(words):
-    return re.findall(r'\d+', re.sub(r'(?<=\d) (?=\d{3}(?!\d))', '', ' '.join(keys_of(words))))
+    return re.findall(r'(?<![\w.,])-\d+|\d+', re.sub(r'(?<=\d) (?=\d{3}(?!\d))', '', ' '.join(keys_of(words))))
 
 
 def starts_paragraph(words, index):
