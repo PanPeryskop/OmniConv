@@ -9,6 +9,7 @@ MARK = re.compile(r'\{\\[^}]*\}|</?(?:[biu]|font\b[^<>]*)>', re.I)
 READING = 17
 SHORTEST = 24
 LINE = 42
+DASH = re.compile(r'\s*((?:<[^>]+>|\[\?\] )*)\s*([-–—]\s*)?')
 
 
 def seconds(parts):
@@ -51,7 +52,15 @@ def breaks(text, rows):
     return found
 
 
-def writer(end, rows):
+def with_dashes(text, dashes):
+    lines = text.split('\n')
+    if len(lines) != len(dashes):
+        return text
+    found = [DASH.match(line) for line in lines]
+    return '\n'.join(f'{start[1]}{dash}{line[start.end():]}' for line, start, dash in zip(lines, found, dashes))
+
+
+def writer(end, rows, dashes=()):
     def write(coded, text, marked):
         if marked:
             head, middle, tail = core(text)
@@ -64,10 +73,11 @@ def writer(end, rows):
                     size = len(value)
                     value = ''.join('\n' if at + place in places else letter for place, letter in enumerate(value))
                     at += size
-                out.append(value.replace('\n', end))
+                out.append(value)
             else:
                 out.append(value if kind == 'single' else value.payload[kind == 'close'])
-        return ''.join(out)
+        made = ''.join(out)
+        return (with_dashes(made, dashes) if dashes else made).replace('\n', end)
     return write
 
 
@@ -88,7 +98,8 @@ def pieces(text):
         coded = Coded(nodes_of(body.replace('\r\n', '\n') if spoken else re.sub(r'\s+', ' ', body)))
         length = max(0.0, seconds(time.groups()[4:]) - seconds(time.groups()[:4]))
         limit = max(SHORTEST, len(plain(coded.source)), int(length * READING))
-        found.append(Piece(start + lead, start + lead + len(body), coded, 'line', writer(end, 0 if spoken else body.count('\n') + 1), limit=limit))
+        dashes = [DASH.match(line)[2] for line in body.splitlines()] if spoken else ()
+        found.append(Piece(start + lead, start + lead + len(body), coded, 'line', writer(end, 0 if spoken else body.count('\n') + 1, dashes), limit=limit))
     return found
 
 

@@ -246,6 +246,11 @@ class SubtitlesTest(TextCase):
         self.assertEqual([segment.limit for segment in content.segments], [42, 34, 24])
         self.assertEqual(plain(' '.join(lines)).replace('<i>', '').replace('</i>', ''), 'Good morning, ladies and gentlemen, and welcome to my lecture today.')
 
+    def test_a_talk_keeps_its_dashes(self):
+        for change in (lambda text: text.upper().replace('- ', '', 1), lambda text: text.upper().replace('- ', ' - '), lambda text: text.upper()):
+            made, _content = self.changed(srt_file, 'a.srt', SUBTITLES, change, marked=(1,))
+            self.assertIn('\r\n[?] - KTO TAM?\r\n- TO JA.\r\n', made.decode())
+
     def test_an_unchecked_line_is_marked(self):
         made, _content = self.changed(srt_file, 'a.srt', SUBTITLES, upper, marked=(2,))
         self.assertIn('{\\an8}[?] KONIEC 5', made.decode())
