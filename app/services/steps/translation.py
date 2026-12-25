@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from .. import office
 from ..formats import INPUTS, TRANSLATABLE
 from ..ocr.models import page_models
+from ..pages.scans import gather
 from ..translation import files, pdf_file, reading, review, word_source
 from ..translation.engine import TARGETS, TONES
 from ..translation.memory import glossaries
@@ -52,7 +53,7 @@ def read_document(item, options, context, only_scans):
         if not numbers:
             return None
         made = reading.read_pages(path, numbers, context, language=options['language'])
-        return reading.gather(path, made, tempfile.mkdtemp(dir=context.folder))
+        return gather(path, made, tempfile.mkdtemp(dir=context.folder))
 
 
 def as_word(item, options, context):

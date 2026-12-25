@@ -9,6 +9,7 @@ from ..ocr.layout import Region
 from ..ocr.models import page_models
 from ..ocr.prepare import Rendered
 from ..pages import Cell, Document, DocumentStore, Span
+from ..pages.scans import FACTS
 from ..pdf_lines import join_justified
 from ..pdf_page import hex_color, raw_lines, style_of
 from ..scan_photo import load
@@ -20,7 +21,6 @@ SMALL_PICTURE = 16
 WHOLE_PAGE = 0.7
 TOP, BOTTOM = 0.07, 0.93
 SHORT = 120
-FACTS = 'facts.json'
 
 
 def readable_color(value):

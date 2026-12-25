@@ -14,9 +14,9 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Tuple
 
-from .. import pdf_text
+from .. import pdf_health, pdf_text
 from ..converter import BaseConverter
-from ..image import eight_bit, flatten, open_picture, open_upright
+from ..image import ImageConverter, eight_bit, flatten, open_picture, open_upright
 from ...utils.exceptions import OCRError
 from ...utils.xml_lock import one_at_a_time
 from ..llm import LLMService
@@ -29,6 +29,8 @@ logger = logging.getLogger(__name__)
 OCR_DPI = 200
 RAPID_IDLE_SECONDS = 600
 IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff'}
+PAGED_PICTURES = {'.tif', '.tiff'}
+DAMAGED_PDF = {'FileDataError', 'EmptyFileError'}
 CONVERTED_EXTENSIONS = {'.heic', '.heif', '.gif', '.ico', '.webp'}
 
 RAPID_QUALITIES = {
@@ -562,13 +564,10 @@ class OCRService(BaseConverter):
         return text.strip()
 
     def _iter_ocr_pages(self, input_path: str, engine: str, output_format: str, options: Dict[str, Any], temp_dir: str, pages: Optional[set] = None):
-        import pymupdf
         if Path(input_path).suffix.lower() in IMAGE_EXTENSIONS:
             yield 0, 1, self.recognize(self._prepared(input_path, temp_dir).path, engine, output_format, options)
             return
-        with pymupdf.open(input_path) as doc:
-            if doc.needs_pass:
-                raise OCRError("PDF is password protected", code='err_pdf_password')
+        with self._opened_pdf(input_path) as doc:
             total = doc.page_count
             for i, page in enumerate(doc):
                 if self.is_cancelled:
@@ -583,7 +582,6 @@ class OCRService(BaseConverter):
             yield from self._read_pages(path, temp_dir)
 
     def _read_pages(self, input_path: str, temp_dir: str, pages: Optional[set] = None):
-        import pymupdf
         if Path(input_path).suffix.lower() in IMAGE_EXTENSIONS:
             picture = self._prepared(input_path, temp_dir)
             items = self._rapid_raw(picture.path)
@@ -593,9 +591,7 @@ class OCRService(BaseConverter):
                 picture = picture.turned_over(path)
             yield 0, 1, picture, items
             return
-        with pymupdf.open(input_path) as doc:
-            if doc.needs_pass:
-                raise OCRError("PDF is password protected", code='err_pdf_password')
+        with self._opened_pdf(input_path) as doc:
             for i, page in enumerate(doc):
                 if self.is_cancelled:
                     return
@@ -642,9 +638,6 @@ class OCRService(BaseConverter):
         return document, store
 
     def _convert_built(self, input_path: str, output_path: str, output_format: str, options: Dict[str, Any]) -> Optional[str]:
-        from ..pages import text
-        from ..pages.write_docx import write_docx
-        from ..pages.write_xlsx import write_xlsx
         with tempfile.TemporaryDirectory(prefix='ocr_', ignore_cleanup_errors=True) as folder:
             document, store = self._build_document(input_path, folder)
             if self.is_cancelled:
@@ -652,18 +645,24 @@ class OCRService(BaseConverter):
             self.info = {'engine': 'rapid', 'correction': False, 'pages': len(document.pages), 'quality': self.rapid_quality, 'script': self.rapid_script}
             if not any(block.text.strip() for _, block in document.blocks()):
                 raise OCRError("No text was recognized", code='err_ocr_no_text')
-            if output_format == 'docx':
-                write_docx(document, store, output_path)
-            elif output_format == 'xlsx':
-                if not write_xlsx(document, output_path):
-                    raise OCRError("No tables were found", code='err_ocr_no_tables')
-            elif output_format == 'html':
-                Path(output_path).write_text(self._html_shell(text.as_html(document, store), options), encoding='utf-8')
-            else:
-                pages = text.as_markdown(document) if output_format == 'md' else text.as_text(document)
-                self._write_text(pages, output_path, output_format)
-                self.note('note_images', sum(1 for _, block in document.blocks() if block.picture))
+            self.write_built(document, store, output_path, output_format, options)
         return output_path
+
+    def write_built(self, document, store, output_path: str, output_format: str, options: Dict[str, Any]):
+        from ..pages import text
+        from ..pages.write_docx import write_docx
+        from ..pages.write_xlsx import write_xlsx
+        if output_format == 'docx':
+            write_docx(document, store, output_path)
+        elif output_format == 'xlsx':
+            if not write_xlsx(document, output_path):
+                raise OCRError("No tables were found", code='err_ocr_no_tables')
+        elif output_format == 'html':
+            Path(output_path).write_text(self._html_shell(text.as_html(document, store), options), encoding='utf-8')
+        else:
+            pages = text.as_markdown(document) if output_format == 'md' else text.as_text(document)
+            self._write_text(pages, output_path, output_format)
+            self.note('note_images', sum(1 for _, block in document.blocks() if block.picture))
 
     @staticmethod
     def _write_text(pages: List[str], output_path: str, output_format: str):
@@ -719,9 +718,39 @@ class OCRService(BaseConverter):
     def _prepared(self, input_path: str, folder: str, level: bool = True):
         return prepared(input_path, folder, self._text_boxes, level)
 
+    @staticmethod
+    def _frames(input_path: str) -> int:
+        with open_picture(input_path) as picture:
+            return getattr(picture, 'n_frames', 1)
+
+    def _opened_pdf(self, input_path: str):
+        import pymupdf
+        try:
+            doc = pymupdf.open(input_path)
+        except Exception as error:
+            if type(error).__name__ in DAMAGED_PDF:
+                raise OCRError("The PDF could not be opened", code='err_pdf_damaged') from error
+            raise
+        if doc.needs_pass:
+            doc.close()
+            raise OCRError("PDF is password protected", code='err_pdf_password')
+        if not doc.page_count:
+            doc.close()
+            raise OCRError("The PDF has no pages", code='err_pdf_damaged')
+        return doc
+
+    def note_damage(self, input_path: str):
+        if Path(input_path).suffix.lower() not in IMAGE_EXTENSIONS:
+            with self._opened_pdf(input_path) as doc:
+                self.note('note_pdf_damaged', pdf_health.lost_pages(doc))
+
     @contextlib.contextmanager
     def _readable_input(self, input_path: str):
         suffix = Path(input_path).suffix.lower()
+        if suffix in PAGED_PICTURES and self._frames(input_path) > 1:
+            with tempfile.TemporaryDirectory(prefix='ocr_frames_', ignore_cleanup_errors=True) as folder:
+                yield ImageConverter().convert(input_path, os.path.join(folder, 'frames.pdf'), 'pdf')
+            return
         if suffix not in CONVERTED_EXTENSIONS:
             yield input_path
             return
@@ -818,17 +847,10 @@ class OCRService(BaseConverter):
 
     def _open_for_text(self, input_path: str, folder: str):
         import pymupdf
-        from ..image import ImageConverter
         if Path(input_path).suffix.lower() not in IMAGE_EXTENSIONS:
-            doc = pymupdf.open(input_path)
-            if doc.needs_pass:
-                doc.close()
-                raise OCRError("PDF is password protected", code='err_pdf_password')
-            return doc, None
-        with open_picture(input_path) as source:
-            pages = getattr(source, 'n_frames', 1)
-        picture = None if pages > 1 else self._prepared(input_path, folder, level=False)
-        made = ImageConverter().convert(picture.path if picture else input_path, os.path.join(folder, 'picture.pdf'), 'pdf')
+            return self._opened_pdf(input_path), None
+        picture = self._prepared(input_path, folder, level=False)
+        made = ImageConverter().convert(picture.path, os.path.join(folder, 'picture.pdf'), 'pdf')
         return pymupdf.open(made), picture
 
     def _make_searchable_pdf(self, input_path: str, output_path: str, options: Dict[str, Any]) -> str:
@@ -918,6 +940,7 @@ class OCRService(BaseConverter):
 
     def convert(self, input_path: str, output_path: str, output_format: str, options: Optional[Dict[str, Any]] = None) -> str:
         with self._readable_input(input_path) as path:
+            self.note_damage(path)
             return self._convert(path, output_path, output_format, options or {})
 
     def _convert(self, input_path: str, output_path: str, output_format: str, options: Dict[str, Any]) -> str:
