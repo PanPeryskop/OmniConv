@@ -50,6 +50,11 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, code)
         self.assertEqual(os.listdir(self.target), [])
 
+    def test_pages_and_subtitles_next_to_other_files_are_passed_over(self):
+        path = self.zip_file([('film.srt', b'1'), ('strona.html', b'<p>a</p>'), ('a.md', b'# a')])
+        files, skipped = extract_archive(path, 'files.zip', self.target)
+        self.assertEqual(([item['name'] for item in files], skipped), (['a.md'], ['film.srt', 'strona.html']))
+
     def test_members_cannot_leave_the_folder(self):
         members = [('../../evil.png', b'a'), ('C:\\Windows\\evil.jpg', b'b'), ('/abs/evil.mp3', b'c')]
         for path in (self.zip_file(members), self.tar_file(members, 'w:gz', 'files.tar.gz')):

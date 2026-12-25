@@ -38,8 +38,8 @@ POPULAR = {
     'ebook': ['pdf', 'txt', 'docx'],
 }
 
-TRANSLATABLE = ('docx', 'doc')
-TRANSLATE_ONLY = {}
+TRANSLATABLE = ('docx', 'doc', 'md', 'markdown', 'html', 'htm', 'epub', 'srt')
+TRANSLATE_ONLY = {'page': ['html', 'htm'], 'captions': ['srt']}
 DOCUMENT_GROUPS = ('pdf', 'markdown', 'word', 'slides', 'ebook')
 ALIASES = {'jpeg': 'jpg', 'tif': 'tiff', 'pdf_ocr': 'ocr-pdf', 'markdown': 'md', 'heif': 'heic', 'mpg': 'mpeg'}
 

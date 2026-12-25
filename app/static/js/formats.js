@@ -1,6 +1,7 @@
 const OmniFormats = (() => {
     const KEY = 'omniconv_defaults';
     const GROUPS = ['audio', 'video', 'image', 'pdf', 'word', 'slides', 'ebook', 'markdown'];
+    const TRANSLATE_ONLY = ['sheet', 'page', 'captions'];
     const ICONS = {
         audio: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
         video: '<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
@@ -10,6 +11,9 @@ const OmniFormats = (() => {
     };
     Object.assign(ICONS, {
         markdown: ICONS.pdf, document: ICONS.pdf, word: ICONS.pdf,
+        sheet: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
+        page: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
+        captions: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 11h4M14 11h3M7 15h10"/>',
         slides: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21l4-4 4 4"/>',
         ebook: '<path d="M4 19.5A2.5 2.5 0 016.5 17H20V2H6.5A2.5 2.5 0 004 4.5z"/><path d="M20 17v5H6.5a2.5 2.5 0 010-5"/>'
     });
@@ -61,5 +65,5 @@ const OmniFormats = (() => {
         return new AppError(ext ? { key: 'err_unsupported_ext', vars: { ext: `.${ext}` } } : { key: 'unsupported_format' });
     }
 
-    return { GROUPS, label, describe, extensionOf, icon, saved, save, preferred, extension, unsupported };
+    return { GROUPS, TRANSLATE_ONLY, label, describe, extensionOf, icon, saved, save, preferred, extension, unsupported };
 })();

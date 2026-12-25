@@ -23,9 +23,16 @@ for text in ('POMIJA to zdanie, bo model nie odpowiada.', 'Kot śpi na dachu.', 
 doc.save(sys.argv[1] + '/pismo.docx')
 `;
 
+const TEXTS = [
+    ['notatki.md', '# Kot *mały*\n\nKot pije mleko.\n'],
+    ['strona.html', '<!DOCTYPE html><html lang="pl"><title>Kot</title><p>Kot <b>mały</b> śpi.</p></html>'],
+    ['napisy.srt', '1\n00:00:01,000 --> 00:00:04,000\nKot pije mleko.\n']
+];
+
 async function main() {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'translate-'));
     execFileSync(PYTHON, ['-c', MAKE, folder, ROOT]);
+    TEXTS.forEach(([name, text]) => fs.writeFileSync(path.join(folder, name), text));
     const lm = await startFakeLm({ port: LM_PORT });
     const app = await startApp({ port: PORT, env: { E2E_FOLDER: path.join(folder, 'home'), ...lm.env } });
     const browser = await chromium.launch();
@@ -108,6 +115,19 @@ async function main() {
         check(await page.locator('.file-item-status.done').count() === 2, 'many files are translated at once');
         check(await page.locator('.file-item-actions a[href^="/review/"]').count() === 1, 'places to check are linked');
         await shot('batch-done');
+
+        await page.goto(app.url);
+        await page.setInputFiles('#fileInput', TEXTS.map(([name]) => path.join(folder, name)));
+        check(await page.locator('.file-group').count() === 3, 'pages, subtitles and notes have their own groups');
+        await page.locator('.file-group-select').first().selectOption('translate');
+        await page.waitForFunction(() => document.querySelectorAll('.file-group-options .step-form').length === 3);
+        for (const select of await page.locator('.file-group-options [data-option=target] select').all()) await select.selectOption('en');
+        await shot('batch-texts');
+        await page.click('#batchActions .btn-primary');
+        await page.waitForSelector('#batchComplete:not(.hidden)');
+        check(await page.locator('.file-item-status.done').count() === 3, 'pages, subtitles and notes are translated');
+        await page.goto(`${app.url}/about`);
+        await shot('about');
 
         await page.goto(`${app.url}/recipes`);
         await page.waitForFunction(() => document.querySelector('#recipeAdd')?.querySelector('[value=translate]'));

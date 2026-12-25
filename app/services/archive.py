@@ -10,8 +10,10 @@ from typing import Any, Dict, List, Tuple
 
 from ..utils.file_handler import get_file_extension, get_file_type
 from ..utils.remote import check_free_space
+from .formats import TRANSLATE_ONLY
 
 MAX_FILES = 500
+ONLY_TRANSLATED = {extension for names in TRANSLATE_ONLY.values() for extension in names}
 MAX_TOTAL_BYTES = 4 * 1024 ** 3
 MAX_RATIO = 200
 RATIO_FREE_BYTES = 64 * 1024 ** 2
@@ -104,7 +106,7 @@ def extract_archive(path: str, original_name: str, folder: str) -> Tuple[List[Di
         check_free_space(folder)
         for member, passed_over, opener in _members(path, original_name):
             name = _base_name(member)
-            if not _wanted(member) or not get_file_type(name):
+            if not _wanted(member) or not get_file_type(name) or get_file_extension(name) in ONLY_TRANSLATED:
                 budget.add(passed_over, skipped=True)
                 skipped += [name] if _wanted(member) else []
                 continue

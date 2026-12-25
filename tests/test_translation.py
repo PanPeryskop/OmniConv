@@ -1,6 +1,7 @@
 import io
 import threading
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -16,7 +17,7 @@ from app.services.translation.memory import glossaries, translation_memory
 from app.utils.client import LOCAL_OWNER
 from tests import other_browser
 from tests.fakes.translator import reply
-from tests.fakes.translation_files import word_file
+from tests.fakes.translation_files import book_file, word_file
 from tests.test_anki import FakeModel
 from tests.test_night import NightCase
 
@@ -82,6 +83,22 @@ class TranslationCase(NightCase):
 
 
 class StepTest(TranslationCase):
+    def test_text_files_are_translated(self):
+        cases = (
+            ('a.md', '# Kot *mały*\n\nKot pije `mleko`.\n', ('# xKot *xmaly*', '`mleko`')),
+            ('a.html', '<html lang="pl"><p>Kot <b>mały</b></p></html>', ('<p>xKot <b>xmaly</b></p>', 'lang="en"')),
+            ('a.srt', '1\n00:00:01,000 --> 00:00:04,000\nKot pije mleko.\n', ('00:00:01,000 --> 00:00:04,000\nxKot xpije xmleko.',)),
+            ('a.epub', book_file(self.folder / 'book.epub'), None),
+        )
+        for name, data, shown in cases:
+            with self.subTest(name=name), TranslatingModel():
+                state, made = self.translate(name, data if isinstance(data, bytes) else data.encode())
+                self.assertEqual(state['result_names'], [name.replace('.', '_tlumaczenie.')])
+                for text in shown or ():
+                    self.assertIn(text, made.decode())
+                if not shown:
+                    self.assertIn('xRozdzial xpierwszy', zipfile.ZipFile(io.BytesIO(made)).read('OPS/text/a 1.xhtml').decode())
+
     def test_a_whole_word_file_is_translated(self):
         path = word_file(str(self.folder / 'umowa.docx'))
         with TranslatingModel() as model:

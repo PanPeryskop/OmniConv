@@ -1,8 +1,10 @@
 from ...utils.exceptions import CodedError
 from ...utils.file_handler import get_file_extension
-from . import docx_file
+from . import docx_file, epub_file, html_file, markdown_file, srt_file
 
-HANDLERS = {'docx': docx_file}
+HANDLERS = {
+    'docx': docx_file, 'md': markdown_file, 'markdown': markdown_file, 'html': html_file, 'htm': html_file, 'epub': epub_file, 'srt': srt_file,
+}
 OLD = {'doc': 'docx'}
 SUBTITLES = ('srt',)
 BILINGUAL = ('docx',)

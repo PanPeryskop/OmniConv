@@ -1,5 +1,6 @@
 import io
 import zipfile
+from pathlib import Path
 
 from docx import Document
 from docx.enum.text import WD_COLOR_INDEX
@@ -130,3 +131,22 @@ def word_file(path, changes=True):
             made.writestr(name, data)
         made.writestr('word/footnotes.xml', FOOTNOTES)
     return path
+
+
+def book_file(path, **more):
+    package = '''<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="i">1</dc:identifier><dc:title>Książka</dc:title><dc:language>pl</dc:language></metadata><manifest><item id="a" href="text/a%201.xhtml" media-type="application/xhtml+xml"/>
+<item id="n" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="t" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest><spine toc="t"><itemref idref="a"/></spine></package>'''
+    page = '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="pl"><head><title>R</title></head><body>{}</body></html>'
+    files = {
+        'META-INF/container.xml': '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OPS/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
+        'OPS/book.opf': package, 'OPS/text/a 1.xhtml': page.format('<h1 id="r">Rozdział pierwszy</h1><p>Był <i>sobie</i> król<br/>i królowa &amp; zamek.</p>'),
+        'OPS/nav.xhtml': page.format('<nav><ol><li><a href="text/a%201.xhtml#r">Rozdział pierwszy</a></li></ol></nav>'),
+        'OPS/toc.ncx': '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap><navPoint id="p"><navLabel><text>Rozdział pierwszy</text></navLabel><content src="text/a%201.xhtml#r"/></navPoint></navMap></ncx>',
+        **more,
+    }
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as made:
+        made.writestr('mimetype', 'application/epub+zip', zipfile.ZIP_STORED)
+        for name, data in files.items():
+            made.writestr(name, data)
+    return Path(path).read_bytes()
