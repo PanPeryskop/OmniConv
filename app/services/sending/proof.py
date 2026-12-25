@@ -29,6 +29,10 @@ def shapes_of(phrase):
     return [re.compile(rb'(?<![0-9A-Za-z.])' + re.escape(shape) + rb'(?![0-9A-Za-z])') if len(phrase) < LONG_PHRASE and shape == phrase.encode() else shape for shape in found if len(shape) >= SHORTEST_PHRASE]
 
 
+def word_in(phrase, text):
+    return bool(re.search(rf'(?<!\w){re.escape(phrase.casefold())}(?!\w)', text))
+
+
 def holds(data, shape):
     return bool(shape.search(data)) if isinstance(shape, re.Pattern) else shape in data
 

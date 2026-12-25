@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import pymupdf
 
@@ -113,6 +114,91 @@ class SendingPdfTest(unittest.TestCase):
                     self.assertClean(result)
                     self.assertEqual(words(target)[0].count('Kowalski'), 39)
 
+    def tagged(self, doc, **texts):
+        xref, root = doc.get_new_xref(), doc.get_new_xref()
+        doc.update_object(xref, f'<</Type/StructElem/S/Figure/P {root} 0 R>>')
+        for key, text in texts.items():
+            doc.xref_set_key(xref, key, pymupdf.get_pdf_str(text))
+        doc.update_object(root, f'<</Type/StructTreeRoot/K {xref} 0 R>>')
+        doc.xref_set_key(doc.pdf_catalog(), 'StructTreeRoot', f'{root} 0 R')
+        return xref
+
+    def tag(self, path, key='Alt'):
+        with pymupdf.open(path) as doc:
+            return next((doc.xref_get_key(xref, key)[1] for xref in range(1, doc.xref_length()) if doc.xref_get_key(xref, 'S')[1] == '/Figure'), None)
+
+    def test_a_link_to_a_file_on_the_computer_loses_its_path(self):
+        area = pymupdf.Rect(60, 90, 200, 105)
+        with pymupdf.open() as doc:
+            page = doc.new_page()
+            files.put(page, 72, 100, 'Zobacz zalacznik i strone')
+            page.insert_link({'kind': pymupdf.LINK_URI, 'from': area, 'uri': 'file:///C:/Users/jkowal/Moje%20pisma/x.pdf'})
+            page.insert_link({'kind': pymupdf.LINK_LAUNCH, 'from': area, 'file': 'D:/jkowal/program.exe'})
+            page.insert_link({'kind': pymupdf.LINK_GOTOR, 'from': area, 'file': 'C:/Users/jkowal/z.pdf', 'page': 0, 'to': pymupdf.Point(0, 0)})
+            page.insert_link({'kind': pymupdf.LINK_URI, 'from': area, 'uri': 'https://example.com/a'})
+            page.insert_link({'kind': pymupdf.LINK_GOTOR, 'from': area, 'file': 'obok.pdf', 'page': 0, 'to': pymupdf.Point(0, 0)})
+            action = doc.get_new_xref()
+            doc.update_object(action, '<</S/GoToR/F(/C/Users/jkowal/w.pdf)/D[0/Fit]>>')
+            page.insert_link({'kind': pymupdf.LINK_URI, 'from': area, 'uri': 'https://example.com/b'})
+            doc.xref_set_key(page.annot_xrefs()[-1][0], 'A', f'{action} 0 R')
+            path = self.file(doc.tobytes())
+        entry = self.look(path)[0]['paths']
+        self.assertTrue(entry['chosen'])
+        self.assertEqual(set(self.quotes(entry)), {'file:///C:/Users/jkowal/Moje pisma/x.pdf', 'D:/jkowal/program.exe', 'C:/Users/jkowal/z.pdf', '/C/Users/jkowal/w.pdf'})
+        self.assertEqual((entry['items'][0]['page'], len(entry['items'][0]['box'])), (0, 4))
+        self.assertAlmostEqual(entry['items'][0]['box'][1], 90 / 842, 2)
+        target, result = self.clean(path, 'paths')
+        self.assertClean(result)
+        self.assertNotIn(b'jkowal', raw(target))
+        self.assertIn(b'https://example.com/a', raw(target))
+        self.assertIn(b'obok.pdf', raw(target))
+        self.assertEqual(words(target), ['Zobacz zalacznik i strone'])
+
+    def test_text_too_small_to_read_is_found_and_small_print_is_not(self):
+        with pymupdf.open() as doc, pymupdf.open() as other:
+            page = doc.new_page()
+            files.put(page, 72, 100, 'Drobny druk umowy ill i 1', 4)
+            files.put(page, 72, 120, 'malenkie', 0.5)
+            files.put(page, 72, 140, 'zmniejszone', 12, morph=(pymupdf.Point(72, 140), pymupdf.Matrix(0.05, 0.05)))
+            files.put(other.new_page(width=500, height=500), 20, 100, 'pomniejszonywzor', 20)
+            page.show_pdf_page(pymupdf.Rect(300, 300, 320, 320), other)
+            path = self.file(doc.tobytes())
+        kinds, _found = self.look(path)
+        self.assertEqual(set(self.quotes(kinds['invisible'])), {'malenkie', 'zmniejszone', 'pomniejszonywzor'})
+        target, result = self.clean(path, 'invisible')
+        self.assertClean(result)
+        self.assertEqual(words(target), ['Drobny druk umowy ill i 1'])
+
+    def test_a_description_of_a_picture_loses_only_paths_and_removed_words(self):
+        for before, after, kind in (
+            ('C:/Users/jkowal/mapa.png', 'mapa.png', 'paths'), ('Wykres sprzedazy w 2025 roku', 'Wykres sprzedazy w 2025 roku', 'covered'), ('Podpis: Jan Kowalski, kierowca', 'Podpis: Jan ███, kierowca', 'covered'),
+        ):
+            with self.subTest(before=before), pymupdf.open(stream=files.pdf_covered()) as doc:
+                self.tagged(doc, Alt=before, ActualText=before)
+                path = self.file(doc.tobytes())
+                self.assertEqual('paths' in self.look(path)[0], kind == 'paths')
+                target, result = self.clean(path, kind)
+                self.assertClean(result)
+                self.assertEqual((self.tag(target), self.tag(target, 'ActualText')), (after, after))
+
+    def test_a_removed_word_leaves_bookmarks_and_the_title_too(self):
+        with pymupdf.open(stream=files.pdf_covered()) as doc:
+            doc.set_toc([[1, 'Umowa: Jan KOWALSKI', 1], [2, 'Stanowisko: kierowca', 1], [1, 'Załącznik – Zmyslona 7', 1]])
+            doc.set_metadata({'title': 'Teczka Kowalski ąę', 'author': 'Biuro'})
+            path = self.file(doc.tobytes())
+        target, result = self.clean(path, 'covered')
+        self.assertClean(result)
+        with pymupdf.open(target) as doc:
+            self.assertEqual([title for _level, title, _page in doc.get_toc()], ['Umowa: Jan ███', 'Stanowisko: kierowca', 'Załącznik – ███ 7'])
+            self.assertEqual((doc.metadata['title'], doc.metadata['author']), ('Teczka ███ ąę', 'Biuro'))
+
+    def test_a_word_left_in_a_bookmark_is_told(self):
+        with pymupdf.open(stream=files.pdf_covered()) as doc:
+            doc.set_toc([[1, 'Umowa ąę Kowalski', 1]])
+            path = self.file(doc.tobytes())
+        with mock.patch('app.services.sending.pdf_clean.clear_traces'):
+            self.assertEqual(self.clean(path, 'covered')[1]['still'], ['Kowalski'])
+
     def test_the_box_of_a_note_stays_when_its_text_and_the_comments_go(self):
         target, result = self.clean(self.file(files.pdf_covered()), 'covered', 'comments')
         self.assertClean(result)
@@ -185,7 +271,7 @@ class SendingPdfTest(unittest.TestCase):
     def test_comments_files_scripts_fields_and_positions(self):
         path = self.file(files.pdf_busy())
         kinds, _found = self.look(path)
-        self.assertEqual(set(kinds), {'metadata', 'gps', 'comments', 'attachments', 'actions', 'fields'})
+        self.assertEqual(set(kinds), {'metadata', 'gps', 'paths', 'comments', 'attachments', 'actions', 'fields'})
         self.assertEqual((kinds['comments']['count'], kinds['attachments']['count'], kinds['fields']['count'], kinds['actions']['count']), (2, 2, 2, 2))
         self.assertIn('52.22972, 21.01167', self.quotes(kinds['gps']))
         target, result = self.clean(path, 'metadata', 'gps', 'comments', 'attachments', 'actions', fields='flat')

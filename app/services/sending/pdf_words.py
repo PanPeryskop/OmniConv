@@ -7,6 +7,7 @@ from pymupdf import mupdf
 ZOOM = 1.5
 FLAT = 10
 TINY = 1.5
+UNREADABLE = 1.8
 DARK, LIGHT = 40, 240
 SCAN = 0.6
 MOST_COVERED = 0.5
@@ -86,6 +87,12 @@ def touches(box, area):
 
 def union(boxes):
     return min(box[0] for box in boxes), min(box[1] for box in boxes), max(box[2] for box in boxes), max(box[3] for box in boxes)
+
+
+def unreadable(word):
+    sides = [(letter.box[2] - letter.box[0], letter.box[3] - letter.box[1]) for letter in word]
+    whole = union([letter.box for letter in word])
+    return max(map(max, sides)) < UNREADABLE or len(word) > 2 and min(whole[2] - whole[0], whole[3] - whole[1]) < UNREADABLE
 
 
 class PageView:
@@ -168,7 +175,7 @@ class PageSecrets:
                 continue
             if read is None:
                 found.append(self.word('behind_picture', word))
-            elif word[0].unseen:
+            elif word[0].unseen or unreadable(word):
                 found.append(self.word('invisible', word))
             elif not (all(letter.plain for letter in word) and not near.any() and not any(touches(box, area) for _order, area in self.images)) and self.view.flat(box):
                 found.append(self.word('invisible', word))

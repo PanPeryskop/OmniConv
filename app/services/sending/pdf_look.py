@@ -11,6 +11,7 @@ from ..pdf_tools import PdfToolError, PdfTools
 from . import pictures
 from .core import Clock, Found, short
 from .pdf_streams import clear_layers, off_layers
+from .pdf_traces import OPENING_RE, TAG_RE, look_paths
 from .pdf_words import PageSecrets
 
 SKIPPED_ANNOTS = ('Link', 'Widget', 'Popup', 'FileAttachment', 'Watermark', 'PrinterMark', 'TrapNet')
@@ -78,7 +79,7 @@ def look_metadata(doc, found):
 
 
 def look_objects(doc, found, clock):
-    acting, private, images = [], 0, []
+    acting, private, images, tracing = [], 0, [], []
     root = doc.pdf_catalog()
     for xref in range(1, doc.xref_length()):
         if not xref % 2000:
@@ -91,6 +92,8 @@ def look_objects(doc, found, clock):
         elif opened and ('/OpenAction' in body or '/AA' in body):
             acting.append((xref, 'URI'))
         private += '/PieceInfo' in body and doc.xref_get_key(xref, 'PieceInfo')[0] != 'null' or '/Thumb ' in body and '/Type/Page' in body
+        if OPENING_RE.search(body) or TAG_RE.search(body):
+            tracing.append((xref, body))
         if '/DCTDecode' in body and '/Image' in body:
             images.append(xref)
     for xref, name in acting:
@@ -99,6 +102,7 @@ def look_objects(doc, found, clock):
         found.add('actions', text, label=name.lower(), secret=False)
     if private:
         found.add('metadata', label='private', count=private)
+    look_paths(doc, found, tracing)
     return images
 
 

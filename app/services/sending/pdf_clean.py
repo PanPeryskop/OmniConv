@@ -5,14 +5,16 @@ import pymupdf
 
 from ...utils.exceptions import CodedError
 from ..pdf_extras import forget_files
-from ..pdf_privacy import HiddenText, clear_metadata, hide_bookmarks, hide_tag_texts
+from ..pdf_privacy import clear_metadata
 from . import pictures, proof
 from .core import Clock
 from .pdf_look import DANGER_RE, OUTSIDE_RE, Upright, comments_of, look_pdf, open_pdf
 from .pdf_streams import clear_layers, off_layers, spread_letters
+from .pdf_traces import Traces, bare, clear_paths, clear_traces, told_elsewhere
 from .pdf_words import PageSecrets, touches
 
 TEXT_KINDS = ('covered', 'behind_picture', 'invisible', 'off_page')
+UNDER = ('covered', 'behind_picture')
 DIFFERENT = 25
 BLOCK = 3
 EDGE = 1
@@ -218,12 +220,12 @@ def clean_pdf(path, target, chosen, password=None, clock=None, report=lambda sha
             clear_images(doc, inside)
         if 'actions' in chosen:
             clear_actions(doc)
-        under = [phrase for kind in ('covered', 'behind_picture') if kind in chosen for phrase in before.phrases.get(kind, ())]
-        if under:
-            hidden = HiddenText()
-            hidden.phrases = [phrase.casefold().split() for phrase in under]
-            hide_bookmarks(doc, hidden)
-            hide_tag_texts(doc, hidden)
+        if 'paths' in chosen:
+            clear_paths(doc)
+        gone = [(kind, phrase) for kind in (*TEXT_KINDS, 'layers') if kind in chosen for phrase in before.phrases.get(kind, ())]
+        if gone:
+            shown = proof.flat(' '.join(page.get_text() for page in doc))
+            clear_traces(doc, Traces([phrase for kind, phrase in gone if kind in UNDER or bare(phrase) not in shown], shown))
         if 'metadata' in chosen:
             clear_details(doc)
             if not locked:
@@ -234,10 +236,12 @@ def clean_pdf(path, target, chosen, password=None, clock=None, report=lambda sha
 
 def prove(path, target, chosen, before, password, allowed, clock, report, covers):
     after, texts, _details = look_pdf(target, password, clock, lambda share: report(0.5 + 0.25 * share), covers)
-    phrases = [phrase for kind in chosen for phrase in before.phrases.get(kind, ())]
+    phrases = list(dict.fromkeys(bare(phrase) for kind in chosen for phrase in before.phrases.get(kind, ())))
     visible = proof.flat(' '.join(texts))
     with open_pdf(path, password) as one, open_pdf(target, password) as two:
         still = proof.in_pdf(two, phrases) if phrases else []
+        told = told_elsewhere(two) if phrases else []
+        still += [phrase for phrase in phrases if phrase not in still and any(proof.word_in(phrase, text) for text in told)]
         changed = changed_pages(one, two, allowed, clock, lambda share: report(0.75 + 0.25 * share))
     return {
         'removed': {kind: before.kinds[kind]['count'] - after.kinds.get(kind, {'count': 0})['count'] for kind in chosen},
