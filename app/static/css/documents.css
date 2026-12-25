@@ -3,9 +3,11 @@
 .table-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .table-summary { flex: 1 1 260px; margin: 0; font-size: var(--text-lg); font-weight: 600; }
 #tableHint { margin: var(--space-2) 0; font-size: var(--text-sm); color: var(--text-tertiary); }
-#tableHint.hidden, .table-failed.hidden { display: none; }
+#tableHint.hidden, .table-failed.hidden, .table-partial.hidden, .table-partial .hidden { display: none; }
 .table-columns { margin-bottom: var(--space-4); }
 .table-columns .text-input { width: 100%; }
+.table-partial { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); }
+.table-partial-list { flex: 1 1 260px; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); color: var(--color-warning); overflow-wrap: anywhere; }
 .table-failed { margin: 0 0 var(--space-3); padding: 0; list-style: none; font-size: var(--text-sm); color: var(--color-error); }
 .table-scroll { max-height: calc(100vh - 260px); overflow: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
 .data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-sm); }

@@ -10,11 +10,11 @@ const MAKE = `
 import sys, pymupdf
 folder = sys.argv[1]
 lines = [f'Paragraf {n}. Strony ustalaja warunki numer {n * 7} oraz zasady wspolpracy w tym zakresie.' for n in range(1, 80)]
-def make(name, lines, extra=()):
+def make(name, lines, per=28):
     doc = pymupdf.open()
-    for start in range(0, len(lines), 28):
+    for start in range(0, len(lines), per):
         page = doc.new_page()
-        for row, line in enumerate(lines[start:start + 28]):
+        for row, line in enumerate(lines[start:start + per]):
             page.insert_text((60, 90 + row * 24), line, fontsize=11)
     doc.save(f'{folder}/{name}')
 make('umowa-1.pdf', lines)
@@ -24,16 +24,18 @@ new.insert(12, 'Termin platnosci wynosi 14 dni od podpisania umowy.')
 del new[60]
 make('umowa-2.pdf', new)
 make('faktura.pdf', ['Sprzedawca: Biuro Nowak', 'Data wystawienia: 5.03.2026', 'Do zaplaty: 805,04 zl', 'Kontakt: Jan Kowalski, PESEL 44051401359, tel. 601 202 303', 'Adres: ul. Lipowa 3/7, 30-059 Krakow'])
+make('regulamin.pdf', [f'Paragraf {n} regulaminu opisuje zwykle zasady wspolpracy stron.' for n in range(1, 2001)], 30)
 `;
 const cell = (value, kind, unit, quote) => ({ value, kind, unit, quote, passage: 1 });
 const ROWS = JSON.stringify({ rows: [{ c1: cell('2026-03-05', 'date', '', 'Data wystawienia: 5.03.2026'), c2: cell('805.04', 'number', 'PLN', 'Do zaplaty: 805,04 zl'), c3: cell('Zmyslona Firma', 'text', '', 'Sprzedawca: Biuro Nowak') }] });
+const LONG = JSON.stringify({ rows: [{ c1: cell('zwykle zasady', 'text', '', 'opisuje zwykle zasady wspolpracy stron'), c2: cell('', 'text', '', ''), c3: cell('', 'text', '', '') }] });
 const NAMES = JSON.stringify({ items: [{ text: 'Jan Kowalski', kind: 'person' }] });
 
 async function main() {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'documents-'));
     execFileSync(PYTHON, ['-c', MAKE, folder]);
     const file = name => path.join(folder, name);
-    const lm = await startFakeLm({ rules: [{ match: '<columns>', steps: [{ text: ROWS }] }, { match: '<text>', steps: [{ text: NAMES }] }], port: Number(process.env.FAKE_LM_PORT || 1285) });
+    const lm = await startFakeLm({ rules: [{ match: '<columns>.*regulaminu', steps: [{ text: LONG }] }, { match: '<columns>', steps: [{ text: ROWS }] }, { match: '<text>', steps: [{ text: NAMES }] }], port: Number(process.env.FAKE_LM_PORT || 1285) });
     const app = await startApp({ port: Number(process.env.E2E_PORT || 5085), env: lm.env });
     const browser = await chromium.launch();
     try {
@@ -90,6 +92,18 @@ async function main() {
         check(download.suggestedFilename().endsWith('.xlsx'), 'the table is downloaded as Excel');
         await page.setViewportSize({ width: 390, height: 800 });
         check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the table fits on a phone');
+        await page.goto(`${app.url}/table`);
+        await page.setInputFiles('#stepsInput', file('regulamin.pdf'));
+        await page.waitForSelector('#stepsStart:not([disabled])');
+        await page.click('#stepsStart');
+        await page.waitForSelector('#tablePartial:not(.hidden)', { timeout: 60000 });
+        check(/regulamin\.pdf: przeczytano \d+ z 67 stron/.test(await page.innerText('#tablePartialList')), 'a long file says how much of it was read');
+        check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the message fits on a phone');
+        await shot('table-partial-phone');
+        await page.click('#tableWhole');
+        await page.waitForSelector('#tableResult.hidden', { state: 'attached' });
+        await page.waitForSelector('#tableResult:not(.hidden)', { timeout: 60000 });
+        check(await page.isHidden('#tablePartial'), 'the rest of the file is read on request');
         await page.setViewportSize({ width: 1280, height: 900 });
 
         await page.goto(`${app.url}/pdf`);

@@ -98,5 +98,67 @@ class NotePartsTest(PartsCase):
         self.assertEqual(caught.exception.code, 'err_cancelled')
 
 
+def cell(value='', quote=''):
+    return {'value': value, 'kind': 'text', 'unit': '', 'quote': quote or value, 'passage': 1}
+
+
+def row_answer(_name, user):
+    found = re.search(r'Termin zwrotu wynosi \d+ dni', user)
+    return {'rows': [{'c1': cell('plik', 'Zwykła treść strony.'), 'c2': cell(found[0] if found else '')}]}
+
+
+def list_answer(_name, user):
+    return {'rows': [{'c1': cell(found)} for found in QUOTE_RE.findall(user)]}
+
+
+class TablePartsTest(PartsCase):
+    def fill(self, sources, columns, many, whole=False):
+        return file_table.FileTable().build(sources, columns, many, lambda _done: None, whole)
+
+    def test_a_long_file_says_how_much_was_read_and_can_be_read_whole(self):
+        model = self.use(Model(row_answer))
+        source = pages(100, lambda number: 'Termin zwrotu wynosi 14 dni. ' if number == 60 else '')
+        found = self.fill([source], ['nazwa', 'termin'], False)[0]
+        self.assertEqual((found['rows'][0][1]['value'], found['total'], found['unit']), ('', 100, 'pages'))
+        self.assertLess(found['read'], 40)
+        self.assertEqual((len(model.asked), found['lost']), (4, 0))
+        found = self.fill([source], ['nazwa', 'termin'], False, whole=True)[0]
+        self.assertEqual((found['rows'][0][1]['value'], found['read']), ('Termin zwrotu wynosi 14 dni', None))
+
+    def test_nothing_is_said_when_every_cell_is_filled(self):
+        model = self.use(Model(row_answer))
+        found = self.fill([pages(100, lambda number: 'Termin zwrotu wynosi 14 dni. ' if number == 1 else '')], ['nazwa', 'termin'], False)[0]
+        self.assertEqual((len(model.asked), found['read'], found['lost']), (1, None, 0))
+
+    def test_a_very_long_list_says_how_much_was_read(self):
+        self.use(Model(list_answer))
+        source = pages(300)
+        found = self.fill([source], ['zdanie'], True)[0]
+        self.assertEqual((len(found['rows']), found['total']), (found['read'], 300))
+        self.assertLess(found['read'], 300)
+        found = self.fill([source], ['zdanie'], True, whole=True)[0]
+        self.assertEqual((len(found['rows']), found['read']), (300, None))
+
+    def test_one_bad_part_does_not_lose_the_rows_of_the_file(self):
+        self.use(Model(list_answer))
+        first, second = self.fill([pages(30, lambda number: f'{BROKEN} ' if number == 12 else ''), pages(3)], ['zdanie'], True)
+        numbers = [int(re.search(r'\d+', row[0]['value'])[0]) for row in first['rows']]
+        self.assertEqual(numbers, sorted(numbers))
+        self.assertGreaterEqual(len(numbers), 28)
+        self.assertEqual((first['lost'], first['problem'], len(second['rows'])), (1, None, 3))
+
+    def test_an_answer_cut_in_the_middle_is_asked_in_smaller_parts(self):
+        def short(name, user):
+            return list_answer(name, user) if len(QUOTE_RE.findall(user)) <= 2 else ['cut']
+        self.use(Model(short))
+        found = self.fill([pages(12)], ['zdanie'], True)[0]
+        self.assertEqual((len(found['rows']), found['lost']), (12, 0))
+
+    def test_a_file_without_any_answer_is_a_problem_but_others_are_filled(self):
+        self.use(Model(list_answer))
+        first, second = self.fill([pages(20, lambda _number: f'{BROKEN} '), pages(3)], ['zdanie'], True)
+        self.assertEqual((first['rows'], first['problem'], len(second['rows'])), ([], 'err_chat_failed', 3))
+
+
 if __name__ == '__main__':
     unittest.main()

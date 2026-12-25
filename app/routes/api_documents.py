@@ -119,7 +119,7 @@ def make_table():
     status, model = model_status()
     if status != 'ok':
         raise CodedError(STATUS_ERRORS.get(status, 'err_anki_llm_offline'), 'The language model is not available', model=model)
-    many = data.get('many') is True
+    many, whole = data.get('many') is True, data.get('whole') is True
     context = Context('', text_field(data, 'ui_language', 8) or 'en')
     table = context.hold(file_table.FileTable())
 
@@ -141,15 +141,17 @@ def make_table():
         context.check()
         job['phase'] = 'filling'
         done = lambda count: context.report(0.5 + 0.5 * count / len(sources))
-        found = dict(zip((number for number, _source in sources), table.build([source for _number, source in sources], columns, many, done), strict=True))
-        rows, failed = [], []
+        found = dict(zip((number for number, _source in sources), table.build([source for _number, source in sources], columns, many, done, whole), strict=True))
+        rows, failed, partial = [], [], []
         for number, file in enumerate(files):
             problem = problems.get(number) or found[number]['problem']
             if problem:
                 failed.append({'file': file['name'], 'code': problem})
                 continue
             rows += [{'file': file['name'], 'cells': cells} for cells in found[number]['rows']]
-        return {'columns': columns, 'rows': rows, 'failed': failed}
+            if found[number]['lost'] or found[number]['read']:
+                partial.append({'file': file['name'], **{key: found[number].get(key) for key in ('lost', 'read', 'total', 'unit')}})
+        return {'columns': columns, 'rows': rows, 'failed': failed, 'partial': partial}
 
     return start_job('table', context, run_in_context(context, work), slots=heavy_slots, file_ids=[file['id'] for file in files])
 

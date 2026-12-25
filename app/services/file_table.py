@@ -11,7 +11,7 @@ from openpyxl.utils import get_column_letter
 
 from ..utils.exceptions import CodedError
 from .anki_text import locate, normalized, place_of
-from .doc_chat import MARK_RE, DocumentChat, blocks, context_room, exact_place, material, schema
+from .doc_chat import MARK_RE, PART_ERRORS, DocumentChat, Trail, blocks, context_room, exact_place, material, schema
 from .doc_search import build_passages, stem, words
 from .lecture_note import listed
 from .quote_facts import shows_date, stated
@@ -23,6 +23,7 @@ MAX_ROWS = 3000
 MAX_ROOM = 14000
 FIRST_PARTS = 3
 MAX_PARTS = 40
+LIST_SPLITS = 3
 CELL_TOKENS = 90
 KINDS = ('text', 'number', 'date')
 CELL = {
@@ -148,43 +149,60 @@ def checked_cell(cell, shown):
     return {'value': value[:2000], 'kind': kind, 'unit': cell['unit'].strip()[:12] if kind == 'number' else '', 'quote': quote[:500], 'place': place, 'unsure': unsure}
 
 
+def amount_read(source, parts):
+    read = {passage['page'] for part in parts for passage in part}
+    pages = {segment['page'] for segment in source['segments']}
+    return None if None in pages or len(read) == len(pages) else {'read': len(read), 'total': len(pages), 'unit': 'pages'}
+
+
 class FileTable(DocumentChat):
-    def rows_of(self, source, columns, many):
+    def rows_of(self, source, columns, many, whole=False):
         keys = [f'c{number}' for number in range(1, len(columns) + 1)]
         shape, output = schema('table', {'rows': listed(**{key: CELL for key in keys})})
         wanted = '\n'.join(f'{key}: {MARK_RE.sub("", name)}' for key, name in zip(keys, columns, strict=True))
         parts = blocks(build_passages([source]), min(MAX_ROOM, context_room()))
-        if not many:
-            parts = parts[:FIRST_PARTS] + parts[max(FIRST_PARTS, len(parts) - 1):]
-        rows = []
-        for part in parts[:MAX_PARTS]:
+        chosen = parts if whole else parts[:MAX_PARTS] if many else parts[:FIRST_PARTS] + parts[max(FIRST_PARTS, len(parts) - 1):]
+        rows, lost, trail = [], [], Trail()
+
+        def fill_in(part):
             self.check_cancelled()
             user = f'<columns>\n{wanted}\n</columns>\n\n{material(part)}'
             tokens = 300 + CELL_TOKENS * len(columns) * (40 if many else 1)
             found = self.reply(output, shape, PROMPT.format(rows=MANY_ROWS if many else ONE_ROW), user, min(6000, tokens))['rows']
-            cells = [[checked_cell(row[key], part) for key in keys] for row in found]
-            if many:
-                rows += [row for row in cells if any(cell['value'] for cell in row)]
-                continue
-            rows = [[old if old['value'] else new for old, new in zip(rows[0], cells[0], strict=True)]] if rows and cells else rows or cells[:1]
-            if rows and all(cell['value'] for cell in rows[0]):
-                break
-        return rows
+            return [[checked_cell(row[key], part) for key in keys] for row in found]
 
-    def build(self, sources, columns, many, on_done):
-        found = {}
+        for part in chosen:
+            made, left = self.in_parts(part, fill_in, trail, LIST_SPLITS if many else 1)
+            lost += left
+            for cells in made:
+                if many:
+                    rows += [row for row in cells if any(cell['value'] for cell in row)]
+                else:
+                    rows = [[old if old['value'] else new for old, new in zip(rows[0], cells[0], strict=True)]] if rows and cells else rows or cells[:1]
+            if not many and rows and all(cell['value'] for cell in rows[0]):
+                return {'rows': rows, 'problem': None, 'lost': 0, 'read': None}
+        if not rows and trail.problem:
+            raise trail.problem
+        read = None if len(chosen) == len(parts) else amount_read(source, chosen) or {'read': len(chosen), 'total': len(parts), 'unit': 'parts'}
+        return {'rows': rows, 'problem': None, 'lost': len(lost), **(read or {'read': None})}
+
+    def build(self, sources, columns, many, on_done, whole=False):
+        found, problems = {}, []
 
         def work(task):
             number, source = task
             try:
-                found[number] = {'rows': self.rows_of(source, columns, many), 'problem': None}
+                found[number] = self.rows_of(source, columns, many, whole)
             except CodedError as error:
-                if error.code != 'err_chat_failed':
+                if error.code not in PART_ERRORS:
                     raise
-                found[number] = {'rows': [], 'problem': error.code}
+                found[number] = {'rows': [], 'problem': error.code, 'lost': 0, 'read': None}
+                problems.append(error)
             on_done(len(found))
 
         self.run_tasks(enumerate(sources), work)
+        if sources and len(problems) == len(sources) and problems[0].code != 'err_chat_failed':
+            raise problems[0]
         return [found[number] for number in range(len(sources))]
 
 
