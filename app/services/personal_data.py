@@ -1,4 +1,6 @@
 import re
+from collections import defaultdict
+from itertools import takewhile
 
 import pymupdf
 
@@ -22,6 +24,48 @@ PROMPT = (
     'there are none, "items" is empty. Reply only with JSON.'
 )
 PRIVATE_RE = re.compile(r'</?text>', re.I)
+WORD_RE = re.compile(r'\w+')
+LONGEST_GAP = 3
+ENDINGS = frozenset((
+    '', 'm', 'mi', 'mu', 'go', 'j', 'ch', 'a', 'ą', 'e', 'ę', 'i', 'o', 'u', 'y', 's', 'n', 'es', 'em', 'iem', 'ie', 'owi', 'om', 'ów', 'ami', 'ach', 'owie', 'ego', 'iego', 'emu', 'iemu', 'ej', 'iej', 'im', 'ym',
+    'ich', 'ych', 'imi', 'ymi', 'ce', 'cie', 'dze', 'dzie', 'zie', 'le', 'rze', 'ze', 'sze', 'ią', 'ię', 'io',
+))
+FLEETING_RE = re.compile(r'e(?=\w$)')
+
+
+def same_word(said, written, alone):
+    if said.casefold() == written.casefold():
+        return True
+    if not (said.isalpha() and written.isalpha() and said[0].isupper() and written[0].isupper()):
+        return False
+    for base in {said, FLEETING_RE.sub('', said)}:
+        alike = sum(1 for _ in takewhile(lambda pair: pair[0] == pair[1], zip(base.casefold(), written.casefold())))
+        if alike > 1 and len(base) - alike <= (1 if alone else 2) and written[alike:].casefold() in ENDINGS:
+            return True
+    return False
+
+
+class WrittenForms:
+    def __init__(self, text):
+        self.text, self.words, self.places = text, list(WORD_RE.finditer(text)), defaultdict(list)
+        self.whole = ' '.join(text.split()).casefold()
+        for number, word in enumerate(self.words):
+            self.places[word[0][:2].casefold()].append(number)
+
+    def of(self, phrase):
+        said = WORD_RE.findall(phrase)
+        if not said:
+            return []
+        exact = [phrase] if re.search(rf'(?<!\w){re.escape(phrase.casefold())}(?!\w)', self.whole) else []
+        if exact and len(said) == 1:
+            return exact
+        forms = []
+        for start in self.places[said[0][:2].casefold()]:
+            found = self.words[start:start + len(said)]
+            close = all(after.start() - before.end() <= LONGEST_GAP for before, after in zip(found, found[1:]))
+            if len(found) == len(said) and close and all(same_word(one, two[0], len(said) == 1) for one, two in zip(said, found)):
+                forms.append(' '.join(self.text[found[0].start():found[-1].end()].split()))
+        return list(dict.fromkeys(exact + forms))
 
 
 def parts_of(texts):
@@ -43,9 +87,12 @@ class PersonalData(DocumentChat):
 
         def work(part):
             self.check_cancelled()
-            user = f'<text>{PRIVATE_RE.sub("", MARK_RE.sub("", part))}\n</text>'
+            text = PRIVATE_RE.sub('', MARK_RE.sub('', part))
+            user = f'<text>{text}\n</text>'
             items = self.reply(FOUND_FORMAT, FOUND_SCHEMA, PROMPT, user, 1500)['items']
-            found.extend((item['kind'], ' '.join(item['text'].split())) for item in items)
+            written = WrittenForms(text)
+            for kind, phrase in {(item['kind'], ' '.join(item['text'].split())) for item in items}:
+                found.extend((kind, form) for form in written.of(phrase) or [phrase])
             on_part(1 / len(parts))
 
         self.run_tasks(parts, work)
