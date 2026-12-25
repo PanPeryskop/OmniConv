@@ -32,9 +32,9 @@ def slides(item, options, context):
         raise CodedError('err_slides_no_picture', 'This file has no picture', name=item.name)
     with_text = options['speech'] and bool(info['audio'])
     with context.part(0, 0.4 if with_text else 0.8) as part:
-        means, spreads = slides_video.tile_table(item.path, info['duration'], part.report, context.stopped)
+        means, spreads, edits = slides_video.tile_table(item.path, info['duration'], part.report, context.stopped)
     context.check()
-    found = slides_video.find_slides(means, spreads)
+    found = slides_video.with_edits(slides_video.find_slides(means, spreads), edits)
     if not found:
         raise CodedError('err_slides_none', 'No slides were found', name=item.name)
     for slide, following in zip(found, [*found[1:], None]):

@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import tempfile
 import time
 import unittest
 import zipfile
@@ -290,6 +291,32 @@ class SlidesTest(StepsCase):
         found = slides_video.find_slides(means, numpy.where(means < 200, 30, 0).astype(numpy.float32))
         self.assertEqual([slide['start'] for slide in found], [0, 20, 30])
         self.assertTrue(10 <= found[0]['picture'] < 20)
+
+    def lecture_film(self, *shots):
+        def slide(line, pointer=None):
+            picture = numpy.full((720, 1280, 3), 255, numpy.uint8)
+            for row, text in enumerate(('Prawo Ohma', 'Prad plynie w obwodzie zamknietym', line)):
+                cv2.putText(picture, text, (80, 120 + row * 80), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (20, 20, 20), 2, cv2.LINE_AA)
+            if pointer:
+                cv2.circle(picture, pointer, 9, (0, 0, 220), -1)
+            return picture
+        folder = Path(tempfile.mkdtemp(dir=self.folder))
+        for number, shot in enumerate(shot for shot in shots for _second in range(8)):
+            cv2.imwrite(str(folder / f'shot{number:03}.png'), slide(*shot))
+        path = folder / 'lecture.mp4'
+        ffmpeg.run(['-framerate', '1', '-i', str(folder / 'shot%03d.png'), '-r', '10', '-crf', '30', '-pix_fmt', 'yuv420p', str(path)])
+        means, spreads, edits = slides_video.tile_table(str(path), len(shots) * 8, lambda _share: None, lambda: False)
+        return [slide['start'] for slide in slides_video.with_edits(slides_video.find_slides(means, spreads), edits)]
+
+    def test_a_slide_with_one_other_line_is_not_lost(self):
+        self.assertEqual(self.lecture_film(('Wzor: U = 5 V',), ('Wzor: I = 2 A',), ('Wzor: P = 9 W',)), [0, 8, 16])
+
+    def test_a_pointer_and_added_words_do_not_make_slides(self):
+        self.assertEqual(self.lecture_film(('Wzor: U = 5 V',), ('Wzor: U = 5 V', (200, 270)), ('Wzor: U = 5 V', (330, 190)), ('Wzor: U = 5 V i jeszcze opis',)), [0])
+
+    def test_words_that_change_all_the_time_do_not_make_slides(self):
+        lines = ('To jest pierwszy napis', 'Teraz mowi cos innego', 'Jeszcze kolejna mowa', 'I nastepna wypowiedz', 'Koniec tej czesci')
+        self.assertEqual(self.lecture_film(*((line,) for line in lines)), [0])
 
     def test_the_pdf_holds_slides_with_what_was_said(self):
         first, second = self.folder / 'one.mp4', self.folder / 'two.mp4'
