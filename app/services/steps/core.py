@@ -95,6 +95,7 @@ class Context:
         self.begin, self.width = 0.0, 1.0
         self.units = units
         self.scope = 'all'
+        self.job_id = None
 
     def cancel(self):
         self.cancelled = True
@@ -163,6 +164,12 @@ class Context:
             'made': [{'path': path, 'name': item.name, 'origin': item.origin} for path, item in zip(paths, made, strict=True)], 'notes': self.notes[before:],
         })
         return made
+
+    def review(self, kind, title, items, files=None, data=None, notes=()):
+        from ..reviews import reviews
+        if not self.job_id:
+            return None
+        return reviews.create(self.owner, kind, title, items, files, data, notes, self.language, self.job_id, f'{self.scope}:{kind}')
 
     def part(self, begin, width):
         return Share(self, begin, width)

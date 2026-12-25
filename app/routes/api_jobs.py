@@ -13,6 +13,7 @@ from ..services.library import library
 from ..services.finder import finder
 from ..services.live_lecture import live_lectures
 from ..services.recipes import recipes
+from ..services.reviews import reviews
 from ..services.saved_files import keep_copy
 from ..services.scheduler import drop_old_indexes
 from ..services import steps as engine
@@ -44,7 +45,7 @@ def reopen_files(job_id):
     return ids if ids and all(source and os.path.isfile(source.get('input_path', '')) for source in sources) else []
 
 
-def describe_job(job, deck_ids, stopped):
+def describe_job(job, deck_ids, stopped, listed):
     extras = {'open_in': open_targets(job['output_name']) if job['file_available'] else []}
     if job['kind'] == 'anki':
         extras['deck_id'] = job['src'] if job['src'] in deck_ids else None
@@ -53,6 +54,8 @@ def describe_job(job, deck_ids, stopped):
     if job['kind'] == 'steps' and job['status'] == 'running':
         active = conversion_jobs.get(job['id']) or {}
         extras.update(phase=active.get('phase'), starts_at=active.get('starts_at'))
+    if job['status'] == 'completed' and job['id'] in listed:
+        extras['reviews'] = listed[job['id']]
     if job['status'] == 'interrupted' and job['id'] in stopped:
         extras['kept'] = {key: stopped[job['id']][key] for key in ('done', 'total', 'size')}
     return {**job, **extras}
@@ -62,9 +65,9 @@ def describe_job(job, deck_ids, stopped):
 def list_jobs():
     owner = client_id()
     deck_ids = {deck['id'] for deck in decks.list(owner)}
-    stopped = step_jobs.stopped(owner)
+    stopped, listed = step_jobs.stopped(owner), reviews.by_job(owner)
     return api_response(data={
-        'jobs': [describe_job(job, deck_ids, stopped) for job in registry.list(owner)],
+        'jobs': [describe_job(job, deck_ids, stopped, listed) for job in registry.list(owner)],
         'retention_hours': registry.retention_seconds / 3600,
         'server_time': time.time(),
     })
@@ -163,6 +166,7 @@ def delete_job(job_id):
     if job['status'] == 'interrupted':
         step_jobs.drop(job_id, owner)
     registry.delete(job_id, owner)
+    reviews.clean()
     return api_response(data={'job_id': job_id, 'deleted': True})
 
 
@@ -172,7 +176,9 @@ def clear_jobs(running):
         for job_id in registry.running_jobs(owner):
             cancel_job(job_id)
         step_jobs.drop_all(owner)
-    return registry.delete_finished(owner, running)
+    deleted = registry.delete_finished(owner, running)
+    reviews.clean()
+    return deleted
 
 
 def clear_uploads():
@@ -199,7 +205,7 @@ def clear_job_list():
 
 @jobs_bp.route('/data', methods=['DELETE'])
 def clear_data():
-    cleared = {'jobs': clear_jobs(True), 'decks': decks.delete_all(client_id()), 'library': library.delete_all(client_id()), 'recipes': recipes.delete_all(client_id()), 'live': live_lectures.delete_all(client_id()), 'uploads': clear_uploads(), 'cookies': delete_cookies()}
+    cleared = {'reviews': reviews.delete_all(client_id()), 'jobs': clear_jobs(True), 'decks': decks.delete_all(client_id()), 'library': library.delete_all(client_id()), 'recipes': recipes.delete_all(client_id()), 'live': live_lectures.delete_all(client_id()), 'uploads': clear_uploads(), 'cookies': delete_cookies()}
     database.renew_copies()
     drop_old_indexes()
     finder.sync(client_id(), now=True)

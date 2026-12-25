@@ -64,6 +64,8 @@ def create_app(config_class=Config):
     registry.init_app(app)
     decks.init_app(app)
     library.init_app(app)
+    from .services.reviews import reviews
+    reviews.init_app(app)
 
     from .services.speech import speech_models
     speech_models.init_app(app)

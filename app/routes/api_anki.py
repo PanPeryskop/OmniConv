@@ -37,7 +37,7 @@ MAX_LIBRARY_FILES = 50
 MAX_EXISTING = 3000
 MAX_INSTRUCTIONS = 1000
 PROGRESS_FIELDS = ('phase', 'cards_ready', 'cards_wanted', 'parts_seen', 'parts_total', 'parts_done', 'answer', 'queued', 'heard')
-FAILURES = {'ocr': 'err_ocr_failed', 'chat': 'err_chat_failed', 'speech': 'err_speech_failed', 'speech_model': 'err_speech_download', 'search_model': 'err_search_model_download', 'note': 'err_note_failed', 'plan': 'err_plan_failed', 'study': 'err_study_failed', 'live': 'err_live_failed', 'lecture': 'err_lecture_failed', 'compare': 'err_compare_failed', 'table': 'err_table_failed', 'private': 'err_private_failed', 'sound_model': 'err_sound_model_download'}
+FAILURES = {'ocr': 'err_ocr_failed', 'chat': 'err_chat_failed', 'speech': 'err_speech_failed', 'speech_model': 'err_speech_download', 'search_model': 'err_search_model_download', 'note': 'err_note_failed', 'plan': 'err_plan_failed', 'study': 'err_study_failed', 'live': 'err_live_failed', 'lecture': 'err_lecture_failed', 'compare': 'err_compare_failed', 'table': 'err_table_failed', 'private': 'err_private_failed', 'review': 'err_review_failed', 'sound_model': 'err_sound_model_download'}
 MAX_PARTS = 5000
 MAX_CLIP = 4000
 SHORTEST_CLIP = 12
@@ -47,7 +47,7 @@ OCR_OPTIONS = ('ocr_engine', 'ocr_quality', 'ocr_script')
 STATUS_ERRORS = {'llm_offline': 'err_anki_llm_offline', 'llm_model_missing': 'err_anki_model_missing'}
 ERROR_STATUS = {
     'err_need_lm_offline': 503, 'err_need_lm_missing': 503, 'err_need_model_missing': 503, 'err_need_weak': 503,
-    'err_anki_llm_offline': 503, 'err_anki_model_missing': 503, 'err_file_missing': 404, 'err_library_missing': 404, 'err_live_missing': 404, 'err_pdf_password': 423,
+    'err_anki_llm_offline': 503, 'err_anki_model_missing': 503, 'err_file_missing': 404, 'err_library_missing': 404, 'err_live_missing': 404, 'err_review_gone': 404, 'err_pdf_password': 423,
 }
 
 

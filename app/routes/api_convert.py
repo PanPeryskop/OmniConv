@@ -10,6 +10,7 @@ from ..utils.disk import check_room_for_work
 from ..utils.remote import check_free_space
 from ..services.formats import canonical, split_target
 from ..services.speech_convert import SpeechConverter
+from ..services.reviews import reviews
 from ..services.step_jobs import step_jobs
 from ..services.steps import checked_steps
 from ..services import AudioConverter, VideoConverter, ImageConverter, DocumentConverter, OCRService
@@ -375,6 +376,7 @@ def get_status(job_id):
         for key in ('input_size', 'output_size', 'compression_info', 'result_file_id', 'tool', 'ocr_info', 'notes', 'result_names'):
             if key in job:
                 response_data[key] = job[key]
+        response_data['reviews'] = reviews.by_job(client_id(), job_id).get(job_id, [])
     elif job['status'] == 'failed':
         response_data['error'] = job.get('error', 'Unknown error')
 

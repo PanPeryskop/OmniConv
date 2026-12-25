@@ -357,6 +357,7 @@ class StepJobs:
         shutil.rmtree(folder, ignore_errors=True)
         os.makedirs(folder, exist_ok=True)
         context = engine.Context(folder, language, job['owner'], report, self.units(job['job_id']) if job.get('durable') else None)
+        context.job_id = job['job_id']
         job['_worker'] = context
         if job.get('cancel_requested'):
             context.cancel()

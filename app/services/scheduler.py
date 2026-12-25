@@ -88,10 +88,12 @@ def drop_unfinished_downloads(folder):
 
 def run_cleanup(app):
     from ..routes.api_common import lifetime_hours
+    from .reviews import reviews
     from .step_jobs import step_jobs
     previews.release()
     registry.cleanup_expired()
     step_jobs.clean()
+    reviews.clean()
     with app.app_context():
         sweep_uploads(app.config.get('UPLOAD_FOLDER'), lifetime_hours, active_input_paths())
     drop_unfinished_downloads(app.config.get('OUTPUT_FOLDER'))
