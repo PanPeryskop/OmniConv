@@ -898,7 +898,7 @@ const translations = {
         "err_graphics_memory": "The graphics card is out of memory. Close programs that use it and try again.",
         "err_ffmpeg_missing": "FFmpeg is missing. Install it and start OmniConv again.",
         "err_pdf_no_tables": "There are no tables in this PDF.",
-        "err_archive_unsupported": "Only ZIP, TAR, TGZ and GZ archives are supported.",
+        "err_archive_unsupported": "Only ZIP, TAR, GZ, BZ2 and XZ archives are supported.",
         "err_archive_empty": "The archive has no supported files.",
         "err_archive_too_large": "The archive is too large after unpacking.",
         "err_archive_password": "The archive is password protected.",
@@ -1223,6 +1223,19 @@ const translations = {
         "fmt_opus_desc": "Very small files with good sound",
         "note_drawing_simple": "Chrome or Edge was not found, so some colours and effects may be missing.",
         "err_drawing_damaged": "This drawing is empty or damaged.",
-        "err_psd_layers": "This PSD has only layers, without a ready picture. Open it in Photoshop and save it with Maximize Compatibility on."
+        "err_psd_layers": "This PSD has only layers, without a ready picture. Open it in Photoshop and save it with Maximize Compatibility on.",
+        "err_kind_archive": "This is a {kind} archive. Unpack it first: in Windows, right-click it and choose Extract All. Then add the files from inside.",
+        "err_kind_save_as": "This is a file from {program}. Open it there, save it as {format} and add it here.",
+        "err_kind_program": "This is a program or an installer. There is nothing to convert in it.",
+        "err_kind_database": "This is a database. Save the table you need as CSV and add it here.",
+        "err_kind_font": "This is a font. OmniConv does not convert fonts.",
+        "err_kind_photo": "This is a {kind} photo. Save it as JPG or TIFF in a photo program and add it here.",
+        "err_kind_kindle": "This is a Kindle book. Change it to EPUB, for example in Calibre, and add it here.",
+        "err_kind_mail": "This is an email message. Open it in your mail program, print it to PDF and add it here.",
+        "err_kind_disk": "This is a disk image. Open it with a double click in Windows and add the files from inside.",
+        "err_kind_partial": "This file has not finished downloading. Wait for the end or download it again.",
+        "err_kind_unknown": "OmniConv does not recognise this file. Open it in the program that made it, save it as PDF and add it here.",
+        "file_opened_as": "{file} was recognised by its content and opens as {name}.",
+        "batch_unsupported_reason": "Skipped {name}. {reason}"
     }
 };

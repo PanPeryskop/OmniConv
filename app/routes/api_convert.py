@@ -29,7 +29,29 @@ logger = logging.getLogger(__name__)
 convert_bp = Blueprint('convert', __name__)
 convert_bp.register_error_handler(CodedError, handle_anki_error)
 
-ARCHIVE_EXTENSIONS = ('.zip', '.tar', '.tgz', '.gz')
+ARCHIVE_EXTENSIONS = ('.zip', '.tar', '.tgz', '.gz', '.bz2', '.tbz2', '.xz', '.txz')
+
+def known_name(source, filename):
+    if get_file_type(filename):
+        return filename
+    from ..services.recognize import right_name_of
+    name = right_name_of(source, filename)
+    if not get_file_type(name):
+        raise CodedError('unsupported_format', f'Unsupported file format: {get_file_extension(filename)}')
+    return name
+
+def not_supported(error):
+    details = {'details': error.details} if error.details else {}
+    return api_response(error={'type': 'UnsupportedFormatError', 'code': error.code, 'message': str(error), **details}, success=False), 400
+
+@convert_bp.route('/recognize', methods=['POST'])
+def recognize_file():
+    from ..services.recognize import START, right_name
+    parts = [request.files[key].stream.read(START) if key in request.files else b'' for key in ('start', 'end')]
+    try:
+        return api_response(data={'name': right_name(clean_filename(request.form.get('name')), *parts)})
+    except CodedError as error:
+        return not_supported(error)
 
 @convert_bp.route('/ocr', methods=['POST'])
 def ocr_file():
@@ -61,10 +83,10 @@ def upload_file():
     if not file.filename:
         return api_response(error={'type': 'NoFileError', 'message': 'No file selected'}, success=False), 400
 
-    file_type = get_file_type(file.filename)
-    if not file_type:
-        ext = get_file_extension(file.filename)
-        return api_response(error={'type': 'UnsupportedFormatError', 'message': f'Unsupported file format: {ext}'}, success=False), 400
+    try:
+        file.filename = known_name(file.stream, file.filename)
+    except CodedError as error:
+        return not_supported(error)
 
     try:
         upload_folder = current_app.config['UPLOAD_FOLDER']
@@ -104,11 +126,16 @@ def upload_from_url():
         file_id, saved_path, original_filename = download_file_from_url(
             url, upload_folder, current_app.config.get('MAX_CONTENT_LENGTH'), cancelled.is_set)
 
-        file_type = get_file_type(original_filename)
-        if not file_type:
-            ext = get_file_extension(original_filename)
+        try:
+            with open(saved_path, 'rb') as source:
+                name = known_name(source, original_filename)
+        except CodedError as error:
             os.remove(saved_path)
-            return api_response(error={'type': 'UnsupportedFormatError', 'message': f'Unsupported file format: {ext}'}, success=False), 400
+            return not_supported(error)
+        if name != original_filename:
+            named_path = f'{os.path.splitext(saved_path)[0]}.{get_file_extension(name)}'
+            os.replace(saved_path, named_path)
+            saved_path, original_filename = named_path, name
 
         return api_response(data=register_upload(file_id, saved_path, original_filename))
     except DownloadStopped:
@@ -134,7 +161,7 @@ def upload_archive():
         return api_response(error={'type': 'NoFileError', 'message': 'No file selected'}, success=False), 400
 
     if not file.filename.lower().endswith(ARCHIVE_EXTENSIONS):
-        return api_response(error={'type': 'ArchiveError', 'code': 'err_archive_unsupported', 'message': 'Only ZIP, TAR, TGZ and GZ archives are supported'}, success=False), 400
+        return api_response(error={'type': 'ArchiveError', 'code': 'err_archive_unsupported', 'message': 'Only ZIP, TAR, GZ, BZ2 and XZ archives are supported'}, success=False), 400
 
     from ..services.archive import ArchiveError, extract_archive
     upload_folder = current_app.config['UPLOAD_FOLDER']

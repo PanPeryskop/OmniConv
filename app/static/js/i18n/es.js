@@ -897,7 +897,7 @@ translations.es = Object.assign({
         "err_graphics_memory": "La tarjeta gráfica no tiene suficiente memoria. Cierra los programas que la usan e inténtalo de nuevo.",
         "err_ffmpeg_missing": "Falta FFmpeg. Instálalo y vuelve a iniciar OmniConv.",
         "err_pdf_no_tables": "Este PDF no tiene tablas.",
-        "err_archive_unsupported": "Solo se admiten archivos ZIP, TAR, TGZ y GZ.",
+        "err_archive_unsupported": "Solo se admiten archivos ZIP, TAR, GZ, BZ2 y XZ.",
         "err_archive_empty": "El archivo comprimido no contiene archivos compatibles.",
         "err_archive_too_large": "El archivo comprimido ocupa demasiado al descomprimirlo.",
         "err_archive_password": "El archivo comprimido está protegido con contraseña.",
@@ -1222,5 +1222,18 @@ translations.es = Object.assign({
         "fmt_opus_desc": "Archivos muy pequeños con buen sonido",
         "note_drawing_simple": "No se ha encontrado Chrome ni Edge, así que pueden faltar colores y efectos.",
         "err_drawing_damaged": "Este dibujo está vacío o dañado.",
-        "err_psd_layers": "Este PSD solo tiene capas, sin una imagen lista. Ábrelo en Photoshop y guárdalo con Maximizar compatibilidad."
+        "err_psd_layers": "Este PSD solo tiene capas, sin una imagen lista. Ábrelo en Photoshop y guárdalo con Maximizar compatibilidad.",
+        "err_kind_archive": "Es un archivo comprimido {kind}. Descomprímelo primero: en Windows, haz clic derecho y elige «Extraer todo». Después añade los archivos de dentro.",
+        "err_kind_save_as": "Es un archivo de {program}. Ábrelo allí, guárdalo como {format} y añádelo aquí.",
+        "err_kind_program": "Es un programa o un instalador. No hay nada que convertir.",
+        "err_kind_database": "Es una base de datos. Guarda la tabla que necesitas como CSV y añádela aquí.",
+        "err_kind_font": "Es una fuente. OmniConv no convierte fuentes.",
+        "err_kind_photo": "Es una foto {kind}. Guárdala como JPG o TIFF en un programa de fotos y añádela aquí.",
+        "err_kind_kindle": "Es un libro de Kindle. Conviértelo a EPUB, por ejemplo con Calibre, y añádelo aquí.",
+        "err_kind_mail": "Es un correo electrónico. Ábrelo en tu programa de correo, imprímelo en PDF y añádelo aquí.",
+        "err_kind_disk": "Es una imagen de disco. Ábrela en Windows con doble clic y añade los archivos de dentro.",
+        "err_kind_partial": "Este archivo no ha terminado de descargarse. Espera al final o descárgalo de nuevo.",
+        "err_kind_unknown": "OmniConv no reconoce este archivo. Ábrelo en el programa con el que se creó, guárdalo como PDF y añádelo aquí.",
+        "file_opened_as": "{file} se reconoció por su contenido y se abre como {name}.",
+        "batch_unsupported_reason": "Se omitió {name}. {reason}"
 }, translations.es);

@@ -1,5 +1,5 @@
 const OmniIntake = (() => {
-    const ARCHIVE = /\.(zip|tar|tgz|tar\.gz|gz)$/i;
+    const ARCHIVE = /\.(zip|tar|tgz|gz|tbz2|bz2|txz|xz)$/i;
 
     function init({ zone, input, onFiles }) {
         const take = files => { if (files.length) onFiles([...files]); };
@@ -31,5 +31,16 @@ const OmniIntake = (() => {
         });
     }
 
-    return { init, isArchive: name => ARCHIVE.test(name) };
+    async function recognize(file) {
+        const EDGE = 65536;
+        const form = new FormData();
+        form.append('name', file.name);
+        form.append('start', file.slice(0, EDGE), 'start');
+        form.append('end', file.slice(-EDGE), 'end');
+        const { name } = await OmniApi.send('/api/recognize', form);
+        Toast.info(t('file_opened_as', { file: file.name, name }));
+        return new File([file], name, { type: file.type, lastModified: file.lastModified });
+    }
+
+    return { init, recognize, isArchive: name => ARCHIVE.test(name) };
 })();

@@ -1,13 +1,14 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
-const { startApp, check } = require('./helpers');
+const { startApp, startFakeLm, check } = require('./helpers');
 
 const text = (name, content, mimeType = 'text/plain') => ({ name, mimeType, buffer: Buffer.from(content) });
 const TABLE = 'Imię;Kod;Kwota\nŻółć;00123;1 234,50\nŚwit;01234;-5,00\n';
 
 async function main() {
-    const app = await startApp();
+    const lm = await startFakeLm();
+    const app = await startApp({ env: lm.env });
     const browser = await chromium.launch();
     try {
         const context = await browser.newContext({ locale: 'pl-PL', viewport: { width: 390, height: 844 }, acceptDownloads: true });
@@ -68,10 +69,42 @@ async function main() {
         await page.waitForSelector('#batchComplete:not(.hidden)');
         check(/2 z 2/.test(await page.textContent('#batchCompleteText')), 'several tables are converted at once');
 
+        const notes = await convert(text('dziennik.log', 'Zażółć gęślą jaźń'), 'html', async () => {
+            check(await page.textContent('#fileName') === 'dziennik.txt', 'a text with an unknown ending opens as TXT');
+            await look('known-by-content');
+        });
+        check(notes.name === 'dziennik.html', 'the recognised file is converted');
+
+        const packed = { name: 'paczka.7z', mimeType: '', buffer: Buffer.from('377abcaf271c0004', 'hex') };
+        const program = { name: 'setup.exe', mimeType: '', buffer: Buffer.from('4d5a90000300', 'hex') };
+        await page.goto(app.url);
+        await page.setInputFiles('#fileInput', packed);
+        await page.waitForSelector('#errorMessage:not(.hidden)');
+        check(/archiwum 7Z.*Wyodrębnij wszystkie/.test(await page.textContent('#errorText')) && await page.isVisible('#errorFormats'), 'a 7Z archive gets advice');
+        await look('refused-7z');
+        await fits('the advice');
+        await page.goto(app.url);
+        await page.setInputFiles('#fileInput', [text('a.log', 'Tekst'), program]);
+        await page.waitForSelector('.file-item');
+        await page.getByText('Pominięto setup.exe. To program albo instalator.').waitFor();
+        check(await page.locator('.file-item').count() === 1, 'a program is passed over in a list');
+        await look('refused-batch');
+
+        await page.goto(app.url);
+        await page.setInputFiles('#fileInput', text('notatka.txt', 'Mitochondria wytwarzają energię.'));
+        await page.waitForSelector('#convertBtn', { state: 'visible' });
+        check(await page.textContent('#fileName') === 'notatka.txt' && !await page.isVisible('#errorMessage'), 'a TXT file is taken on the start page');
+        await look('txt-start');
+        await page.click('.start-option[href^="/anki"]');
+        await page.waitForURL('**/anki**');
+        await page.getByText('notatka.txt').first().waitFor();
+        await look('txt-cards');
+
         check(!problems.length, `no page errors (${problems.join('; ')})`);
     } finally {
         await browser.close();
         app.stop();
+        lm.stop();
     }
 }
 

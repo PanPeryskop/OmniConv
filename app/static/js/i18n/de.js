@@ -897,7 +897,7 @@ translations.de = Object.assign({
         "err_graphics_memory": "Der Speicher der Grafikkarte reicht nicht aus. Schließe Programme, die sie benutzen, und versuche es erneut.",
         "err_ffmpeg_missing": "FFmpeg fehlt. Installiere es und starte OmniConv neu.",
         "err_pdf_no_tables": "In diesem PDF gibt es keine Tabellen.",
-        "err_archive_unsupported": "Nur ZIP-, TAR-, TGZ- und GZ-Archive werden unterstützt.",
+        "err_archive_unsupported": "Nur ZIP-, TAR-, GZ-, BZ2- und XZ-Archive werden unterstützt.",
         "err_archive_empty": "Das Archiv enthält keine unterstützten Dateien.",
         "err_archive_too_large": "Das Archiv ist entpackt zu groß.",
         "err_archive_password": "Das Archiv ist passwortgeschützt.",
@@ -1222,5 +1222,18 @@ translations.de = Object.assign({
         "fmt_opus_desc": "Sehr kleine Dateien mit gutem Klang",
         "note_drawing_simple": "Chrome oder Edge wurde nicht gefunden, daher können Farben und Effekte fehlen.",
         "err_drawing_damaged": "Diese Zeichnung ist leer oder beschädigt.",
-        "err_psd_layers": "Diese PSD-Datei hat nur Ebenen und kein fertiges Bild. Öffne sie in Photoshop und speichere sie mit Kompatibilität maximieren."
+        "err_psd_layers": "Diese PSD-Datei hat nur Ebenen und kein fertiges Bild. Öffne sie in Photoshop und speichere sie mit Kompatibilität maximieren.",
+        "err_kind_archive": "Das ist ein {kind}-Archiv. Entpacke es zuerst: In Windows mit der rechten Maustaste anklicken und „Alle extrahieren“ wählen. Füge dann die Dateien daraus hinzu.",
+        "err_kind_save_as": "Das ist eine Datei aus {program}. Öffne sie dort, speichere sie als {format} und füge sie hier hinzu.",
+        "err_kind_program": "Das ist ein Programm oder Installationspaket. Darin gibt es nichts umzuwandeln.",
+        "err_kind_database": "Das ist eine Datenbank. Speichere die gewünschte Tabelle als CSV und füge sie hier hinzu.",
+        "err_kind_font": "Das ist eine Schriftart. OmniConv wandelt keine Schriftarten um.",
+        "err_kind_photo": "Das ist ein {kind}-Foto. Speichere es in einem Fotoprogramm als JPG oder TIFF und füge es hier hinzu.",
+        "err_kind_kindle": "Das ist ein Kindle-Buch. Wandle es in EPUB um, zum Beispiel mit Calibre, und füge es hier hinzu.",
+        "err_kind_mail": "Das ist eine E-Mail. Öffne sie im Mailprogramm, drucke sie als PDF und füge sie hier hinzu.",
+        "err_kind_disk": "Das ist ein Datenträgerabbild. Öffne es in Windows per Doppelklick und füge die Dateien daraus hinzu.",
+        "err_kind_partial": "Diese Datei ist noch nicht fertig heruntergeladen. Warte bis zum Ende oder lade sie noch einmal herunter.",
+        "err_kind_unknown": "OmniConv erkennt diese Datei nicht. Öffne sie im Programm, mit dem sie erstellt wurde, speichere sie als PDF und füge sie hier hinzu.",
+        "file_opened_as": "{file} wurde am Inhalt erkannt und wird als {name} geöffnet.",
+        "batch_unsupported_reason": "{name} übersprungen. {reason}"
 }, translations.de);

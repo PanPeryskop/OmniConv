@@ -71,7 +71,16 @@ const OmniBatch = (() => {
         }
         let left = 0;
         const unsupported = [];
-        for (const file of list) {
+        let reason = null;
+        for (const given of list) {
+            let file = given;
+            if (!compressing && !OmniIntake.isArchive(file.name) && groupOf(file.name) === 'other') {
+                try {
+                    file = await OmniIntake.recognize(file);
+                } catch (error) {
+                    reason = OmniApi.lost(error) ? null : error.message;
+                }
+            }
             if (OmniIntake.isArchive(file.name)) {
                 left += await addArchive(file);
             } else if (groupOf(file.name) === 'other') {
@@ -82,7 +91,8 @@ const OmniBatch = (() => {
                 addItem({ name: file.name, size: file.size, file });
             }
         }
-        if (unsupported.length) Toast.warning(t('batch_unsupported', { names: unsupported.slice(0, 3).join(', ') + (unsupported.length > 3 ? '…' : '') }));
+        if (unsupported.length === 1 && reason) Toast.warning(t('batch_unsupported_reason', { name: unsupported[0], reason }));
+        else if (unsupported.length) Toast.warning(t('batch_unsupported', { names: unsupported.slice(0, 3).join(', ') + (unsupported.length > 3 ? '…' : '') }));
         if (left) Toast.warning(t('batch_limit', { count: left, max: MAX_FILES }));
         if (state.items.length) render();
         else clear();

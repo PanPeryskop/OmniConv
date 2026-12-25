@@ -78,7 +78,7 @@
     }
 
     async function selectFile(file) {
-        if (!isSupported(file.name)) return fail(OmniFormats.unsupported(file.name));
+        if (!isSupported(file.name)) return recognize(file);
         state.tab = 'upload';
         show('source');
         state.upload = new AbortController();
@@ -92,6 +92,15 @@
         } finally {
             state.upload = null;
             setUploading(false);
+        }
+    }
+
+    async function recognize(file) {
+        try {
+            const known = await OmniIntake.recognize(file);
+            takeFiles([known]);
+        } catch (error) {
+            fail(OmniApi.lost(error) ? OmniFormats.unsupported(file.name) : error);
         }
     }
 
@@ -461,7 +470,7 @@
         state.again = OmniApi.lost(error) ? again : null;
         const canRetry = Boolean(state.again) || Boolean(state.file) && !UNUSABLE.includes(error.key);
         error.show ? error.show($('errorText')) : i18n.set($('errorText'), 'err_conversion_failed');
-        $('errorFormats').classList.toggle('hidden', !['err_unsupported_ext', 'unsupported_format'].includes(error.key));
+        $('errorFormats').classList.toggle('hidden', !(['err_unsupported_ext', 'unsupported_format'].includes(error.key) || error.key?.startsWith('err_kind_')));
         $('tryAgain').classList.toggle('hidden', !canRetry);
         const scanned = error.key === 'err_pdf_no_text' && Boolean(state.file);
         $('errorOcr').classList.toggle('hidden', !scanned);

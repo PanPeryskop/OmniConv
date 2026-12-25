@@ -98,6 +98,17 @@ const OmniApi = (() => {
         return data.data;
     }
 
+    async function send(path, form) {
+        let data;
+        try {
+            data = await (await fetch(path, { method: 'POST', body: form })).json();
+        } catch (e) {
+            throw new AppError({ key: 'err_connection' });
+        }
+        if (!data.success) throw toError(data.error);
+        return data.data;
+    }
+
     const repairLink = fileId => `/repair?${new URLSearchParams({ file: fileId, start: 1 })}`;
 
     function askRepair(message, fileId) {
@@ -224,7 +235,7 @@ const OmniApi = (() => {
 
     return {
         askRepair, repairLink,
-        request,
+        request, send,
         upload,
         uploadLink,
         lost,

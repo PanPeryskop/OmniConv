@@ -951,7 +951,7 @@ translations.pl = Object.assign({
         "err_graphics_memory": "Zabrakło pamięci karty graficznej. Zamknij programy, które z niej korzystają, i spróbuj ponownie.",
         "err_ffmpeg_missing": "Brakuje programu FFmpeg. Zainstaluj go i uruchom OmniConv ponownie.",
         "err_pdf_no_tables": "W tym PDF nie ma tabel.",
-        "err_archive_unsupported": "Obsługiwane są tylko archiwa ZIP, TAR, TGZ i GZ.",
+        "err_archive_unsupported": "Obsługiwane są tylko archiwa ZIP, TAR, GZ, BZ2 i XZ.",
         "err_archive_empty": "W archiwum nie ma obsługiwanych plików.",
         "err_archive_too_large": "Archiwum jest za duże po rozpakowaniu.",
         "err_archive_password": "Archiwum jest chronione hasłem.",
@@ -1276,5 +1276,18 @@ translations.pl = Object.assign({
         "fmt_opus_desc": "Bardzo małe pliki z dobrym dźwiękiem",
         "note_drawing_simple": "Nie znaleziono Chrome ani Edge, więc może brakować części kolorów i efektów.",
         "err_drawing_damaged": "Ten rysunek jest pusty albo uszkodzony.",
-        "err_psd_layers": "Ten plik PSD ma same warstwy, bez gotowego obrazu. Otwórz go w Photoshopie i zapisz z włączoną opcją Maksymalizuj zgodność."
+        "err_psd_layers": "Ten plik PSD ma same warstwy, bez gotowego obrazu. Otwórz go w Photoshopie i zapisz z włączoną opcją Maksymalizuj zgodność.",
+        "err_kind_archive": "To archiwum {kind}. Najpierw je rozpakuj: w Windows kliknij je prawym przyciskiem i wybierz „Wyodrębnij wszystkie”. Potem dodaj pliki ze środka.",
+        "err_kind_save_as": "To plik programu {program}. Otwórz go tam, zapisz jako {format} i dodaj tutaj.",
+        "err_kind_program": "To program albo instalator. Nie ma w nim nic do konwersji.",
+        "err_kind_database": "To baza danych. Zapisz potrzebną tabelę jako CSV i dodaj ją tutaj.",
+        "err_kind_font": "To czcionka. OmniConv nie konwertuje czcionek.",
+        "err_kind_photo": "To zdjęcie {kind}. Zapisz je jako JPG albo TIFF w programie do zdjęć i dodaj tutaj.",
+        "err_kind_kindle": "To książka Kindle. Zamień ją na EPUB, na przykład w programie Calibre, i dodaj tutaj.",
+        "err_kind_mail": "To wiadomość e-mail. Otwórz ją w programie pocztowym, wydrukuj do PDF i dodaj tutaj.",
+        "err_kind_disk": "To obraz dysku. Otwórz go w Windows podwójnym kliknięciem i dodaj pliki ze środka.",
+        "err_kind_partial": "Ten plik nie pobrał się do końca. Poczekaj na koniec albo pobierz go jeszcze raz.",
+        "err_kind_unknown": "OmniConv nie rozpoznaje tego pliku. Otwórz go w programie, w którym powstał, zapisz jako PDF i dodaj tutaj.",
+        "file_opened_as": "Rozpoznaliśmy {file} po zawartości. Otwiera się jako {name}.",
+        "batch_unsupported_reason": "Pominięto {name}. {reason}"
 }, translations.pl);
