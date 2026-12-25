@@ -91,7 +91,7 @@ class OrderTest(unittest.TestCase):
 
     def test_wrong_options_fall_back_to_defaults(self):
         step = checked_steps([{'id': 'scan', 'options': {'look': 'pink', 'ocr': 'yes', 'join': False, 'extra': 1}}])[0]
-        self.assertEqual(step['options'], {'look': 'color', 'ocr': True, 'join': False})
+        self.assertEqual(step['options'], {'look': 'color', 'unbend': False, 'ocr': True, 'join': False})
         for wrong in (None, [], [{'id': 'boom'}], ['scan']):
             with self.assertRaises(CodedError):
                 checked_steps(wrong)
