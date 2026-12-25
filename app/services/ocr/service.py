@@ -340,7 +340,7 @@ class OCRService(BaseConverter):
 
     @classmethod
     def _create_rapid(cls, quality: str, script: str, device: str):
-        from rapidocr import RapidOCR
+        from .engine import RapidOCR
         if device == 'gpu':
             _quiet_paddle()
             try:
