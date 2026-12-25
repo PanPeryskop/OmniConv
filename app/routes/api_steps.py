@@ -1,8 +1,10 @@
 import os
+import tempfile
+from functools import partial
 
-from flask import Blueprint
+from flask import Blueprint, current_app, send_file
 
-from ..services import abilities
+from ..services import abilities, clean_voice
 from ..services import recipes as recipe_service
 from ..services import steps as engine
 from ..services.ocr.models import page_models
@@ -11,9 +13,11 @@ from ..services.sound_models import SOUND_PACKS
 from ..services.speech import SpeechService
 from ..services.step_jobs import night_start, step_jobs
 from ..services.translation.memory import glossaries
+from ..services.worker import WorkerStopped, run_worker
 from ..utils.client import client_id
 from ..utils.exceptions import CodedError
 from ..utils.local import is_local_request, local_only
+from ..utils.slots import light_slots
 from .api_anki import handle_anki_error, start_job
 from .api_common import api_response, conversion_jobs, json_body, text_field, touch_file
 
@@ -115,12 +119,12 @@ def delete_recipe(recipe_id):
     return api_response(data={'recipes': recipes.list(client_id())})
 
 
-@steps_bp.route('/<any(speakers, voice, unbend):name>/status', methods=['GET'])
+@steps_bp.route('/<any(speakers, voice, unbend, clean):name>/status', methods=['GET'])
 def pack_status(name):
     return api_response(data={**SOUND_PACKS[name].status(), 'can_download': is_local_request()})
 
 
-@steps_bp.route('/<any(speakers, voice, unbend):name>/model', methods=['POST'])
+@steps_bp.route('/<any(speakers, voice, unbend, clean):name>/model', methods=['POST'])
 @local_only
 def download_pack(name):
     worker = SpeechService()
@@ -145,3 +149,33 @@ def delete_pack(name):
         raise CodedError('err_file_missing', 'There is no such model')
     MODEL_PACKS[name].remove()
     return list_packs()
+
+
+@steps_bp.route('/clean/preview', methods=['POST'])
+def preview_clean_voice():
+    data = json_body()
+    path, _name = owned_files([data.get('file_id')])[0]
+    strength = data.get('strength') if data.get('strength') in clean_voice.LIMITS else next(iter(clean_voice.LIMITS))
+    abilities.require(['clean'])
+    uploads, worker = str(current_app.config['UPLOAD_FOLDER']), SpeechService()
+
+    def listen(job):
+        sides = {side: os.path.join(uploads, f'{job["job_id"]}_{side}.wav') for side in ('before', 'after')}
+        try:
+            with tempfile.TemporaryDirectory(prefix='omniconv_preview_', ignore_cleanup_errors=True) as folder:
+                found = clean_voice.preview(path, strength, folder, list(sides.values()), partial(run_worker, stopped=worker.stopped), worker.stopped)
+        except WorkerStopped:
+            return None
+        job['preview_sounds'] = sides
+        return found
+
+    return start_job('clean_preview', worker, listen, slots=light_slots)
+
+
+@steps_bp.route('/clean/preview/<job_id>/<any(before, after):side>', methods=['GET'])
+def preview_sound(job_id, side):
+    job = conversion_jobs.owned(job_id)
+    path = job and job.get('preview_sounds', {}).get(side)
+    if not path or not os.path.isfile(path):
+        raise CodedError('err_file_missing', 'File not found')
+    return send_file(path, conditional=True, max_age=0)

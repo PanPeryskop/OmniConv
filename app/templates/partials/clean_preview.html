@@ -1,0 +1,18 @@
+<div class="clean-preview hidden" id="cleanPreview">
+    <div class="clean-preview-start">
+        <button type="button" class="btn btn-outline" data-clean="start" data-i18n="clean_preview_start">Listen to 15 seconds first</button>
+        <span class="settings-hint" data-clean="status" role="status"></span>
+    </div>
+    <div class="hidden" data-clean="result">
+        <p class="settings-hint" data-clean="place"></p>
+        <div class="clean-preview-player">
+            <div class="clean-preview-sides" role="radiogroup" aria-label="What to listen to" data-i18n-aria="clean_preview_sides">
+                <button type="button" role="radio" data-side="before" data-i18n="clean_preview_before">Before</button>
+                <button type="button" role="radio" data-side="after" data-i18n="clean_preview_after">After</button>
+            </div>
+            <audio controls preload="auto" data-clean="before"></audio>
+            <audio controls preload="auto" data-clean="after"></audio>
+        </div>
+        <p class="settings-hint hidden" data-clean="verdict" role="status"></p>
+    </div>
+</div>

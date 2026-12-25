@@ -106,7 +106,7 @@ def recordings():
     from ..services.speech import LANGUAGES
     slides = [extension for extension in SUPPORTED_FORMATS if extension not in MEDIA_FORMATS and outputs_for(f'x.{extension}')]
     return render_template(
-        'tools.html', page='recordings', drop='steps_drop_recording', tools=('lecture', 'transcript', 'slides', 'subtitles', 'silence', 'live'),
+        'tools.html', page='recordings', drop='steps_drop_recording', tools=('lecture', 'transcript', 'slides', 'subtitles', 'silence', 'clean', 'live'),
         speech_languages=LANGUAGES, recordings=MEDIA_FORMATS, slides=slides)
 
 

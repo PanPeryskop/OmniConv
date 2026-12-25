@@ -34,7 +34,7 @@ async function main() {
         await page.goto(`${app.url}/recordings`);
         await page.waitForSelector('#toolChoice .mode-option');
         await shot('recordings');
-        check(await page.locator('#toolChoice .mode-option').count() === 6, 'six tools for recordings');
+        check(await page.locator('#toolChoice .mode-option').count() === 7, 'seven tools for recordings');
         check((await page.getAttribute('#stepsInput', 'accept')).includes('.mp3'), 'a recording can be chosen');
         await page.click('[data-tool="live"]');
         check(await page.isVisible('#liveStart') && await page.isHidden('#stepsSource'), 'a lecture can be recorded');

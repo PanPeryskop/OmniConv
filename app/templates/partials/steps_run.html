@@ -16,6 +16,7 @@
     <ul class="steps-files" id="stepsFiles"></ul>
     <button type="button" class="btn btn-ghost btn-sm" id="stepsAdd" data-i18n="steps_add">Add files</button>
     <div id="stepsOptions"></div>
+    {% if tools is defined and 'clean' in tools %}{% include 'partials/clean_preview.html' %}{% endif %}
     {% if recordings is defined %}{% include 'partials/lecture_marks.html' %}{% endif %}
     <div class="steps-needs hidden" id="stepsNeeds" role="status" tabindex="-1"></div>
     <div class="steps-actions">

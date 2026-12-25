@@ -40,6 +40,7 @@ const OmniActions = (() => {
         { id: 'subtitles', url: '/recordings?tool=subtitles', takes: MEDIA, needs: ['speech'], several: true },
         { id: 'to_mp3', url: '/?format=mp3', takes: ['video', 'audio'] },
         { id: 'silence', url: '/recordings?tool=silence', takes: MEDIA, several: true },
+        { id: 'clean', url: '/recordings?tool=clean', takes: MEDIA, needs: ['clean'], several: true },
         { id: 'slides', url: '/recordings?tool=slides', takes: ['video'], several: true },
         { id: 'to_gif', url: '/?format=gif', takes: ['video'] },
         { id: 'live', url: '/recordings?tool=live', takes: [], needs: ['speech'] },

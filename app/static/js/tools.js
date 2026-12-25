@@ -19,7 +19,10 @@
         steps: () => (forms[current] ? [{ id: current, options: forms[current].values() }] : []),
         own,
         uploadPath: () => (current === 'repair' ? '/api/repair/upload' : undefined),
-        onFiles: files => { if (tools.includes('lecture')) OmniLecture.files(files); },
+        onFiles: files => {
+            if (tools.includes('lecture')) OmniLecture.files(files);
+            showPreview(files);
+        },
         onTake: () => {
             if (current !== 'live') return true;
             choose('lecture');
@@ -30,8 +33,16 @@
         },
         onView: view => {
             choice.classList.toggle('hidden', !['source', 'setup'].includes(view) || tools.length < 2);
+            if (forms.clean) showPreview();
         }
     });
+
+    function showPreview(files = runner.files()) {
+        if (!window.OmniCleanPreview) return;
+        const file = files.find(({ id }) => id);
+        const wanted = current === 'clean' && file && !['progress', 'waiting', 'result'].includes(runner.view());
+        OmniCleanPreview.update(wanted ? { file: file.id, name: file.name, strength: forms.clean.values().strength } : null);
+    }
 
     function useLanguage(language) {
         const field = forms.lecture.box.querySelector('[data-option="language"] select');
@@ -58,9 +69,13 @@
         i18n.set(hint, lecture ? 'lecture_bg_link' : 'jobs_bg_hint_link');
         hint.href = lecture ? '/chat' : '/jobs';
         document.getElementById('stepsSetup').classList.toggle('is-own', lecture);
-        forms[id] = forms[id] || OmniSteps.form(step, {}, () => runner.update());
+        forms[id] = forms[id] || OmniSteps.form(step, {}, () => {
+            runner.update();
+            showPreview();
+        });
         options.replaceChildren(forms[id].box);
         runner.refresh();
+        showPreview();
     }
 
     try {

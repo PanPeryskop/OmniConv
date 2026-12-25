@@ -26,4 +26,7 @@ if os.environ.get('E2E_SPEECH') == 'fake':
     fake_speech.install()
 elif os.environ.get('E2E_SPEECH'):
     speech_models.folder = Path(os.environ['E2E_SPEECH'])
+if os.environ.get('E2E_CLEAN'):
+    from tests.fakes import fake_clean
+    fake_clean.install()
 app.run(host='127.0.0.1', port=int(sys.argv[1]), debug=False, use_reloader=False, load_dotenv=False)

@@ -25,6 +25,7 @@
 <script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
 <script src="{{ url_for('static', filename='js/abilities.js') }}"></script>
 <script src="{{ url_for('static', filename='js/steps-run.js') }}"></script>
+{% if 'clean' in tools %}<script src="{{ url_for('static', filename='js/clean-preview.js') }}"></script>{% endif %}
 {% if 'live' in tools %}
 <script src="{{ url_for('static', filename='js/anki-strings.js') }}"></script>
 <script src="{{ url_for('static', filename='js/live-strings.js') }}"></script>

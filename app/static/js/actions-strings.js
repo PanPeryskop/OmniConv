@@ -110,7 +110,9 @@ I18n.extend('en', {
     action_convert: 'Change the format',
     action_convert_words: 'convert format change mp4 png txt epub html',
     action_recipes: 'Several steps at once',
-    action_recipes_words: 'recipe steps automat batch several workflow'
+    action_recipes_words: 'recipe steps automat batch several workflow',
+    action_clean: 'Clear voice in a recording',
+    action_clean_words: 'clean noise denois hum echo voice loud quiet improve sound'
 });
 I18n.extend('pl', {
     find_actions: 'Co możesz zrobić',
@@ -224,7 +226,9 @@ I18n.extend('pl', {
     action_convert: 'Zmień format',
     action_convert_words: 'zmień konwert przekonwert format przerób mp4 png txt epub html',
     action_recipes: 'Kilka kroków naraz',
-    action_recipes_words: 'przepis krok automat wiele naraz seri'
+    action_recipes_words: 'przepis krok automat wiele naraz seri',
+    action_clean: 'Czysty głos w nagraniu',
+    action_clean_words: 'czyst szum odszum bucz poglos echo glos glosn cich popraw dzwiek'
 });
 I18n.extend('de', {
     find_actions: 'Was du tun kannst',
@@ -338,7 +342,9 @@ I18n.extend('de', {
     action_convert: 'Format ändern',
     action_convert_words: 'konvertier umwandel format änder mp4 png txt epub html',
     action_recipes: 'Mehrere Schritte auf einmal',
-    action_recipes_words: 'rezept schritt automat mehrere ablauf'
+    action_recipes_words: 'rezept schritt automat mehrere ablauf',
+    action_clean: 'Klare Stimme in einer Aufnahme',
+    action_clean_words: 'rausch entrausch brumm hall echo stimme laut leise verbesser klar'
 });
 I18n.extend('es', {
     find_actions: 'Qué puedes hacer',
@@ -452,5 +458,7 @@ I18n.extend('es', {
     action_convert: 'Cambiar el formato',
     action_convert_words: 'convert cambia formato mp4 png txt epub html',
     action_recipes: 'Varios pasos a la vez',
-    action_recipes_words: 'receta paso automat varios serie'
+    action_recipes_words: 'receta paso automat varios serie',
+    action_clean: 'Voz limpia en una grabación',
+    action_clean_words: 'limpi ruido zumbido eco voz volumen baj mejorar sonido'
 });
