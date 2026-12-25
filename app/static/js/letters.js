@@ -189,7 +189,9 @@
         if (plan.state === 'ask') {
             parts.push(...waits.map(item => make('p', 'letter-day', lengthOf(item))).slice(0, 1), make('p', '', t('letters_ask')), small(t('letters_ask_hint')));
         }
-        if (plan.state === 'none' && !plan.undelivered && !(view.unread && !plan.items.length)) parts.push(make('p', '', t(plan.unclear && plan.items.length ? `letters_why_${plan.items.find(item => item.state === 'unknown')?.reason || 'start'}` : 'letters_none')));
+        const unknown = plan.items.find(item => item.state === 'unknown' && !item.purposes.includes('theirs'));
+        if (plan.state === 'none' && !plan.undelivered && (plan.items.length || !view.unread)) parts.push(make('p', '', t(unknown ? `letters_why_${unknown.reason}` : plan.items.length ? 'letters_unsorted' : 'letters_none')));
+        if (plan.state !== 'none' && unknown) parts.push(make('p', 'letter-who', t('letters_also_unknown')));
         if (plan.differs) parts.push(make('p', 'letter-who', t('letters_differs')));
         if (plan.undelivered) parts.push(make('p', '', t('letters_undelivered')));
         if (plan.early) parts.push(small(t('letters_early')));

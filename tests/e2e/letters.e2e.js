@@ -20,7 +20,7 @@ folder = Path(sys.argv[1])
 recent = (date.today() - timedelta(4)).strftime('%d.%m.%Y')
 decision = files.DECISION.replace('3 grudnia 2026', recent)
 first, second = decision.split('Pouczenie\\n')
-for name, text in {'strona-1': first, 'strona-2': second, 'rozne': decision.replace('14 dni', '30 dni'), 'falszywe': files.FAKE, 'nakaz': files.ORDER.replace('1 grudnia 2026', recent), 'obce': files.ENGLISH, 'kwoty': files.DEMAND.replace('W przypadku', 'Kwota do zapłaty: 500,00 zł.\\n\\nW przypadku')}.items():
+for name, text in {'strona-1': first, 'strona-2': second, 'rozne': decision.replace('14 dni', '30 dni'), 'falszywe': files.FAKE, 'nakaz': files.ORDER.replace('1 grudnia 2026', recent), 'obce': files.ENGLISH, 'dwa': 'Finanzamt Musterstadt\\n04.12.2026\\nBescheid\\nGegen diesen Bescheid können Sie innerhalb eines Monats nach Bekanntgabe Einspruch einlegen.\\nBitte zahlen Sie 300,00 EUR bis spätestens 15.01.2099 auf das Konto der Behörde.\\n', 'kwoty': files.DEMAND.replace('W przypadku', 'Kwota do zapłaty: 500,00 zł.\\n\\nW przypadku')}.items():
     (folder / f'{name}.pdf').write_bytes(paper_pdf(text))
 row = {f'c{number}': {'value': value, 'kind': 'text', 'unit': '', 'quote': quote, 'passage': 1} for number, (value, quote) in enumerate([
     ('Prezydent Miasta Testowo', 'Prezydent Miasta Testowo'), ('WSL.7140.12.2026', 'Znak sprawy: WSL.7140.12.2026'), ('2030-01-01', 'Termin to 1 stycznia 2030 r.'), ('', ''), ('', ''), ('2030-01-01', 'Masz czas do 1 stycznia 2030 r.'), ('', ''), ('', '')], 1)}
@@ -140,6 +140,9 @@ async function main() {
         await shot('letters-chosen');
         await read('obce');
         check(/Polskie przepisy nie są tu używane/.test(await view()) && !/KPA|KPC/.test(await view()), 'a foreign letter gets no Polish rules');
+
+        await read('dwa');
+        check(/15 stycznia 2099/.test(await view()) && /jeszcze termin, którego aplikacja nie umie policzyć/.test(await view()), 'a time that cannot be counted is not hidden by another date');
 
         for (const [language, word] of [['en', 'Until when'], ['de', 'Bis wann'], ['es', 'Hasta cuándo']]) {
             await page.evaluate(value => i18n.setLanguage(value), language);
