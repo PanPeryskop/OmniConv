@@ -48,10 +48,15 @@ const PdfToolIntake = ({ $, fetchInfo, isPdf }) => {
         return infos;
     }
 
+    async function take(fileId) {
+        const uploaded = await OmniApi.request(`/api/files/${encodeURIComponent(fileId)}`);
+        return fetchInfo(isPdf({ name: uploaded.filename }) ? fileId : await turn(uploaded));
+    }
+
     function failed(error, again) {
         if (OmniApi.lost(error)) Toast.retry(error.message, again);
         else Toast.error(error.message);
     }
 
-    return { failed, open, sort };
+    return { failed, open, sort, take };
 };

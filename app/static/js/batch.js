@@ -19,7 +19,7 @@ const OmniBatch = (() => {
         { name: 'max_duration', label: 'gif_length', value: 10, min: 0.5, max: 60, step: 0.5 },
         { name: 'width', label: 'gif_width', value: 480, choices: [320, 480, 720, 1080] }
     ];
-    const state = { items: [], wanted: null, formats: {}, options: {}, engines: null, capabilities: null, running: false, starting: false, stopped: false, collapsed: new Set(), nextId: 1, open: false, onClose: () => null };
+    const state = { items: [], wanted: null, formats: {}, options: {}, engines: null, capabilities: null, running: false, starting: false, stopped: false, collapsed: new Set(), nextId: 1, open: false, onClose: () => null, onChange: () => null };
 
     const ready = OmniApi.request('/api/capabilities').then(value => { state.capabilities = value; });
 
@@ -299,6 +299,15 @@ const OmniBatch = (() => {
         $('batchComplete').classList.toggle('hidden', !finished);
         if (finished) renderSummary(done, failed);
         if (state.running) renderProgress();
+        state.onChange({ files: state.items.map(({ name, fileId }) => ({ name, id: fileId })), send, hidden: state.running });
+    }
+
+    async function send(onProgress) {
+        const items = [...state.items];
+        for (const [index, item] of items.entries()) {
+            if (!item.fileId) item.fileId = (await OmniApi.upload(item.file, { onProgress: percent => onProgress((index + percent / 100) / items.length * 100) })).file_id;
+        }
+        return items.map(item => item.fileId);
     }
 
     function renderSummary(done, failed) {
@@ -449,5 +458,5 @@ const OmniBatch = (() => {
     document.addEventListener('languagechange', () => { if (state.items.length) render(); });
     OmniApi.keep(() => state.items.map(item => item.fileId));
 
-    return { add: addFiles, addUploaded, isOpen: () => state.open, prefer: format => { state.wanted = format; }, onClose: action => { state.onClose = action; } };
+    return { add: addFiles, addUploaded, isOpen: () => state.open, prefer: format => { state.wanted = format; }, onClose: action => { state.onClose = action; }, onChange: action => { state.onChange = action; } };
 })();

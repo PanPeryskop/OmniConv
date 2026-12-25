@@ -29,7 +29,7 @@ const OmniActions = (() => {
         { id: 'handwriting', url: '/scan?tool=handwriting', takes: ['image', 'pdf'], needs: ['sight'], several: true },
         { id: 'listen', url: '/listen', takes: READABLE, needs: ['voice'], several: true },
         { id: 'table', url: '/table', takes: [...READABLE, 'image'], needs: ['model'], several: true },
-        { id: 'compare', url: '/compare', takes: [] },
+        { id: 'compare', url: '/compare', takes: ['pdf', 'word', 'slides', 'ebook', 'markdown', 'text'], exactly: 2 },
         { id: 'lecture', url: '/recordings?tool=lecture', takes: MEDIA, needs: ['speech', 'model'], several: true },
         { id: 'transcript', url: '/recordings?tool=transcript', takes: MEDIA, needs: ['speech'], several: true },
         { id: 'subtitles', url: '/recordings?tool=subtitles', takes: MEDIA, needs: ['speech'], several: true },
@@ -44,6 +44,12 @@ const OmniActions = (() => {
         { id: 'convert', url: '/', takes: [...DOCUMENTS, 'image', ...MEDIA] },
         { id: 'recipes', url: '/recipes', takes: [...DOCUMENTS, 'image', ...MEDIA], several: true }
     ];
+    const FIRST = {
+        pdf: ['compress', 'edit', 'ask', 'cards', 'split', 'ocr'], word: ['ask', 'cards', 'listen', 'table'], slides: ['cards', 'ask', 'listen', 'table'],
+        ebook: ['cards', 'ask', 'listen', 'table'], markdown: ['cards', 'ask', 'listen', 'table'], text: ['cards', 'ask', 'listen', 'table'],
+        image: ['compress', 'ocr', 'scan', 'ask'], video: ['compress', 'transcript', 'lecture', 'subtitles'], audio: ['transcript', 'lecture', 'compress', 'silence']
+    };
+    const FIRST_TOGETHER = ['merge', 'transcript', 'lecture', 'ask', 'cards', 'compare', 'scan'];
     const FORMATS = { ...JSON.parse(document.currentScript.dataset.formats), text: ['txt'] };
     const SMALL = 'a ale an and archivo archivos as auf aus chce como con das datei dateien de del den der die do dla ein eine einen el en file files for from how i im in into it its jak la las los me mi mir mit moj moja moje my na nach o of on or para pliki plik plikami plikow pliku por prosze se to un una und von w wie with y z ze zu'.split(' ');
     const OWN = 3;
@@ -100,8 +106,10 @@ const OmniActions = (() => {
 
     function forFiles(names) {
         const groups = names.map(groupOf);
-        const fits = LIST.filter(action => groups.every(group => action.takes.includes(group)) && (names.length < 2 || action.several));
-        return names.length > 1 ? [...fits].sort((first, second) => (second.id === 'merge') - (first.id === 'merge')) : fits;
+        const counts = action => (action.exactly ? names.length === action.exactly : names.length < 2 || action.several);
+        const fits = LIST.filter(action => counts(action) && groups.every(group => action.takes.includes(group)));
+        const best = (names.length > 1 ? FIRST_TOGETHER : FIRST[groups[0]] || []).map(id => fits.find(action => action.id === id)).filter(Boolean);
+        return [...best, ...fits.filter(action => !best.includes(action))];
     }
 
     function link(action, { files = [], job = null } = {}) {
@@ -112,7 +120,7 @@ const OmniActions = (() => {
     }
 
     function announce() {
-        const wanted = LIST.find(action => action.url === location.pathname + location.search);
+        const wanted = location.search && LIST.find(action => action.url === location.pathname + location.search);
         if (wanted) i18n.set(document.querySelector('.hero-description'), 'action_next', { name: name(wanted) });
     }
 
@@ -125,5 +133,7 @@ const OmniActions = (() => {
         return (action.needs || []).map(id => abilities[id]).find(ability => ability && !['ready', 'limited'].includes(ability.state)) || null;
     }
 
-    return { all: () => LIST, announce, find, fold, forFiles, link, load, missing, name };
+    const works = (action, abilities) => (missing(action, abilities)?.state || 'download') === 'download';
+
+    return { all: () => LIST, announce, find, fold, forFiles, link, load, missing, name, works };
 })();

@@ -19,6 +19,17 @@
         Object.entries(VIEWS).forEach(([name, ids]) => ids.forEach(id => $(id).classList.toggle('hidden', name !== view)));
         $('urlZone').classList.add('hidden');
         if (view === 'source') switchTab(state.tab);
+        if (view === 'batch') return;
+        const ready = view === 'setup';
+        OmniStart.update({ files: ready ? [{ name: state.file.name, id: state.file.file_id }] : [], hidden: !ready && view !== 'source' });
+    }
+
+    function chooseFormat(format) {
+        if (state.view !== 'setup' || !state.file.output_formats.includes(format)) return false;
+        selectFormat(format);
+        $('formatSelection').scrollIntoView({ block: 'nearest' });
+        $('convertBtn').focus();
+        return true;
     }
 
     function switchTab(tab) {
@@ -498,6 +509,8 @@
     OmniApi.request('/api/capabilities').then(found => { $('graphicsPreset').hidden = !found.graphics_encoder; }).catch(() => null);
     OmniIntake.init({ zone: $('uploadZone'), input: $('fileInput'), onFiles: takeFiles });
     OmniBatch.onClose(reset);
+    OmniBatch.onChange(OmniStart.update);
+    OmniStart.onFormat(chooseFormat);
     OmniApi.keep(() => [state.file?.file_id]);
     OmniShelf.hold(() => (state.file && ['setup', 'error'].includes(state.view) ? [{ id: state.file.file_id, name: state.file.name }] : []));
 

@@ -218,6 +218,12 @@
     }
 
     OmniIntake.init({ zone: $('compareDrop'), input: $('compareInput'), onFiles: add });
+    OmniJobs.takeHandoffs().then(files => {
+        if (!files.length) return restore();
+        state.files = files.slice(0, 2).map(file => ({ id: file.file_id, name: file.filename, size: file.size }));
+        renderFiles();
+        if (state.files.length === 2) run();
+    }).catch(error => Toast.error(error.message));
     OmniApi.keep(() => [...state.files.map(file => file.id), state.result?.left.file_id, state.result?.right.file_id]);
     $('compareFiles').addEventListener('click', event => {
         const button = event.target.closest('[data-remove]');
@@ -261,5 +267,4 @@
     }
 
     renderFiles();
-    restore();
 })();

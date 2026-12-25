@@ -587,7 +587,9 @@ document.addEventListener('DOMContentLoaded', () => {
     async function openHandoff(findIds, tool) {
         els.drop.classList.add('uploading');
         try {
-            const infos = await Promise.all((await findIds).map(fetchInfo));
+            const ids = await findIds;
+            const infos = [];
+            for (const id of ids) infos.push(await intake.take(id));
             startSession(tool === 'merge' ? infos : infos.slice(0, 1));
             openWanted(tool);
         } catch (err) {

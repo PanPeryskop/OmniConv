@@ -207,6 +207,15 @@
     </div>
 
     {% with mode='convert' %}{% include 'partials/batch.html' %}{% endwith %}
+
+    <div class="start-box" id="startBox">
+        <label class="start-label" for="startWish" id="startTitle" data-i18n="start_wish">What do you want to do?</label>
+        <input type="text" class="compress-url-input" id="startWish" autocomplete="off" enterkeyhint="go" placeholder="for example: join, password, translate" data-i18n="start_example">
+        <div class="start-options" id="startBest"></div>
+        <p class="option-hint hidden" id="startNone" role="status" data-i18n="start_none">No such action. Look in all actions.</p>
+        <button type="button" class="btn btn-ghost btn-sm" id="startAll" aria-controls="startEvery" aria-expanded="false"><span id="startAllLabel" data-i18n="start_all">All actions</span></button>
+        <div class="hidden" id="startEvery"></div>
+    </div>
 </section>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
 {% endblock %}
@@ -216,5 +225,6 @@
 <script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
 <script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
 <script src="{{ url_for('static', filename='js/batch.js') }}"></script>
+<script src="{{ url_for('static', filename='js/start.js') }}"></script>
 <script src="{{ url_for('static', filename='js/converter.js') }}"></script>
 {% endblock %}
