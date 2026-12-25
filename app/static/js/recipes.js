@@ -8,7 +8,9 @@
     };
     const state = { catalogue: { steps: [], byId: {}, ready: [], recipes: [] }, chosen: [], id: null, builtIn: null, open: null, planning: null };
 
+    let opened = null;
     const runner = OmniStepsRun.create({
+        ready: new Promise(resolve => { opened = resolve; }),
         accepts: () => {
             const first = state.catalogue.byId[state.chosen[0]?.id];
             return first ? first.accepts : [...new Set(state.catalogue.steps.flatMap(step => step.accepts))];
@@ -189,10 +191,12 @@
     try {
         state.catalogue = await OmniSteps.load();
     } catch (error) {
+        opened(false);
         return Toast.error(error.message);
     }
     fillStepList();
     const wanted = new URLSearchParams(location.search).get('recipe');
     const first = state.catalogue.recipes.find(item => item.id === wanted);
     use(first ? first.steps : [], first ? { id: first.id, title: first.title } : {});
+    opened();
 })();

@@ -4,7 +4,7 @@ const OmniStepsRun = (() => {
     const LOOK_MS = 200;
     const REMOVE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
-    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null, onTake = () => true, job = null, own = () => null, uploadPath = () => undefined }) {
+    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null, onTake = () => true, ready = null, job = null, own = () => null, uploadPath = () => undefined }) {
         const views = { ...VIEWS, ...(job ? { result: job.view } : {}) };
         const state = { files: [], view: 'source', uploading: 0, jobId: null, download: null, nightAt: null };
         const looked = { key: '', timer: null };
@@ -75,6 +75,7 @@ const OmniStepsRun = (() => {
         }
 
         async function add(list) {
+            if (await ready === false) return;
             if (['progress'].includes(state.view)) return Toast.info(t('intake_busy'));
             if (!onTake()) return;
             const wanted = [...list].filter(file => {

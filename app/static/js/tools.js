@@ -12,7 +12,9 @@
     const hint = document.querySelector('#stepsProgress .job-bg-hint a');
     const own = () => (current === 'lecture' ? OmniLecture.work : null);
 
+    let opened = null;
     const runner = OmniStepsRun.create({
+        ready: new Promise(resolve => { opened = resolve; }),
         accepts: () => (catalogue.byId[current] ? catalogue.byId[current].accepts : []),
         steps: () => (forms[current] ? [{ id: current, options: forms[current].values() }] : []),
         own,
@@ -65,6 +67,7 @@
         catalogue = await OmniSteps.load();
         if (tools.includes('lecture')) catalogue.byId.lecture = OmniLecture.step(catalogue);
     } catch (error) {
+        opened(false);
         return Toast.error(error.message);
     }
     choice.innerHTML = tools.map(id => `
@@ -80,5 +83,6 @@
     const wanted = query.get('tool');
     const running = tools.includes('lecture') && !query.has('file') && [null, 'lecture'].includes(wanted) ? await OmniLecture.unfinished() : null;
     choose(tools.includes(wanted) ? wanted : tools[0]);
+    opened();
     if (running && runner.view() === 'source') runner.resume(OmniLecture.work, running);
 })();

@@ -35,6 +35,22 @@ async function changedFile(browser, url) {
     await page.close();
 }
 
+async function quickFile(browser, url) {
+    for (const [address, name, kept] of [['/recordings', 'wyklad.wma', '#lectureMarks'], ['/recipes', 'umowa.pdf', '#stepsSetup'], ['/repair', 'umowa.pdf', '#stepsSetup']]) {
+        const page = await browser.newPage();
+        await page.route('**/api/steps', async route => {
+            await new Promise(done => { setTimeout(done, 1200); });
+            await route.continue();
+        });
+        await page.goto(`${url}${address}`, { waitUntil: 'commit' });
+        await page.waitForLoadState('domcontentloaded');
+        await page.setInputFiles('#stepsInput', { name, mimeType: 'application/octet-stream', buffer: Buffer.alloc(3000, 7) });
+        const taken = await page.waitForSelector(`${kept}:not(.hidden)`, { timeout: 5000 }).catch(() => null);
+        check(taken && await page.isVisible(kept), `a file chosen before ${address} is ready is taken`);
+        await page.close();
+    }
+}
+
 async function editor(browser, url) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     const errors = await openEditor(page, url);
@@ -187,7 +203,7 @@ async function collections(browser, url) {
             page.setDefaultTimeout(12000);
             return page;
         })(browser.newPage);
-        const results = await Promise.allSettled([changedFile, editor, cards, downloads, playlist, collections].map(test => test(browser, app.url)));
+        const results = await Promise.allSettled([changedFile, quickFile, editor, cards, downloads, playlist, collections].map(test => test(browser, app.url)));
         const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
         errors.forEach(error => console.error(error));
         check(!errors.length, 'nothing goes wrong');
