@@ -97,7 +97,9 @@ const OmniBatch = (() => {
             if (skipped) Toast.warning(t('batch_archive_skipped', { count: skipped, name: file.name }));
             return Math.max(0, files.length - room);
         } catch (error) {
-            Toast.error(t('batch_extract_failed_reason', { name: file.name, reason: error.message }));
+            const reason = t('batch_extract_failed_reason', { name: file.name, reason: error.message });
+            if (error.vars?.file_id) OmniApi.askRepair(reason, error.vars.file_id);
+            else Toast.error(reason);
             return 0;
         } finally {
             Toast.dismiss(toast);

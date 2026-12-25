@@ -1,6 +1,10 @@
 const OmniJobs = (() => {
     function notes(found = []) {
-        return found.map(({ code, count }) => t(code, { count })).join(' ');
+        const files = [...new Set(found.map(note => note.file || ''))];
+        return files.map(file => {
+            const text = found.filter(note => (note.file || '') === file).map(({ code, ...vars }) => t(code, vars)).join(' ');
+            return file && files.length > 1 ? `${file}: ${text}` : text;
+        }).join('\n');
     }
 
     const ACTIVE_POLL_MS = 1500;

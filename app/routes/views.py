@@ -128,6 +128,11 @@ def review(review_id):
     return render_template('review.html', review_id=review_id)
 
 
+@views_bp.route('/repair')
+def repair():
+    return render_template('tools.html', page='repair', drop='steps_drop_repair', tools=('repair',))
+
+
 @views_bp.route('/share')
 def share():
     return render_template('share.html')

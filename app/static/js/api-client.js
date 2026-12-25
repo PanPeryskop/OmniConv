@@ -96,6 +96,15 @@ const OmniApi = (() => {
         return data.data;
     }
 
+    const repairLink = fileId => `/repair?${new URLSearchParams({ file: fileId, start: 1 })}`;
+
+    function askRepair(message, fileId) {
+        Toast.ask(message, [
+            { label: t('repair_try'), primary: true, run: () => { location.href = repairLink(fileId); } },
+            { label: t('close'), run: () => null }
+        ]);
+    }
+
     function upload(file, { path = '/api/upload', onProgress, signal } = {}) {
         return new Promise((resolve, reject) => {
             const form = new FormData();
@@ -212,6 +221,7 @@ const OmniApi = (() => {
     }
 
     return {
+        askRepair, repairLink,
         request,
         upload,
         uploadLink,

@@ -16,6 +16,7 @@
         accepts: () => (catalogue.byId[current] ? catalogue.byId[current].accepts : []),
         steps: () => (forms[current] ? [{ id: current, options: forms[current].values() }] : []),
         own,
+        uploadPath: () => (current === 'repair' ? '/api/repair/upload' : undefined),
         onFiles: files => { if (tools.includes('lecture')) OmniLecture.files(files); },
         onTake: () => {
             if (current !== 'live') return true;

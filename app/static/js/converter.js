@@ -9,7 +9,8 @@
         error: ['errorMessage'],
         batch: []
     };
-    const UNUSABLE = ['err_file_missing', 'err_file_empty', 'err_pdf_damaged', 'err_pdf_not_pdf', 'err_office_damaged', 'err_document_empty', 'err_document_too_large', 'err_book_locked', 'err_speech_no_audio'];
+    const UNUSABLE = ['err_file_missing', 'err_file_empty', 'err_pdf_damaged', 'err_pdf_not_pdf', 'err_office_damaged', 'err_image_damaged', 'err_document_empty', 'err_document_too_large', 'err_book_locked', 'err_speech_no_audio'];
+    const DAMAGED = ['err_pdf_damaged', 'err_pdf_not_pdf', 'err_office_damaged', 'err_image_damaged'];
     const state = { file: null, format: null, jobId: null, upload: null, engines: null, rapid: null, translate: null, tab: 'upload', view: 'source' };
 
     function show(view) {
@@ -376,10 +377,13 @@
         const scanned = error.key === 'err_pdf_no_text' && Boolean(state.file);
         $('errorOcr').classList.toggle('hidden', !scanned);
         if (scanned) $('tryAgain').classList.add('hidden');
-        $('errorAnother').classList.toggle('btn-primary', !canRetry);
-        $('errorAnother').classList.toggle('btn-ghost', canRetry);
+        const damaged = DAMAGED.includes(error.key) && Boolean(state.file?.file_id);
+        $('errorRepair').classList.toggle('hidden', !damaged);
+        if (damaged) $('errorRepair').href = OmniApi.repairLink(state.file.file_id);
+        $('errorAnother').classList.toggle('btn-primary', !canRetry && !damaged);
+        $('errorAnother').classList.toggle('btn-ghost', canRetry || damaged);
         show('error');
-        focusNext(scanned ? $('errorOcr') : canRetry ? $('tryAgain') : $('errorAnother'));
+        focusNext(scanned ? $('errorOcr') : damaged ? $('errorRepair') : canRetry ? $('tryAgain') : $('errorAnother'));
     }
 
     function recognizeInstead() {

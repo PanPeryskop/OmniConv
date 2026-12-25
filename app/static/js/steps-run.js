@@ -4,7 +4,7 @@ const OmniStepsRun = (() => {
     const LOOK_MS = 200;
     const REMOVE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
-    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null, onTake = () => true, job = null, own = () => null }) {
+    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null, onTake = () => true, job = null, own = () => null, uploadPath = () => undefined }) {
         const views = { ...VIEWS, ...(job ? { result: job.view } : {}) };
         const state = { files: [], view: 'source', uploading: 0, jobId: null, download: null, nightAt: null };
         const looked = { key: '', timer: null };
@@ -92,7 +92,7 @@ const OmniStepsRun = (() => {
             for (const entry of entries) {
                 if (entry.upload.signal.aborted) continue;
                 try {
-                    const data = await OmniApi.upload(entry.source, { signal: entry.upload.signal, onProgress: value => { entry.progress = value; renderFiles(); } });
+                    const data = await OmniApi.upload(entry.source, { path: uploadPath(), signal: entry.upload.signal, onProgress: value => { entry.progress = value; renderFiles(); } });
                     entry.id = data.file_id;
                     onFiles(state.files);
                 } catch (error) {
@@ -253,10 +253,14 @@ const OmniStepsRun = (() => {
         $('stepsBack').addEventListener('click', back);
         document.querySelectorAll('[data-steps-reset]').forEach(button => button.addEventListener('click', reset));
         if (!job) OmniSteps.offerNight($('stepsTonight'), () => run(true));
+        const startNow = new URLSearchParams(location.search).has('start');
         OmniJobs.takeHandoffs().then(async files => {
             if (!files.length) return;
             await OmniSteps.load();
-            setTimeout(() => files.forEach(accept));
+            setTimeout(() => {
+                files.forEach(accept);
+                if (startNow) run();
+            });
         }).catch(error => Toast.error(error.message));
         show('source');
 

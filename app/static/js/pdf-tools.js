@@ -158,9 +158,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!body.success) {
             const err = apiError(body.error, null, 'pdf_err_failed');
             err.status = status;
+            err.fileId = fileId;
             throw err;
         }
         return body.data;
+    }
+
+    function tell(err) {
+        if (err.fileId && ['err_pdf_damaged', 'err_pdf_not_pdf'].includes(err.key)) OmniApi.askRepair(err.message, err.fileId);
+        else Toast.error(err.message);
     }
 
     const isPdf = f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
@@ -189,7 +195,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (infos.length > 1) openTool('merge');
         } catch (err) {
             if (err instanceof JobCancelled) Toast.info(err.message);
-            else Toast.error(err.message);
+            else tell(err);
         } finally {
             state.upload = null;
             els.drop.classList.remove('uploading');
@@ -248,6 +254,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (file().encrypted && tool !== 'unlock') return;
         if (tool === 'edit') return openEditor();
         if (tool === 'flashcards') return openFlashcards();
+        if (tool === 'repair') return void (location.href = OmniApi.repairLink(file().file_id));
         state.tool = tool;
         clearFieldErrors();
         i18n.set(els.title, `pdf_tool_${tool}`);
@@ -575,7 +582,7 @@ document.addEventListener('DOMContentLoaded', () => {
             startSession(tool === 'merge' ? infos : infos.slice(0, 1));
             if (tool && document.querySelector(`[data-tool="${CSS.escape(tool)}"]`)) openTool(tool);
         } catch (err) {
-            Toast.error(err.message);
+            tell(err);
         } finally {
             els.drop.classList.remove('uploading');
         }

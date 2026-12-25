@@ -17,12 +17,13 @@ const PdfToolView = host => {
         watermark: '<path d="M12 3s6 6.5 6 11a6 6 0 01-12 0c0-4.5 6-11 6-11z"/>',
         page_numbers: '<path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15h2v6M17 21h4"/>',
         metadata: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+        repair: '<path d="M14.7 6.3a4 4 0 00-5.4 5.1L3 17.7V21h3.3l6.3-6.3a4 4 0 005.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
         flashcards: '<rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 012 2v12"/>',
         extract_images: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>'
     };
     const GROUPS = [
         { key: 'pdf_group_edit', tools: ['watermark', 'page_numbers', 'hide', 'protect', 'unlock', 'metadata'] },
-        { key: 'pdf_group_save', tools: ['ocr', 'extract_images', 'flashcards'] }
+        { key: 'pdf_group_save', tools: ['ocr', 'extract_images', 'flashcards', 'repair'] }
     ];
     const COMMON_TOOLS = ['edit', 'organize', 'split', 'merge', 'compress', 'convert'];
     const STRIP_PAGES = 200;
@@ -132,7 +133,7 @@ const PdfToolView = host => {
         const notes = [];
         if (info.encrypted) notes.push(note('warn', 'pdf_locked_note'));
         else {
-            if (info.lost_pages) notes.push(note('warn', 'note_pdf_damaged', null, { count: info.lost_pages }));
+            if (info.lost_pages) notes.push(note('warn', 'note_pdf_damaged', { tool: 'repair', key: 'repair_try' }, { count: info.lost_pages }));
             if (info.signed) notes.push(note('warn', 'pdf_note_signed'));
             if (info.restricted) notes.push(note('info', 'pdf_note_restricted', { tool: 'unlock', key: 'pdf_tool_unlock' }));
             if (info.has_forms) notes.push(note('info', 'pdf_note_forms'));
