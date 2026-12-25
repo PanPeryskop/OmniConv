@@ -8,7 +8,7 @@ import pymupdf.mupdf as mupdf
 from pymupdf import _make_PdfFilterOptions
 
 from . import pdf_collisions, pdf_marks, pdf_order, pdf_scan, pdf_tags
-from .pdf_page import DRAWN_ANNOTS, FRAMED_ANNOTS, KEEP_GRAPHICS, MARKUP_KINDS, WIDGET_TYPES, annot_frame, prepare_page, rect_of, rgb, used_chars
+from .pdf_page import COLORED_ANNOTS, DRAWN_ANNOTS, FILLED_ANNOTS, FRAMED_ANNOTS, KEEP_GRAPHICS, MARKUP_KINDS, SHAPE_ANNOTS, WIDGET_TYPES, annot_frame, prepare_page, rect_of, rgb, used_chars
 from .pdf_typeset import SMALLEST, readable_scale, write_text
 
 
@@ -251,11 +251,19 @@ def op_image(ctx, page, op):
     return page
 
 
+def border_width(value):
+    return max(0.2, min(30.0, float(value or 2)))
+
+
+def opacity_of(value):
+    return max(0.05, min(1.0, float(value)))
+
+
 def op_annot(ctx, page, op):
     kind = op.get('kind')
     color = rgb(op.get('color'), (1, 0.85, 0) if kind == 'highlight' else (0.9, 0.1, 0.1))
     fill = rgb(op['fill']) if op.get('fill') else None
-    width = max(0.2, min(30.0, float(op.get('width') or 2)))
+    width = border_width(op.get('width'))
     if kind in MARKUP_KINDS:
         quads = [rect_of(r).quad for r in op.get('rects') or []]
         if not quads:
@@ -288,7 +296,7 @@ def op_annot(ctx, page, op):
     else:
         return page
     if op.get('opacity') is not None:
-        annot.set_opacity(max(0.05, min(1.0, float(op['opacity']))))
+        annot.set_opacity(opacity_of(op['opacity']))
     annot.update()
     return page
 
@@ -352,6 +360,22 @@ def move_drawing(page, annot, dx, dy):
     return doc.reload_page(page)
 
 
+def restyle_annot(annot, style):
+    kind = annot.type[1]
+    if kind not in COLORED_ANNOTS:
+        return
+    if style.get('color'):
+        color = rgb(style['color'])
+        annot.set_colors(stroke=color, fill=color if kind == 'Line' else None)
+    if 'fill' in style and kind in FILLED_ANNOTS:
+        annot.set_colors(fill=rgb(style['fill']) if style['fill'] else [])
+    if style.get('width') and kind in SHAPE_ANNOTS:
+        annot.set_border(width=border_width(style['width']))
+    if style.get('opacity') is not None:
+        annot.set_opacity(opacity_of(style['opacity']))
+    annot.update()
+
+
 def op_annot_edit(ctx, page, op):
     annot = find_annot(page, op['target'])
     if not annot:
@@ -361,6 +385,8 @@ def op_annot_edit(ctx, page, op):
         clone_annot(page, annot, dx, dy)
     elif op.get('delete'):
         page.delete_annot(annot)
+    elif isinstance(op.get('style'), dict):
+        restyle_annot(annot, op['style'])
     elif op.get('rect') and annot.type[1] in DRAWN_ANNOTS:
         frame, rect = annot_frame(annot), rect_of(op['rect'])
         return move_drawing(page, annot, rect.x0 - frame.x0, rect.y0 - frame.y0)

@@ -11,7 +11,7 @@ from . import pdf_collisions, pdf_order, pdf_scan
 from .font_match import FontLibrary
 from .pdf_changes import apply_page_ops, ocr_able, page_images
 from .pdf_extras import Extras, forget_files, keep_files, keep_labels, keep_language
-from .pdf_page import MOVABLE_ANNOTS, WIDGET_TYPES, annot_frame, bare_name, page_fonts, prepare_page, rect_of, text_blocks
+from .pdf_page import COLORED_ANNOTS, FILLED_ANNOTS, MOVABLE_ANNOTS, SHAPE_ANNOTS, WIDGET_TYPES, annot_frame, bare_name, page_fonts, prepare_page, rect_of, text_blocks
 from .pdf_privacy import clear_metadata, forget_hidden
 from .pdf_search import MAX_MATCHES, search_page
 from .pdf_typeset import EditContext
@@ -19,6 +19,26 @@ from .web_fonts import web_font_bytes
 
 PAGE_SIZE_LIMIT = (36, 14400)
 WHOLE_DOCUMENT = ('page', 'sanitize', 'digital_sign')
+
+
+def annot_color(values):
+    values = list(values or [])
+    if len(values) == 1:
+        values *= 3
+    return '#' + ''.join(f'{round(max(0, min(1, v)) * 255):02x}' for v in values) if len(values) == 3 else None
+
+
+def annot_look(annot):
+    kind = annot.type[1]
+    if kind not in COLORED_ANNOTS:
+        return {}
+    look = {'color': annot_color(annot.colors.get('stroke')), 'opacity': round(annot.opacity, 2) if annot.opacity >= 0 else 1}
+    if kind in SHAPE_ANNOTS:
+        width = annot.border.get('width')
+        look['width'] = round(width, 2) if width is not None and width >= 0 else 1
+    if kind in FILLED_ANNOTS:
+        look['fill'] = annot_color(annot.colors.get('fill'))
+    return look
 
 
 def page_layout(page, ctx=None):
@@ -37,7 +57,7 @@ def page_layout(page, ctx=None):
         kind = annot.type[1]
         if kind in ('Popup', 'Link', 'Widget'):
             continue
-        annots.append({'kind': kind, 'rect': [round(v, 2) for v in annot_frame(annot)], 'movable': kind in MOVABLE_ANNOTS, 'text': annot.info.get('content', '')})
+        annots.append({'kind': kind, 'rect': [round(v, 2) for v in annot_frame(annot)], 'movable': kind in MOVABLE_ANNOTS, 'text': annot.info.get('content', ''), **annot_look(annot)})
     widgets = []
     for widget in page.widgets():
         kind = WIDGET_TYPES.get(widget.field_type)

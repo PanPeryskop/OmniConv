@@ -203,6 +203,41 @@ class PdfEditorTest(unittest.TestCase):
                     self.assertEqual([round(b - a) for a, b in zip(start, end)], [60, -45] * (len(start) // 2))
                     self.assertLess(sum(abs(a - b) > 90 for a, b in zip(before, after)), len(before) * 0.01)
 
+    def test_drawn_shapes_change_color_width_fill_and_opacity(self):
+        shapes = [
+            {'kind': 'rect', 'rect': [300, 400, 380, 440]}, {'kind': 'ellipse', 'rect': [300, 400, 380, 440]},
+            {'kind': 'line', 'rect': [300, 400, 380, 440]}, {'kind': 'arrow', 'rect': [300, 400, 380, 440]},
+            {'kind': 'ink', 'points': [[[300, 400], [340, 460], [390, 420]]]},
+        ]
+        for page in (ANNOT_PAGE, ROTATED_PAGE):
+            for shape in shapes:
+                with self.subTest(page=page, kind=shape['kind']):
+                    ops = [{'type': 'annot', 'page': page, 'width': 2.5, 'color': '#2563eb', **shape}]
+                    first = self.drawn(page, ops)
+                    self.assertEqual([first[key] for key in ('color', 'width', 'opacity')], ['#2563eb', 2.5, 1])
+                    fillable = 'fill' in first
+                    self.assertEqual(fillable, shape['kind'] in ('rect', 'ellipse'))
+                    for style in ({'color': '#16a34a'}, {'width': 5}, {'opacity': 0.5}, {'fill': '#ffd400'}):
+                        ops.append({'type': 'annot_edit', 'page': page, 'target': self.drawn(page, ops)['rect'], 'style': style})
+                    last = self.drawn(page, ops)
+                    self.assertEqual([last[key] for key in ('kind', 'color', 'width', 'opacity')], [first['kind'], '#16a34a', 5, 0.5])
+                    self.assertEqual(last.get('fill'), '#ffd400' if fillable else None)
+                    self.assertTrue(all(abs(a - b) < 6 for a, b in zip(first['rect'], last['rect'])))
+                    if fillable:
+                        ops.append({'type': 'annot_edit', 'page': page, 'target': last['rect'], 'style': {'fill': None}})
+                        self.assertIsNone(self.drawn(page, ops)['fill'])
+                    moved = [value + 20 for value in self.drawn(page, ops)['rect']]
+                    ops.append({'type': 'annot_edit', 'page': page, 'target': self.drawn(page, ops)['rect'], 'rect': moved})
+                    self.assertEqual(self.drawn(page, ops)['color'], '#16a34a')
+
+    def test_a_marker_changes_color_and_a_note_stays(self):
+        ops = [{'type': 'annot', 'page': ANNOT_PAGE, 'kind': 'highlight', 'rects': [[60, 400, 200, 414]], 'color': '#ffd400'}]
+        ops.append({'type': 'annot_edit', 'page': ANNOT_PAGE, 'target': self.drawn(ANNOT_PAGE, ops)['rect'], 'style': {'color': '#86efac', 'opacity': 0.4}})
+        marker = self.drawn(ANNOT_PAGE, ops)
+        self.assertEqual((marker['color'], marker['opacity'], 'width' in marker), ('#86efac', 0.4, False))
+        note = [{'type': 'annot', 'page': ANNOT_PAGE, 'kind': 'note', 'rect': [300, 400, 320, 420], 'text': 'x'}]
+        self.assertNotIn('color', self.drawn(ANNOT_PAGE, note))
+
     def picture_of(self, page, ops, rect):
         with saved(self.path, ops) as doc:
             sheet = doc[page]
