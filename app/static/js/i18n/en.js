@@ -392,6 +392,8 @@ const translations = {
         "err_ocr_llm_offline": "LM Studio is not running. Start it or pick the RapidOCR engine.",
         "err_ocr_llm_model_missing": "The required model is not in LM Studio. Download it or pick the RapidOCR engine.",
         "err_ocr_missing_rapidocr": "RapidOCR is not installed (pip install rapidocr).",
+        "err_document_damaged": "The saved document is damaged and cannot be opened.",
+        "err_document_newer": "This document was saved by a newer version of the app. Update the app to open it.",
         "err_ocr_no_text": "No text was found in this file.",
         "err_pdf_split_n": "Enter how many pages each part should have.",
         "err_pdf_no_bookmarks": "This PDF has no bookmarks.",

@@ -413,6 +413,8 @@ translations.pl = Object.assign({
         "err_ocr_llm_offline": "LM Studio nie jest uruchomione. Włącz je albo wybierz silnik RapidOCR.",
         "err_ocr_llm_model_missing": "W LM Studio brakuje potrzebnego modelu. Pobierz go albo wybierz silnik RapidOCR.",
         "err_ocr_missing_rapidocr": "Brakuje pakietu RapidOCR (pip install rapidocr).",
+        "err_document_damaged": "Zapisany dokument jest uszkodzony i nie da się go otworzyć.",
+        "err_document_newer": "Ten dokument zapisała nowsza wersja aplikacji. Zaktualizuj aplikację, żeby go otworzyć.",
         "err_ocr_no_text": "W tym pliku nie znaleziono tekstu.",
         "err_pdf_split_n": "Podaj, ile stron ma mieć każda część.",
         "err_pdf_no_bookmarks": "Ten PDF nie ma zakładek.",

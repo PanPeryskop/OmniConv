@@ -391,6 +391,8 @@ translations.es = Object.assign({
         "err_ocr_llm_offline": "LM Studio no está en marcha. Inícialo o elige el motor RapidOCR.",
         "err_ocr_llm_model_missing": "El modelo necesario no está en LM Studio. Descárgalo o elige el motor RapidOCR.",
         "err_ocr_missing_rapidocr": "RapidOCR no está instalado (pip install rapidocr).",
+        "err_document_damaged": "El documento guardado está dañado y no se puede abrir.",
+        "err_document_newer": "Este documento se guardó con una versión más nueva de la aplicación. Actualiza la aplicación para abrirlo.",
         "err_ocr_no_text": "No se ha encontrado texto en este archivo.",
         "err_pdf_split_n": "Indica cuántas páginas debe tener cada parte.",
         "err_pdf_no_bookmarks": "Este PDF no tiene marcadores.",

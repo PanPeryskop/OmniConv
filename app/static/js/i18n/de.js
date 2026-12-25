@@ -391,6 +391,8 @@ translations.de = Object.assign({
         "err_ocr_llm_offline": "LM Studio läuft nicht. Starte es oder wähle RapidOCR.",
         "err_ocr_llm_model_missing": "Das benötigte Modell fehlt in LM Studio. Lade es herunter oder wähle RapidOCR.",
         "err_ocr_missing_rapidocr": "RapidOCR ist nicht installiert (pip install rapidocr).",
+        "err_document_damaged": "Das gespeicherte Dokument ist beschädigt und lässt sich nicht öffnen.",
+        "err_document_newer": "Dieses Dokument wurde mit einer neueren Version der App gespeichert. Aktualisiere die App, um es zu öffnen.",
         "err_ocr_no_text": "In dieser Datei wurde kein Text gefunden.",
         "err_pdf_split_n": "Gib an, wie viele Seiten jeder Teil haben soll.",
         "err_pdf_no_bookmarks": "Dieses PDF hat keine Lesezeichen.",
