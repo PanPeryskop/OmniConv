@@ -3,12 +3,15 @@ import os
 from flask import Blueprint, request, send_file, current_app
 
 from .api_common import conversion_jobs, finish_cancelled, start_job, api_response, touch_file, file_expiry, register_result_file, register_upload, uploaded_file, json_body, output_name, unique_output_base
+from .api_anki import start_job as start_model_job
 from ..utils.file_handler import clean_filename, get_file_extension, get_file_type, save_uploaded_file, generate_file_id, download_file_from_url, DownloadStopped
 from ..utils.requested import link_downloads
 from ..utils.exceptions import ConversionError, UnsupportedFormatError, error_code_of, public_message
 from ..utils.disk import check_room_for_work
+from ..utils.local import is_local_request, local_only
 from ..utils.remote import check_free_space
 from ..services.formats import canonical, split_target
+from ..services.ocr.models import page_models
 from ..services.speech_convert import SpeechConverter
 from ..services.reviews import reviews
 from ..services.step_jobs import step_jobs
@@ -309,6 +312,23 @@ def cancel_job(job_id):
 @convert_bp.route('/ocr/engines', methods=['GET'])
 def ocr_engines():
     return api_response(data=OCRService.engine_status())
+
+
+@convert_bp.route('/ocr/status', methods=['GET'])
+def page_model_status():
+    return api_response(data={**page_models.status(), 'can_download': is_local_request()})
+
+
+@convert_bp.route('/ocr/model', methods=['POST'])
+@local_only
+def download_page_models():
+    worker = OCRService()
+
+    def fetch(job):
+        ready = page_models.download(lambda value: job.update(progress=min(99, value)), lambda: worker.is_cancelled)
+        return {'ready': True} if ready else None
+
+    return start_model_job('page_model', worker, fetch)
 
 @convert_bp.route('/files/<file_id>/download', methods=['GET'])
 def download_uploaded_file(file_id):

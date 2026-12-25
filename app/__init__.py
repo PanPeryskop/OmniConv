@@ -74,6 +74,9 @@ def create_app(config_class=Config):
     for pack in SOUND_PACKS.values():
         pack.init_app(app)
 
+    from .services.ocr.models import page_models
+    page_models.init_app(app)
+
     from .services.live_lecture import live_lectures
     from .services.recipes import recipes
     live_lectures.init_app(app)

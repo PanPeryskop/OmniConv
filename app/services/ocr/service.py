@@ -20,8 +20,9 @@ from ..image import eight_bit, flatten, open_picture, open_upright
 from ...utils.exceptions import OCRError
 from ...utils.xml_lock import one_at_a_time
 from ..llm import LLMService
+from .models import page_models
 from .order import paragraphs, reading_order
-from .prepare import level_copy, prepared
+from .prepare import Rendered, level_copy, prepared
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,7 @@ SCRIPT_BLOCKS = (
     ('th', 0x0E00, 0x0E7F), ('korean', 0xAC00, 0xD7AF),
 )
 MIN_ALIGN_RATIO = 0.4
+BUILT_FORMATS = ('docx', 'html', 'md', 'txt', 'xlsx')
 
 
 @functools.cache
@@ -545,6 +547,70 @@ class OCRService(BaseConverter):
                     continue
                 yield i, total, self._ocr_pdf_page(page, engine, output_format, options, os.path.join(temp_dir, f'page_{i}.png'))
 
+    def _read_pages(self, input_path: str, temp_dir: str):
+        import pymupdf
+        if Path(input_path).suffix.lower() in IMAGE_EXTENSIONS:
+            picture = self._prepared(input_path, temp_dir)
+            yield 0, 1, picture, self._rapid_raw(picture.path)
+            return
+        with pymupdf.open(input_path) as doc:
+            if doc.needs_pass:
+                raise OCRError("PDF is password protected", code='err_pdf_password')
+            for i, page in enumerate(doc):
+                if self.is_cancelled:
+                    return
+                items, path, back, zoom = self._read_turned(page, self.rapid_dpi / 72.0, os.path.join(temp_dir, 'page.png'))
+                with open_picture(path) as picture:
+                    width, height = picture.size
+                yield i, doc.page_count, Rendered(path, width, height, zoom, tuple(back)), items
+
+    def _build_document(self, input_path: str, folder: str):
+        from .. import scan_photo
+        from ..pages import Document, DocumentStore
+        from . import build, layout, tables
+        document, store = Document(source_name=Path(input_path).name), DocumentStore(os.path.join(folder, 'document'))
+        with_layout = page_models.ready()
+        try:
+            for i, total, frame, items in self._read_pages(input_path, folder):
+                picture = scan_photo.load(frame.path)
+                regions = layout.regions(page_models.layout(), picture) if with_layout and items else []
+                document.pages.append(build.build_page(i + 1, items, regions, picture, frame, store, tables.read_table))
+                self.report_progress(5 + int((i + 1) / total * 85))
+                if self.is_cancelled:
+                    break
+        finally:
+            page_models.release()
+        build.heading_levels(document)
+        return document, store
+
+    def _convert_built(self, input_path: str, output_path: str, output_format: str, options: Dict[str, Any]) -> Optional[str]:
+        from ..pages import text
+        from ..pages.write_docx import write_docx
+        from ..pages.write_xlsx import write_xlsx
+        with tempfile.TemporaryDirectory(prefix='ocr_', ignore_cleanup_errors=True) as folder:
+            document, store = self._build_document(input_path, folder)
+            if self.is_cancelled:
+                return None
+            self.info = {'engine': 'rapid', 'correction': False, 'pages': len(document.pages), 'quality': self.rapid_quality, 'script': self.rapid_script}
+            if not any(block.text.strip() for _, block in document.blocks()):
+                raise OCRError("No text was recognized", code='err_ocr_no_text')
+            if output_format == 'docx':
+                write_docx(document, store, output_path)
+            elif output_format == 'xlsx':
+                if not write_xlsx(document, output_path):
+                    raise OCRError("No tables were found", code='err_ocr_no_tables')
+            elif output_format == 'html':
+                Path(output_path).write_text(self._html_shell(text.as_html(document, store), options), encoding='utf-8')
+            else:
+                pages = text.as_markdown(document) if output_format == 'md' else text.as_text(document)
+                self._write_text(pages, output_path, output_format)
+                self.note('note_images', sum(1 for _, block in document.blocks() if block.picture))
+        return output_path
+
+    @staticmethod
+    def _write_text(pages: List[str], output_path: str, output_format: str):
+        Path(output_path).write_text(('\n\n---\n\n' if output_format == 'md' else '\n\n').join(pages), encoding='utf-8')
+
     def _correct_pages(self, texts: List[str], output_format: str, start: int, end: int) -> List[str]:
         corrected = []
         self.correction_failures = 0
@@ -647,7 +713,6 @@ class OCRService(BaseConverter):
         return ''.join(f'<p>{html.escape(p).replace(chr(10), "<br>")}</p>' for p in text.split('\n\n') if p.strip())
 
     def _html_document(self, pages: List[str], options: Dict[str, Any], engine_html: bool) -> str:
-        dark = options.get('ocr_theme') == 'dark'
         if engine_html:
             styles = []
             bodies = []
@@ -656,21 +721,28 @@ class OCRService(BaseConverter):
                 body = re.search(r'<body[^>]*>(.*?)</body>', page, flags=re.S | re.I)
                 content = body.group(1) if body else re.sub(r'</?(html|head|body)[^>]*>|<!DOCTYPE[^>]*>|<style[^>]*>.*?</style>|<title>.*?</title>|<meta[^>]*>', '', page, flags=re.S | re.I)
                 content = self._safe_fragment(content)
-                bodies.append(f'<section class="page">{content.strip()}</section>')
+                bodies.append(content.strip())
             style = styles[0] if styles else ''
         else:
             bodies = []
             for page in pages:
-                bodies.append(f'<section class="page">{self._plain_fragment(page)}</section>')
+                bodies.append(self._plain_fragment(page))
             style = ''
+        return self._html_shell(bodies, options, style)
+
+    @staticmethod
+    def _html_shell(bodies: List[str], options: Dict[str, Any], style: str = '') -> str:
+        dark = options.get('ocr_theme') == 'dark'
         base_style = (
             f"body{{font-family:system-ui,sans-serif;max-width:820px;margin:40px auto;padding:0 20px;line-height:1.6;"
             f"background:{'#1a1a1a' if dark else '#fff'};color:{'#e0e0e0' if dark else '#1a1a1a'}}}"
             f".page+.page{{border-top:1px solid {'#333' if dark else '#ddd'};margin-top:32px;padding-top:32px}}"
+            f"img{{max-width:100%;height:auto}}table{{border-collapse:collapse;display:block;overflow-x:auto}}td,th{{border:1px solid {'#444' if dark else '#ccc'};padding:4px 8px;text-align:left}}"
         )
+        sections = ''.join(f'<section class="page">{body}</section>' for body in bodies)
         return (
             '<!DOCTYPE html><html><head><meta charset="utf-8"><title>OCR</title>'
-            f'<style>{base_style}{style}</style></head><body>{"".join(bodies)}</body></html>'
+            f'<style>{base_style}{style}</style></head><body>{sections}</body></html>'
         )
 
     @one_at_a_time
@@ -803,6 +875,17 @@ class OCRService(BaseConverter):
             self.report_progress(100)
             return result
 
+        if output_format == 'xlsx':
+            options = {**options, 'ocr_engine': 'rapid', 'use_llm': False}
+            if not page_models.reads_tables():
+                raise OCRError("The models that read tables are missing", code='err_ocr_tables_missing')
+        engine, correct = self._resolve_engine(options)
+        if engine == 'rapid' and not correct and output_format in BUILT_FORMATS:
+            result = self._convert_built(input_path, output_path, output_format, options)
+            if result:
+                self.report_progress(100)
+            return result
+
         pages = self._recognize_document(input_path, output_format, options)
         if self.is_cancelled:
             return None
@@ -815,9 +898,7 @@ class OCRService(BaseConverter):
             with open(output_path, 'w', encoding='utf-8') as f:
                 f.write(content)
         else:
-            separator = '\n\n---\n\n' if output_format == 'md' else '\n\n'
-            with open(output_path, 'w', encoding='utf-8') as f:
-                f.write(separator.join(pages))
+            self._write_text(pages, output_path, output_format)
 
         self.report_progress(100)
         return output_path
@@ -828,4 +909,4 @@ class OCRService(BaseConverter):
 
     @staticmethod
     def get_supported_output_formats() -> set:
-        return {'txt', 'md', 'html', 'ocr-txt', 'ocr-md', 'ocr-html', 'docx', 'ocr-docx', 'pdf', 'ocr-pdf'}
+        return {'txt', 'md', 'html', 'ocr-txt', 'ocr-md', 'ocr-html', 'docx', 'ocr-docx', 'pdf', 'ocr-pdf', 'xlsx', 'ocr-xlsx'}

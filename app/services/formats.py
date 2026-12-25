@@ -1,6 +1,6 @@
 from ..utils.file_handler import get_file_extension, get_file_type
 
-OCR_TARGETS = ['ocr-txt', 'ocr-docx', 'ocr-pdf', 'ocr-md', 'ocr-html']
+OCR_TARGETS = ['ocr-txt', 'ocr-docx', 'ocr-xlsx', 'ocr-pdf', 'ocr-md', 'ocr-html']
 SPEECH_TARGETS = ['speech-txt', 'speech-srt', 'speech-docx', 'speech-md', 'speech-vtt']
 RECOGNIZERS = ('ocr', 'speech')
 
