@@ -222,10 +222,11 @@ Conversion, compression, PDF tools and the default OCR work on any 64-bit Window
 | Your computer | Language model | Download |
 |:--|:--|--:|
 | 16 GB of graphics memory, or 8 GB with 32 GB of RAM | `google/gemma-4-26b-a4b-qat` | 15.6 GB |
+| 12 GB of graphics memory | `google/gemma-4-12b-qat` | 7.2 GB |
 | 6 GB of graphics memory, or 16 GB of RAM | `google/gemma-4-e4b` | 6.3 GB |
-| 8 GB of RAM | `mistralai/ministral-3-3b` | 2.2 GB |
+| 8 GB of RAM | `mistralai/ministral-3-3b` | 3.0 GB |
 
-Smaller models are faster to download, but they make more mistakes. With at least 6 GB of graphics memory, setup also adds a Qwen3-VL model that reads difficult scans (3.3 or 6.2 GB).
+Smaller models are faster to download, but they make more mistakes. The same model also reads handwriting and difficult scans, so one download is enough. NVIDIA, AMD and Intel cards all count. **Settings → AI** shows what your computer can do and what is missing.
 
 <details>
 <summary><b>Run from source</b></summary>
@@ -378,8 +379,8 @@ Most options are in **Settings**. The rest are environment variables, which you 
 | `OMNICONV_NO_UPDATE` | empty | `1` turns off yt-dlp updates |
 | `OMNICONV_LMSTUDIO_AUTOSTART` | `1` | `0` stops OmniConv from starting the LM Studio server |
 | `LMSTUDIO_API_URL` | `http://127.0.0.1:1234/api/v1/chat` | Address of LM Studio |
-| `LLM_MODEL` | `google/gemma-4-26b-a4b-qat` | Language model for every task except OCR |
-| `LLM_OCR_MODEL` | `qwen/qwen3-vl-8b` | Model that reads scans and photos |
+| `LLM_MODEL` | `google/gemma-4-26b-a4b-qat` | Language model for every task. When it is empty, the app uses a model that you have |
+| `LLM_OCR_MODEL` | `qwen/qwen3-vl-8b` | Model that reads scans and photos. When it is empty and this model is not downloaded, the language model reads them |
 | `OCR_DEVICE` | `auto` | `auto`, `gpu` or `cpu` |
 | `WHISPER_MODEL` | empty | `large-v3` or `large-v3-turbo`. Empty means it is picked for your graphics card |
 | `WHISPER_DEVICE` | `auto` | `auto`, `cuda` or `cpu` |

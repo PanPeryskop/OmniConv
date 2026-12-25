@@ -64,6 +64,7 @@ pl.MachineIntro=Na następnej stronie możesz odznaczyć to, czego nie chcesz.
 pl.LineGpu=Karta graficzna:  %1
 pl.LineGpuVram=%1 (%2 GB)
 pl.LineNoGpu=brak karty NVIDIA, OCR i AI na procesorze
+pl.LineOtherGpu=%1 (%2 GB), OCR na procesorze
 pl.LineRam=Pamięć RAM:  %1 GB
 pl.LineHave=Już zainstalowane:  %1
 pl.LineNeed=Doinstaluję:  %1
@@ -74,6 +75,7 @@ pl.RoleMain=Tekst, edytor PDF, poprawki OCR, fiszki Anki
 pl.StateHave=już pobrany
 pl.StateGet=do pobrania
 pl.StateEnv=ustawiony przez Ciebie w .env
+pl.StateMain=główny model też widzi obrazy
 pl.StateNone=za słaby sprzęt, pominięty
 pl.LineDownload=Do pobrania: ok. %1 GB, w tle po instalacji. OmniConv działa od razu, funkcje AI ruszą po pobraniu.
 pl.LineNoDownload=Wszystkie modele są już pobrane.
@@ -102,6 +104,7 @@ en.MachineIntro=You can untick anything you don't want on the next page.
 en.LineGpu=Graphics card:  %1
 en.LineGpuVram=%1 (%2 GB)
 en.LineNoGpu=no NVIDIA card, OCR and AI run on the CPU
+en.LineOtherGpu=%1 (%2 GB), OCR runs on the CPU
 en.LineRam=Memory:  %1 GB
 en.LineHave=Already installed:  %1
 en.LineNeed=Will install:  %1
@@ -112,6 +115,7 @@ en.RoleMain=Text, PDF editor, OCR fixes, Anki flashcards
 en.StateHave=already downloaded
 en.StateGet=to download
 en.StateEnv=set by you in .env
+en.StateMain=the main model reads images too
 en.StateNone=hardware too weak, skipped
 en.LineDownload=To download: about %1 GB, in the background after setup. OmniConv works right away, AI features start once the download finishes.
 en.LineNoDownload=All models are already downloaded.
@@ -140,6 +144,7 @@ de.MachineIntro=Auf der nächsten Seite kannst du abwählen, was du nicht möcht
 de.LineGpu=Grafikkarte:  %1
 de.LineGpuVram=%1 (%2 GB)
 de.LineNoGpu=keine NVIDIA-Karte, Texterkennung und KI laufen auf dem Prozessor
+de.LineOtherGpu=%1 (%2 GB), Texterkennung auf dem Prozessor
 de.LineRam=Arbeitsspeicher:  %1 GB
 de.LineHave=Schon installiert:  %1
 de.LineNeed=Wird installiert:  %1
@@ -150,6 +155,7 @@ de.RoleMain=Text, PDF-Editor, OCR-Korrektur, Anki-Karten
 de.StateHave=schon geladen
 de.StateGet=wird geladen
 de.StateEnv=von dir in .env festgelegt
+de.StateMain=das Hauptmodell liest auch Bilder
 de.StateNone=Hardware zu schwach, übersprungen
 de.LineDownload=Download: etwa %1 GB, im Hintergrund nach der Installation. OmniConv läuft sofort, die KI-Funktionen starten nach dem Download.
 de.LineNoDownload=Alle Modelle sind schon geladen.
@@ -178,6 +184,7 @@ es.MachineIntro=En la página siguiente puedes desmarcar lo que no quieras.
 es.LineGpu=Tarjeta gráfica:  %1
 es.LineGpuVram=%1 (%2 GB)
 es.LineNoGpu=sin tarjeta NVIDIA, el OCR y la IA usan el procesador
+es.LineOtherGpu=%1 (%2 GB), el OCR usa el procesador
 es.LineRam=Memoria:  %1 GB
 es.LineHave=Ya instalado:  %1
 es.LineNeed=Se instalará:  %1
@@ -188,6 +195,7 @@ es.RoleMain=Texto, editor de PDF, corrección del OCR, tarjetas de Anki
 es.StateHave=ya descargado
 es.StateGet=por descargar
 es.StateEnv=elegido por ti en .env
+es.StateMain=el modelo principal también lee imágenes
 es.StateNone=equipo demasiado limitado, omitido
 es.LineDownload=Descarga: unos %1 GB, en segundo plano después de la instalación. OmniConv funciona enseguida y las funciones de IA, cuando termine la descarga.
 es.LineNoDownload=Todos los modelos están ya descargados.
@@ -214,6 +222,7 @@ Name: "models"; Description: "{cm:TaskModels}"; GroupDescription: "{cm:GroupAi}"
 
 [Files]
 Source: "{#Stage}\installer\setup.ps1"; Flags: dontcopy
+Source: "{#Stage}\app\model_catalog.json"; Flags: dontcopy
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [InstallDelete]
@@ -281,6 +290,7 @@ var
 begin
   Info := TStringList.Create;
   ExtractTemporaryFile('setup.ps1');
+  ExtractTemporaryFile('model_catalog.json');
   OutFile := ExpandConstant('{tmp}\detect.txt');
   AppDir := RemoveBackslashUnlessRoot(PreviousAppDir);
   if (AppDir = '') or not DirExists(AppDir) then
@@ -355,6 +365,8 @@ begin
     Text := Key + '  (' + CustomMessage('StateHave') + ')'
   else if State = 'env' then
     Text := Key + '  (' + CustomMessage('StateEnv') + ')'
+  else if State = 'main' then
+    Text := CustomMessage('StateMain')
   else
     Text := Key + '  (' + CustomMessage('StateGet') + ')';
   Result := '   ' + Name + ':  ' + Text;
@@ -369,6 +381,8 @@ begin
     Gpu := CustomMessage('LineNoGpu')
   else if HasNvidia then
     Gpu := FmtMessage(CustomMessage('LineGpuVram'), [InfoValue('gpu'), InfoValue('vram')])
+  else if InfoValue('vram') <> '0' then
+    Gpu := FmtMessage(CustomMessage('LineOtherGpu'), [InfoValue('gpu'), InfoValue('vram')])
   else
     Gpu := InfoValue('gpu') + ' — ' + CustomMessage('LineNoGpu');
   if InfoValue('uv') = '1' then AddTo(Have, 'uv') else AddTo(Need, 'uv, Python');
