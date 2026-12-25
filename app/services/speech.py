@@ -39,7 +39,9 @@ CUE_SECONDS = 6.0
 CUE_PAUSE = 0.8
 SILENT = 0.5
 SENTENCE_END = ('.', '?', '!', '…')
-INVENTED_RE = re.compile(r'amara\.org|napisy (?:stworzone|wykonane|by)|zdjęcia i montaż|subtitles by|thanks for watching|dziękuję za (?:uwagę|oglądanie)|untertitel', re.I)
+UNCERTAIN = -0.8
+CREDITS_RE = re.compile(r'amara\.org|napisy (?:stworzone|wykonane|by\b)|zdjęcia i montaż|subtitles by|untertitel(?:ung)?\b.{0,24}\b(?:zdf|ard|wdr|swr|ndr|mdr|br|funk|amara)\b|untertitel von \w+ \w+\W*$', re.I)
+FAREWELL_RE = re.compile(r'thanks for watching|dziękuję za (?:uwagę|oglądanie)', re.I)
 TERM_RE = re.compile(r"[^\W\d_][\w'-]{4,}")
 
 
@@ -125,7 +127,10 @@ def hint_from(texts):
 
 
 def invented(segment):
-    return bool(INVENTED_RE.search(segment['text'])) and (segment['silence'] > SILENT or len(segment['text']) < 60)
+    text, unheard = segment['text'], segment['silence'] > SILENT
+    if CREDITS_RE.search(text) and (unheard or len(text) < 60):
+        return True
+    return bool(FAREWELL_RE.search(text)) and (unheard or segment.get('quiet', False) or segment.get('confidence', 0) < UNCERTAIN)
 
 
 def cues_from(segments):

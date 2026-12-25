@@ -27,6 +27,18 @@ def attempts(wanted, free_memory):
     yield 'cpu', 'int8', 4
 
 
+def loudness(sound):
+    import numpy
+    parts = [sound[at:at + 8000] for at in range(0, len(sound), 8000)]
+    return float(numpy.percentile([numpy.sqrt(numpy.mean(part ** 2)) for part in parts], 90)) if parts else 0.0
+
+
+def is_quiet(sound, loud, begin, end):
+    import numpy
+    said = sound[int(begin * 16000):max(int(end * 16000), int(begin * 16000) + 1)]
+    return bool(len(said)) and float(numpy.sqrt(numpy.mean(said ** 2))) < max(0.1 * loud, 0.001)
+
+
 def run(task, device, compute, batch):
     import numpy
     from faster_whisper import BatchedInferencePipeline, WhisperModel
@@ -38,9 +50,13 @@ def run(task, device, compute, batch):
         vad_filter=True, vad_parameters={'min_silence_duration_ms': 500},
     )
     send('info', language=info.language, duration=info.duration)
+    loud = loudness(audio)
     for segment in segments:
         words = [[round(word.start, 2), round(word.end, 2), word.word] for word in segment.words or ()]
-        send('segment', start=round(segment.start, 2), end=round(segment.end, 2), text=segment.text.strip(), words=words, silence=round(segment.no_speech_prob, 3))
+        send(
+            'segment', start=round(segment.start, 2), end=round(segment.end, 2), text=segment.text.strip(), words=words, silence=round(segment.no_speech_prob, 3),
+            confidence=round(segment.avg_logprob, 3), quiet=is_quiet(audio, loud, segment.start, segment.end),
+        )
 
 
 def main():

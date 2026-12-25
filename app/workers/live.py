@@ -1,7 +1,7 @@
 import json
 import sys
 
-from speech import add_cuda_folders, attempts, send
+from speech import add_cuda_folders, attempts, is_quiet, loudness, send
 
 
 def load(task):
@@ -29,7 +29,11 @@ def listen(model, task):
         sound, language=task['language'], initial_prompt=task['before'] or None, beam_size=5, condition_on_previous_text=False,
         vad_filter=True, vad_parameters={'min_silence_duration_ms': 500},
     )
-    found = [{'start': round(task['begin'] + segment.start, 2), 'end': round(task['begin'] + segment.end, 2), 'text': segment.text.strip(), 'silence': round(segment.no_speech_prob, 3)} for segment in segments]
+    loud = loudness(sound)
+    found = [{
+        'start': round(task['begin'] + segment.start, 2), 'end': round(task['begin'] + segment.end, 2), 'text': segment.text.strip(), 'silence': round(segment.no_speech_prob, 3),
+        'confidence': round(segment.avg_logprob, 3), 'quiet': is_quiet(sound, loud, segment.start, segment.end),
+    } for segment in segments]
     send('heard', segments=found, language=info.language)
 
 

@@ -17,7 +17,8 @@ from app.routes.api_common import conversion_jobs
 from app.services import ffmpeg, read_aloud, scan_photo, silence, slides_video, speakers, subtitles
 from app.services.settings import settings
 from app.services.sound_models import SOUND_PACKS
-from app.services.speech import SpeechService, speech_models
+from app.services.speech import SpeechService, invented, speech_models
+from app.workers.speech import is_quiet, loudness
 from app.services.step_jobs import night_start, step_jobs
 from app.services.worker import WorkerFailed, run_worker
 from app.services.steps import Context, Item, checked_steps, expected_types, run_steps
@@ -276,6 +277,29 @@ class WorkerTest(StepsCase):
         script.write_text('import sys\nsys.stdin.close()\nsys.exit(1)\n', encoding='utf-8')
         with self.assertRaises(WorkerFailed):
             run_worker(script, {'text': 'x' * 3_000_000})
+
+
+class InventedTest(unittest.TestCase):
+    def test_only_words_nobody_said_are_left_out(self):
+        said = {'silence': 0.01, 'confidence': -0.2, 'quiet': False}
+        for text, about, wanted in (
+            ('Dziękuję za uwagę.', said, False), ('Dziękuję za uwagę, a teraz pytania.', said, False), ('Thanks for watching!', said, False),
+            ('Dziękuję za uwagę.', {**said, 'silence': 0.9}, True), ('Dziękuję za uwagę.', {**said, 'quiet': True}, True), ('Dziękuję za oglądanie.', {**said, 'confidence': -1.2}, True),
+            ('Napisy stworzone przez społeczność Amara.org', said, True), ('Napisy by Jan', said, True), ('Napisy były za małe.', said, False),
+            ('Untertitelung des ZDF, 2020', said, True), ('Untertitel im Auftrag des ZDF für funk, 2017', said, True), ('Untertitel von Stephanie Geiges', said, True),
+            ('Untertitel helfen beim Lernen.', said, False), ('Zwykłe zdanie z wykładu.', {**said, 'silence': 0.9, 'quiet': True}, False), ('Dziękuję za uwagę.', {'silence': 0.01}, False),
+        ):
+            with self.subTest(text=text, about=about):
+                self.assertIs(invented({**about, 'text': text}), wanted)
+
+    def test_a_quiet_moment_is_told_from_speech(self):
+        time_line = numpy.arange(16000 * 6) / 16000
+        sound = (0.2 * numpy.sin(time_line * 900)).astype(numpy.float32)
+        sound[16000 * 4:] *= 0.01
+        loud = loudness(sound)
+        self.assertEqual([is_quiet(sound, loud, *part) for part in ((0, 2), (2, 4), (4.2, 5.8))], [False, False, True])
+        self.assertTrue(is_quiet(sound[16000 * 4:] * 0.1, loudness(sound[16000 * 4:] * 0.1), 0, 2))
+        self.assertFalse(is_quiet(sound[:0], loudness(sound[:0]), 0, 1))
 
 
 class SlidesTest(StepsCase):
