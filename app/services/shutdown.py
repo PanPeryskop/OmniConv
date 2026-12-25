@@ -1,5 +1,7 @@
 import time
 
+from .editor_tasks import TASKS
+from .live_lecture import live_lectures
 from .office import OFFICE
 
 STOP_SECONDS = 8
@@ -18,7 +20,7 @@ def unfinished_work():
     running = active_jobs()
     started = sum(job.get('night') == 'started' for job in running)
     waiting = sum(job.get('night') == 'waiting' and job.get('status') == 'processing' for job in list(conversion_jobs.values()))
-    return {'stopped': len(running) - started, 'night_started': started, 'night_waiting': waiting}
+    return {'stopped': len(running) - started + len(TASKS.active()), 'live': live_lectures.being_recorded(), 'night_started': started, 'night_waiting': waiting}
 
 
 def stop_jobs(seconds=STOP_SECONDS):
@@ -30,6 +32,9 @@ def stop_jobs(seconds=STOP_SECONDS):
         worker = job.get('_worker')
         if hasattr(worker, 'cancel'):
             worker.cancel()
+    for task in TASKS.active():
+        TASKS.cancel(task.owner, task.id)
+    live_lectures.stop_listening()
     until = time.monotonic() + seconds
     while active_jobs() and time.monotonic() < until:
         time.sleep(0.1)

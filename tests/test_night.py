@@ -8,9 +8,12 @@ from unittest import mock
 import run
 from app.routes.api_common import conversion_jobs
 from app.services import steps as engine
+from app.services.editor_tasks import TASKS
+from app.services.live_lecture import live_lectures
 from app.services.settings import settings
 from app.services.shutdown import stop_jobs, unfinished_work
 from app.services.step_jobs import step_jobs
+from app.utils.client import LOCAL_OWNER
 from tests.test_anki import png_bytes
 from tests.test_steps import StepsCase
 
@@ -71,7 +74,7 @@ class NightCase(StepsCase):
 class CloseTest(NightCase):
     def test_a_waiting_night_job_survives_closing(self):
         job_id = self.night_job()
-        self.assertEqual(unfinished_work(), {'stopped': 0, 'night_started': 0, 'night_waiting': 1})
+        self.assertEqual(unfinished_work(), {'stopped': 0, 'live': 0, 'night_started': 0, 'night_waiting': 1})
         stop_jobs(2)
         time.sleep(1.2)
         self.assertEqual([row['id'] for row in self.rows()], [job_id])
@@ -87,7 +90,7 @@ class CloseTest(NightCase):
         with blocked:
             self.now()
             self.assertTrue(entered.wait(10))
-            self.assertEqual(unfinished_work(), {'stopped': 0, 'night_started': 1, 'night_waiting': 1})
+            self.assertEqual(unfinished_work(), {'stopped': 0, 'live': 0, 'night_started': 1, 'night_waiting': 1})
             entered.clear()
             stop_jobs(5)
             time.sleep(1.2)
@@ -97,6 +100,26 @@ class CloseTest(NightCase):
         for job_id in (first, second):
             self.finished(job_id)
         self.wait_for(lambda: not self.rows())
+
+    def test_work_in_the_pdf_editor_is_seen(self):
+        task, quick = TASKS.create(LOCAL_OWNER, 'translate'), TASKS.create(LOCAL_OWNER, 'search')
+        forgotten = TASKS.create(LOCAL_OWNER, 'ocr')
+        forgotten.updated_at -= 3600
+        self.addCleanup(lambda: [TASKS.finish(item.id) for item in (quick, forgotten)])
+        self.assertEqual(unfinished_work()['stopped'], 1)
+        stop_jobs(1)
+        self.assertTrue(task.cancelled)
+        self.assertEqual(unfinished_work()['stopped'], 0)
+
+    def test_a_lecture_being_recorded_is_seen(self):
+        lecture_id = live_lectures.start(LOCAL_OWNER, 'pl')
+        self.addCleanup(live_lectures.drop, lecture_id)
+        self.assertEqual(unfinished_work()['live'], 0)
+        with mock.patch.object(live_lectures, 'listener', return_value=None):
+            live_lectures.add_sound(live_lectures.owned(lecture_id, LOCAL_OWNER), 0, b'\0' * 32000)
+        self.assertEqual(unfinished_work()['live'], 1)
+        os.utime(live_lectures.sound(lecture_id), (time.time() - 60, time.time() - 60))
+        self.assertEqual(unfinished_work()['live'], 0)
 
     def test_a_started_night_job_can_still_be_cancelled(self):
         entered, blocked = self.stuck()
@@ -177,6 +200,7 @@ class QuestionTest(unittest.TestCase):
         text = self.asked(True, night_waiting=2)
         self.assertIn(run.tr('close_night_waiting', count=2), text)
         self.assertNotIn(run.tr('close_stopped', count=0), text)
+        self.assertIn(run.tr('close_live', count=1), self.asked(False, live=1))
         text = self.asked(False, stopped=1, night_started=3)
         self.assertIn(run.tr('close_stopped', count=1), text)
         self.assertIn(run.tr('close_night_started', count=3), text)

@@ -10,6 +10,8 @@ KINDS = ('ocr', 'translate', 'search', 'save', 'sign', 'ai', 'agent', 'fonts')
 FINAL = ('done', 'failed', 'cancelled')
 KEEP_FINISHED = 60
 MIN_INTERVAL = 0.1
+QUICK_KINDS = ('search', 'fonts')
+SILENT_SECONDS = 900
 
 
 @dataclass
@@ -129,6 +131,12 @@ class TaskRegistry:
         with self.lock:
             self.prune()
             return [t for t in self.tasks.values() if t.owner == owner and (file_id is None or t.file_id == file_id)]
+
+    def active(self):
+        now = time.time()
+        with self.lock:
+            return [task for task in self.tasks.values()
+                    if task.status not in FINAL and task.kind not in QUICK_KINDS and now - task.updated_at < SILENT_SECONDS]
 
     def cancel(self, owner, task_id):
         with self.lock:

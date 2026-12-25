@@ -24,6 +24,7 @@ from .worker import close_pipes, read_lines
 
 logger = logging.getLogger(__name__)
 
+RECORDING_SECONDS = 15
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS live_lectures (
     id TEXT PRIMARY KEY,
@@ -204,6 +205,18 @@ class LiveLectures(SavedStore):
         if listener:
             listener.touched = time.time()
         return size + len(fresh)
+
+    def being_recorded(self):
+        if not self.folder or not os.path.isdir(self.folder):
+            return 0
+        with os.scandir(self.folder) as entries:
+            return sum(entry.name.endswith('.raw') and entry.stat().st_size > 0 and time.time() - os.path.getmtime(entry.path) < RECORDING_SECONDS for entry in entries)
+
+    def stop_listening(self):
+        with self.lock:
+            listeners = list(self.listeners.values())
+        for listener in listeners:
+            listener.ended.set()
 
     def set_marks(self, lecture_id, marks):
         self.write('UPDATE live_lectures SET marks = ? WHERE id = ?', json.dumps(marks), lecture_id)
