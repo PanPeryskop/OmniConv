@@ -86,7 +86,7 @@
   <tr>
     <td width="48" align="center"><img src="docs/images/icons/scan.svg" width="24" height="24" alt=""></td>
     <td nowrap><b>OCR</b></td>
-    <td>Text from scans and photos, or a PDF you can search</td>
+    <td>Scans and photos as Word files with headings, lists, tables and pictures, or as a PDF you can search</td>
   </tr>
   <tr>
     <td width="48" align="center"><img src="docs/images/icons/download.svg" width="24" height="24" alt=""></td>
@@ -332,7 +332,7 @@ To add it, open OmniConv in Firefox on the same computer, go to **Settings → B
 | **Images** | JPG, PNG, WEBP, GIF, BMP, TIFF, ICO, PDF |
 | **Audio** | MP3, WAV, M4A, FLAC, OGG, AIFF |
 | **Video** | MP4, WEBM, MKV, MOV, AVI, GIF, or only the sound as MP3, WAV, AAC, OGG |
-| **Scans and photos** (OCR) | TXT, DOCX, MD, HTML, searchable PDF |
+| **Scans and photos** (OCR) | TXT, DOCX, MD, HTML, searchable PDF; XLSX with the tables from the page |
 | **Speech** in audio and video | TXT, DOCX, MD, SRT and VTT subtitles |
 
 <details>
