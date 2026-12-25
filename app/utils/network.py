@@ -31,7 +31,7 @@ TAILNET_NETWORKS = (ipaddress.ip_network('100.64.0.0/10'), ipaddress.ip_network(
 TAILNET_CHECK_SECONDS = 30
 MAX_EXTENSIONS = 10
 ACCESS_RENEW = 24 * 3600
-EXTENSION_BLOCKED = ('/api/network', '/api/settings', '/api/local', '/api/data', '/api/forms', '/connect')
+EXTENSION_BLOCKED = ('/api/network', '/api/settings', '/api/local', '/api/data', '/api/forms', '/api/invoices', '/connect')
 
 
 def get_local_ip():
