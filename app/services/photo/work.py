@@ -47,13 +47,15 @@ def look(task, _report):
 
 def find(task, report):
     photo = opened(task)
-    mask = background.find(photo.colors, task['model'])
+    colors, profile = smaller(photo.colors, work_size(photo.size)), photo.profile
+    del photo
+    mask = background.find(colors, task['model'])
     save(numpy.rint(mask * 255).astype(numpy.uint8), task['found'], {})
     report(0.9)
     if 'mask' in task:
-        alpha, front = background.shown(photo, mask)
+        alpha, front = background.shown(colors, mask)
         save(alpha, task['mask'], {})
-        save(front, task['front'], {'icc_profile': photo.profile} if photo.profile else {})
+        save(front, task['front'], {'icc_profile': profile} if profile else {})
     return {'verdict': background.verdict(mask)}
 
 

@@ -90,10 +90,9 @@ def reach_of(size):
     return max(4, round(max(size) / 100))
 
 
-def shown(photo, mask):
-    size = work_size(photo.size)
-    colors = cv2.resize(photo.colors, size, interpolation=cv2.INTER_AREA)
-    alpha = Edges(colors, fitting(mask, photo.size)).alpha(colors, 0, size[1])
+def shown(colors, mask):
+    size = colors.shape[1::-1]
+    alpha = Edges(colors, fitting(mask, size)).alpha(colors, 0, size[1])
     front = numpy.where(alpha[:, :, None] == 1, colors, numpy.rint(own_colors(colors, alpha, reach_of(size))).astype(numpy.uint8))
     return numpy.rint(alpha * 255).astype(numpy.uint8), front
 
@@ -138,7 +137,10 @@ def cut_out(photo, mask, color=None, by_hand=None, on_share=lambda _share: None)
         soft = (level > 0) & (level < 255)
         part = source.copy()
         if soft.any():
-            part[soft] = numpy.rint(own_colors(photo.colors[first:last], alpha, reach)[inside][soft]).astype(numpy.uint8)
+            columns = numpy.flatnonzero(soft.any(axis=0))
+            across = slice(max(0, columns[0] - 2 * reach), columns[-1] + 2 * reach + 1)
+            own = own_colors(photo.colors[first:last, across], alpha[:, across], reach)[inside]
+            part[:, across][soft[:, across]] = numpy.rint(own[soft[:, across]]).astype(numpy.uint8)
         if color:
             share = level[:, :, None].astype(numpy.float32) / 255
             result[top:bottom] = numpy.where(level[:, :, None] == 255, part, numpy.rint(part * share + numpy.float32(color) * (1 - share)).astype(numpy.uint8))
