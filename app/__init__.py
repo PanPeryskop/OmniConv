@@ -69,6 +69,8 @@ def create_app(config_class=Config):
     from .services.translation.memory import glossaries, translation_memory
     glossaries.init_app(app)
     translation_memory.init_app(app)
+    from .services.forms.profile import profiles
+    profiles.init_app(app)
 
     from .services.speech import speech_models
     speech_models.init_app(app)

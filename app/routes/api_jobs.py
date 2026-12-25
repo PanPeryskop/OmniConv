@@ -11,6 +11,7 @@ from ..services.anki_decks import decks
 from ..services.database import database
 from ..services.library import library
 from ..services.finder import finder
+from ..services.forms.profile import profiles
 from ..services.live_lecture import live_lectures
 from ..services.recipes import recipes
 from ..services.reviews import reviews
@@ -26,6 +27,7 @@ from ..utils.cookies import delete_cookies
 from ..utils.doc_cache import previews
 from ..utils.exceptions import CodedError
 from ..utils.file_handler import generate_file_id, get_file_extension
+from ..utils.local import is_local_request
 from ..utils.zip_stream import zip_stream
 
 logger = logging.getLogger(__name__)
@@ -206,7 +208,7 @@ def clear_job_list():
 
 @jobs_bp.route('/data', methods=['DELETE'])
 def clear_data():
-    cleared = {'reviews': reviews.delete_all(client_id()), 'jobs': clear_jobs(True), 'decks': decks.delete_all(client_id()), 'library': library.delete_all(client_id()), 'recipes': recipes.delete_all(client_id()), 'live': live_lectures.delete_all(client_id()), 'glossaries': glossaries.delete_all(client_id()), 'translations': translation_memory.clear(client_id()), 'uploads': clear_uploads(), 'cookies': delete_cookies()}
+    cleared = {'details': is_local_request() and profiles.clear(), 'reviews': reviews.delete_all(client_id()), 'jobs': clear_jobs(True), 'decks': decks.delete_all(client_id()), 'library': library.delete_all(client_id()), 'recipes': recipes.delete_all(client_id()), 'live': live_lectures.delete_all(client_id()), 'glossaries': glossaries.delete_all(client_id()), 'translations': translation_memory.clear(client_id()), 'uploads': clear_uploads(), 'cookies': delete_cookies()}
     database.renew_copies()
     drop_old_indexes()
     finder.sync(client_id(), now=True)
