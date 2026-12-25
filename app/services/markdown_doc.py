@@ -26,6 +26,7 @@ BLOCKS = {'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'pre', 'tr', 'blockquot
 
 
 IMAGE_SOURCE = re.compile(r'<img[^>]*? src="([^"]*)"')
+EMBEDDED_IMAGE = re.compile(r'(data:image/(?:gif|png|jpeg|webp);base64,)([A-Za-z0-9+/=]{200,})', re.I)
 
 
 def read_markdown(path: str) -> str:
@@ -79,7 +80,14 @@ def as_png(data: bytes) -> bytes:
 
 
 def render(text: str) -> str:
-    return PARSER.render(text)
+    pictures, mark = [], f'picture{uuid.uuid4().hex}n'
+
+    def shortened(match):
+        pictures.append(match[2])
+        return f'{match[1]}{mark}{len(pictures) - 1}e'
+
+    body = PARSER.render(EMBEDDED_IMAGE.sub(shortened, text))
+    return re.sub(rf'{mark}(\d+)e', lambda match: pictures[int(match[1])], body) if pictures else body
 
 
 def html_page(text: str, title: str) -> str:

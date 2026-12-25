@@ -419,6 +419,20 @@ class ConversionDetailsTest(ConversionCase):
         _, pages = self.picture_pdf('smaller.jpg', Image.new('RGB', (1600, 1200), (0, 90, 0)), {'max_dimension': 800})
         self.assertEqual(pages[0]['pixels'], (800, 600))
 
+    def test_big_embedded_pictures_do_not_slow_the_text_down(self):
+        data = 'A+/b' * 100 + '=='
+        text = (
+            f'# T ![x](data:image/png;base64,{data})\n\n| a | ![y](data:image/jpeg;base64,{data} "t\\"t") |\n|--|--|\n| b | `data:image/png;base64,{data}` |\n\n'
+            f'<data:image/png;base64,{data}> ![s](data:image/svg+xml;base64,{data}) ![r][q]\n\n[q]: data:image/png;base64,{data}\n'
+        )
+        self.assertEqual(markdown_doc.render(text), markdown_doc.PARSER.render(text))
+        seen = []
+        with mock.patch.object(markdown_doc, 'PARSER') as parser:
+            parser.render.side_effect = lambda given: seen.append(len(given)) or given
+            whole = f'![x](data:image/png;base64,{data * 5000})'
+            self.assertEqual(markdown_doc.render(whole), whole)
+        self.assertLess(seen[0], 200)
+
     def test_big_wide_table_is_tried_on_a_few_rows_and_stops_on_request(self):
         from app.services import story_pdf
         cells = lambda number: ''.join(f'<td>{"dlugiewyrazybezprzerwy" * (number == 150)}{number}</td>' for _ in range(14))
