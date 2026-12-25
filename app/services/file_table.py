@@ -14,6 +14,7 @@ from .anki_text import locate, normalized, place_of
 from .doc_chat import MARK_RE, DocumentChat, blocks, context_room, exact_place, material, schema
 from .doc_search import build_passages, stem, words
 from .lecture_note import listed
+from .quote_facts import shows_date, stated
 from .speech import short_clock
 
 MAX_COLUMNS = 12
@@ -121,8 +122,7 @@ def confirmed(value, kind, quote):
         return abs(Decimal(value)) in numbers_in(quote)
     if kind == 'date':
         found = date_of(value)
-        shown = {number.lstrip('0') for number in re.findall(r'\d+', quote)}
-        return bool(found) and str(found.day) in shown and bool({str(found.year), str(found.year)[2:].lstrip('0')} & shown)
+        return bool(found) and shows_date(found, quote)
     if value.isdigit():
         return value in digits(quote)
     said, written = {stem(word) for word in words(value)}, {stem(word) for word in words(quote)}
@@ -140,7 +140,7 @@ def checked_cell(cell, shown):
         kind = 'text'
     passage = locate(quote, shown, cell['passage']) if quote else None
     if not passage and quote:
-        passage = next((item for item in shown if normalized(quote) in normalized(item['text'])), None)
+        passage = next((item for item in shown if stated(quote, item['text'])), None)
     unsure = not passage or not confirmed(value, kind, quote)
     if not passage and 1 <= cell['passage'] <= len(shown):
         passage = shown[cell['passage'] - 1]

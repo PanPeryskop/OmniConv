@@ -90,6 +90,26 @@ class TableTest(unittest.TestCase):
         self.assertTrue(cell(value='2026-04-06', kind='date', quote='Data wystawienia: 5.03.2026')['unsure'])
         self.assertTrue(cell(value='Firma', kind='text', quote='Czegoś takiego tu nie ma')['unsure'])
 
+    def test_a_date_needs_its_day_month_and_year(self):
+        for value, quote, wanted in (
+            ('2026-03-05', 'Termin: 5.03.2026', True), ('2026-04-05', 'Termin: 5.03.2026', False), ('2026-03-05', 'dnia 05-03-2026 r.', True), ('2026-03-05', 'Data: 2026-03-05', True),
+            ('2026-05-03', 'Data: 2026-03-05', False), ('2026-03-05', '5 marca 2026 r.', True), ('2026-04-05', '5 marca 2026 r.', False), ('2026-03-05', 'March 5th, 2026', True),
+            ('2026-05-05', 'March 5th, 2026', False), ('2026-03-05', 'den 5. März 2026', True), ('2026-05-05', 'den 5. März 2026', False), ('2026-03-05', '5 de marzo de 2026', True),
+            ('2026-05-05', '5 de marzo de 2026', False), ('2026-09-07', '7 wrz 2026', True), ('2026-12-24', '24. Dez. 2026', True), ('2026-01-09', '9 ene 2026', True), ('2026-08-09', '9 Aug 26', True),
+            ('2026-03-05', '05/03/2026', True), ('2026-03-25', '3/25/2026', True), ('2026-05-03', '05/03/2026', False), ('2026-03-05', '5 III 2026', True), ('2026-04-05', '5 III 2026', False),
+            ('2026-03-05', '5-7.03.2026', True), ('2026-03-05', 'od 5 do 7 marca 2026', True), ('2026-04-05', 'od 5 marca do 7 kwietnia 2026', False), ('2026-04-07', 'od 5 marca do 7 kwietnia 2026', True),
+            ('2026-03-01', '01.03.–31.03.2026', True), ('2026-08-05', 'rozpoczyna się 5 marca 2026', False), ('2025-03-05', '5 marca 2026', False), ('2026-03-15', '5 marca 2026', False),
+            ('2026-03-05', 'marzec 2026', False), ('2026-05-04', 'May 4, 2026', True), ('2026-03-05', '5.3.26', True), ('2026-04-07', 'March 5 to April 7, 2026', True), ('2026-04-05', 'March 5 to April 7, 2026', False),
+        ):
+            with self.subTest(value=value, quote=quote):
+                self.assertIs(file_table.confirmed(value, 'date', quote), wanted)
+
+    def test_a_short_quote_is_a_whole_number_in_the_file(self):
+        shown = [{'file': 'f.pdf', 'file_id': 'x', 'page': 2, 'unit': 2, 'chapter': '', 'text': 'Razem do zapłaty: 150 zł brutto', 'time': None}]
+        cell = lambda value, quote: file_table.checked_cell({'value': value, 'kind': 'number', 'unit': 'PLN', 'quote': quote, 'passage': 1}, shown)
+        self.assertFalse(cell('150', '150 zł')['unsure'])
+        self.assertTrue(cell('50', '50 zł')['unsure'])
+
     def test_no_digit_is_lost_or_trusted_blindly(self):
         def seen(value, quote):
             shown = [{'text': quote, 'file': 'a', 'file_id': 'a', 'unit': 1, 'page': 1, 'chapter': '', 'parts': None}]

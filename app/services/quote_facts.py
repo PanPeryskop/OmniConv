@@ -12,12 +12,27 @@ NEGATIVE_PREFIXES = frozenset('nie bez un in im ir il dis des non a anti anty'.s
 TURNING = frozenset('nie nigdy not never cannot nicht no nunca'.split())
 NEVER_NEGATED = frozenset('i oraz a ale lub tylko and but or only und aber oder nur y pero o solo'.split())
 MONTHS = tuple(re.compile(pattern) for pattern in (
-    r'stycz\w*|sty|januar[sy]?|january|jan|janner|enero|ene', r'lut(?:y|ego|ym)|lut|februar[sy]?|february|feb|febrero',
-    r'mar(?:zec|ca|cu)|mar|march|maerz|marz|mrz|marzo', r'kwie(?:cien|tni\w+)|kwi|april|apr|abril|abr', r'maj(?:a|u|em)?|may|mai|mayo',
-    r'czerw(?:iec|ca|cu)|cze|june|jun|juni|junio', r'lip(?:iec|ca|cu)|lip|july|jul|juli|julio', r'sierp(?:ien|ni\w+)|sie|august|aug|agosto|ago',
-    r'wrze(?:sien|sni\w+)|wrz|september|sept?|septiembre|setiembre', r'pazdziernik\w*|paz|october|oct|oktober|okt|octubre',
-    r'listopad\w*|lis|november|nov|noviembre', r'grud(?:zien|ni\w+)|gru|december|dec|dezember|dez|diciembre|dic',
+    r'stycz\w*|sty|januar[sy]?|january|jan|janner|enero|ene|janvier|janv|gennaio|gen|ledna|leden|січ\w*',
+    r'lut(?:y|ego|ym)|lut|februar[sy]?|february|feb|febrero|fevrier|fevr|febbraio|unora?|лют\w*',
+    r'mar(?:zec|ca|cu)|mar|march|maerz|marz|mrz|marzo|mars|brez(?:na|en)|берез\w*',
+    r'kwie(?:cien|tni\w+)|kwi|april|apr|abril|abr|avril|avr|aprile|dub(?:na|en)|квіт\w*|квит\w*',
+    r'maj(?:a|u|em)?|may|mai|mayo|maggio|mag|kvet(?:na|en)|трав\w*',
+    r'czerw(?:iec|ca|cu)|cze|june|jun|juni|junio|juin|giugno|giu|cerv(?:na|en)|черв\w*',
+    r'lip(?:iec|ca|cu)|lip|july|jul|juli|julio|juillet|juil|luglio|lug|cerven(?:ce|ec)|лип\w*',
+    r'sierp(?:ien|ni\w+)|sie|august|aug|agosto|ago|aout|srp(?:na|en)|серп\w*',
+    r'wrze(?:sien|sni\w+)|wrz|september|sept?|septiembre|setiembre|septembre|settembre|set|zari|верес\w*',
+    r'pazdziernik\w*|paz|october|oct|oktober|okt|octubre|octobre|ottobre|ott|rij(?:na|en)|жовт\w*',
+    r'listopad\w*|lis|november|nov|noviembre|novembre|листопад\w*',
+    r'grud(?:zien|ni\w+)|gru|december|dec|dezember|dez|diciembre|dic|decembre|dicembre|prosin(?:ce|ec)|груд\w*',
 ))
+ROMAN = ('I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII')
+DAY_FIRST_RE = re.compile(r'(?<!\d)(\d{1,2})(\s*[./-]\s*|\s)(\d{1,2})(?:\2)(\d{4}|\d{2})(?!\d)')
+YEAR_FIRST_RE = re.compile(r'(?<!\d)(\d{4})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{1,2})(?!\d)')
+SPAN_RE = re.compile(r'(?<!\d)(\d{1,2})\.?\s*(?:[-\u2013]|do|to|bis|al?|y|i|und|and)\s*\d{1,2}\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{4}|\d{2})(?!\d)', re.I)
+SHORT_RE = re.compile(r'(?<!\d)(\d{1,2})[./](\d{1,2})\.?(?=\s*[-\u2013]|\s+(?:do|to|bis|al?|i|y|und|and)\s)', re.I)
+DAY_THEN_MONTH_RE = re.compile(r'(?:st|nd|rd|th|go|er)?[\s.,º°-]*(?:(?:de|of)\s+)?', re.I)
+MONTH_THEN_DAY_RE = re.compile(r'[\s.,-]*(?:the\s+)?', re.I)
+PIECE_RE = re.compile(r'\d+|[^\W\d_]+')
 COUNTED = {word: number for number, group in enumerate((
     'dwa dwie dwoch dwaj two zwei dos', 'trzy trzech trzej three drei tres', 'cztery czterech four vier cuatro', 'piec pieciu five funf cinco',
     'szesc szesciu six sechs seis', 'siedem siedmiu seven sieben siete', 'osiem osmiu eight acht ocho', 'dziewiec dziewieciu nine neun nueve',
@@ -47,6 +62,49 @@ def plain_word(word):
 def month_of(word):
     word = '' if word.casefold() == 'się' else plain_word(word)
     return next((number for number, pattern in enumerate(MONTHS, 1) if pattern.fullmatch(word)), None)
+
+
+def same_year(text, year):
+    return text == str(year) or len(text) == 2 and int(text) == year % 100
+
+
+def numeric_days(quote):
+    for match in YEAR_FIRST_RE.finditer(quote):
+        yield match[3], match[2], match[1]
+    rest = YEAR_FIRST_RE.sub(' ', quote)
+    for match in DAY_FIRST_RE.finditer(rest):
+        swapped = '/' in match[2] and int(match[3]) > 12
+        yield (match[3], match[1], match[4]) if swapped else (match[1], match[3], match[4])
+    for match in SPAN_RE.finditer(rest):
+        yield match[1], match[2], match[3]
+    for match in SHORT_RE.finditer(rest):
+        yield match[1], match[2], None
+
+
+def named_days(quote):
+    pieces = list(PIECE_RE.finditer(quote))
+    months = {index: month_of(piece[0]) for index, piece in enumerate(pieces) if month_of(piece[0])}
+    months.update({
+        index: ROMAN.index(piece[0]) + 1 for index, piece in enumerate(pieces[1:-1], 1)
+        if piece[0] in ROMAN and pieces[index - 1][0].isdigit() and pieces[index + 1][0].isdigit()
+    })
+    for index, piece in enumerate(pieces):
+        if not piece[0].isdigit() or len(piece[0]) > 2 or not months:
+            continue
+        later = min((other for other in months if other > index), default=None)
+        earlier = max((other for other in months if other < index), default=None)
+        follows = later is not None and DAY_THEN_MONTH_RE.fullmatch(quote, piece.end(), pieces[later].start())
+        precedes = earlier is not None and MONTH_THEN_DAY_RE.fullmatch(quote, pieces[earlier].end(), piece.start())
+        chosen = earlier if later is None or precedes and not follows else later
+        yield piece[0], months[chosen], None
+
+
+def shows_date(day, quote):
+    if not any(same_year(number, day.year) for number in re.findall(r'\d+', quote)):
+        return False
+    return any(
+        int(number) == day.day and int(month) == day.month and (year is None or same_year(year, day.year))
+        for number, month, year in itertools.chain(numeric_days(quote), named_days(quote)))
 
 
 def number_key(text):
