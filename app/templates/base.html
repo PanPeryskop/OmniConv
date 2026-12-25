@@ -66,7 +66,7 @@
             </button>
             <div class="nav-controls" id="navMenu">
                 <div class="nav-links">
-                    <a href="/" class="nav-link {% if request.path in ('/', '/compress', '/recordings', '/recipes') %}active{% endif %}">
+                    <a href="/" class="nav-link {% if request.path in ('/', '/compress', '/recordings', '/recipes', '/photo') %}active{% endif %}">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
                         <span data-i18n="nav_convert">Convert</span>
                     </a>
@@ -155,7 +155,7 @@
             </div>
         </div>
 
-        {% if request.path in ('/', '/compress', '/recordings', '/recipes') %}
+        {% if request.path in ('/', '/compress', '/recordings', '/recipes', '/photo') %}
         <nav class="sub-nav" aria-label="Convert" data-i18n-aria="nav_convert">
             <a href="/" data-takes="{{ accepted_extensions() }}" {% if request.path == '/' %}class="active" aria-current="page"{% endif %} data-i18n="nav_convert">Convert</a>
             <a href="/compress" data-takes="{{ accepted_extensions('video', 'audio', 'image', 'pdf') }}" {% if request.path == '/compress' %}class="active" aria-current="page"{% endif %} data-i18n="compress_btn">Compress</a>

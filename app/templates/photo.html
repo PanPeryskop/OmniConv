@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+
+{% block title %}Photo - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="photo_page_title"{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/compress.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/photo.css') }}">
+<section class="hero-section">
+    <h1 class="hero-heading" data-i18n="photo_title">Remove the background or a thing</h1>
+    <p class="hero-description" data-i18n="photo_desc">Everything happens on your computer. The original does not change.</p>
+</section>
+
+<section class="converter-area" id="toolsArea" data-tools="{{ kinds|join(',') }}" data-formats="{{ formats|join(',') }}">
+    <div class="mode-grid tool-choice" id="photoKinds" role="radiogroup" aria-label="What to do with the photo" data-i18n-aria="photo_choice">
+        {% for kind in kinds %}
+        <button type="button" class="mode-option" role="radio" data-kind="{{ kind }}">
+            <span class="mode-title" data-i18n="step_{{ kind }}"></span>
+            <span class="mode-desc" data-i18n="step_{{ kind }}_desc"></span>
+        </button>
+        {% endfor %}
+    </div>
+
+    <div class="panel photo-editor hidden" id="photoEditor">
+        <div class="photo-top">
+            <p class="photo-say" id="photoSay" role="status"></p>
+            <button type="button" class="btn btn-ghost btn-sm" id="photoOther" data-i18n="photo_other">Another photo</button>
+        </div>
+        <div class="photo-bar">
+            <div class="photo-tools" id="photoTools" role="radiogroup" aria-label="Tools" data-i18n-aria="photo_tools"></div>
+            <label class="photo-size" id="photoSizeRow"><span data-i18n="photo_size">Brush size</span><input type="range" id="photoSize" min="6" max="120" value="36"></label>
+        </div>
+        <div class="photo-stage" id="photoStage">
+            <canvas id="photoCanvas" role="img" tabindex="0" aria-label="The photo" data-i18n-aria="photo_stage"></canvas>
+            <div class="photo-zoom">
+                <button type="button" id="photoZoomOut" aria-label="Zoom out" data-i18n-aria="photo_zoom_out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+                <button type="button" id="photoZoomFit" aria-label="Whole photo" data-i18n-aria="photo_zoom_fit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+                <button type="button" id="photoZoomIn" aria-label="Zoom in" data-i18n-aria="photo_zoom_in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+            </div>
+            <div class="photo-busy hidden" id="photoBusy">
+                <p id="photoBusyText" role="status"></p>
+                <div class="progress-track large"><div class="progress-bar" id="photoBusyBar"></div></div>
+                <button type="button" class="btn btn-ghost btn-sm" id="photoCancel" data-i18n="cancel">Cancel</button>
+            </div>
+        </div>
+        <label class="photo-compare" id="photoCompareRow"><span data-i18n="photo_compare">Before and after</span><input type="range" id="photoCompare" min="0" max="100" value="0"></label>
+        <div class="photo-options step-form">
+            <div class="settings-row" id="photoBackdropRow">
+                <label for="photoBackdrop"><strong data-i18n="photo_backdrop">New background</strong></label>
+                <div class="photo-backdrop">
+                    <select class="settings-select" id="photoBackdrop">
+                        <option value="" data-i18n="photo_backdrop_none">Transparent</option>
+                        <option value="color" data-i18n="photo_backdrop_color">Color</option>
+                    </select>
+                    <input type="color" class="hidden" id="photoColor" value="#ffffff" aria-label="Color" data-i18n-aria="photo_backdrop_color">
+                </div>
+            </div>
+            <div class="settings-row" id="photoFormatRow">
+                <label for="photoFormat"><strong data-i18n="photo_format">File</strong></label>
+                <select class="settings-select" id="photoFormat">
+                    <option value="png" data-i18n="photo_format_png">PNG, no loss of quality</option>
+                    <option value="jpg" data-i18n="photo_format_jpg">JPG, a smaller file</option>
+                </select>
+            </div>
+        </div>
+        <div class="photo-actions">
+            <button type="button" class="btn btn-ghost" id="photoUndo" data-i18n="photo_undo">Undo</button>
+            <button type="button" class="btn btn-primary" id="photoFind" data-i18n="photo_find">Remove the background</button>
+            <button type="button" class="btn btn-primary" id="photoErase" data-i18n="photo_erase">Erase the marked thing</button>
+            <button type="button" class="btn btn-outline" id="photoKeepSign" data-i18n="photo_sign_keep">Add to signatures for PDFs</button>
+            <button type="button" class="btn btn-primary" id="photoSave" data-i18n="photo_save">Save the picture</button>
+        </div>
+        <p class="photo-kept hidden" id="photoKept" role="status"><span data-i18n="photo_sign_kept"></span> <a href="/pdf?tool=edit&amp;first=sign" data-i18n="photo_sign_open">Sign a PDF</a></p>
+    </div>
+
+    <div id="stepsArea">
+        {% set drop = 'photo_drop' %}
+        {% include 'partials/steps_run.html' %}
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/photo-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
+<script src="{{ url_for('static', filename='js/abilities.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-run.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pdf-editor-sign.js') }}"></script>
+<script src="{{ url_for('static', filename='js/photo-view.js') }}"></script>
+<script src="{{ url_for('static', filename='js/photo.js') }}"></script>
+{% endblock %}

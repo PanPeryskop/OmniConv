@@ -157,6 +157,13 @@ def repair():
     return render_template('tools.html', page='repair', drop='steps_drop_repair', tools=('repair',))
 
 
+@views_bp.route('/photo')
+def photo():
+    from .api_photo import KINDS
+    from ..services.formats import INPUTS
+    return render_template('photo.html', kinds=KINDS, formats=INPUTS['image'])
+
+
 @views_bp.route('/check')
 def check():
     from ..services.sending import CHECKED

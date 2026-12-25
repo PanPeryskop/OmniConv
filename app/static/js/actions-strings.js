@@ -116,7 +116,13 @@ I18n.extend('en', {
     action_recipes: 'Several steps at once',
     action_recipes_words: 'recipe steps automat batch several workflow',
     action_clean: 'Clear voice in a recording',
-    action_clean_words: 'clean noise denois hum echo voice loud quiet improve sound'
+    action_clean_words: 'clean noise denois hum echo voice loud quiet improve sound',
+    action_background: 'Remove the background of a photo',
+    action_background_words: 'background remove transparent cut out png product photo white',
+    action_erase: 'Erase a thing from a photo',
+    action_erase_words: 'erase remove object thing retouch brush delete photo',
+    action_signature: 'Signature from paper to a transparent picture',
+    action_signature_words: 'signature paper transparent png ink scan'
 });
 I18n.extend('pl', {
     find_actions: 'Co możesz zrobić',
@@ -236,7 +242,13 @@ I18n.extend('pl', {
     action_recipes: 'Kilka kroków naraz',
     action_recipes_words: 'przepis krok automat wiele naraz seri',
     action_clean: 'Czysty głos w nagraniu',
-    action_clean_words: 'czyst szum odszum bucz poglos echo glos glosn cich popraw dzwiek'
+    action_clean_words: 'czyst szum odszum bucz poglos echo glos glosn cich popraw dzwiek',
+    action_background: 'Usuń tło ze zdjęcia',
+    action_background_words: 'tło tła usun wytnij wycina przezroczyst png produkt zdjęci biał',
+    action_erase: 'Usuń rzecz ze zdjęcia',
+    action_erase_words: 'usun wymaż wymaz rzecz obiekt przedmiot retusz pędzel zamaluj zdjęci',
+    action_signature: 'Podpis z kartki jako przezroczysty obrazek',
+    action_signature_words: 'podpis kartk przezroczyst png atrament skan'
 });
 I18n.extend('de', {
     find_actions: 'Was du tun kannst',
@@ -356,7 +368,13 @@ I18n.extend('de', {
     action_recipes: 'Mehrere Schritte auf einmal',
     action_recipes_words: 'rezept schritt automat mehrere ablauf',
     action_clean: 'Klare Stimme in einer Aufnahme',
-    action_clean_words: 'rausch entrausch brumm hall echo stimme laut leise verbesser klar'
+    action_clean_words: 'rausch entrausch brumm hall echo stimme laut leise verbesser klar',
+    action_background: 'Hintergrund eines Fotos entfernen',
+    action_background_words: 'hintergrund entfern freistell ausschneid durchsichtig transparent png produkt foto',
+    action_erase: 'Gegenstand aus einem Foto entfernen',
+    action_erase_words: 'entfern gegenstand objekt radier retusch pinsel wegmach foto',
+    action_signature: 'Unterschrift vom Papier als durchsichtiges Bild',
+    action_signature_words: 'unterschrift papier durchsichtig transparent png tinte'
 });
 I18n.extend('es', {
     find_actions: 'Qué puedes hacer',
@@ -476,5 +494,11 @@ I18n.extend('es', {
     action_recipes: 'Varios pasos a la vez',
     action_recipes_words: 'receta paso automat varios serie',
     action_clean: 'Voz limpia en una grabación',
-    action_clean_words: 'limpi ruido zumbido eco voz volumen baj mejorar sonido'
+    action_clean_words: 'limpi ruido zumbido eco voz volumen baj mejorar sonido',
+    action_background: 'Quitar el fondo de una foto',
+    action_background_words: 'fondo quitar eliminar transparente recortar png producto foto blanco',
+    action_erase: 'Borrar un objeto de una foto',
+    action_erase_words: 'borrar quitar objeto cosa retocar pincel eliminar foto',
+    action_signature: 'Firma en papel a imagen transparente',
+    action_signature_words: 'firma papel transparente png tinta escanear'
 });

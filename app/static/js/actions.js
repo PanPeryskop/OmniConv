@@ -33,6 +33,9 @@ const OmniActions = (() => {
         { id: 'metadata', url: '/pdf?tool=metadata', takes: ['pdf'] },
         { id: 'extract_images', url: '/pdf?tool=extract_images', takes: ['pdf'] },
         { id: 'scan', url: '/scan?tool=scan', takes: ['image'], several: true },
+        { id: 'background', url: '/photo?tool=background', takes: ['image'], needs: ['background'], several: true },
+        { id: 'erase', url: '/photo?tool=erase', takes: ['image'], needs: ['erase'] },
+        { id: 'signature', url: '/photo?tool=signature', takes: ['image'] },
         { id: 'pile', url: '/pile', takes: ['pdf', 'image'], several: true },
         { id: 'handwriting', url: '/scan?tool=handwriting', takes: ['image', 'pdf'], needs: ['sight'], several: true },
         { id: 'listen', url: '/listen', takes: READABLE, needs: ['voice'], several: true },
@@ -58,7 +61,7 @@ const OmniActions = (() => {
     const FIRST = {
         pdf: ['compress', 'edit', 'translate', 'ask', 'cards', 'split', 'ocr'], word: ['translate', 'ask', 'cards', 'listen', 'table'], slides: ['translate', 'cards', 'ask', 'listen', 'table'],
         ebook: ['translate', 'cards', 'ask', 'listen', 'table'], markdown: ['cards', 'ask', 'listen', 'table'], text: ['to_pdf', 'cards', 'ask', 'listen', 'table'],
-        drawing: ['to_jpg', 'to_pdf', 'merge', 'convert'], notebook: ['to_pdf', 'to_word', 'merge', 'convert'], open: ['to_pdf', 'to_word', 'merge', 'convert'], page: ['to_pdf', 'to_word', 'translate', 'convert'], sheet: ['to_pdf', 'translate', 'check', 'convert'], image: ['compress', 'ocr', 'translate', 'scan', 'ask'], video: ['compress', 'transcript', 'lecture', 'subtitles'], audio: ['transcript', 'lecture', 'compress', 'silence']
+        drawing: ['to_jpg', 'to_pdf', 'merge', 'convert'], notebook: ['to_pdf', 'to_word', 'merge', 'convert'], open: ['to_pdf', 'to_word', 'merge', 'convert'], page: ['to_pdf', 'to_word', 'translate', 'convert'], sheet: ['to_pdf', 'translate', 'check', 'convert'], image: ['compress', 'ocr', 'translate', 'scan', 'background', 'ask'], video: ['compress', 'transcript', 'lecture', 'subtitles'], audio: ['transcript', 'lecture', 'compress', 'silence']
     };
     const FIRST_TOGETHER = ['merge', 'transcript', 'lecture', 'ask', 'cards', 'compare', 'scan', 'pile'];
     const FORMATS = { ...JSON.parse(document.currentScript.dataset.formats), text: ['txt'], xml: ['xml'] };

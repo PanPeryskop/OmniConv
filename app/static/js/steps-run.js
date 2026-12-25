@@ -180,12 +180,18 @@ const OmniStepsRun = (() => {
                     i18n.set($('stepsWaitingText'), 'steps_waiting_text', { time: OmniSteps.time(started.starts_at) });
                     return show('waiting');
                 }
-                state.jobId = started.job_id;
-                show('progress');
-                progress(0);
-                finish(await OmniApi.waitForJob(started.job_id, (value, queued, data) => progress(value, queued || (data?.phase && { key: data.phase }))));
+                await watch(started.job_id);
             });
         }
+
+        async function watch(id) {
+            state.jobId = id;
+            show('progress');
+            progress(0);
+            finish(await OmniApi.waitForJob(id, (value, queued, data) => progress(value, queued || (data?.phase && { key: data.phase }))));
+        }
+
+        const follow = start => attempt(async () => watch((await start()).job_id));
 
         async function runOwn(work, fileIds, options) {
             if (!await download(work.needs(state.files))) return show('setup');
@@ -269,7 +275,7 @@ const OmniStepsRun = (() => {
         }).catch(error => Toast.error(error.message));
         show('source');
 
-        return { show, refresh, resume: (work, id) => attempt(() => followOwn(work, id)), add, accept, reset, update, files: () => state.files, view: () => state.view };
+        return { show, refresh, follow, resume: (work, id) => attempt(() => followOwn(work, id)), add, accept, reset, update, files: () => state.files, view: () => state.view };
     }
 
     return { create };

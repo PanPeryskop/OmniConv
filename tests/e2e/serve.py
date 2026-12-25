@@ -29,4 +29,7 @@ elif os.environ.get('E2E_SPEECH'):
 if os.environ.get('E2E_CLEAN'):
     from tests.fakes import fake_clean
     fake_clean.install()
+if os.environ.get('E2E_PHOTO'):
+    from tests.fakes import fake_photo
+    fake_photo.install()
 app.run(host='127.0.0.1', port=int(sys.argv[1]), debug=False, use_reloader=False, load_dotenv=False)

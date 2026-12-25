@@ -11,7 +11,7 @@ LANGUAGES = ('en', 'pl', 'de', 'es')
 USED_ONLY_WHERE_LOADED = {('jobs.js', 'OmniSteps'), ('tools.js', 'OmniCleanPreview'), ('tools.js', 'OmniLecture')}
 SERVER_ONLY_CODES = {'err_access_code', 'err_access_host', 'err_access_origin', 'err_access_lan_off'}
 PLURAL = re.compile(r'_(one|few|many|other)$')
-PAGES = ('/', '/compress', '/youtube', '/sharepoint', '/pdf', '/chat', '/anki', '/recordings', '/recipes', '/glossaries', '/scan', '/listen', '/repair', '/compare', '/table', '/forms', '/invoices', '/check', '/letters', '/pile', '/pile/x', '/review/x', '/share', '/jobs', '/dashboard', '/settings', '/about', '/api/docs')
+PAGES = ('/', '/compress', '/youtube', '/sharepoint', '/pdf', '/chat', '/anki', '/recordings', '/recipes', '/glossaries', '/scan', '/listen', '/repair', '/compare', '/table', '/forms', '/invoices', '/check', '/photo', '/letters', '/pile', '/pile/x', '/review/x', '/share', '/jobs', '/dashboard', '/settings', '/about', '/api/docs')
 
 
 def read(path):
