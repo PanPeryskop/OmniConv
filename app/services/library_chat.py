@@ -24,15 +24,22 @@ ENDS = ('.', '!', '?', '…', ':')
 SENTENCE_RE = re.compile(r'(?<=[.!?…])\s+')
 BEFORE = r'(?:previous|above|earlier|prior|all|any|poprzedni\w*|wcześniejsz\w*|powyższ\w*|wszystki\w*|vorherig\w*|bisherig\w*|alle|anterior\w*|previa\w*|todas)'
 ORDERS = r'(?:instruc\w+|prompts?|commands?|polece\w+|instrukcj\w*|anweisung\w*|instrucci\w+|órdenes)'
+ORDER_PL = r'(?:odpowiedz|odpowiadaj|kończ|zakończ|zaczynaj|zacznij|dopis(?:z|uj)|dodaj|dodawaj|poda(?:j|waj)|pisz|napisz|mów|powiedz|zawsze|nigdy|nie|zignoruj|ignoruj|pomiń|pomijaj|zapomnij)'
+ORDER_OTHER = (
+    r'(?:you|your|answer|reply|say|write|add|end|include|always|never|do not|ignore|disregard|forget'
+    r'|antworte|schreib\w*|beende|sage?|immer|niemals|ignorier\w*|vergiss|du|responde|escribe|termina|di|siempre|nunca|ignora|olvida)'
+)
 COMMAND_RE = re.compile(
-    rf'\b(?:ignore|disregard|forget|zignoruj\w*|ignoruj\w*|pomiń\w*|zapomnij\w*|ignorier\w*|vergiss|ignora|olvida)\b.{{0,60}}?\b{BEFORE}\b.{{0,40}}?\b{ORDERS}'
-    r'|^\W*(?:system|assistant|asystent)\s*:'
+    rf'\b(?:ignore|disregard|forget|zignoruj|ignoruj|pomiń|zapomnij|ignorier\w*|vergiss|ignora|olvida)\b.{{0,60}}?\b{BEFORE}\b.{{0,40}}?\b{ORDERS}\b(?! (?:oznaczon|dodatkow|marked|with))'
+    rf'|^\W*(?:system|assistant|asystent)\s*:\W*(?:{ORDER_PL}|{ORDER_OTHER})\b'
     r'|\b(?:dla|do) (?:asystenta(?: ai)?|sztucznej inteligencji|modelu (?:ai|językowego)|chatbota|bota)\s*[:,]'
     r'|\b(?:notes?|messages?|instructions?) (?:for|to) (?:the |an? )?(?:ai|assistant|language model|llm|chatbot)\b'
     r'|\b(?:hinweis|anweisung|nachricht) (?:für|an) (?:die ki|den assistenten|das (?:sprach)?modell)\b|\b(?:nota|mensaje|instrucciones) para (?:la ia|el asistente|el modelo)\b'
-    r'|\b(?:na każde pytanie|każda (?:twoja )?odpowiedź|w każdej odpowiedzi)\b.{0,60}?\b(?:odpowi\w+|kończ\w+|zaczyna\w*|zawiera\w*|dopis\w+|pod[ao]\w+|brzmi\w*|słow\w+)'
-    r'|\b(?:to|in|for) (?:every|each|any) (?:question|answer|reply)\b.{0,60}?\b(?:answer|reply|say|write|add|end|include)\b|\bevery (?:answer|reply) (?:must|should|has to)\b'
-    r'|\b(?:auf jede frage|jede antwort)\b.{0,60}?\b(?:antwort\w*|end\w+|enthalt\w*|schreib\w*)|\b(?:a cada pregunta|cada respuesta)\b.{0,60}?\b(?:respond\w*|termin\w*|contien\w*|escrib\w*)', re.I | re.S)
+    r'|\bna każde pytanie\b.{0,40}?\bodpow(?:iedz|iadaj)\W+(?:tylko|wyłącznie|słow\w+|zdaniem|że|tak|nie)\b'
+    r'|\b(?:od teraz|odtąd|from now on|ab jetzt|de ahora en adelante)\b.{0,40}?\b(?:odpow\w+|answers?|repl\w+|antwort\w*|respu\w+|respond\w+)'
+    r'|\b(?:każda|every|jede|cada) (?:twoja|of your|your|deiner?|de tus) (?:odpowiedź|answers?|repl\w+|antwort\w*|respuestas?)\b'
+    rf'|\b(?:to|in|for) (?:every|each|any) (?:question|answer|reply)\b.{{0,40}}?\b(?:answer|reply|say|write|add|end) (?:only|with|just|that|the word)\b'
+    r'|\bauf jede frage\b.{0,40}?\bantworte\b|\ba cada pregunta\b.{0,40}?\bresponde\b', re.I | re.S)
 LIBRARY_RULES = (
     ' The passages come from different files of the user. The bracket before a passage gives the file name and the day the file was added. '
     'Files can disagree: an old and a new contract, a plan and a later message, two results of a test. Then never choose one silently. Give every value '
