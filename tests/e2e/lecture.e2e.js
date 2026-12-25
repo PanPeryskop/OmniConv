@@ -27,6 +27,56 @@ function recording(seconds) {
     return file;
 }
 
+async function unplugged(browser, url, shots) {
+    const context = await browser.newContext({ locale: 'pl-PL', viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    const problems = [];
+    page.on('pageerror', error => problems.push(error.message));
+    await page.addInitScript(() => {
+        window.tracks = [];
+        navigator.mediaDevices.getUserMedia = async () => {
+            if (window.noMicrophone) throw new DOMException('gone', 'NotFoundError');
+            const sound = new AudioContext();
+            const tone = sound.createOscillator();
+            const target = sound.createMediaStreamDestination();
+            tone.connect(target);
+            tone.start();
+            window.tracks.push(target.stream.getAudioTracks()[0]);
+            return target.stream;
+        };
+    });
+    const pull = () => page.evaluate(() => {
+        const track = window.tracks.at(-1);
+        track.stop();
+        track.dispatchEvent(new Event('ended'));
+    });
+    const time = () => page.textContent('#liveTime');
+    await page.goto(`${url}/recordings?tool=live`);
+    await page.click('#liveStart');
+    await page.waitForFunction(() => /0:0[2-9]/.test(document.getElementById('liveTime').textContent));
+    await pull();
+    await page.waitForFunction(() => /odłączony/.test(document.getElementById('liveState').textContent), null, { timeout: 5000 });
+    const stopped = await time();
+    check(await page.textContent('#livePause') === 'Wznów', 'a disconnected microphone stops the recording and says so');
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the warning fits on a phone');
+    if (shots) await page.screenshot({ path: `${shots}/live-unplugged.png` });
+    await page.evaluate(() => { window.noMicrophone = true; });
+    await page.click('#livePause');
+    await page.waitForSelector('#livePause:not([disabled])');
+    check(/odłączony/.test(await page.textContent('#liveState')) && await time() === stopped, 'without a microphone the recording waits');
+    await page.evaluate(() => { window.noMicrophone = false; });
+    await page.click('#livePause');
+    await page.waitForFunction(before => document.getElementById('liveTime').textContent > before, stopped);
+    check(await page.textContent('#livePause') === 'Pauza' && !/odłączony/.test(await page.textContent('#liveState')), 'the recording goes on with a new microphone');
+    await pull();
+    await page.waitForFunction(() => /odłączony/.test(document.getElementById('liveState').textContent));
+    const sent = page.waitForResponse(response => response.url().endsWith('/finish'));
+    await page.click('#liveEnd');
+    check((await sent).ok(), 'what was recorded can still be finished');
+    check(!problems.length, `no errors while recording (${problems.join('; ')})`);
+    await context.close();
+}
+
 async function main() {
     const lm = await startFakeLm({ rules: RULES, port: Number(process.env.FAKE_LM_PORT || 1286) });
     const app = await startApp({ port: Number(process.env.E2E_PORT || 5094), env: { ...lm.env, E2E_SPEECH: 'fake' } });
@@ -118,6 +168,7 @@ async function main() {
         await page.click('[data-tool="transcript"]');
         check(!/slajdy/.test(await page.textContent('#stepsSource .drop-heading')), 'other tools keep their own words');
 
+        await unplugged(browser, app.url, SHOTS);
         lm.stop();
         await page.click('[data-tool="lecture"]');
         await page.click('#stepsStart');
