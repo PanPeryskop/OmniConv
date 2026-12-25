@@ -210,6 +210,14 @@ def correct_field(invoice, name, value):
     return apply_fields(invoice)
 
 
+def adds_up(fields):
+    parts = [fields[name] for name in AMOUNTS]
+    if not all(part['value'] and part['quote'] for part in parts):
+        return False
+    net, vat, total = (Decimal(part['value']) for part in parts)
+    return net + vat == total
+
+
 def understand(source, reader=None):
     commands, segments = 0, []
     for segment in source['segments']:
@@ -226,6 +234,8 @@ def understand(source, reader=None):
     if fields['seller_nip']['value'] and fields['seller_nip']['value'] == fields['buyer_nip']['value']:
         for name in NIPS:
             fields[name] = {'value': '', 'quote': '', 'unsure': True, 'choices': [choice(fields[name]['value'], fields[name]['quote'])]}
+    if not source['scanned'] and adds_up(fields):
+        fields['total']['unsure'] = False
     for name in NIPS:
         if not fields[name]['value']:
             fields[name]['choices'] = [choice(nip, nip) for nip in nips_in(text)]

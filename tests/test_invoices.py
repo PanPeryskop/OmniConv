@@ -242,6 +242,15 @@ class PaperInvoiceTest(StepsCase):
         self.assertEqual([item['value'] for item in invoice.fields['seller_nip']['choices']], [files.SELLER_NIP, files.BUYER_NIP])
         self.assertTrue({'fields_missing', 'fields_unsure'} <= set(found(invoice)))
 
+    def test_a_total_that_adds_up_is_certain_without_its_label(self):
+        text = files.paper_text().replace('Do zapłaty:', 'Brutto:')
+        answer = ('1230', 'number', 'Brutto: 1 230,00 PLN')
+        field = understood(text, total=answer).fields['total']
+        self.assertEqual((field['value'], field['unsure']), ('1230.00', False))
+        self.assertTrue(understood(text, scanned=True, total=answer).fields['total']['unsure'])
+        self.assertTrue(understood(text, total=answer, vat=('230', 'number', '')).fields['total']['unsure'])
+        self.assertTrue(understood(text.replace('1 230,00', '1 231,00'), total=('1231', 'number', 'Brutto: 1 231,00 PLN')).fields['total']['unsure'])
+
     def test_a_scan_asks_to_check_every_field(self):
         invoice = understood(files.paper_text(), scanned=True)
         self.assertTrue(all(field['unsure'] for field in invoice.fields.values()))
