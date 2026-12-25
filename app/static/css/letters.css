@@ -1,0 +1,42 @@
+.letter-head { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; }
+.letter-head p { flex: 1 1 260px; margin: 0; }
+.letter-main { display: grid; gap: var(--space-4); min-width: 0; }
+.invoice-card h2 { margin: 0 0 var(--space-2); font-size: var(--text-xl); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.letter-main .invoice-card p { font-size: var(--text-base); }
+.invoice-card .letter-who { color: var(--text-primary); }
+.invoice-card .letter-small, .letter-main .invoice-card .letter-small { font-size: var(--text-sm); }
+.invoice-card .letter-day { margin-bottom: var(--space-1); font-size: var(--text-xl); font-weight: 600; color: var(--text-primary); }
+.letter-warned { border-color: var(--color-warning); }
+.letter-warned ul, .letter-terms { margin: 0 0 var(--space-3); padding: 0; list-style: none; }
+.letter-warned li { font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.letter-warned li + li { margin-top: var(--space-2); }
+.letter-warned small, .letter-terms small { display: block; color: var(--text-tertiary); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.letter-terms li { padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); line-height: 1.5; }
+.letter-terms b { display: block; }
+.letter-form { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
+.letter-form > .btn { justify-self: start; }
+.letter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-3); align-items: end; }
+.letter-row > div { min-width: 0; }
+.letter-row .text-input, .letter-row .select-input { width: 100%; min-width: 0; min-height: 46px; padding: var(--space-3); }
+.letter-row .field-label { display: block; margin-bottom: var(--space-1); }
+.letter-facts { margin: 0; }
+.letter-facts > div { padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
+.letter-facts > div:first-child { padding-top: 0; border-top: 0; }
+.letter-facts dt { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--text-xs); color: var(--text-tertiary); }
+.letter-facts dd { margin: 0; font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.letter-facts dd.is-missing { color: var(--text-tertiary); }
+.letter-correct { margin-top: var(--space-3); }
+.letter-calc { margin-top: var(--space-5); }
+.letter-counted p { margin: 0 0 var(--space-1); font-size: var(--text-sm); }
+.letter-counted .letter-day { font-size: var(--text-lg); font-weight: 600; }
+#lettersResult:not(.hidden) ~ .letter-note { display: none; }
+.letter-main .invoice-actions { margin-bottom: var(--space-3); }
+.letter-note { margin-top: var(--space-4); font-size: var(--text-sm); color: var(--text-secondary); }
+
+@media (max-width: 900px) {
+    #letterView .invoice-side { grid-row: auto; }
+}
+
+@media (max-width: 560px) {
+    .letter-row .text-input, .letter-row .select-input { font-size: 16px; }
+}

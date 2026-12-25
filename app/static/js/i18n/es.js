@@ -1155,6 +1155,7 @@ translations.es = Object.assign({
         "nav_invoices": "Facturas",
         "pdf_tool_check": "Revisar antes de enviar",
         "pdf_tool_check_desc": "Mira y quita lo que está oculto en el archivo",
+        "nav_letters": "Carta oficial",
         "nav_check": "Revisión antes de enviar",
         "err_check_slow": "La revisión tardó demasiado y se detuvo.",
         "err_check_picture": "No se pudo limpiar esta imagen. El original no cambió.",

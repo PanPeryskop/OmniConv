@@ -1,7 +1,7 @@
 const OmniFind = (() => {
     const PAGES = [
         ['nav_convert', '/'], ['compress_btn', '/compress'], ['nav_recordings', '/recordings'], ['nav_recipes', '/recipes'], ['youtube_btn', '/youtube'], ['sharepoint_btn', '/sharepoint'],
-        ['pdf_btn', '/pdf'], ['nav_scan', '/scan'], ['nav_listen', '/listen'], ['nav_compare', '/compare'], ['nav_table', '/table'], ['nav_repair', '/repair'], ['nav_forms', '/forms'], ['nav_invoices', '/invoices'], ['nav_check', '/check'], ['nav_library', '/chat'], ['anki_btn', '/anki'],
+        ['pdf_btn', '/pdf'], ['nav_scan', '/scan'], ['nav_listen', '/listen'], ['nav_compare', '/compare'], ['nav_table', '/table'], ['nav_repair', '/repair'], ['nav_forms', '/forms'], ['nav_invoices', '/invoices'], ['nav_check', '/check'], ['nav_letters', '/letters'], ['nav_library', '/chat'], ['anki_btn', '/anki'],
         ['jobs_title', '/jobs'], ['stats_btn', '/dashboard'], ['settings_btn', '/settings']
     ];
     const ICONS = {

@@ -1155,6 +1155,7 @@ translations.de = Object.assign({
         "nav_invoices": "Rechnungen",
         "pdf_tool_check": "Vor dem Senden prüfen",
         "pdf_tool_check_desc": "Sieh und entferne, was in der Datei versteckt ist",
+        "nav_letters": "Schreiben vom Amt",
         "nav_check": "Prüfen vor dem Senden",
         "err_check_slow": "Die Prüfung dauerte zu lange und wurde beendet.",
         "err_check_picture": "Dieses Bild ließ sich nicht säubern. Das Original blieb gleich.",

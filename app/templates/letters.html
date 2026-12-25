@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}A letter - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="letters_page_title"{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/anki.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/compress.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/documents.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/invoices.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/letters.css') }}">
+<section class="hero-section">
+    <h1 class="hero-heading" data-i18n="letters_title">What do I do with this letter?</h1>
+    <p class="hero-description" data-i18n="letters_desc">Add a photo, a scan or a PDF. You will see who writes, what they want and until when.</p>
+</section>
+
+<section class="converter-area anki-area" id="toolsArea" data-formats="{{ formats|join(',') }}">
+    {% set drop, own_job = 'letters_drop', True %}
+    {% include 'partials/steps_run.html' %}
+    <template id="lettersOptions"><p class="option-hint" data-i18n="letters_setup">Add all pages of one letter, in order. The letter stays on the computer that runs OmniConv.</p></template>
+    <div class="hidden wide-area" id="lettersResult">
+        <div class="letter-head">
+            <p class="option-hint" id="lettersHints"></p>
+            <button type="button" class="btn btn-ghost btn-small" data-steps-reset data-i18n="letters_new">Another letter</button>
+        </div>
+        <article class="invoice-view hidden" id="letterView" tabindex="-1"></article>
+        <p class="invoice-foot" id="lettersRules"></p>
+    </div>
+    <details class="anki-setup-more letter-calc" id="letterCalc">
+        <summary><span data-i18n="letters_calc">Count a date without a letter</span></summary>
+        <form class="letter-form" id="letterCalcForm">
+            <div class="letter-row">
+                <div><label class="field-label" for="calcStart" data-i18n="letters_calc_start">From which day</label><input type="date" class="text-input" id="calcStart" required></div>
+                <div><label class="field-label" for="calcAmount" data-i18n="letters_calc_amount">How much time</label><input type="number" class="text-input" id="calcAmount" min="1" max="999" value="14" inputmode="numeric" required></div>
+                <div><label class="field-label" for="calcUnit" data-i18n="letters_calc_unit">Unit</label><select class="select-input" id="calcUnit">{% for unit in units %}<option value="{{ unit }}" data-i18n="letters_unit_{{ unit }}">{{ unit }}</option>{% endfor %}</select></div>
+            </div>
+            <label class="invoice-tick"><input type="checkbox" id="calcMoves" checked><span data-i18n="letters_calc_moves">Polish court or office: a free day moves to the next working day</span></label>
+            <button type="submit" class="btn btn-secondary btn-small" data-i18n="letters_calc_go">Count</button>
+            <div class="letter-counted" id="calcResult" aria-live="polite"></div>
+            <p class="option-hint" data-i18n="letters_calc_hint">The first day is not counted. Free days in Poland are used.</p>
+        </form>
+    </details>
+    <p class="letter-note" data-i18n="letters_note">This is not legal advice. Check the date in the letter itself.</p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/letters-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
+<script src="{{ url_for('static', filename='js/abilities.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-run.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-pages.js') }}"></script>
+<script src="{{ url_for('static', filename='js/letters.js') }}"></script>
+{% endblock %}

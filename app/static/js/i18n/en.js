@@ -1156,6 +1156,7 @@ const translations = {
         "nav_invoices": "Invoices",
         "pdf_tool_check": "Check before sending",
         "pdf_tool_check_desc": "See and remove what is hidden in the file",
+        "nav_letters": "A letter",
         "nav_check": "Check before you send",
         "err_check_slow": "The check took too long and was stopped.",
         "err_check_picture": "This picture could not be cleaned. The original was not changed.",

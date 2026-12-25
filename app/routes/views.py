@@ -179,6 +179,13 @@ def invoices():
     return render_template('invoices.html', formats=INVOICE_TYPES, local=is_local_request())
 
 
+@views_bp.route('/letters')
+def letters():
+    from ..services.letters.terms import UNITS
+    from .api_letters import LETTER_TYPES
+    return render_template('letters.html', formats=LETTER_TYPES, units=UNITS)
+
+
 @views_bp.route('/chat')
 def chat():
     from ..services.anki_source import MEDIA_FORMATS, SUPPORTED_FORMATS

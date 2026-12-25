@@ -13,6 +13,7 @@ const OmniActions = (() => {
         { id: 'translate_pdf', url: '/pdf?tool=edit&first=translate', takes: ['pdf'], needs: ['model'] },
         { id: 'forms', url: '/forms', takes: ['pdf', 'word', 'image'], needs: ['forms'], several: true },
         { id: 'invoices', url: '/invoices', takes: ['xml', 'pdf', 'image'], several: true },
+        { id: 'letters', url: '/letters', takes: ['image', 'pdf', 'word'], several: true, formats: ['pdf', 'docx', 'bmp', 'jpeg', 'jpg', 'png', 'tif', 'tiff', 'webp'] },
         { id: 'repair', url: '/repair', takes: [...DOCUMENTS, 'sheet', 'image'], several: true },
         { id: 'check', url: '/check', takes: ['pdf', 'word', 'slides', 'sheet', 'image'], several: true, formats: ['pdf', 'docx', 'xlsx', 'pptx', 'jpg', 'jpeg', 'png', 'webp', 'tiff', 'tif', 'heic', 'heif', 'gif'] },
         { id: 'ask', url: '/chat', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },

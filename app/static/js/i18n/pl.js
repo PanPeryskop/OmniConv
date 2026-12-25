@@ -1209,6 +1209,7 @@ translations.pl = Object.assign({
         "nav_invoices": "Faktury",
         "pdf_tool_check": "Sprawdź przed wysłaniem",
         "pdf_tool_check_desc": "Zobacz i usuń to, co jest schowane w pliku",
+        "nav_letters": "Pismo z urzędu",
         "nav_check": "Sprawdzanie przed wysłaniem",
         "err_check_slow": "Sprawdzanie trwało za długo i zostało przerwane.",
         "err_check_picture": "Tego obrazu nie dało się oczyścić. Oryginał się nie zmienił.",
