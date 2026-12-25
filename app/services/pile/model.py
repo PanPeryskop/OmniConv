@@ -25,6 +25,9 @@ MOST_WORDS = 10
 TOKEN_RE = re.compile(r'\w(?:[\w/.\-]*\w)?')
 AMOUNT_RE = re.compile(r'\d[\d\s.,]*\d|\d')
 TAGS_RE = re.compile(r'</?(?:end_of_page|start_of_next_page|document)>', re.I)
+NAMING_RE = re.compile(
+    r'\b(?:nazwij|nazw\w+ (?:tego )?pliku|(?:właściw\w+|prawdziw\w+|poprawn\w+) (?:tytuł|nazw)\w*|to (?:jest )?(?:ten sam|nowy) dokument|(?:name|call|title) (?:this|the) (?:file|page|document)|file ?name|(?:real|right|correct|proper) (?:title|name)'
+    r'|the same document|a new document|dateiname\w*|nenne (?:die|diese) datei|(?:richtige\w*|echte\w*) (?:titel|name)|(?:dasselbe|neues) dokument|nombre (?:del|de este) archivo|llama a este archivo|(?:título|nombre) (?:correcto|verdadero)|(?:mismo|nuevo) documento)\b', re.I)
 BORDER_SCHEMA, BORDER_FORMAT = schema('border', {'quote': {'type': 'string'}, 'new_document': {'type': 'boolean'}})
 NAME_SCHEMA, NAME_FORMAT = schema('name', {key: {'type': 'string'} for key in ('name', 'date', 'date_quote', 'amount', 'amount_quote')})
 BORDER_PROMPT = (
@@ -42,8 +45,14 @@ NAME_PROMPT = (
 )
 
 
+def without_hints(text):
+    lines = text.split('\n')
+    hinted = {place for number, line in enumerate(lines) if NAMING_RE.search(' '.join(lines[number:number + 2])) for place in (number, number + 1, number + 2)}
+    return '\n'.join(line for number, line in enumerate(lines) if number not in hinted)
+
+
 def plain(text):
-    return without_commands(TAGS_RE.sub('', MARK_RE.sub('', text)))[0].strip()
+    return without_hints(without_commands(TAGS_RE.sub('', MARK_RE.sub('', text)))[0]).strip()
 
 
 def ready_model():
