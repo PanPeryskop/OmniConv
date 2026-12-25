@@ -24,7 +24,10 @@ def apply(review, folder):
             raise CodedError('err_form_nothing', 'Approve at least one answer')
         name = f'{os.path.splitext(review.files[fill.FORM]["name"])[0]}_{ENDINGS.get(review.language, ENDINGS["en"])}.{kind}'
         path = os.path.join(folder, f'form.{kind}')
-        fill.write_pdf(review.files[fill.FORM]['path'], path, fields, values, review.data['flat'])
+        if kind == fill.WORD:
+            fill.write_word(review.files[fill.FORM]['path'], path, fields, values)
+        else:
+            fill.write_pdf(review.files[fill.FORM]['path'], path, fields, values, review.data['flat'])
         return path, name
 
 

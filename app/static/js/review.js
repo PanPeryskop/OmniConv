@@ -241,7 +241,7 @@
     function paintCounts() {
         const { items, notes, kind } = state.review;
         const count = left();
-        const sure = certain().length;
+        const sure = certain().filter(found => kind !== 'form' || found.value).length;
         const unsure = items.filter(found => found.unsure).length;
         $('reviewSummary').textContent = count ? t('review_left', { count }) : t(unsure ? 'review_none_left' : 'review_nothing');
         const buttons = $('reviewFilter').querySelectorAll('button');
@@ -315,7 +315,8 @@
             text.textContent = t(place.file ? 'review_no_preview' : 'review_no_place');
             return text;
         }
-        text.append(before, make('mark', '', found.quote), after);
+        const inForm = sideOf(found) === 'target';
+        text.append(before, make('mark', '', inForm ? (found.value || found.answer ? valueOf(found) : '____') : found.quote), after);
         return text;
     }
 

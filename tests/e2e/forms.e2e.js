@@ -13,9 +13,10 @@ const MAKE = `
 import os, sys
 sys.path.insert(0, os.getcwd())
 import pymupdf
-from tests.form_files import put, tax_form
+from tests.form_files import put, tax_form, word_form
 folder = sys.argv[1]
 tax_form(f'{folder}/zeznanie.pdf', False)
+word_form(f'{folder}/wniosek.docx')
 doc = pymupdf.open()
 page = doc.new_page()
 for row, line in enumerate(['Umowa', 'Ulica: Jasna', 'Kwota zwrotu: 120,50 zł', 'Konto: 61 1090 1014 0000 0712 1981 2874']):
@@ -126,6 +127,20 @@ async function main() {
         await shot('forms-empty');
         await page.goto(`${app.url}/jobs`);
         await shot('forms-jobs');
+        await page.goto(`${app.url}/forms`);
+        await page.setInputFiles('#stepsInput', path.join(folder, 'wniosek.docx'));
+        await page.waitForSelector('#stepsStart:not([disabled])');
+        check(await page.locator('#formResult').isHidden(), 'a Word form has no choice of a fixed result');
+        await page.click('#stepsStart');
+        await page.waitForSelector('#formsDone:not(.hidden)');
+        await page.click('#formsReview');
+        await page.waitForSelector('.review-excerpt mark');
+        await open('PESEL');
+        await page.waitForFunction(() => /PESEL: 44051401458/.test(document.querySelector('.review-excerpt').textContent));
+        await shot('forms-word');
+        await page.click('#reviewSure');
+        const [word] = await Promise.all([page.waitForEvent('download'), page.click('#reviewApply')]);
+        check(/wniosek_wypelniony.*\.docx/.test(word.suggestedFilename()), 'a Word form gives a Word file');
         for (const lang of ['en', 'de', 'es']) {
             await page.goto(`${app.url}/forms`);
             await page.evaluate(value => i18n.setLanguage ? i18n.setLanguage(value) : null, lang);

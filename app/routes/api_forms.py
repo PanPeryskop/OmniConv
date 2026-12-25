@@ -22,7 +22,7 @@ from .api_documents import model_status, owned_file, run_in_context
 forms_bp = Blueprint('forms', __name__)
 forms_bp.register_error_handler(CodedError, handle_anki_error)
 
-FORM_TYPES = ('pdf', *IMAGE_FORMATS)
+FORM_TYPES = ('pdf', fill.WORD, *IMAGE_FORMATS)
 MAX_SOURCES = 20
 
 
@@ -145,7 +145,7 @@ def fill_form():
         with fill.quiet_failures():
             job['phase'] = 'reading'
             with context.part(0, 0.3):
-                form = fill.read_pdf_form(file['path'], file['name'], context)
+                form = fill.read_form(file['path'], file['name'], context)
             sources = read_sources(given, context, form)
             job['phase'] = 'filling'
             found, ruled = answers_from(sources, form, context) if sources else ({}, {})

@@ -41,7 +41,7 @@ PATTERNS = tuple((key, re.compile(pattern)) for key, pattern in (
     ('street_house', r'(?:ulica|ul\.)(?:,? (?:i )?|, )(?:nr|numer)(?: domu)?\b(?:[ /,i]+(?:nr |numer )?(?:lokalu|mieszkania))?|street and (?:house )?number|strasse(?: und|,) (?:haus)?(?:nummer|nr)\.?|calle y numero'),
     ('house', r'(?:nr|numer)\.? (?:domu|budynku|posesji)|house (?:no\.?|number)|hausnummer|haus-?nr\.?|numero de (?:casa|portal)'),
     ('flat', r'(?:nr|numer)\.? (?:lokalu|mieszkania)|\bflat\b|apartment|wohnungsnummer|\bpiso\b'),
-    ('street', r'\bulic[aye]\b|\bul\.|\bstreet\b|\bstrasse\b|\bcalle\b'),
+    ('street', r'\bulic[aye]\b|\bul(?:\.|$)|\bstreet\b|\bstrasse\b|\bcalle\b'),
     ('commune', r'\bgmin[ay]\b|\bgemeinde\b|\bmunicipio\b|\bcommune\b'),
     ('county', r'\bpowiat\w*|\blandkreis\b|\bcounty\b'),
     ('region', r'wojewodztw\w+|bundesland|\bprovincia\b|voivodeship|\bprovince\b'),
@@ -59,7 +59,7 @@ PEOPLE = tuple((person, re.compile(pattern)) for person, pattern in (
     ('spouse', r'\b(?:wspol)?malzon(?:ek|ka|kiem|kowi|ki|ce|ku)\b|\bspouse\b|\behe(?:gatt|partner)\w*|\bconyuge\b'),
     ('child', r'\bdzieck\w*|\bdzieci\b|\bchild(?:ren)?\b|\bkind(?:er|es)?\b|\bhij[oa]s?\b'),
     ('other', r'\bplatnik\w*|pracodawc\w+|zaklad\w* pracy|pelnomocnik\w*|przedstawiciel\w*|reprezentuj\w+|\bwynajmujac\w+|sprzedawc\w+|\bsprzedajac\w+|zbywc\w+|nabywc\w+|kupujac\w+|zleceniobiorc\w+|odbiorc\w+|'
-              r'\bostatni\w+ (?:adres|miejsc)\w*|poprzedni\w* adres\w*|miejsc\w* pobytu|\bpobytu\b|last (?:known )?address|previous address|\bmatk[ia]\b|\bojc(?:a|iec)\b|opiekun\w*|swiad(?:ek|ka|kow)\b|dluznik\w*|osob\w+ (?:upowaznion|trzeci|kontaktow)\w+|organ\w*(?: podatkow\w+)?|doreczen\w*|korespondenc\w+|polozeni\w*|nieruchomosc\w*|dzialalnosc\w* gospodarcz\w*|'
+              r'osob\w+ prawn\w+|siedzib\w+|\bpsa\b|\bkota\b|zwierz\w+|zameldowan\w+|\bostatni\w+ (?:adres|miejsc)\w*|poprzedni\w* adres\w*|miejsc\w* pobytu|\bpobytu\b|last (?:known )?address|previous address|\bmatk[ia]\b|\bojc(?:a|iec)\b|opiekun\w*|swiad(?:ek|ka|kow)\b|dluznik\w*|osob\w+ (?:upowaznion|trzeci|kontaktow)\w+|organ\w*(?: podatkow\w+)?|doreczen\w*|korespondenc\w+|polozeni\w*|nieruchomosc\w*|dzialalnosc\w* gospodarcz\w*|'
               r'\bemployer\b|\battorney\b|representative|landlord|seller|buyer|witness|guardian|correspondence|arbeitgeber\w*|bevollmachtigt\w*|vertreter\w*|vermieter\w*|verkaufer\w*|kaufer\w*|zeuge\w*|zustell\w*|'
               r'empleador\w*|representante|arrendador\w*|vendedor\w*|comprador\w*|testigo\w*|notificacion\w*'),
 ))
@@ -126,6 +126,12 @@ def person_of(texts):
     return OWN
 
 
+def person_before(text):
+    text = folded(text)
+    found = [(match.end(), person) for person, pattern in (*PEOPLE, (OWN, OWNER_RE)) for match in pattern.finditer(text)]
+    return max(found)[1] if found else ''
+
+
 def for_office(*texts):
     return any(OFFICE_RE.search(folded(text)) for text in texts)
 
@@ -143,7 +149,8 @@ def understand(field):
     if field.keys in (('father_name',), ('mother_name',)):
         field.person = person_of(field.sections)
     else:
-        field.person = 'other' if field.row else person_of([*field.sections, field.about])
+        named = person_of([field.about]) if any(pattern.search(folded(field.about)) for _, pattern in (*PEOPLE, (OWN, OWNER_RE))) else person_before(field.line)
+        field.person = 'other' if field.row else named or person_of([*field.sections, field.group])
     if 'iban' in field.keys or 'iban' in matches(folded(field.about))[0]:
         field.guard = ACCOUNT
     return field

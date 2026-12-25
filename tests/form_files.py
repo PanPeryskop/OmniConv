@@ -123,3 +123,59 @@ def sideways(source, path):
         page.set_rotation(90)
         doc.save(path)
     return str(path)
+
+
+WORD = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"'
+CONTROLS = {
+    'text': f'<w:sdt {WORD}><w:sdtPr><w:alias w:val="Miejscowość"/><w:showingPlcHdr/><w:text/></w:sdtPr><w:sdtContent><w:r><w:t>Kliknij tutaj</w:t></w:r></w:sdtContent></w:sdt>',
+    'choice': f'<w:sdt {WORD}><w:sdtPr><w:showingPlcHdr/><w:dropDownList><w:listItem w:displayText="osobiście" w:value="1"/><w:listItem w:displayText="pocztą" w:value="2"/></w:dropDownList></w:sdtPr>'
+              '<w:sdtContent><w:r><w:t>Wybierz</w:t></w:r></w:sdtContent></w:sdt>',
+    'check': f'<w:sdt {WORD}><w:sdtPr><w14:checkbox><w14:checked w14:val="0"/></w14:checkbox></w:sdtPr><w:sdtContent><w:r><w:t>☐</w:t></w:r></w:sdtContent></w:sdt>',
+}
+LEGACY = (
+    '<w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="woj"/><w:enabled/><w:textInput><w:maxLength w:val="10"/></w:textInput></w:ffData></w:fldChar>',
+    '<w:instrText xml:space="preserve"> FORMTEXT </w:instrText>', '<w:fldChar w:fldCharType="separate"/>', '<w:t>     </w:t>', '<w:fldChar w:fldCharType="end"/>',
+)
+
+
+def word_form(path):
+    from docx import Document
+    from docx.oxml import parse_xml
+    doc = Document()
+
+    def line(*parts):
+        paragraph = doc.add_paragraph()
+        for text, bold in parts:
+            paragraph.add_run(text).bold = bold
+        return paragraph
+
+    def control(label, *nodes):
+        paragraph = line((label, False))
+        for node in nodes:
+            paragraph._p.append(parse_xml(node))
+        return paragraph
+    doc.add_heading('Wniosek o wydanie zaświadczenia', 1)
+    line(('Dane wnioskodawcy', True))
+    line(('Imię i ', False), ('nazwisko: ', True), ('.....', False), ('.................', False), ('...', True))
+    line(('PESEL: ', False), ('_' * 22, False), ('  Telefon: ', False), ('……………………', False))
+    line(('Zgodnie z umową... wynajmuję lokal itd. ... od dawna.', False))
+    table = doc.add_table(rows=3, cols=2)
+    for row, label in enumerate(('Adres e-mail', 'Numer rachunku bankowego', 'Uwagi')):
+        table.cell(row, 0).text = label
+    line(('Dane psa:', False))
+    line(('Imię: ......................', False))
+    goods = doc.add_table(rows=3, cols=3)
+    for column, label in enumerate(('Lp.', 'Nazwa towaru', 'Kwota')):
+        goods.cell(0, column).text = label
+    goods.cell(1, 0).text, goods.cell(2, 0).text = '1', '2'
+    line(('Sposób odbioru:', True))
+    line(('☐ odbiór osobisty   ☐ wysyłka pocztą', False))
+    line(('Dane wnioskodawcy cd.', True))
+    control('Miejscowość: ', CONTROLS['text'])
+    control('Dostawa: ', CONTROLS['choice'])
+    control('', CONTROLS['check']).add_run(' Wyrażam zgodę na przetwarzanie danych')
+    control('Województwo: ', *(f'<w:r {WORD}>{node}</w:r>' for node in LEGACY))
+    line(('.....................          .....................', False))
+    line(('(data)          (podpis wnioskodawcy)', False))
+    doc.save(path)
+    return str(path)

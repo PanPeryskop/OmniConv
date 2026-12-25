@@ -6,9 +6,10 @@ import traceback
 from dataclasses import dataclass, field
 
 from ...utils.exceptions import CodedError, shortage_code
+from .. import office
 from ..anki_source import IMAGE_FORMATS
 from ..steps.core import StepsStopped
-from . import pdf, scans
+from . import pdf, scans, word
 from .checks import UNIQUE, fits, same
 from .fields import ON, OWN
 from .meaning import ACCOUNT, CONSENT, SIGNATURE
@@ -19,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 FORM = 'form'
 PROFILE = 'profile'
+WORD = 'docx'
 MAX_CHOICES = 8
 WEAK = ('no_proof', 'wrong_number', 'many_numbers', 'rule')
 
@@ -72,6 +74,25 @@ def read_pdf_form(path, name, context):
         doc.save(target, garbage=1, encryption=pdf.pymupdf.PDF_ENCRYPT_NONE)
         sizes = [[page.rect.width, page.rect.height] for page in doc]
     return Form(target, name, 'pdf', fields, capitals, sizes)
+
+
+def read_word_form(path, name, context):
+    try:
+        office.check_package(path)
+    except office.OfficeError as error:
+        raise CodedError(error.code, 'This form cannot be read') from None
+    document = word.open_word(path)
+    context.check()
+    fields, capitals = word.read_fields(document)
+    if not fields:
+        raise CodedError('err_form_no_fields', 'No fields were found in this file')
+    target = context.target('form.docx')
+    shutil.copyfile(path, target)
+    return Form(target, name, WORD, fields, capitals)
+
+
+def read_form(path, name, context):
+    return (read_word_form if name.lower().endswith('.docx') else read_pdf_form)(path, name, context)
 
 
 def is_picture(name):
@@ -174,6 +195,13 @@ def items_of(form, finds):
 
 def answers(review):
     return {item['id']: review.final(item) or '' for item in review.items if item['state'] in ('accepted', 'edited') and not review.blocked(item)}
+
+
+def write_word(form_path, target, fields, values):
+    document = word.open_word(form_path)
+    written = word.write_values(document, fields, values)
+    document.save(target)
+    return written
 
 
 def write_pdf(form_path, target, fields, values, flat):

@@ -20,6 +20,7 @@
             $('formFile').replaceChildren(...found.map((file, index) => new Option(file.name, index)));
         }
         $('formFile').value = String(found.indexOf(chosen));
+        $('formResult').classList.toggle('hidden', Boolean(chosen) && OmniFormats.extension(chosen.name) === 'docx');
         const others = runner.files().length - (chosen ? 1 : 0);
         i18n.set($('formSources'), !chosen ? 'forms_need_form' : others ? 'forms_sources' : 'forms_no_sources', { count: others });
     }
