@@ -116,6 +116,7 @@ def document(item, source, path, target, settings, context, service):
     service.info = {'engine': 'rapid', 'correction': False, 'pages': len(found.pages), 'quality': service.rapid_quality, 'script': service.rapid_script}
     if not any(block.text.strip() for _, block in found.blocks()):
         raise OCRError('No text was recognized', code='err_ocr_no_text')
+    service.note('note_ocr_poor', doubts.poor_pages(found))
     with context.part(READING, TYPESET):
         latex.typeset(found, store, context)
     service.write_built(found, store, path, target, settings)
@@ -203,6 +204,7 @@ def searchable(item, source, path, _target, settings, context, service):
     base = os.path.join(folder, 'picture.pdf') if picture else source
     for sheet in sheets:
         sheet.found = doubts.find_doubts(sheet.page)
+    service.note('note_ocr_poor', doubts.poor_pages(Document([sheet.page for sheet in sheets])))
     kept = [{'index': sheet.number - 1, 'lines': [[block.text, *line[3:]] for block, line in zip(sheet.page.blocks, sheet.lines, strict=True)]} for sheet in sheets]
     write_layer(base, kept, path)
     service.info = {'engine': 'rapid', 'pages_ocr': len(sheets), 'pages_skipped': skipped, 'quality': service.rapid_quality, 'script': service.rapid_script}

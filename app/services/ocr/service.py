@@ -689,6 +689,7 @@ class OCRService(BaseConverter):
         return document, store
 
     def _convert_built(self, input_path: str, output_path: str, output_format: str, options: Dict[str, Any]) -> Optional[str]:
+        from . import doubts
         with tempfile.TemporaryDirectory(prefix='ocr_', ignore_cleanup_errors=True) as folder:
             document, store = self._build_document(input_path, folder)
             if self.is_cancelled:
@@ -696,6 +697,7 @@ class OCRService(BaseConverter):
             self.info = {'engine': 'rapid', 'correction': False, 'pages': len(document.pages), 'quality': self.rapid_quality, 'script': self.rapid_script}
             if not any(block.text.strip() for _, block in document.blocks()):
                 raise OCRError("No text was recognized", code='err_ocr_no_text')
+            self.note('note_ocr_poor', doubts.poor_pages(document))
             self.write_built(document, store, output_path, output_format, options)
         return output_path
 

@@ -1038,6 +1038,7 @@ translations.es = Object.assign({
         "note_frames": "Este es solo el primer fotograma de la animación; omitidos: {count}. GIF o WebP la conservan entera.",
         "note_pages": "Esta es solo la primera página; omitidas: {count}. PDF o TIFF las conservan todas.",
         "note_metadata": "Este formato no conserva la fecha de la foto ni los datos de la cámara.",
+        "note_ocr_poor": "Páginas difíciles de leer: {count}. Muchas palabras pueden estar mal; compara el archivo con el original o escanéalo con más nitidez.",
         "note_images": "Imágenes omitidas: {count}. HTML las conserva.",
         "note_images_unreadable": "Imágenes omitidas: {count}. No se puede leer su formato.",
         "note_gif_length": "El GIF contiene solo la parte elegida del vídeo.",

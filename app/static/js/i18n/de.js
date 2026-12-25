@@ -1038,6 +1038,7 @@ translations.de = Object.assign({
         "note_frames": "Das ist nur das erste Bild der Animation, ausgelassen: {count}. GIF oder WebP behält sie ganz.",
         "note_pages": "Das ist nur die erste Seite, ausgelassen: {count}. PDF oder TIFF behält alle.",
         "note_metadata": "Dieses Format speichert weder Aufnahmedatum noch Kameradaten.",
+        "note_ocr_poor": "Schlecht lesbare Seiten: {count}. Viele Wörter darauf können falsch sein. Vergleiche die Datei mit dem Original oder scanne sie schärfer.",
         "note_images": "Ausgelassene Bilder: {count}. HTML behält sie.",
         "note_images_unreadable": "Ausgelassene Bilder: {count}. Ihr Format kann nicht gelesen werden.",
         "note_gif_length": "Das GIF enthält nur den gewählten Teil des Videos.",

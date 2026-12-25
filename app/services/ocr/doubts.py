@@ -11,6 +11,7 @@ from .decimals import COMMA_LETTERS, mend_decimals
 from .layout import area, shared
 
 SURE, SURE_DIGITS = 0.9, 0.95
+BADLY_READ, MUCH, FEWEST_LETTERS = 0.8, 0.4, 40
 NUMBERS = {'nip': 10, 'pesel': 11, 'regon': 9}
 LABELS = {key: re.compile(rf'\b{key}\b[^\d\n]{{0,25}}(?=\d)', re.I) for key in NUMBERS}
 ACCOUNT_LABEL = re.compile(r'\b(?:IBAN|kont[oau]|rachun\w+|cuenta|account)\b[^\d\n]{0,30}?(?=(?:\b[A-Z]{2} ?)?\d)', re.I)
@@ -59,6 +60,16 @@ class Value:
     percent: bool
     column: int
     text: str
+
+
+def poor_pages(document):
+    return sum(is_poor(page) for page in document.pages)
+
+
+def is_poor(page):
+    spans = [span for block in page.blocks if block.kind not in ('formula', 'picture') for inner in ([inner for cell in block.cells for inner in cell.blocks] or [block]) for span in inner.spans if span.score is not None and not span.outline]
+    letters = sum(len(span.text) for span in spans)
+    return letters >= FEWEST_LETTERS and sum(len(span.text) for span in spans if span.score < BADLY_READ) >= letters * MUCH
 
 
 def runs_of(page):

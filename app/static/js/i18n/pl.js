@@ -1092,6 +1092,7 @@ translations.pl = Object.assign({
         "note_frames": "To tylko pierwsza klatka animacji, pominięte: {count}. Całą zachowa GIF albo WebP.",
         "note_pages": "To tylko pierwsza strona, pominięte: {count}. Wszystkie zachowa PDF albo TIFF.",
         "note_metadata": "Ten format nie przechowuje daty zdjęcia ani danych aparatu.",
+        "note_ocr_poor": "Strony słabo czytelne: {count}. Wiele słów może być na nich błędnych, więc porównaj plik z oryginałem albo zrób wyraźniejszy skan.",
         "note_images": "Pominięte obrazy: {count}. Zachowa je HTML.",
         "note_images_unreadable": "Pominięte obrazy: {count}. Nie da się odczytać ich formatu.",
         "note_gif_length": "GIF zawiera tylko wybrany fragment filmu.",
