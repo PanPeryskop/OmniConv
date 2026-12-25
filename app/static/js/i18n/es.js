@@ -1151,5 +1151,22 @@ translations.es = Object.assign({
         "pdf_tool_repair_desc": "Salva lo que se pueda de un archivo dañado",
         "nav_repair": "Reparar un archivo",
         "nav_forms": "Formulario",
-        "nav_invoices": "Facturas"
+        "nav_invoices": "Facturas",
+        "pdf_tool_check": "Revisar antes de enviar",
+        "pdf_tool_check_desc": "Mira y quita lo que está oculto en el archivo",
+        "nav_check": "Revisión antes de enviar",
+        "err_check_slow": "La revisión tardó demasiado y se detuvo.",
+        "err_check_picture": "No se pudo limpiar esta imagen. El original no cambió.",
+        "err_check_formulas": "Este libro tiene fórmulas que no se pueden cambiar con seguridad. Desmarca hojas ocultas, celdas ocultas y vínculos, e inténtalo otra vez.",
+        "err_check_copy": "No se pudo revisar la copia, así que no se guardó. El original no cambió.",
+        "err_check_type": "Este tipo de archivo no se puede revisar: {name}",
+        "err_check_too_large": "Este archivo es demasiado grande para revisarlo.",
+        "err_check_failed": "No se pudo revisar el archivo. Puede estar dañado.",
+        "err_check_nothing": "Marca al menos una cosa para quitar.",
+        "note_check_still": "No se pudo quitar: {count}, por ejemplo «{text}».",
+        "note_check_left": "Queda en la copia: {count}, por ejemplo «{text}».",
+        "note_check_visible": "Se quitó, pero las mismas palabras también están en el texto visible: «{text}».",
+        "note_check_look": "Mira estas páginas, pueden verse distintas: {pages}.",
+        "note_check_signed": "La firma electrónica ya no es válida en la copia.",
+        "note_check_proved": "Lo marcado ya no está en la copia. Se revisó por segunda vez."
 }, translations.es);

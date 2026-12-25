@@ -1151,5 +1151,22 @@ translations.de = Object.assign({
         "pdf_tool_repair_desc": "Rette, was geht, aus einer beschädigten Datei",
         "nav_repair": "Datei reparieren",
         "nav_forms": "Formular",
-        "nav_invoices": "Rechnungen"
+        "nav_invoices": "Rechnungen",
+        "pdf_tool_check": "Vor dem Senden prüfen",
+        "pdf_tool_check_desc": "Sieh und entferne, was in der Datei versteckt ist",
+        "nav_check": "Prüfen vor dem Senden",
+        "err_check_slow": "Die Prüfung dauerte zu lange und wurde beendet.",
+        "err_check_picture": "Dieses Bild ließ sich nicht säubern. Das Original blieb gleich.",
+        "err_check_formulas": "Diese Arbeitsmappe hat Formeln, die sich nicht sicher ändern lassen. Entferne die Häkchen bei versteckten Blättern, Zellen und Verknüpfungen und versuche es noch einmal.",
+        "err_check_copy": "Die Kopie ließ sich nicht prüfen und wurde nicht gespeichert. Das Original blieb gleich.",
+        "err_check_type": "Diese Dateiart lässt sich nicht prüfen: {name}",
+        "err_check_too_large": "Diese Datei ist zu groß für die Prüfung.",
+        "err_check_failed": "Die Datei ließ sich nicht prüfen. Vielleicht ist sie beschädigt.",
+        "err_check_nothing": "Kreuze mindestens eine Sache zum Entfernen an.",
+        "note_check_still": "Nicht entfernt werden konnte: {count}, zum Beispiel „{text}“.",
+        "note_check_left": "In der Kopie geblieben: {count}, zum Beispiel „{text}“.",
+        "note_check_visible": "Entfernt, aber dieselben Wörter stehen auch im sichtbaren Text: „{text}“.",
+        "note_check_look": "Sieh dir diese Seiten an, sie können anders aussehen: {pages}.",
+        "note_check_signed": "Die elektronische Signatur ist in der Kopie nicht mehr gültig.",
+        "note_check_proved": "Das Angekreuzte ist nicht mehr in der Kopie. Sie wurde ein zweites Mal geprüft."
 }, translations.de);

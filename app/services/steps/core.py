@@ -27,6 +27,7 @@ SUFFIXES = {
     'smaller': {'en': 'smaller', 'pl': 'mniejszy', 'de': 'kleiner', 'es': 'pequeno'},
     'translated': {'en': 'translated', 'pl': 'tlumaczenie', 'de': 'uebersetzt', 'es': 'traducido'},
     'repaired': {'en': 'repaired', 'pl': 'naprawiony', 'de': 'repariert', 'es': 'reparado'},
+    'to_send': {'en': 'to_send', 'pl': 'do_wyslania', 'de': 'zum_Senden', 'es': 'para_enviar'},
     'merged': {'en': 'merged', 'pl': 'polaczone', 'de': 'zusammen', 'es': 'unido'},
 }
 

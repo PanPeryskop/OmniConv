@@ -1205,5 +1205,22 @@ translations.pl = Object.assign({
         "pdf_tool_repair_desc": "Uratuj, co się da, z uszkodzonego pliku",
         "nav_repair": "Naprawa pliku",
         "nav_forms": "Formularz",
-        "nav_invoices": "Faktury"
+        "nav_invoices": "Faktury",
+        "pdf_tool_check": "Sprawdź przed wysłaniem",
+        "pdf_tool_check_desc": "Zobacz i usuń to, co jest schowane w pliku",
+        "nav_check": "Sprawdzanie przed wysłaniem",
+        "err_check_slow": "Sprawdzanie trwało za długo i zostało przerwane.",
+        "err_check_picture": "Tego obrazu nie dało się oczyścić. Oryginał się nie zmienił.",
+        "err_check_formulas": "W tym skoroszycie są formuły, których nie da się bezpiecznie zmienić. Odznacz ukryte arkusze, ukryte komórki i połączenia i spróbuj jeszcze raz.",
+        "err_check_copy": "Kopii nie dało się sprawdzić, więc jej nie zapisano. Oryginał się nie zmienił.",
+        "err_check_type": "Tego rodzaju pliku nie da się sprawdzić: {name}",
+        "err_check_too_large": "Ten plik jest za duży do sprawdzenia.",
+        "err_check_failed": "Nie udało się sprawdzić pliku. Może być uszkodzony.",
+        "err_check_nothing": "Zaznacz choć jedną rzecz do usunięcia.",
+        "note_check_still": "Nie udało się usunąć: {count}, na przykład „{text}”.",
+        "note_check_left": "Zostało w kopii: {count}, na przykład „{text}”.",
+        "note_check_visible": "Usunięto, ale te same słowa są też w widocznej treści: „{text}”.",
+        "note_check_look": "Obejrzyj te strony, mogą wyglądać inaczej: {pages}.",
+        "note_check_signed": "Podpis elektroniczny w kopii nie jest już ważny.",
+        "note_check_proved": "Zaznaczonych rzeczy nie ma już w kopii. Sprawdzono ją drugi raz."
 }, translations.pl);

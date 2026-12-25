@@ -1152,6 +1152,23 @@ const translations = {
         "pdf_tool_repair_desc": "Save what you can from a damaged file",
         "nav_repair": "Repair a file",
         "nav_forms": "Form",
-        "nav_invoices": "Invoices"
+        "nav_invoices": "Invoices",
+        "pdf_tool_check": "Check before sending",
+        "pdf_tool_check_desc": "See and remove what is hidden in the file",
+        "nav_check": "Check before you send",
+        "err_check_slow": "The check took too long and was stopped.",
+        "err_check_picture": "This picture could not be cleaned. The original was not changed.",
+        "err_check_formulas": "This workbook has formulas that cannot be safely changed. Untick hidden sheets, hidden cells and links, and try again.",
+        "err_check_copy": "The copy could not be checked, so it was not saved. The original was not changed.",
+        "err_check_type": "This kind of file cannot be checked: {name}",
+        "err_check_too_large": "This file is too large to check.",
+        "err_check_failed": "The file could not be checked. It may be damaged.",
+        "err_check_nothing": "Tick at least one thing to remove.",
+        "note_check_still": "Could not be removed: {count}, for example “{text}”.",
+        "note_check_left": "Left in the copy: {count}, for example “{text}”.",
+        "note_check_visible": "Removed, but the same words are also in the visible text: “{text}”.",
+        "note_check_look": "Look at these pages, they may look different: {pages}.",
+        "note_check_signed": "The electronic signature is no longer valid in the copy.",
+        "note_check_proved": "The ticked things are no longer in the copy. It was checked a second time."
     }
 };
