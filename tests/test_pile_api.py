@@ -79,11 +79,15 @@ class ModelTest(unittest.TestCase):
         model.decide_borders(model.Asking(reader, Context(self.folder), 2), found, pages)
         return found[0], reader
 
-    def test_the_model_decides_an_unsure_border_only_with_a_real_quote(self):
-        before = self.decide(lambda _user: {'quote': 'nothing like this', 'new_document': False})[0]
-        self.assertEqual((before.source, before.unsure), ('rule', True))
+    def test_the_model_confirms_an_unsure_border_only_with_a_real_quote(self):
+        before = self.decide(lambda _user: {'quote': 'nothing like this', 'new_document': True})[0]
+        self.assertEqual((before.source, before.unsure, before.doubt), ('rule', True, ''))
+        found = self.decide(lambda _user: {'quote': 'Plan piwnicy', 'new_document': True})[0]
+        self.assertEqual((found.source, found.cut, found.unsure, found.reasons), ('model', True, False, [{'code': 'model', 'text': 'Plan piwnicy'}]))
+
+    def test_a_model_that_disagrees_leaves_the_cut_and_the_doubt(self):
         found = self.decide(lambda _user: {'quote': 'Plan piwnicy', 'new_document': False})[0]
-        self.assertEqual((found.source, found.cut, found.reasons), ('model', False, [{'code': 'model', 'text': 'Plan piwnicy'}]))
+        self.assertEqual((found.source, found.cut, found.unsure, found.doubt), ('rule', True, True, 'Plan piwnicy'))
 
     def test_sure_borders_are_not_asked_about(self):
         _path, pages, facts = loaded(files.lease(), self.folder)

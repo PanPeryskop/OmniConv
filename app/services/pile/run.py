@@ -28,7 +28,7 @@ def pile_data(pages, facts, borders, names, offered):
     groups = [{'name': names.get(group[0]) or name_of(facts[group[0]]), 'pages': group, 'named': False} for group in groups_of(pages, borders)]
     return {
         'pages': [described(page, facts) for page in pages], 'suggestions': offered,
-        'borders': {str(item.after): {'before': item.before, 'cut': item.cut, 'unsure': item.unsure, 'source': item.source, 'reasons': item.reasons} for item in borders},
+        'borders': {str(item.after): {'before': item.before, 'cut': item.cut, 'unsure': item.unsure, 'source': item.source, 'doubt': item.doubt, 'reasons': item.reasons} for item in borders},
         'state': {'groups': groups, 'trash': [page.index for page in pages if page.blank], 'turns': {str(page.index): page.turn for page in pages if page.turn}},
     }
 

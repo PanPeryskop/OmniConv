@@ -42,13 +42,15 @@
         const border = data.borders[page];
         if (!border || border.before !== before) return { cut: null, unsure: false, why: '' };
         const why = border.reasons.map(({ code, ...vars }) => t(`pile_why_${code}`, vars)).join(', ');
-        return { cut: border.cut, unsure: border.unsure, why };
+        return { cut: border.cut, unsure: border.unsure, why, doubt: border.doubt };
     }
 
     function explain(before, page, cut) {
         const known = reason(before, page);
         const why = known.cut === null || known.cut !== cut ? t('pile_why_yours') : known.why || t('pile_why_none');
-        return { text: t(cut ? 'pile_cut_because' : 'pile_joined_because', { why }), unsure: known.unsure && known.cut === cut };
+        const unsure = known.unsure && known.cut === cut;
+        const text = t(cut ? 'pile_cut_because' : 'pile_joined_because', { why });
+        return { text: unsure && known.doubt ? `${text}. ${t('pile_doubt', { text: known.doubt })}` : text, unsure };
     }
 
     function tile(page) {
