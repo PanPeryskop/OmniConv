@@ -18,6 +18,7 @@ from .pdf_typeset import EditContext
 from .web_fonts import web_font_bytes
 
 PAGE_SIZE_LIMIT = (36, 14400)
+WHOLE_DOCUMENT = ('page', 'sanitize', 'digital_sign')
 
 
 def page_layout(page, ctx=None):
@@ -63,7 +64,7 @@ def page_layout(page, ctx=None):
 def group_ops(ops, page_count):
     pages = {}
     for op in ops or []:
-        if op.get('type') in ('page', 'sanitize', 'digital_sign'):
+        if op.get('type') in WHOLE_DOCUMENT:
             continue
         try:
             index = int(op.get('page'))
@@ -184,7 +185,11 @@ def apply_ops(doc, ops, progress=None):
     return {'signature': placement, 'cleaned': cleaned, 'fonts_added': bool(ctx.origins) or any(op.get('type') == 'text' and op.get('runs') for op in ops or [])}
 
 
-def search_document(path, ops, query, kinds, whole_word=False, progress=None, pages=None):
+def ops_for_page(ops, page):
+    return [op for op in ops or [] if op.get('page') == page or (op.get('type') == 'page' and op.get('action') == 'insert')]
+
+
+def search_document(path, ops, query, kinds, whole_word=False, progress=None, pages=None, match_case=False, broken=False):
     with pymupdf.open(path) as doc:
         if doc.needs_pass:
             return [], False
@@ -203,7 +208,7 @@ def search_document(path, ops, query, kinds, whole_word=False, progress=None, pa
             except pdf_scan.OcrPending:
                 page = doc.reload_page(page)
             prepare_page(page)
-            for match in search_page(page, query, kinds, whole_word):
+            for match in search_page(page, query, kinds, whole_word, match_case=match_case, broken=broken):
                 results.append(dict(match, page=index))
                 if len(results) >= MAX_MATCHES:
                     return results, True
@@ -252,6 +257,26 @@ def render_preview(path, index, ops, width):
     return dict(cached) if cached is not None else None
 
 
+def fit_report(ctx, page, written):
+    collisions = {str(i): hits for i, hits in pdf_collisions.report(page, written).items()}
+    return {
+        'collisions': collisions,
+        'overflow': {str(i): by for (number, i), by in ctx.overflow.items() if number == page.number and str(i) in collisions},
+        'shrunk': {str(i): scale for (number, i), scale in ctx.shrunk.items() if number == page.number},
+    }
+
+
+def check_fit(path, index, ops):
+    with pymupdf.open(path) as doc:
+        ctx = EditContext(doc, wait=False)
+        add_blanks(doc, page_structure(ops, doc.page_count)[2], index)
+        try:
+            page = apply_page_ops(ctx, doc[index], group_ops(ops, doc.page_count).get(index, []))
+        except pdf_scan.OcrPending:
+            return {}
+        return fit_report(ctx, page, {i: item for (number, i), item in ctx.written.items() if number == index})
+
+
 def build_preview(path, index, ops, width):
     with pymupdf.open(path) as doc:
         if doc.needs_pass or index < 0:
@@ -272,9 +297,7 @@ def build_preview(path, index, ops, width):
         written = {i: item for (number, i), item in ctx.written.items() if number == index}
         layout['blocks'] = pdf_order.order_blocks(layout['blocks'], written)
         layout['words'] = pdf_order.order_words(layout['words'], written)
-        layout['collisions'] = {str(i): hits for i, hits in pdf_collisions.report(page, written).items()}
-        layout['overflow'] = {str(i): by for (number, i), by in ctx.overflow.items() if number == index and str(i) in layout['collisions']}
-        layout['shrunk'] = {str(i): scale for (number, i), scale in ctx.shrunk.items() if number == index}
+        layout.update(fit_report(ctx, page, written))
         zoom = max(0.05, min(5.0, width / max(1.0, page.rect.width)))
         pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
         layout['image'] = 'data:image/jpeg;base64,' + base64.b64encode(pix.tobytes(output='jpeg', jpg_quality=85)).decode()
