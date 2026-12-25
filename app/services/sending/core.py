@@ -15,13 +15,13 @@ CHECKED = ('pdf', *OFFICE, *PICTURES)
 GROUPS = {
     'who': ('metadata', 'gps', 'camera', 'thumbnail', 'paths', 'custom', 'versions'),
     'hidden': (
-        'covered', 'invisible', 'off_page', 'layers', 'hidden_text', 'hidden_sheets', 'hidden_cells', 'speaker_notes', 'hidden_slides', 'off_slide',
+        'covered', 'behind_picture', 'invisible', 'off_page', 'layers', 'hidden_text', 'hidden_sheets', 'hidden_cells', 'speaker_notes', 'hidden_slides', 'off_slide',
         'cropped', 'pivot', 'embedded', 'attachments', 'extra',
     ),
     'talk': ('comments', 'changes'),
     'active': ('fields', 'actions', 'links'),
 }
-CHOSEN = ('metadata', 'gps', 'camera', 'thumbnail', 'paths', 'custom', 'versions')
+CHOSEN = ('metadata', 'gps', 'camera', 'thumbnail', 'paths', 'custom', 'versions', 'covered')
 WAYS = {'fields': ('flat', 'clear'), 'changes': ('accept',)}
 
 

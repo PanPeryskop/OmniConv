@@ -89,7 +89,8 @@ async function main() {
         const summary = await page.innerText('.check-summary');
         check(/nie widać na pierwszy rzut oka/.test(summary) && /tekst pod ramką/.test(summary), `one sentence says what is hidden (${summary})`);
         check(await page.evaluate(() => document.activeElement.classList.contains('check-summary')), 'the sentence has the focus');
-        check(!await row('covered').locator('input').isChecked() && await page.isDisabled('#checkClean'), 'content is chosen by a person');
+        check(await row('covered').locator('input').isChecked() && !await page.isDisabled('#checkClean'), 'text under a box is chosen from the start');
+        check(!await row('behind_picture').locator('input').isChecked() && /szukać ani kopiować/.test(await row('behind_picture').innerText()), 'text behind a picture is left with a sentence about what its loss means');
         await row('covered').locator('summary').click();
         await row('covered').locator('button.check-item').first().click();
         await page.waitForSelector('.check-page i');
@@ -99,6 +100,8 @@ async function main() {
         await shot('check-pdf');
         const pick = row('covered').locator('input');
         await pick.focus();
+        await page.keyboard.press('Space');
+        check(!await pick.isChecked() && await page.isDisabled('#checkClean'), 'without a choice there is no copy');
         await page.keyboard.press('Space');
         check(await pick.isChecked() && !await page.isDisabled('#checkClean'), 'the keyboard is enough to choose');
         await clean();

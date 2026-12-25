@@ -63,14 +63,16 @@ class SendingPdfTest(unittest.TestCase):
 
     def test_text_under_a_box_a_picture_a_note_and_a_thick_line_is_found(self):
         kinds, _found = self.look(self.file(files.pdf_covered()))
-        self.assertEqual(set(kinds), {'covered', 'comments'})
-        self.assertEqual({item['quote'].strip(',') for item in kinds['covered']['items']}, {'Kowalski', '3456', 'Zmyslona', 'tajna9000'})
+        self.assertEqual(set(kinds), {'covered', 'behind_picture', 'comments'})
+        self.assertEqual({item['quote'].strip(',') for item in kinds['covered']['items']}, {'Kowalski', 'Zmyslona', 'tajna9000'})
+        self.assertEqual(self.quotes(kinds['behind_picture']), ['3456'])
+        self.assertEqual([entry['kind'] for entry in kinds.values() if entry['chosen']], ['covered'])
         self.assertEqual(kinds['comments']['count'], 1)
         self.assertIn('Wymyslin', self.quotes(kinds['comments'])[0])
 
     def test_covered_text_is_really_gone_and_its_neighbours_stay(self):
         path = self.file(files.pdf_covered())
-        target, result = self.clean(path, 'covered')
+        target, result = self.clean(path, 'covered', 'behind_picture')
         self.assertClean(result)
         text = words(target)[0]
         for gone in ('Kowalski', '3456', 'Zmyslona', 'tajna9000'):
@@ -79,6 +81,37 @@ class SendingPdfTest(unittest.TestCase):
         self.assertNotIn(b'Recenzentka', raw(target))
         for kept in ('Wiersz nad spodem gjpq gjpq gjpq gjpq gjpq gjpq gjpq', 'Pracownik: Jan', 'stanowisko: kierowca.', 'Wiersz pod spodem ABCDEFGH IJKLMNOP RSTUWXYZ', '7890, bank: Zielony', '7, Wymyslin'):
             self.assertIn(kept, text)
+
+    def test_text_behind_a_picture_stays_when_only_the_boxes_are_chosen(self):
+        target, result = self.clean(self.file(files.pdf_covered()), 'covered')
+        self.assertClean(result)
+        self.assertIn('3456', words(target)[0])
+        self.assertNotIn('Kowalski', words(target)[0])
+        self.assertEqual(self.quotes(self.look(target)[0]['behind_picture']), ['3456'])
+
+    def test_a_scan_stays_searchable_when_a_box_on_it_is_removed(self):
+        for below in (False, True):
+            with self.subTest(below=below):
+                path = self.file(files.pdf_scan(boxed=True, below=below))
+                kinds, _found = self.look(path)
+                self.assertEqual([(kind, entry['chosen']) for kind, entry in kinds.items()], [('covered', True)])
+                target, result = self.clean(path, 'covered')
+                self.assertClean(result)
+                before, after = words(path)[0], words(target)[0]
+                self.assertGreater(len(after), 0.95 * len(before))
+                self.assertLess(len(after), len(before))
+
+    def test_a_name_leaves_the_text_layer_when_the_box_is_a_little_beside_it(self):
+        for below in (False, True):
+            for top, bottom in ((194, 210), (200, 214), (190, 205)):
+                with self.subTest(below=below, top=top):
+                    with pymupdf.open(stream=files.pdf_scan(below=below)) as doc:
+                        doc[0].draw_rect((154, top, 207, bottom), fill=(0, 0, 0), color=None)
+                        path = self.file(doc.tobytes())
+                    self.assertEqual(self.quotes(self.look(path)[0]['covered']), ['Kowalski,'])
+                    target, result = self.clean(path, 'covered')
+                    self.assertClean(result)
+                    self.assertEqual(words(target)[0].count('Kowalski'), 39)
 
     def test_the_box_of_a_note_stays_when_its_text_and_the_comments_go(self):
         target, result = self.clean(self.file(files.pdf_covered()), 'covered', 'comments')

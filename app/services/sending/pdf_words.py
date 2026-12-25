@@ -132,6 +132,7 @@ class PageSecrets:
         self.solid = opaque_images(page) if images and self.letters else []
         self.read_words()
         self.read_boxes(area)
+        self.read_layer()
 
     def image_share(self, boxes, area):
         page = self.page.rect
@@ -166,7 +167,7 @@ class PageSecrets:
                 self.scanned += 1
                 continue
             if read is None:
-                found.append(self.word('covered', word, 'picture'))
+                found.append(self.word('behind_picture', word))
             elif word[0].unseen:
                 found.append(self.word('invisible', word))
             elif not (all(letter.plain for letter in word) and not near.any() and not any(touches(box, area) for _order, area in self.images)) and self.view.flat(box):
@@ -207,6 +208,20 @@ class PageSecrets:
                 self.boxes.append(pymupdf.Rect(box))
                 if annot:
                     self.covers.append(box)
+
+    def read_layer(self):
+        known = {box for word in self.words for box in word.boxes}
+        for word in words_of(self.letters) if self.boxes else ():
+            gone = [letter for letter in word if letter.box not in known and self.in_box(letter) and self.in_layer(letter)]
+            if any(letter.text.isalnum() for letter in gone):
+                self.words.append(self.word('covered', gone, 'box'))
+
+    def in_box(self, letter):
+        x, y = (letter.box[0] + letter.box[2]) / 2, (letter.box[1] + letter.box[3]) / 2
+        return any(area.x0 < x < area.x1 and area.y0 < y < area.y1 for area in self.boxes)
+
+    def in_layer(self, letter):
+        return letter.unseen or any(order > letter.order and inside(letter.box, area) for order, area in self.images)
 
     def picture_below(self, box, order):
         for info in self.page.get_image_info(xrefs=True):

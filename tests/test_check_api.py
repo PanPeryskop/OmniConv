@@ -54,7 +54,8 @@ class CheckApiTest(StepsCase):
     def test_a_file_is_looked_at_and_its_copy_cleaned(self):
         file_id = self.send('umowa.pdf', files.pdf_covered())
         result = self.looked(file_id)
-        self.assertEqual((result['family'], result['name'], [entry['kind'] for entry in result['kinds']]), ('pdf', 'umowa.pdf', ['covered', 'comments']))
+        self.assertEqual((result['family'], result['name'], [entry['kind'] for entry in result['kinds']]), ('pdf', 'umowa.pdf', ['covered', 'behind_picture', 'comments']))
+        self.assertEqual([entry['chosen'] for entry in result['kinds']], [True, False, False])
         self.assertEqual(self.client.get(f'/api/check/page/{file_id}/0?w=300').mimetype, 'image/jpeg')
         self.assertEqual(self.client.get(f'/api/check/page/{file_id}/7').status_code, 404)
         state, data = self.cleaned({'file_id': file_id, 'chosen': {'covered': 'remove'}, 'signed': True})

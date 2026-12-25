@@ -12,7 +12,7 @@ from .pdf_look import DANGER_RE, OUTSIDE_RE, Upright, comments_of, look_pdf, ope
 from .pdf_streams import clear_layers, off_layers, spread_letters
 from .pdf_words import PageSecrets, touches
 
-TEXT_KINDS = ('covered', 'invisible', 'off_page')
+TEXT_KINDS = ('covered', 'behind_picture', 'invisible', 'off_page')
 DIFFERENT = 25
 BLOCK = 3
 EDGE = 1
@@ -218,9 +218,10 @@ def clean_pdf(path, target, chosen, password=None, clock=None, report=lambda sha
             clear_images(doc, inside)
         if 'actions' in chosen:
             clear_actions(doc)
-        if 'covered' in chosen:
+        under = [phrase for kind in ('covered', 'behind_picture') if kind in chosen for phrase in before.phrases.get(kind, ())]
+        if under:
             hidden = HiddenText()
-            hidden.phrases = [phrase.casefold().split() for phrase in before.phrases.get('covered', ())]
+            hidden.phrases = [phrase.casefold().split() for phrase in under]
             hide_bookmarks(doc, hidden)
             hide_tag_texts(doc, hidden)
         if 'metadata' in chosen:
