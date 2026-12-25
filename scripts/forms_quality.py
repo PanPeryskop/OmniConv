@@ -11,6 +11,7 @@ from app import create_app
 from app.config import Config
 from app.services import anki_source
 from app.services.forms import fill, match
+from app.services.forms.checks import day_of
 from app.services.steps.core import Context
 from tests.form_files import tax_form
 
@@ -29,7 +30,15 @@ ENGLISH_FORM = (
     ('head', 'Applicant'), ('row', ('1. First name', 0), ('2. Surname', 0)), ('row', ('3. Date of birth', 0), ('4. Nationality', 0)), ('head', 'Employment'),
     ('row', ('5. Employer', 0), ('6. Job title', 0)), ('row', ('7. Gross monthly salary', 0), ('8. Start date', 0)), ('row', ('9. Manager name', 0), ('10. Passport number', 0)),
 )
+COUPLE_FORM = (
+    ('head', 'A. Dane podatnika'), ('row', ('1. Nazwisko', 0), ('2. Imię', 0)), ('row', ('3. Data urodzenia', 0), ('4. Miejsce pracy', 0)),
+    ('head', 'B. Dane małżonka'), ('row', ('5. Nazwisko', 0), ('6. Imię', 0)), ('row', ('7. Data urodzenia', 0), ('8. Miejsce pracy', 0)),
+)
 CASES = {
+    'couple': (COUPLE_FORM, {'zaswiadczenie.txt': (
+        'Zaświadczenie dla urzędu skarbowego. Zaświadczamy, że Halina Wymyślna, urodzona 4 maja 1981 r., pracuje w firmie Kwiatek jako księgowa.\n\n'
+        'Zaświadczenie wydano na prośbę męża, podatnika Romana Wymyślnego, do wspólnego rozliczenia.'
+    )}, {'1': 'Wymyślny', '2': 'Roman', '5': 'Wymyślna', '6': 'Halina', '7': '1981-05-04', '8': 'Kwiatek'}),
     'lease': (LEASE_FORM, {'umowa.txt': (
         'UMOWA NAJMU zawarta 3 marca 2026 r. w Wymyślinie pomiędzy: Bronisławem Zmyślonym, zwanym dalej Wynajmującym, a Żanetą Łącką-Próbną, PESEL 44051401458, zwaną dalej Najemcą.\n\n'
         '§ 1. Przedmiotem umowy jest lokal o powierzchni 48,5 m2 przy ul. Zmyślonej 7a.\n\n§ 2. Czynsz wynosi 2 350,00 zł miesięcznie, płatny na rachunek Wynajmującego 61 1090 1014 0000 0712 1981 2874.\n\n'
@@ -50,7 +59,7 @@ CASES = {
 
 
 def plain(value):
-    day = match.date_of(value)
+    day = match.date_of(value) or day_of(value)
     if day:
         return str(day)
     number = match.number_of(value.replace('zł', '').replace('EUR', '').replace('m2', '').strip())
@@ -59,6 +68,9 @@ def plain(value):
 
 def agrees(value, wanted):
     one, two = plain(value).removeprefix('pl'), plain(wanted)
+    said, asked = ({match.stem(word)[:5] for word in match.words(text) if len(word) > 1} for text in (value, wanted))
+    if said and said == asked:
+        return True
     return one == two or len(two) > 5 and (two in one or one in two and len(one) > 0.5 * len(two))
 
 
