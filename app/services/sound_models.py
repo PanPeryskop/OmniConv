@@ -8,6 +8,7 @@ from ..utils.exceptions import ConversionError
 from . import model_files
 
 RELEASES = 'https://github.com/k2-fsa/sherpa-onnx/releases/download'
+PAPER = 'https://huggingface.co/PaddlePaddle/UVDoc_grid_v1_onnx/resolve/5bc4999aa3f5f2f47297bed660bba01e3782bda9'
 PACKS = {
     'speakers': (
         {
@@ -25,6 +26,9 @@ PACKS = {
             'sha256': '82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427', 'folder': 'sherpa-onnx-supertonic-3-tts-int8-2026-05-11',
             'keep': ('duration_predictor.int8.onnx', 'text_encoder.int8.onnx', 'vector_estimator.int8.onnx', 'vocoder.int8.onnx', 'tts.json', 'unicode_indexer.bin', 'voice.bin', 'LICENSE'),
         },
+    ),
+    'unbend': (
+        {'address': f'{PAPER}/inference.onnx', 'size': 31664242, 'sha256': '2b1d1dbb0340f2f5bb855d840993a21baece3b141a5e0ba6d76b0f0ed506a96b', 'file': 'grid.onnx'},
     ),
 }
 READY = 'ready'
@@ -96,4 +100,5 @@ class SoundPack:
 
 speaker_models = SoundPack('speakers')
 voice_models = SoundPack('voice')
-SOUND_PACKS = {pack.name: pack for pack in (speaker_models, voice_models)}
+unbend_model = SoundPack('unbend')
+SOUND_PACKS = {pack.name: pack for pack in (speaker_models, voice_models, unbend_model)}

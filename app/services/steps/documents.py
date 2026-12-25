@@ -4,7 +4,7 @@ from pathlib import Path
 
 from ...utils.exceptions import CodedError
 from ...utils.language import guess_language
-from .. import handwriting, read_aloud, scan_photo
+from .. import handwriting, read_aloud, scan_photo, unbend
 from ..formats import INPUTS, OUTPUTS, group_of, outputs_for, split_target
 from ..repair import ARCHIVES, REPAIRABLE
 from ..repair.limits import MAX_SECONDS
@@ -111,10 +111,10 @@ def readable_pdf(source, target, context):
 
 
 def scan(items, options, context):
-    pictures, whole = [], 0
+    pictures, whole, unbender = [], 0, unbend.PageUnbender() if options['unbend'] else None
     for number, item in enumerate(items):
         context.check()
-        picture, found = scan_photo.scan(item.path, options['look'])
+        picture, found = scan_photo.scan(item.path, options['look'], unbender)
         path = context.target(f'page_{number}.{"png" if options["look"] == "bw" else "jpg"}')
         scan_photo.save(picture, path, options['look'])
         pictures.append(path)
@@ -216,7 +216,8 @@ def compressed_type(extension, _options):
 
 
 register(
-    Step('scan', 'document', IMAGES, scan, 'Turns photos of paper pages into one clean PDF like from a scanner: finds the page, straightens it, removes shadows, makes the text searchable.', {'look': choice('color', 'gray', 'bw'), 'ocr': switch(True), 'join': switch(True)}, together=True, gives=same_or('pdf')),
+    Step('scan', 'document', IMAGES, scan, 'Turns photos of paper pages into one clean PDF like from a scanner: finds the page, straightens it, removes shadows, makes the text searchable.', {'look': choice('color', 'gray', 'bw'), 'unbend': switch(False), 'ocr': switch(True), 'join': switch(True)}, together=True,
+         needs=lambda options: ('unbend',) if options['unbend'] else (), gives=same_or('pdf')),
     Step('searchable', 'document', ('pdf', *IMAGES), searchable, 'Recognizes printed text (OCR) in a scan or image and gives a PDF whose text can be searched and copied.', gives=same_or('pdf')),
     Step('handwriting', 'document', ('pdf', *IMAGES), write_notes, 'Rewrites handwritten notes from photos or a scan as typed text with formulas.', {'format': choice('docx', 'md', 'pdf')}, together=True,
          needs=lambda _options: ('sight',), gives=lambda _extension, options: options['format']),
