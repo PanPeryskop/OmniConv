@@ -5,6 +5,7 @@ import pymupdf
 
 JPEG_END = b'\xff\xd9'
 MAX_OBJECTS = 1_000_000
+ZERO_RUN = bytes(256)
 REFERENCE = re.compile(r'(\d+) 0 R')
 
 
@@ -69,3 +70,64 @@ def fill_gaps(doc):
     size = pymupdf.paper_rect('a4') if not kept else doc[pages.index(kept[0])].mediabox
     for xref in set(pages) - set(kept):
         doc.update_object(xref, f'<</Type/Page/MediaBox[{size.x0} {size.y0} {size.x1} {size.y1}]/Resources<<>>/Parent {root}>>')
+
+
+def font_streams(doc, page):
+    found = []
+    for font in page.get_fonts():
+        inner = REFERENCE.findall(doc.xref_get_key(font[0], 'DescendantFonts')[1]) or [font[0]]
+        keys = [(font[0], 'ToUnicode'), *((int(inner[0]), f'FontDescriptor/FontFile{kind}') for kind in ('', '2', '3'))]
+        found += [int(reference[0]) for xref, key in keys for reference in [REFERENCE.findall(doc.xref_get_key(xref, key)[1])] if reference]
+    return found
+
+
+def readable(doc, xref):
+    if not 0 < xref < doc.xref_length() or not doc.xref_is_stream(xref):
+        return False
+    try:
+        return bool((doc.xref_stream(xref) or b'').strip())
+    except Exception:
+        return False
+
+
+def exact(doc, xref, checked):
+    if xref not in checked:
+        checked[xref] = True
+        kind = doc.xref_get_key(xref, 'Filter')[1].strip('[] ')
+        if kind == '/FlateDecode':
+            try:
+                zlib.decompressobj().decompress(doc.xref_stream_raw(xref))
+            except zlib.error:
+                checked[xref] = False
+        elif kind == '/DCTDecode':
+            data = doc.xref_stream_raw(xref)
+            checked[xref] = ZERO_RUN not in data[max(data.find(b'\xff\xda'), 0):data.rfind(JPEG_END)]
+    return checked[xref]
+
+
+def page_exact(doc, index, checked, compared):
+    page = doc[index]
+    fonts = font_streams(doc, page)
+    if not all(whole(doc, stream, checked) for stream in fonts):
+        return False
+    return all(exact(doc, stream, compared) for stream in [*page.get_contents(), *(image[0] for image in page.get_images()), *fonts])
+
+
+def page_damage(doc):
+    checked, compared, damage = {}, {}, {}
+    for index in range(doc.page_count):
+        if page_whole(doc, index, checked):
+            try:
+                if not page_exact(doc, index, checked, compared):
+                    damage[index] = 'partial'
+            except Exception:
+                damage[index] = 'partial'
+            continue
+        try:
+            page = doc[index]
+            contents = page.get_contents()
+            seen = any(readable(doc, stream) for stream in contents) or not contents and any(whole(doc, image[0], checked) for image in page.get_images())
+            damage[index] = 'partial' if seen and doc.xref_get_key(doc.page_xref(index), 'Type')[1] == '/Page' else 'lost'
+        except Exception:
+            damage[index] = 'lost'
+    return damage
