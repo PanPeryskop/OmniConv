@@ -130,6 +130,10 @@ def run(segments, options, context, owner=None, terms=(), subtitles=False):
     for key, group in grouped.items():
         parts = split[key]
         if not any(part.worth for part in parts):
+            if any(segment.reasons for segment in group):
+                results.append(Group(group, key[0]))
+                for segment in group:
+                    segment.target = key[0]
             continue
         answers = [done[part.id] if part.worth else {'text': part.text, 'reasons': []} for part in parts]
         reasons = list(dict.fromkeys(name for answer in answers for name in answer['reasons']))
@@ -188,6 +192,7 @@ def shorten(groups, shares, languages, options, context, terms=()):
             answer = context.unit(['shorter', digest(part.id, text, limit)], lambda part=part, text=text, limit=limit: shorter(translator, part.described(), text, limit), of=len(tight))
             if answer:
                 group.target = part.whole(answer)
+                group.reasons.append('shorter')
                 for segment in group.segments:
                     segment.target = group.target
     except CodedError as error:

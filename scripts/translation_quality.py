@@ -1,5 +1,6 @@
 import argparse
 import json
+import shutil
 import sys
 import tempfile
 import time
@@ -147,16 +148,84 @@ def rates(rows):
     }
 
 
+def translate_file(path, options, out):
+    from app.services.steps.core import STEPS, Context, Item
+
+    class Watched(Context):
+        items, asked = (), 0
+
+        def review(self, _kind, _title, items, *_others, **_more):
+            self.items = items
+
+        def hold(self, worker):
+            if hasattr(worker, 'request'):
+                ask = worker.request
+
+                def counted(*given, **named):
+                    self.asked += 1
+                    return ask(*given, **named)
+                worker.request = counted
+            return super().hold(worker)
+
+    step, started = STEPS['translate'], time.monotonic()
+    wrong = [f'{name}={value}' for name, value in options.items() if name not in step.options or step.options[name]['type'] == 'choice' and value not in step.options[name]['values']]
+    if wrong:
+        raise SystemExit(f'Unknown options: {", ".join(wrong)}')
+    chosen = {name: rule['default'] for name, rule in step.options.items()} | {'remember': False} | options
+    with tempfile.TemporaryDirectory(prefix='translation_quality_', ignore_cleanup_errors=True) as folder:
+        context = Watched(folder, 'en', on_progress=lambda share, _phase=None: print(f'\r{share:5.1f}%', end='', flush=True))
+        made = step.run(Item(str(path), path.name), chosen, context)
+        saved = [Path(shutil.copy(item.path, out / item.name)) for item in made]
+    return saved, context, time.monotonic() - started
+
+
+def check_files(paths, options, out):
+    out.mkdir(parents=True, exist_ok=True)
+    failed = False
+    for path in paths:
+        print(f'\n{path.name}')
+        try:
+            saved, context, seconds = translate_file(path, options, out)
+        except Exception as error:
+            failed = True
+            print(f'\r  failed: {getattr(error, "code", "")} {error}')
+            continue
+        unsure = [item for item in context.items if item['unsure']]
+        print(f'\r  {seconds:.1f} s, {context.asked} questions to the model, {len(context.items)} pieces, {len(unsure)} to check')
+        print('  ' + ', '.join(str(file) for file in saved))
+        for note in context.notes:
+            print(f'  {note["code"]}: {note["count"]}')
+        for item in unsure:
+            print(f'\n  {item["reason"]} (page {item["place"].get("page") or "-"})\n    {item["before"]}\n    {item["value"]}')
+        rows = [{name: item[name] for name in ('before', 'value', 'unsure', 'reason')} for item in context.items]
+        (out / f'{path.name}.json').write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding='utf-8')
+    print(f'\nAll translated pieces are next to the files, as JSON: {out}')
+    return failed
+
+
+def option(text):
+    name, sign, value = text.partition('=')
+    if not sign:
+        raise argparse.ArgumentTypeError('write it as name=value, for example output=docx')
+    return name, value
+
+
 def main():
     parser = argparse.ArgumentParser(description='Checks how well the chosen model translates. LM Studio must be running with the model loaded.')
     parser.add_argument('--only', help='one direction, for example pl-en')
     parser.add_argument('--limit', type=int, default=0, help='sentences for each direction')
-    parser.add_argument('--out', help='file for all answers, JSON')
+    parser.add_argument('--file', type=Path, nargs='+', help='translates these files just like the app does, and tells the time and the places to check')
+    parser.add_argument('--to', default='en', help='language of the translated files')
+    parser.add_argument('--option', type=option, action='append', default=[], help='option of the translation, for example output=docx or form=pages')
+    parser.add_argument('--out', help='file for all answers, JSON; with --file a folder for the results')
     given = parser.parse_args()
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     from dotenv import load_dotenv
     load_dotenv(ROOT / '.env')
     from app.services.llm import LLMService
+    if given.file:
+        print(f'Model: {LLMService.text_model()}')
+        return check_files([path.resolve() for path in given.file], {'target': given.to, **dict(given.option)}, Path(given.out or Path(tempfile.gettempdir()) / 'translation_quality'))
     directions = [pair for pair in DIRECTIONS if not given.only or '-'.join(pair) == given.only]
     if not directions:
         parser.error(f'Unknown direction, use one of: {", ".join("-".join(pair) for pair in DIRECTIONS)}')

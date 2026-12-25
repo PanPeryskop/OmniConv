@@ -31,6 +31,9 @@ WIDE = 0.3
 SCAN_SIZES = 1.12
 PLAIN = 0.4
 SAME_SHADE = 36
+EDGE_SHARE = 0.3
+SIDE = 4
+INTRUDED = 0.3
 LEAST_CHARS = 4
 YELLOW = (1, 0.93, 0.3)
 
@@ -403,24 +406,71 @@ def still_there(page, sheet, changed):
             yield box
 
 
-def evenness(pixels, box):
+def ground_of(pixels, box):
     x0, y0, x1, y1 = (max(0, int(value * pdf_scan.ZOOM)) for value in box)
     part = np.asarray(pixels[y0:y1, x0:x1], dtype=np.int16)
-    if not part.size:
-        return 1.0
-    return float((np.abs(part - np.median(part, axis=(0, 1))).max(axis=2) < SAME_SHADE).mean())
+    return (part, np.median(part, axis=(0, 1))) if part.size else (None, None)
+
+
+def evenness(part, ground):
+    return float((np.abs(part - ground).max(axis=2) < SAME_SHADE).mean())
+
+
+def intruded(part, ground):
+    away = part - ground
+    far = np.abs(away).max(axis=2) > pdf_scan.INK_DISTANCE
+    if not far.any():
+        return False
+    ink = np.median(away[:, part.shape[1] // 5:part.shape[1] * 4 // 5 + 1][far[:, part.shape[1] // 5:part.shape[1] * 4 // 5 + 1]], axis=0)
+    if not np.isfinite(ink).all() or not ink.any():
+        return False
+    along = np.clip((away @ ink) / (ink @ ink), 0, 1)[..., None] * ink
+    foreign = np.abs(away - along).max(axis=2) > pdf_scan.INK_DISTANCE
+    return max(float(foreign[:, :SIDE].mean()), float(foreign[:, -SIDE:].mean())) > INTRUDED
+
+
+def simple(pixels, block):
+    for line in block['lines']:
+        part, ground = ground_of(pixels, line['bbox'])
+        if part is not None and (evenness(part, ground) <= PLAIN or intruded(part, ground)):
+            return False
+    return True
 
 
 def on_plain(page, blocks):
     if not any(block['scan'] for block in blocks):
         return blocks
     pixels = pdf_scan.raster(page)
-    return [block for block in blocks if not block['scan'] or min(evenness(pixels, line['bbox']) for line in block['lines']) > PLAIN]
+    return [block for block in blocks if not block['scan'] or simple(pixels, block)]
+
+
+def reach(strips, ground):
+    other = (np.abs(strips.astype(np.int16) - ground).max(axis=2) > SAME_SHADE).mean(axis=1) > EDGE_SHARE
+    return int(np.argmax(other)) if other.any() else len(other)
+
+
+def open_ground(pixels, block):
+    box = block['bbox']
+    part, ground = ground_of(pixels, box)
+    if part is None:
+        return None
+    zoom, (x0, y0, x1, y1) = pdf_scan.ZOOM, (max(0, int(value * pdf_scan.ZOOM)) for value in box)
+    left, right = reach(pixels[y0:y1, :x0][:, ::-1].swapaxes(0, 1), ground), reach(pixels[y0:y1, x1:].swapaxes(0, 1), ground)
+    up, down = reach(pixels[:y0, x0:x1][::-1], ground), reach(pixels[y1:, x0:x1], ground)
+    return pymupdf.Rect(box[0] - left / zoom, box[1] - up / zoom, box[2] + right / zoom, box[3] + down / zoom)
+
+
+def scan_panels(page, blocks):
+    if not any(block['scan'] for block in blocks):
+        return {}
+    pixels = pdf_scan.raster(page)
+    found = {id(block): open_ground(pixels, block) for block in blocks if block['scan']}
+    return {name: panel for name, panel in found.items() if panel}
 
 
 def planned(ctx, page, sheet, changed):
     drawings = ctx.drawings(page)
-    rules, panels = page_rules(drawings), panels_of(page, drawings)
+    rules, panels, own_panels = page_rules(drawings), panels_of(page, drawings), scan_panels(page, changed)
     in_cells(changed, rules)
     picker = ctx.picker(page)
     fixed_boxes = [box for box in still_there(page, sheet, changed) if not box.is_empty]
@@ -431,7 +481,7 @@ def planned(ctx, page, sheet, changed):
 
     def fit(block, most):
         obstacles = fixed_boxes + [box for other in sheet.blocks if other is not block for box in boxes[id(other)]]
-        rooms = pdf_fit.places(block, page.rect, obstacles, rules, panels, column_of(block, sheet.blocks, page.rect.width))
+        rooms = pdf_fit.places(block, page.rect, obstacles, rules, [*panels, *filter(None, [own_panels.get(id(block))])], column_of(block, sheet.blocks, page.rect.width))
         found = None
         if block['scan'] and len(block['lines']) == 1:
             found = pdf_fit.best(page, block, tokens[id(block)], [replace(room, bottom=block['last'] + block['size'] * pdf_fit.BELOW) for room in rooms], most)
