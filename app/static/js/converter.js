@@ -243,6 +243,7 @@
             button.setAttribute('aria-checked', active);
             if (active && $('moreFormats').contains(button)) $('moreFormats').open = true;
         });
+        showChoice();
         const video = state.file.group === 'video';
         $('videoOptions').classList.toggle('hidden', !(video && VIDEO_OUTPUTS.includes(format)));
         $('gifOptions').classList.toggle('hidden', !(video && format === 'gif'));
@@ -255,6 +256,19 @@
         $('pdfMore').classList.toggle('hidden', state.file.group !== 'pdf');
         $('pdfMore').querySelector('a').href = `/pdf?file=${encodeURIComponent(state.file.file_id)}&tool=convert`;
         renderConvertLabel();
+    }
+
+    function showChoice() {
+        const before = state.choice;
+        state.choice = OmniFormats.choice(state.file.group, state.format);
+        $('choiceOptions').classList.toggle('hidden', !state.choice);
+        if (!state.choice) return;
+        const { name, label, select } = state.choice;
+        if (before?.name === name) select.value = before.select.value;
+        select.className = 'preset-dropdown';
+        select.setAttribute('aria-labelledby', 'choiceLabel');
+        i18n.set($('choiceLabel'), label);
+        $('choiceBox').replaceChildren(select);
     }
 
     function renderConvertLabel() {
@@ -282,6 +296,7 @@
         if (format === 'translate') return state.translate?.values() || {};
         if (format.startsWith('ocr-')) return ocrValues();
         if (isSpeech(format)) return { speech_language: $('speechLanguage').value };
+        if (state.choice) return { [state.choice.name]: state.choice.select.value };
         if (state.file.group !== 'video') return {};
         if (format === 'gif') {
             return { start: Number($('gifStart').value) || 0, max_duration: Number($('gifLength').value) || 10, width: Number($('gifWidth').value) };

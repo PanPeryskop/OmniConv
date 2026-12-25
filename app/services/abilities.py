@@ -166,8 +166,12 @@ def add_model(ability_id, find):
     add(ability_id, Variant('card', all_of(ready, on_card(find)), details=named), Variant('slow', ready, LIMITED, named), lm=True)
 
 
+def has_office(computer):
+    return {'word', 'powerpoint'} <= set(computer.office)
+
+
 def office_missing(computer):
-    if len(computer.office) == 2 or computer.libreoffice:
+    if has_office(computer) or computer.libreoffice:
         return None
     return Block('office_missing', DOWNLOAD, {'kind': 'install_office', 'url': LIBREOFFICE_URL})
 
@@ -187,6 +191,6 @@ add('voice', Variant('ready', pack('voice')))
 add('unbend', Variant('ready', pack('unbend')))
 add('clean', Variant('ready', all_of(VIDEO_READY, pack('clean'))))
 add('search', Variant('ready', pack('search')), Variant('simple', state=LIMITED))
-add('office', Variant('office', lambda computer: None if len(computer.office) == 2 else Block('office_missing')), Variant('libreoffice', office_missing), Variant('simple', state=LIMITED))
+add('office', Variant('office', lambda computer: None if has_office(computer) else Block('office_missing')), Variant('libreoffice', office_missing), Variant('simple', state=LIMITED))
 add('video', Variant('card', all_of(VIDEO_READY, needs('video_encoder', 'no_card'))), Variant('cpu', VIDEO_READY))
 add('compress', Variant('full', needs('ghostscript', 'ghostscript_missing')), Variant('simple', state=LIMITED))

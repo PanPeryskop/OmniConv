@@ -3,6 +3,7 @@ import time
 from pathlib import Path
 
 from ...utils.exceptions import CodedError
+from ...utils.file_handler import get_file_extension
 from ...utils.language import guess_language
 from .. import handwriting, read_aloud, scan_photo, unbend
 from ..formats import INPUTS, OUTPUTS, group_of, outputs_for, split_target
@@ -18,7 +19,7 @@ REPAIR_WORKER = WORKER.with_name('repair.py')
 IMAGES = tuple(INPUTS['image'])
 MEDIA = tuple(INPUTS['audio'] + INPUTS['video'])
 READABLE = ('pdf', 'docx', 'doc', 'pptx', 'ppt', 'epub', 'txt', 'md', 'markdown')
-FORMATS = tuple(dict.fromkeys(name for group in ('pdf', 'word', 'slides', 'ebook', 'markdown', 'image', 'audio', 'video') for name in OUTPUTS[group] if not split_target(name)[0]))
+FORMATS = tuple(dict.fromkeys(name for group in ('pdf', 'word', 'slides', 'ebook', 'markdown', 'sheet', 'image', 'audio', 'video') for name in OUTPUTS[group] if not split_target(name)[0]))
 CONVERTIBLE = tuple(dict.fromkeys(name for names in INPUTS.values() for name in names))
 LEVELS = {'balanced': 0.5, 'strong': 0.25}
 
@@ -41,9 +42,9 @@ def convert_with(item, target, settings, context):
     converter = {'audio': AudioConverter, 'video': VideoConverter, 'image': ImageConverter}.get(group, DocumentConverter)(lambda percent: context.report(percent / 100))
     context.hold(converter)
     made = context.product(item, 'zip' if target == 'images' else target)
-    path = finished(converter.convert(item.path, made.path, target, {**settings, 'title': item.stem}))
+    path = finished(converter.convert(item.path, made.path, target, {'language': context.language, **settings, 'title': item.stem}))
     context.notes += converter.notes
-    return [Item(path, made.name, item.base)]
+    return [Item(path, f'{made.stem}.{get_file_extension(path)}', item.base)]
 
 
 def convert_fully(item, options, context):

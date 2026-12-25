@@ -214,6 +214,7 @@ def start_conversion():
             client_id(), steps, [(source['input_path'], source['original_filename'])], language, label=f'convert:{output_format}' if tonight else output_format, tonight=tonight)
         return api_response(data={'job_id': job_id, 'status': 'converting', 'starts_at': conversion_jobs[job_id].get('starts_at')})
 
+    options['language'] = data.get('ui_language') if known(data.get('ui_language'), UI_LANGUAGES) else 'en'
     output_folder = current_app.config['OUTPUT_FOLDER']
 
     target_extension = split_target(output_format.lower())[1]

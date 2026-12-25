@@ -12,10 +12,10 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 SCRIPT = Path(__file__).with_name('office_export.ps1')
-PROCESSES = ('WINWORD.EXE', 'POWERPNT.EXE')
+PROCESSES = ('WINWORD.EXE', 'POWERPNT.EXE', 'EXCEL.EXE')
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 CLOSE_SECONDS = 8
-MAIN_WINDOWS = ('OpusApp', 'PPTFrameClass')
+MAIN_WINDOWS = ('OpusApp', 'PPTFrameClass', 'XLMAIN')
 
 
 def still_open(number):

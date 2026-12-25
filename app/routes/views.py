@@ -80,6 +80,16 @@ def accepted_extensions(*groups):
     return ','.join(f'.{extension}' for group in groups or known for extension in known[group])
 
 
+def printable():
+    from ..services.formats import INPUTS, outputs_for
+    return [extension for group in INPUTS.values() for extension in group if extension == 'pdf' or 'pdf' in outputs_for(f'x.{extension}')]
+
+
+@views_bp.app_template_global()
+def printable_extensions():
+    return ','.join(f'.{extension}' for extension in printable())
+
+
 @views_bp.app_template_global()
 def input_formats():
     from ..services.formats import INPUTS, TRANSLATE_ONLY

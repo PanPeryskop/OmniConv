@@ -11,7 +11,7 @@ const PdfToolIntake = ({ $, fetchInfo, isPdf }) => {
     }
 
     async function turn(uploaded, onProgress, signal) {
-        const { job_id: jobId } = await OmniApi.post('/api/convert', { file_id: uploaded.file_id, output_format: 'pdf' }, 'err_conversion_failed');
+        const { job_id: jobId } = await OmniApi.post('/api/convert', { file_id: uploaded.file_id, output_format: 'pdf', ui_language: i18n.currentLang }, 'err_conversion_failed');
         const stop = () => OmniApi.cancel(jobId);
         signal?.addEventListener('abort', stop);
         if (signal?.aborted) stop();

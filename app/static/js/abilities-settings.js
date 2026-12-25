@@ -1,7 +1,7 @@
 (() => {
     const $ = id => document.getElementById(id);
     const LEVELS = ['saving', 'middle', 'best'];
-    const OFFICE = { word: 'Word', powerpoint: 'PowerPoint' };
+    const OFFICE = { word: 'Word', powerpoint: 'PowerPoint', excel: 'Excel' };
     let found = null;
 
     function describe(computer) {

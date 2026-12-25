@@ -26,7 +26,7 @@
             <h2 class="drop-heading" data-i18n="pdf_drop_heading">Drop a PDF here</h2>
             <p class="drop-subtext" data-i18n="pdf_drop_subtext">or click to choose. Drop several to merge them.</p>
             <p class="drop-formats" data-i18n="pdf_drop_hint">PDF • photos • Word • PowerPoint</p>
-            <input type="file" id="pdfInput" class="file-picker" accept="{{ accepted_extensions('pdf', 'image', 'word', 'slides', 'ebook', 'markdown') }},application/pdf" multiple aria-label="Choose files" data-i18n-aria="choose_files" />
+            <input type="file" id="pdfInput" class="file-picker" accept="{{ printable_extensions() }},application/pdf" multiple aria-label="Choose files" data-i18n-aria="choose_files" />
         </div>
         <div class="upload-status">
             <div class="progress-track large">
@@ -162,7 +162,7 @@
                         <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M12 11v6M9 14h6"/></svg>
                         <span data-i18n="pdf_insert_pages">Pages from another PDF</span>
                     </button>
-                    <input type="file" id="organizeInsertInput" accept="{{ accepted_extensions('pdf', 'image', 'word', 'slides', 'ebook', 'markdown') }},application/pdf" multiple hidden>
+                    <input type="file" id="organizeInsertInput" accept="{{ printable_extensions() }},application/pdf" multiple hidden>
                     <button type="button" class="btn btn-ghost btn-small" id="organizeUndo" disabled>
                         <svg viewBox="0 0 24 24"><path d="M3 10h11a6 6 0 010 12h-3"/><path d="M7 6l-4 4 4 4"/></svg>
                         <span data-i18n="pdf_undo">Undo</span>
@@ -228,7 +228,7 @@
                     <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
                     <span data-i18n="pdf_merge_add">Add files</span>
                 </button>
-                <input type="file" id="mergeInput" accept="{{ accepted_extensions('pdf', 'image', 'word', 'slides', 'ebook', 'markdown') }},application/pdf" multiple hidden>
+                <input type="file" id="mergeInput" accept="{{ printable_extensions() }},application/pdf" multiple hidden>
             </div>
 
             <div class="tool-options" data-tool="convert">

@@ -11,8 +11,11 @@ from typing import Any, Dict, Iterator, List, Optional
 from . import markdown_doc, office, office_text, pdf_health, story_pdf
 from .converter import BaseConverter
 from .formats import DOCUMENT_GROUPS, INPUTS, OUTPUTS, group_of, split_target
+from .sheets.convert import convert_sheet
+from .sheets.writing import csv_cell
 from ..utils.language import guess_language
 from ..utils.exceptions import (
+    CodedError,
     ConversionError,
     InvalidPasswordError,
     PasswordRequiredError,
@@ -22,17 +25,8 @@ from ..utils.exceptions import (
 logger = logging.getLogger(__name__)
 
 PAGE_NAMES = {'pl': 'Strona', 'en': 'Page', 'de': 'Seite', 'es': 'Página'}
-FORMULA_START = ('=', '+', '-', '@', '\t', '\r')
 DAMAGED_PDF = {'FileDataError', 'EmptyFileError'}
 PICTURE_DPI = 200
-PLAIN_NUMBER = re.compile(r'[+-]?[\d\s.,\u00a0]*\d[\d\s.,\u00a0]*\s*[%\w€$£]{0,4}')
-
-
-def csv_cell(value) -> str:
-    text = '' if value is None else str(value)
-    if text.startswith(FORMULA_START) and not PLAIN_NUMBER.fullmatch(text):
-        return f"'{text}"
-    return text
 
 
 class DocumentConverter(BaseConverter):
@@ -42,7 +36,7 @@ class DocumentConverter(BaseConverter):
         output_format = output_format.lower()
         group = group_of(input_path)
         handlers = self._markdown_handlers() if group == 'markdown' else {
-            name: functools.partial(self._from_office, name) for name in OUTPUTS[group]
+            name: functools.partial(self._from_sheet if group == 'sheet' else self._from_office, name) for name in OUTPUTS[group]
         } if group != 'pdf' else {
             'docx': self._pdf_to_docx,
             'txt': self._pdf_to_text,
@@ -63,7 +57,7 @@ class DocumentConverter(BaseConverter):
                 with self._open_pdf(input_path, options) as doc:
                     self.note('note_pdf_damaged', pdf_health.lost_pages(doc))
             result = handler(input_path, output_path, options)
-        except ConversionError:
+        except (CodedError, ConversionError):
             self._discard(output_path)
             raise
         except Exception as e:
@@ -83,6 +77,13 @@ class DocumentConverter(BaseConverter):
             'txt': self._md_to_text,
             'epub': self._md_to_epub,
         }
+
+    def _from_sheet(self, output_format, input_path, output_path, options):
+        self.report_progress(20)
+        result, notes = convert_sheet(input_path, output_path, output_format, options, lambda: self.is_cancelled)
+        for code, count in notes:
+            self.note(code, count)
+        return result
 
     def _from_office(self, output_format, input_path, output_path, options):
         extension = office.extension(input_path)

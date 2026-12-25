@@ -1,0 +1,60 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+const { startApp, check } = require('./helpers');
+
+const text = (name, content, mimeType = 'text/plain') => ({ name, mimeType, buffer: Buffer.from(content) });
+const TABLE = 'Imię;Kod;Kwota\nŻółć;00123;1 234,50\nŚwit;01234;-5,00\n';
+
+async function main() {
+    const app = await startApp();
+    const browser = await chromium.launch();
+    try {
+        const context = await browser.newContext({ locale: 'pl-PL', viewport: { width: 390, height: 844 }, acceptDownloads: true });
+        const page = await context.newPage();
+        const problems = [];
+        page.on('pageerror', error => problems.push(error.message));
+        const look = async name => process.env.LOOK && page.screenshot({ path: path.join(process.env.LOOK, `${name}.png`), fullPage: true });
+        const fits = async name => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits a phone`);
+
+        const convert = async (file, format, ready = async () => {}) => {
+            await page.goto(app.url);
+            await page.setInputFiles('#fileInput', file);
+            await page.waitForSelector('#convertBtn', { state: 'visible' });
+            await page.click(`[data-format="${format}"]`);
+            await ready();
+            await page.click('#convertBtn');
+            await page.waitForSelector('#downloadSection:not(.hidden)');
+            const [download] = await Promise.all([page.waitForEvent('download'), page.click('#downloadBtn')]);
+            return { name: download.suggestedFilename(), data: fs.readFileSync(await download.path()) };
+        };
+
+        const local = await convert(text('dane.tsv', TABLE.replaceAll(';', '\t')), 'csv', async () => {
+            check(await page.inputValue('#choiceBox select') === 'local', 'a Polish page offers the Polish kind of CSV');
+            await look('csv-options');
+            await fits('the choice of CSV');
+        });
+        check(local.name === 'dane.csv' && local.data.toString('utf8').includes('Żółć;00123;1234,50'), 'a Polish CSV has semicolons and commas');
+        const standard = await convert(text('dane.tsv', TABLE.replaceAll(';', '\t')), 'csv', () => page.selectOption('#choiceBox select', 'standard'));
+        check(standard.data.toString('utf8').includes('Żółć,00123,1234.50'), 'a standard CSV has commas and dots');
+        const printed = await convert(text('dane.csv', TABLE), 'pdf', async () => check(!await page.isVisible('#choiceOptions'), 'the choice belongs only to CSV'));
+        check(printed.data.subarray(0, 5).toString() === '%PDF-', 'a table becomes a PDF');
+        await look('csv-done');
+
+        await page.goto(app.url);
+        await page.setInputFiles('#fileInput', [text('a.csv', TABLE), text('b.tsv', TABLE.replaceAll(';', '\t'))]);
+        await page.waitForFunction(() => document.querySelectorAll('.file-item').length === 2);
+        await look('csv-batch');
+        await fits('a list of tables');
+        await page.click('#startBatchBtn');
+        await page.waitForSelector('#batchComplete:not(.hidden)');
+        check(/2 z 2/.test(await page.textContent('#batchCompleteText')), 'several tables are converted at once');
+
+        check(!problems.length, `no page errors (${problems.join('; ')})`);
+    } finally {
+        await browser.close();
+        app.stop();
+    }
+}
+
+main().catch(error => { console.error(error); process.exit(1); });

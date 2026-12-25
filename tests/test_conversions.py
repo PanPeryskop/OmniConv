@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
+import openpyxl
 from docx import Document
 from PIL import Image
 from pptx import Presentation
@@ -28,7 +29,7 @@ VIDEO_ARGS = {
     'mts': ['-c:v', 'libx264', '-c:a', 'ac3', '-f', 'mpegts'],
     'flv': ['-c:v', 'libx264', '-c:a', 'aac'],
 }
-NO_ENCODER = {'ape', 'doc', 'ppt'}
+NO_ENCODER = {'ape', 'doc', 'ppt', 'xls'}
 MARKDOWN = '# Tytuł\n\nZażółć **gęślą** jaźń.\n\n- raz\n- dwa\n\n| A | B |\n|---|---|\n| 1 | 2 |\n'
 
 
@@ -91,7 +92,17 @@ def make_book(path, extension=None):
     markdown_doc.write_epub(MARKDOWN, str(path), 'Tytuł')
 
 
+def make_sheet(path, extension=None):
+    if extension != 'xlsx':
+        Path(path).write_text('Imię;Kwota\nŻółć;1,5\n'.replace(';', '\t' if extension == 'tsv' else ';'), encoding='utf-8')
+        return
+    book = openpyxl.Workbook()
+    book.active.append(['Zażółć', 1.5])
+    book.save(path)
+
+
 MAKERS = {
+    'sheet': make_sheet,
     'word': make_word, 'slides': make_slides, 'ebook': make_book,
     'audio': make_audio, 'video': make_video, 'image': make_image, 'pdf': make_pdf, 'markdown': make_markdown,
 }
@@ -169,7 +180,7 @@ class OfferedConversionsTest(ConversionCase):
             self.run_pairs(pairs)
 
     def test_every_offered_output_works(self):
-        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md'), ('word', 'docx'), ('slides', 'pptx'), ('ebook', 'epub')):
+        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md'), ('word', 'docx'), ('slides', 'pptx'), ('ebook', 'epub'), ('sheet', 'xlsx')):
             uploaded = self.upload(self.prepare(group, [source])[0][1])
             targets = [target for target in uploaded['output_formats'] if not formats.split_target(target)[0] and target != formats.TRANSLATE]
             self.assertEqual(set(targets) | set(formats.OUTPUTS[group]), set(formats.OUTPUTS[group]))

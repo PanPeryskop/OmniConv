@@ -13,17 +13,18 @@ from pathlib import Path
 
 from ..utils.exceptions import ConversionError
 from ..utils.processes import start_child, stop_tree
-from .office_links import UnsafeDocument, clean_package, clean_streams, clean_slides
+from .office_links import UnsafeDocument, check_old_sheets, clean_package, clean_slides, clean_streams
 from .office_session import OfficeSession
 
 logger = logging.getLogger(__name__)
 
 WORD_FORMATS = ('docx', 'doc')
 SLIDE_FORMATS = ('pptx', 'ppt')
-OFFICE_FORMATS = WORD_FORMATS + SLIDE_FORMATS
-MODERN = {'doc': 'docx', 'ppt': 'pptx'}
-SAVE_CODES = {'docx': 16, 'pptx': 24, ('word', 'pdf'): 17, ('powerpoint', 'pdf'): 32}
-PROGRAM_IDS = {'word': 'Word.Application', 'powerpoint': 'PowerPoint.Application'}
+SHEET_FORMATS = ('xlsx', 'xls')
+OFFICE_FORMATS = WORD_FORMATS + SLIDE_FORMATS + SHEET_FORMATS
+MODERN = {'doc': 'docx', 'ppt': 'pptx', 'xls': 'xlsx'}
+SAVE_CODES = {'docx': 16, 'pptx': 24, 'xlsx': 51, ('word', 'pdf'): 17, ('powerpoint', 'pdf'): 32, ('excel', 'pdf'): 0}
+PROGRAM_IDS = {'word': 'Word.Application', 'powerpoint': 'PowerPoint.Application', 'excel': 'Excel.Application'}
 OLE_HEADER = b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'
 MAX_UNPACKED = 2 * 1024 ** 3
 MAX_TEXT_PART = 100 * 1024 ** 2
@@ -50,7 +51,7 @@ def extension(path):
 
 
 def app_for(ext):
-    return 'word' if ext in WORD_FORMATS else 'powerpoint'
+    return 'word' if ext in WORD_FORMATS else 'excel' if ext in SHEET_FORMATS else 'powerpoint'
 
 
 def has_program(name):
@@ -106,7 +107,7 @@ def offline_copy(path, folder):
     try:
         if extension(path) in MODERN:
             shutil.copyfile(path, copy)
-            (clean_streams if extension(path) == 'doc' else clean_slides)(copy)
+            {'doc': clean_streams, 'ppt': clean_slides, 'xls': check_old_sheets}[extension(path)](copy)
         else:
             clean_package(path, copy)
     except PermissionError as error:
@@ -139,7 +140,7 @@ class OfficeRunner:
                 if engine == 'libreoffice':
                     finished = self.run_libreoffice(source, draft, wanted, folder, stopped)
                 else:
-                    finished = self.run_office(engine, source, draft, SAVE_CODES.get(wanted) or SAVE_CODES[engine, wanted], stopped)
+                    finished = self.run_office(engine, source, draft, SAVE_CODES[wanted] if wanted in SAVE_CODES else SAVE_CODES[engine, wanted], stopped)
             finally:
                 self.lock.release()
                 if self.session:

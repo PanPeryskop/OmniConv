@@ -172,7 +172,14 @@ const OmniBatch = (() => {
     function renderOptions(group, format) {
         const values = chosen(group);
         const box = element('div', 'file-group-options');
-        if (format === 'gif' && group === 'video') {
+        const choice = OmniFormats.choice(group, format);
+        if (choice) {
+            const { name, label, select } = choice;
+            select.className = 'file-group-control';
+            values[name] ??= select.value;
+            select.value = values[name];
+            box.append(optionField(label, select, values, name, () => select.value));
+        } else if (format === 'gif' && group === 'video') {
             box.append(...GIF_FIELDS.map(({ name, label, value, choices, ...limits }) => {
                 const control = element(choices ? 'select' : 'input', 'file-group-control');
                 if (choices) control.append(...choices.map(width => new Option(`${width} px`, width)));
