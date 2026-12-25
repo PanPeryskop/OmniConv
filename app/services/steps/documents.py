@@ -210,6 +210,11 @@ def repair(item, _options, context):
     return [made]
 
 
+def split_pile(items, _options, context):
+    from ..pile.run import split_pile as split
+    return split(items, context)
+
+
 def same_or(extension):
     return lambda _given, _options: extension
 
@@ -238,4 +243,5 @@ register(
     Step('convert_fully', 'file', CONVERTIBLE, convert_fully, '', {'format': {'type': 'choice', 'values': list(dict.fromkeys(name for names in OUTPUTS.values() for name in names)), 'default': 'pdf'}, 'settings': {'type': 'settings'}},
          gives=lambda _extension, options: 'zip' if options['format'] == 'images' else split_target(options['format'])[1], hidden=True),
     Step('compress_fully', 'file', CONVERTIBLE, compress_fully, '', {'settings': {'type': 'settings'}}, gives=compressed_type, hidden=True),
+    Step('split_pile', 'document', ('pdf', *IMAGES), split_pile, together=True, gives=same_or('pdf'), hidden=True),
 )

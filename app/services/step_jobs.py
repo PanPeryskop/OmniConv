@@ -378,22 +378,22 @@ class StepJobs:
         for place in (self.outputs, self.folder):
             check_room_for_work(place, [item.path for item in items])
         made = engine.run_steps(steps, items, context)
-        path = self.keep(made, items[0].stem)
+        path = self.keep(made, items[0].stem) if made else None
         if job.get('on_done'):
             job['on_done']([(item.path, item.name) for item in made])
         job.update(
             output_path=path, result_names=[item.name for item in made], notes=[note for note in context.notes if note['count']],
-            input_size=sum(os.path.getsize(item.path) for item in items), output_size=os.path.getsize(path),
+            input_size=sum(os.path.getsize(item.path) for item in items), output_size=os.path.getsize(path) if path else None,
         )
         if context.info:
             job['ocr_info'] = context.info
         if (registry.get(job['job_id'], job['owner']) or {}).get('kind') == 'convert':
             job['output_format'] = steps[0]['options']['format']
-            if path.lower().endswith('.pdf'):
+            if path and path.lower().endswith('.pdf'):
                 job['result_file_id'] = register_result_file(path, output_name(path, 'convert', items[0].name), owner=job['owner'])
         registry.complete(job['job_id'], path, job['input_size'], job['output_size'])
         job.update(progress=100, status='completed')
-        emit_complete(job['job_id'], os.path.basename(path))
+        emit_complete(job['job_id'], os.path.basename(path or ''))
 
     def keep(self, made, stem):
         from ..routes.api_common import unique_output_base

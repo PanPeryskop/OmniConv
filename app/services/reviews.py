@@ -250,6 +250,13 @@ class ReviewStore(SavedStore):
             db.executemany('UPDATE review_items SET state = ?, answer = ? WHERE review_id = ? AND id = ?', [(item['state'], closed(review.kind, item['answer']), review.id, item['id']) for item in items])
             db.execute('UPDATE reviews SET updated_at = ? WHERE id = ?', (time.time(), review.id))
 
+    def set_data(self, review_id, owner, data):
+        with self.lock:
+            kind = self.kind_of(review_id, owner)
+            if not kind:
+                raise CodedError('err_review_gone', 'This list no longer exists')
+            self.write('UPDATE reviews SET data = ?, updated_at = ? WHERE id = ?', closed(kind, json.dumps(data, ensure_ascii=False)), time.time(), review_id)
+
     def size(self, review_id):
         return sum(os.path.getsize(path) for path in self.stored(review_id).values())
 

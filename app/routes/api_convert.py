@@ -426,7 +426,7 @@ def get_status(job_id):
             response_data[key] = job[key]
 
     if job['status'] == 'completed':
-        response_data['download_ready'] = True
+        response_data['download_ready'] = bool(job['output_path'])
         response_data['filename'] = output_name(job['output_path'], 'convert' if 'output_format' in job else '', job['original_filename'])
         for key in ('input_size', 'output_size', 'compression_info', 'result_file_id', 'tool', 'ocr_info', 'notes', 'result_names'):
             if key in job:
