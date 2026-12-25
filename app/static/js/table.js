@@ -38,6 +38,8 @@
         if (unsure) parts.push(t('table_unsure', { count: unsure }));
         $('tableSummary').textContent = parts.join(' ');
         $('tableExport').disabled = !rows.length;
+        $('tableReview').classList.toggle('hidden', !state.result.review_id);
+        $('tableReview').href = `/review/${encodeURIComponent(state.result.review_id || '')}`;
         $('tableHint').classList.toggle('hidden', !rows.length);
         $('tableFailed').classList.toggle('hidden', !failed.length);
         $('tableFailed').innerHTML = failed.map(item => `<li>${escapeHtml(item.file)}: ${escapeHtml(t(OmniSteps.known(item.code) ? item.code : 'err_table_failed', { name: item.file }))}</li>`).join('');

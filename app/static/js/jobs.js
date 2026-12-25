@@ -225,6 +225,9 @@ const OmniJobs = (() => {
         }
         if (job.status === 'completed') {
             if (job.dst === 'cards') return t(job.deck_id ? 'jobs_deck_ready' : 'jobs_deck_gone');
+            const left = (job.reviews || []).reduce((sum, review) => sum + review.unsure, 0);
+            if (left) return t('review_to_check', { count: left });
+            if (job.reviews?.length && !job.file_available) return t('review_checked');
             if (!job.file_available) return t('jobs_file_missing');
             return [job.output_size && formatBytes(job.output_size), job.expires_at && t('jobs_expires', { time: relative(job.expires_at) })].filter(Boolean).join(' · ');
         }
@@ -238,8 +241,27 @@ const OmniJobs = (() => {
         return `<a class="job-action" href="${href}" title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${svg(ACTION_ICONS[icon])}</a>`;
     }
 
+    function reviewLinks(reviews = []) {
+        return reviews.map(review => {
+            const text = reviews.length > 1 ? review.title : t(review.unsure ? 'review_open' : 'review_look');
+            return `<a class="job-action primary job-resume" href="/review/${encodeURIComponent(review.id)}">${escapeHtml(text)}</a>`;
+        });
+    }
+
+    function showReviews(box, reviews = []) {
+        box.classList.toggle('hidden', !reviews.length);
+        box.replaceChildren(...reviews.map(review => {
+            const link = document.createElement('a');
+            link.href = `/review/${encodeURIComponent(review.id)}`;
+            const text = document.createElement('span');
+            i18n.set(text, review.unsure ? 'review_to_check' : 'review_look', { count: review.unsure });
+            link.append(...(reviews.length > 1 ? [`${review.title}: `] : []), text);
+            return link;
+        }));
+    }
+
     function actions(job) {
-        const out = [];
+        const out = reviewLinks(job.reviews);
         const links = openLinks(job);
         if (links) {
             out.push(`<details class="job-open" data-open-id="${escapeHtml(job.id)}" ${openMenu === job.id ? 'open' : ''}><summary class="job-action">${escapeHtml(t('jobs_open_in'))}</summary><div class="job-open-menu">${links}</div></details>`);
@@ -377,5 +399,5 @@ const OmniJobs = (() => {
         refresh();
     });
 
-    return { alerts, notes, refresh, subscribe, remove, zipUrl, showNextSteps, takeHandoff, takeHandoffs };
+    return { alerts, notes, refresh, subscribe, remove, zipUrl, showNextSteps, showReviews, takeHandoff, takeHandoffs };
 })();

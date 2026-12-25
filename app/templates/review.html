@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}Check and approve - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="review_page_title"{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/documents.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/review.css') }}">
+<section class="wide-area review" id="review" data-review="{{ review_id }}" data-shown="card">
+    <header class="review-head">
+        <a class="btn btn-ghost review-back" href="/jobs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-i18n="jobs_title">Jobs</span></a>
+        <div class="review-names">
+            <h1 class="review-title" id="reviewTitle"></h1>
+            <p class="review-summary" id="reviewSummary" aria-live="polite"></p>
+        </div>
+        <div class="compare-sides review-tabs" id="reviewTabs">
+            <button type="button" data-show="card" aria-pressed="true" data-i18n="review_tab_card">Card</button>
+            <button type="button" data-show="list" aria-pressed="false" data-i18n="review_tab_list">List</button>
+            <button type="button" data-show="page" aria-pressed="false" data-i18n="review_tab_page">Page</button>
+        </div>
+    </header>
+    <p class="review-problem hidden" id="reviewProblem"></p>
+    <div class="review-body hidden" id="reviewBody">
+        <figure class="review-view">
+            <figcaption class="review-bar">
+                <span class="review-file" id="reviewFile"></span>
+                <span class="review-pager hidden" id="reviewPager">
+                    <button type="button" class="review-icon" data-page-step="-1" aria-label="Previous page" data-i18n-aria="review_page_prev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+                    <span id="reviewPageNumber"></span>
+                    <button type="button" class="review-icon" data-page-step="1" aria-label="Next page" data-i18n-aria="review_page_next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+                </span>
+                <span class="review-zoom" id="reviewZoom">
+                    <button type="button" class="review-icon" data-zoom="-1" aria-label="Smaller" data-i18n-aria="review_zoom_out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+                    <button type="button" class="review-icon" data-zoom="1" aria-label="Larger" data-i18n-aria="review_zoom_in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+                </span>
+            </figcaption>
+            <div class="review-pages" id="reviewPages" tabindex="0"></div>
+        </figure>
+        <div class="review-side">
+            <div class="review-filter" id="reviewFilter" role="group" aria-label="Which places to show" data-i18n-aria="review_filter">
+                <button type="button" data-filter="unsure" aria-pressed="true"><span></span></button>
+                <button type="button" data-filter="all" aria-pressed="false"><span></span></button>
+            </div>
+            <ol class="review-list" id="reviewList"></ol>
+            <p class="review-nothing hidden" id="reviewNothing"></p>
+            <button type="button" class="btn btn-ghost hidden" id="reviewMore" data-i18n="review_more">Show more</button>
+            <p class="review-keys" data-i18n="review_keys">Enter approves, arrows move, number keys choose an answer.</p>
+        </div>
+    </div>
+    <footer class="review-foot hidden" id="reviewFoot">
+        <p class="review-notes" id="reviewNotes"></p>
+        <button type="button" class="btn btn-ghost" id="reviewUndo" disabled data-i18n="review_undo">Undo</button>
+        <button type="button" class="btn btn-secondary" id="reviewSure"><span></span></button>
+        <button type="button" class="btn btn-primary" id="reviewApply"><span></span></button>
+    </footer>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/review-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/review.js') }}"></script>
+{% endblock %}

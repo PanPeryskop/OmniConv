@@ -224,6 +224,7 @@ const OmniStepsRun = (() => {
             $('stepsResultNote').textContent = notes;
             $('stepsResultNote').classList.toggle('hidden', !notes);
             $('stepsDownload').href = `/api/jobs/${encodeURIComponent(result.job_id)}/download`;
+            OmniJobs.showReviews($('stepsReviews'), result.reviews);
             show('result');
             focusNext($('stepsDownload'));
             OmniJobs.showNextSteps($('stepsNext'), result.job_id);

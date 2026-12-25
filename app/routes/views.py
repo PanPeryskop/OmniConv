@@ -116,6 +116,11 @@ def listen():
     return render_template('tools.html', page='listen', drop='steps_drop_document', tools=('listen',))
 
 
+@views_bp.route('/review/<review_id>')
+def review(review_id):
+    return render_template('review.html', review_id=review_id)
+
+
 @views_bp.route('/share')
 def share():
     return render_template('share.html')
