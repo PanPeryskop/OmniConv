@@ -71,9 +71,9 @@ def goes_on(text, start, end):
     return len(line) > WRAPPED or following.islower() or following.isdigit()
 
 
-def without_commands(text):
+def without_commands(text, pattern=COMMAND_RE):
     count = 0
-    while found := COMMAND_RE.search(folded(text)):
+    while found := pattern.search(folded(text)):
         first = found.start() + (text[found.start()] == '\n')
         start, end = text.rfind('\n', 0, first) + 1, text.find('\n', found.end())
         while end != -1 and goes_on(text, start, end):
