@@ -80,8 +80,8 @@ def accepted_extensions(*groups):
 
 @views_bp.app_template_global()
 def input_formats():
-    from ..services.formats import INPUTS
-    return json.dumps(INPUTS)
+    from ..services.formats import INPUTS, TRANSLATE_ONLY
+    return json.dumps({**INPUTS, **TRANSLATE_ONLY})
 
 
 @views_bp.app_template_global()

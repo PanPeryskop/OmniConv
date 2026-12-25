@@ -3,7 +3,7 @@ import unittest
 
 from app import create_app
 from app.services.abilities import ABILITIES
-from app.services.formats import INPUTS, OUTPUTS
+from app.services.formats import INPUTS, OUTPUTS, TRANSLATE, TRANSLATE_ONLY
 from tests.test_frontend import LANGUAGES, STATIC, read
 
 
@@ -29,7 +29,7 @@ class ActionTest(unittest.TestCase):
     def test_every_action_opens_a_page_that_knows_it(self):
         client = create_app().test_client()
         pages = {}
-        formats = {name for names in OUTPUTS.values() for name in names}
+        formats = {name for names in OUTPUTS.values() for name in names} | {TRANSLATE}
         for name, (url, _needs) in actions().items():
             with self.subTest(action=name):
                 path, _, query = url.partition('?')
@@ -49,7 +49,7 @@ class ActionTest(unittest.TestCase):
 
     def test_the_page_knows_every_input_format(self):
         page = create_app().test_client().get('/').get_data(as_text=True)
-        for group in INPUTS:
+        for group in {**INPUTS, **TRANSLATE_ONLY}:
             self.assertIn(f'&#34;{group}&#34;', page)
 
 

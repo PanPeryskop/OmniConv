@@ -9,7 +9,8 @@ const OmniActions = (() => {
         { id: 'scan_word', url: '/?format=ocr-docx', takes: ['image', 'pdf'], needs: ['ocr'] },
         { id: 'compress', url: '/compress', takes: ['pdf', 'image', ...MEDIA] },
         { id: 'merge', url: '/pdf?tool=merge', takes: [...DOCUMENTS, 'image'], several: true },
-        { id: 'translate', url: '/pdf?tool=edit&first=translate', takes: ['pdf'], needs: ['model'] },
+        { id: 'translate', url: '/?format=translate', takes: ['word', 'slides', 'ebook', 'markdown', 'sheet', 'page', 'captions'], needs: ['translate'] },
+        { id: 'translate_pdf', url: '/pdf?tool=edit&first=translate', takes: ['pdf'], needs: ['model'] },
         { id: 'ask', url: '/chat', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
         { id: 'cards', url: '/anki', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
         { id: 'edit', url: '/pdf?tool=edit', takes: ['pdf'] },
@@ -45,8 +46,8 @@ const OmniActions = (() => {
         { id: 'recipes', url: '/recipes', takes: [...DOCUMENTS, 'image', ...MEDIA], several: true }
     ];
     const FIRST = {
-        pdf: ['compress', 'edit', 'ask', 'cards', 'split', 'ocr'], word: ['ask', 'cards', 'listen', 'table'], slides: ['cards', 'ask', 'listen', 'table'],
-        ebook: ['cards', 'ask', 'listen', 'table'], markdown: ['cards', 'ask', 'listen', 'table'], text: ['cards', 'ask', 'listen', 'table'],
+        pdf: ['compress', 'edit', 'ask', 'cards', 'split', 'ocr'], word: ['translate', 'ask', 'cards', 'listen', 'table'], slides: ['translate', 'cards', 'ask', 'listen', 'table'],
+        ebook: ['translate', 'cards', 'ask', 'listen', 'table'], markdown: ['cards', 'ask', 'listen', 'table'], text: ['cards', 'ask', 'listen', 'table'],
         image: ['compress', 'ocr', 'scan', 'ask'], video: ['compress', 'transcript', 'lecture', 'subtitles'], audio: ['transcript', 'lecture', 'compress', 'silence']
     };
     const FIRST_TOGETHER = ['merge', 'transcript', 'lecture', 'ask', 'cards', 'compare', 'scan'];
@@ -162,6 +163,11 @@ const OmniActions = (() => {
         used(LIST.find(action => (url ? action.url === url : kind === 'steps' && action.url.endsWith(`?tool=${dst}`)))?.id);
     }
 
+    function go(id, file) {
+        used(id);
+        location.href = link(actionOf(id), { files: [file] });
+    }
+
     const pinned = id => stored().pinned.includes(id);
 
     function pin(id) {
@@ -189,5 +195,5 @@ const OmniActions = (() => {
 
     if (document.querySelector('.next-steps')) load();
 
-    return { after, all: () => LIST, announce, find, finished, fold, forFiles, forget, link, load, mine, missing, name, pin, pinned, works };
+    return { after, all: () => LIST, announce, find, finished, fold, forFiles, forget, go, link, load, mine, missing, name, pin, pinned, works };
 })();

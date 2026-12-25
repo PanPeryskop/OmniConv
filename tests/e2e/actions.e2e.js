@@ -6,7 +6,7 @@ const SHOTS = process.env.E2E_SHOTS;
 const ASKED = {
     pl: {
         połącz: 'merge', 'polacz pdfy': 'merge', 'łączenie plików': 'merge', hasło: 'protect', haslem: 'protect', 'usuń hasło': 'unlock', ocr: 'ocr', tłumacz: 'translate',
-        'przetłumacz umowę na polski': 'translate', zmniejsz: 'compress', 'zmniejszenie zdjęć': 'compress', napisy: 'subtitles', 'podpisać umowę': 'sign', fiszki: 'cards',
+        'przetłumacz umowę na polski': 'translate', zmniejsz: 'compress', 'zmniejszenie zdjęć': 'compress', 'przetłumacz pdf': 'translate_pdf', napisy: 'subtitles', 'podpisać umowę': 'sign', fiszki: 'cards',
         obroc: 'organize', youtube: 'youtube', merge: 'merge', 'pdf na word': 'to_word', 'word na pdf': 'to_pdf', 'mp3 z filmu': 'to_mp3', 'skan na word': 'scan_word'
     },
     en: { join: 'merge', passwords: 'protect', ocr: 'ocr', translate: 'translate', 'shrink video': 'compress', 'rotate a page': 'organize' },
@@ -75,6 +75,19 @@ async function main() {
         await page.setInputFiles('#fileInput', pdf);
         await page.waitForSelector('#formatSelection:not(.hidden)');
         check(await page.getAttribute('.format-option.active', 'data-format') === 'txt', 'the wanted format is chosen');
+        await search('tłumacz');
+        await page.keyboard.press('Enter');
+        await page.waitForURL('**/?format=translate');
+        await page.setInputFiles('#fileInput', { name: 'notatka.md', mimeType: 'text/markdown', buffer: Buffer.from('# Umowa') });
+        await page.waitForSelector('#translateOptions:not(.hidden) .settings-row');
+        check(await page.getAttribute('.format-option.active', 'data-format') === 'translate', 'a document goes straight to translation');
+        await page.click('#removeFile');
+        await page.setInputFiles('#fileInput', pdf);
+        await page.waitForSelector('#pdfEditor:not(.hidden)');
+        check(true, 'a PDF chosen for translation goes to the editor');
+        await page.goto(`${app.url}/?format=txt`);
+        await page.setInputFiles('#fileInput', pdf);
+        await page.waitForSelector('#formatSelection:not(.hidden)');
         await page.click('#removeFile');
         await page.setInputFiles('#fileInput', { name: 'a.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('x') });
         await page.waitForSelector('#formatSelection:not(.hidden)');

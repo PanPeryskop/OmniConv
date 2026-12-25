@@ -114,6 +114,7 @@
     }
 
     function accept(data, name, source) {
+        if (state.wanted === 'translate' && data.group === 'pdf') return OmniActions.go('translate_pdf', data.file_id);
         state.file = { ...data, name };
         const extension = OmniFormats.extension(name);
         const choice = data.output_formats.includes(state.wanted) ? state.wanted : OmniFormats.preferred(data.group, data.output_formats, data.default_format, extension);
