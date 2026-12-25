@@ -64,3 +64,48 @@ def foreign_xml():
     return invoice_xml(
         'EX/1/2026', currency='EUR', sums={'P_13_1': '1000.00', 'P_14_1': '230.00', 'P_14_1W': '989.00'}, total='1230.00',
         lines=line(1, price='1000.00', net='1000.00', KursWaluty='4.3000'), pay=payment(iban('999900000000000000000003')))
+
+
+def paper_text(account=ACCOUNT, extra='', number='FV/12/2026', total='1 230,00'):
+    groups = ' '.join([account[:2], *(account[start:start + 4] for start in range(2, 26, 4))])
+    return (
+        f'Faktura VAT nr {number}\nData wystawienia: 01.12.2026\nData sprzedaży: 30.11.2026\n\nSprzedawca: Firma Zmyślona Sp. z o.o.\nul. Zmyślona 1, 00-001 Testowo\nNIP: 111-111-11-11\n\n'
+        f'Nabywca: Kupujący Testowy S.A.\nNIP: 222-222-22-22\n\nUsługa testowa 1 szt. 1 000,00\nNetto: 1 000,00 PLN\nVAT 23%: 230,00 PLN\n{extra}'
+        f'Do zapłaty: {total} PLN\nTermin płatności: 15.12.2026\nNumer konta: {groups}\n')
+
+
+def paper_pdf(text, picture=False, hidden=''):
+    import pymupdf
+
+    from tests.form_files import put
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        for index, words in enumerate(text.split('\n')):
+            if words:
+                put(page, 50, 60 + index * 16, words, 11)
+        if hidden:
+            page.insert_text((50, 800), hidden, fontsize=9, color=(1, 1, 1))
+        if not picture:
+            return doc.tobytes()
+        drawn = page.get_pixmap(dpi=150)
+        return drawn.tobytes('png')
+
+
+ANSWERS = {
+    'seller_name': ('Firma Zmyślona Sp. z o.o.', 'text', 'Sprzedawca: Firma Zmyślona Sp. z o.o.'), 'seller_nip': ('1111111111', 'text', 'NIP: 111-111-11-11'),
+    'buyer_name': ('Kupujący Testowy S.A.', 'text', 'Nabywca: Kupujący Testowy S.A.'), 'buyer_nip': ('2222222222', 'text', 'NIP: 222-222-22-22'),
+    'number': ('FV/12/2026', 'text', 'Faktura VAT nr FV/12/2026'), 'issued': ('2026-12-01', 'date', 'Data wystawienia: 01.12.2026'),
+    'sold': ('2026-11-30', 'date', 'Data sprzedaży: 30.11.2026'), 'due': ('2026-12-15', 'date', 'Termin płatności: 15.12.2026'),
+    'net': ('1000', 'number', 'Netto: 1 000,00 PLN'), 'vat': ('230', 'number', 'VAT 23%: 230,00 PLN'), 'total': ('1230', 'number', 'Do zapłaty: 1 230,00 PLN'),
+    'currency': ('PLN', 'text', '1 230,00 PLN'),
+}
+
+
+class FakeReader:
+    def __init__(self, **changes):
+        self.answers, self.seen = {**ANSWERS, **changes}, ''
+
+    def rows_of(self, source, columns, many, whole=False):
+        self.seen = '\n'.join(segment['text'] for segment in source['segments'])
+        cells = [{'value': value, 'kind': kind, 'unit': '', 'quote': quote, 'place': None, 'unsure': False} for value, kind, quote in self.answers.values()]
+        return {'rows': [cells], 'problem': None, 'lost': 0, 'read': None}

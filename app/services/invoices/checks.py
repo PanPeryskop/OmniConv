@@ -133,6 +133,9 @@ def reading_problems(invoice):
     missing = [name for name in NEEDED if not (invoice.seller.nip if name == 'seller_nip' else getattr(invoice, name))]
     if missing:
         yield problem(LOOK, 'fields_missing', fields=missing)
+    wrong = invoice.fields.get('account', {}).get('wrong')
+    if wrong:
+        yield problem(BAD, 'account_wrong', account=wrong)
     if any(field.get('unsure') and field.get('value') for field in invoice.fields.values()):
         yield problem(LOOK, 'fields_unsure')
     if invoice.source == SCAN:
