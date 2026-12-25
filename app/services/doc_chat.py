@@ -29,6 +29,8 @@ CHARS_PER_TOKEN = 2.5
 RESERVED_TOKENS = 3500
 MAX_NOTES = 40
 OUTLINE_TITLES = 60
+MAX_LOST_IN_ROW = 3
+PART_ERRORS = ('err_chat_failed', 'err_anki_model_failed', 'err_anki_llm_offline')
 OPENING_CHARS = 600
 OUTLINE_CHARS = 14000
 CUT_ESCAPE_RE = re.compile(r'(?<!\\)((?:\\\\)*)\\u[0-9a-fA-F]{0,3}$')
@@ -184,6 +186,23 @@ def blocks(passages, limit):
     return groups
 
 
+def halved(passages):
+    if len(passages) < 2:
+        return []
+    total, size = sum(len(passage['text']) for passage in passages), 0
+    for cut, passage in enumerate(passages[:-1], 1):
+        size += len(passage['text'])
+        if size * 2 >= total:
+            break
+    return [passages[:cut], passages[cut:]]
+
+
+def span_of(passages):
+    heard = [passage for passage in passages if passage.get('time') is not None] or passages
+    first, last = place_of(heard[0]), place_of(heard[-1])
+    return [first] if first == last else [first, last]
+
+
 def evenly(items, limit):
     if len(items) <= limit:
         return items
@@ -205,7 +224,31 @@ def names_subject(data, shown):
     return not subject or not proofs or not {stem(word) for word in subject}.isdisjoint(stem(word) for word in words(material(proofs)))
 
 
+class Trail:
+    def __init__(self):
+        self.problem, self.lost_in_row = None, 0
+
+
 class DocumentChat(CardGenerator):
+    def in_parts(self, passages, work, trail, splits=1):
+        if trail.lost_in_row >= MAX_LOST_IN_ROW:
+            return [], [passages]
+        try:
+            made = work(passages)
+        except CodedError as error:
+            if error.code not in PART_ERRORS:
+                raise
+            logger.warning('A part of the material was not finished: %s', error)
+            trail.problem = error
+            halves = halved(passages) if splits and error.code == 'err_chat_failed' else []
+            if halves:
+                (first, lost), (second, also_lost) = (self.in_parts(half, work, trail, splits - 1) for half in halves)
+                return first + second, lost + also_lost
+            trail.lost_in_row = MAX_LOST_IN_ROW if error.code == 'err_anki_llm_offline' else trail.lost_in_row + 1
+            return [], [passages]
+        trail.lost_in_row = 0
+        return [made], []
+
     def parallel(self):
         return min(MAX_PARALLEL, super().parallel())
 

@@ -252,12 +252,14 @@ document.addEventListener('DOMContentLoaded', () => {
             </section>`).join('');
         const stressed = note.stressed.map(item => `<li>${inline(item.text)} ${placesHtml(item.places)}</li>`).join('');
         const marks = (note.marks || []).map(item => `<li>${inline(item.text)} ${placesHtml(item.places)}</li>`).join('');
+        const lost = (note.lost || []).map(({ places }) => `<li>${places.map(place => placesHtml([place])).join(' – ')}</li>`).join('');
         const terms = note.terms.map(item => `<div><dt>${inline(item.term)}</dt><dd>${inline(item.meaning)}</dd></div>`).join('');
         els.noteBody.innerHTML = `
             <div class="note-head"><h2>${inline(note.title)}</h2>
                 <div class="chat-actions">${NOTE_FORMATS.map(format => button(`data-export="${format}"`, `note_export_${format}`, 'btn-secondary')).join('')}${button('data-note-cards', 'note_cards')}${button('data-note-remove', 'note_remove')}</div>
             </div>
-            <div class="note-summary"><h3>${escapeHtml(t('note_summary'))}</h3><div class="chat-answer">${richText(note.summary)}</div></div>
+            ${lost && `<div class="note-stressed"><h3>${escapeHtml(t('note_lost'))}</h3><p>${escapeHtml(t('note_lost_hint'))}</p><ul>${lost}</ul></div>`}
+            ${note.summary && `<div class="note-summary"><h3>${escapeHtml(t('note_summary'))}</h3><div class="chat-answer">${richText(note.summary)}</div></div>`}
             ${stressed && `<div class="note-stressed"><h3>${escapeHtml(t('note_stressed'))}</h3><ul>${stressed}</ul></div>`}
             ${marks && `<div class="note-stressed"><h3>${escapeHtml(t('note_marks'))}</h3><ul>${marks}</ul></div>`}
             ${sections}

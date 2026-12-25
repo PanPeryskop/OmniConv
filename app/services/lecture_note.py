@@ -1,3 +1,4 @@
+import logging
 import math
 import re
 from collections import Counter
@@ -6,9 +7,11 @@ import numpy as np
 
 from .anki_text import TAG_RE, place_of, restore_math
 from ..utils.exceptions import CodedError
-from .doc_chat import MARK_RE, DocumentChat, context_room, material, schema
+from .doc_chat import MARK_RE, PART_ERRORS, DocumentChat, Trail, context_room, material, schema, span_of
 from .doc_search import build_passages, stem, words
 from .speech import short_clock
+
+logger = logging.getLogger(__name__)
 
 SPOKEN_CHARS = 5000
 SLIDE_CHARS = 5000
@@ -203,30 +206,41 @@ class LectureNote(DocumentChat):
         if not blocks:
             raise CodedError('err_anki_no_material', 'There is no text to work with')
         self.on_progress(phase='notes', parts_seen=0, parts_total=len(blocks), progress=1)
-        done = {}
+        done, trail = {}, Trail()
 
         def take(index):
             block = blocks[index]
-            done[index] = self.part(block)
+            done[index] = self.in_parts(block, self.part, trail)
             self.on_progress(phase='notes', parts_seen=len(done), parts_total=len(blocks), progress=min(95, len(done) * 95 // len(blocks)))
 
         self.run_tasks(range(len(blocks)), take)
-        parts = [done[index] for index in range(len(blocks))]
+        parts = [part for index in range(len(blocks)) for part in done[index][0]]
+        lost = [passages for index in range(len(blocks)) for passages in done[index][1]]
         sections = [section for part in parts for section in part['sections']]
         if not sections:
-            raise CodedError('err_note_failed', 'The model gave no usable note')
+            raise trail.problem or CodedError('err_note_failed', 'The model gave no usable note')
         self.on_progress(phase='answer')
-        share = max(200, SUMMARY_CHARS // len(sections))
-        outline = material([{'file': section['title'], 'page': None, 'chapter': '', 'text': section['text'][:share]} for section in sections])
-        final = self.reply(FINAL_FORMAT, FINAL_SCHEMA, FINAL_PROMPT, outline, 900)
+        final = self.final(sections, sources)
         terms = {}
         for term in (term for part in parts for term in part['terms']):
             terms.setdefault(term['term'].casefold(), term)
         return {
             'title': clean(final['title']), 'summary': clean(final['summary']), 'sections': sections,
             'stressed': [item for part in parts for item in part['stressed']], 'terms': list(terms.values())[:MAX_TERMS],
-            'files': [source['name'] for source in sources],
+            'files': [source['name'] for source in sources], 'lost': [{'places': span_of(passages)} for passages in lost],
         }
+
+    def final(self, sections, sources):
+        share = max(200, SUMMARY_CHARS // len(sections))
+        outline = material([{'file': section['title'], 'page': None, 'chapter': '', 'text': section['text'][:share]} for section in sections])
+        try:
+            return self.reply(FINAL_FORMAT, FINAL_SCHEMA, FINAL_PROMPT, outline, 900)
+        except CodedError as error:
+            if error.code not in PART_ERRORS:
+                raise
+            logger.warning('The note has no summary: %s', error)
+            named = next((source for source in sources if source['kind'] == 'speech'), sources[0])
+            return {'title': named['name'].rpartition('.')[0] or named['name'], 'summary': ''}
 
     def part(self, block):
         data = self.reply(PART_FORMAT, PART_SCHEMA, PART_PROMPT, material(described(block)), 4000)
@@ -243,10 +257,10 @@ class LectureNote(DocumentChat):
 
 
 LABELS = {
-    'pl': ('W skrócie', 'Na to zwrócić uwagę', 'Najważniejsze pojęcia', 'slajd/strona', 'Zaznaczone przez Ciebie'),
-    'de': ('Kurz gesagt', 'Besonders wichtig', 'Wichtige Begriffe', 'Folie/Seite', 'Von dir markiert'),
-    'es': ('En resumen', 'Presta atención a esto', 'Términos clave', 'diapositiva/página', 'Marcado por ti'),
-    'en': ('In short', 'Pay attention to this', 'Key terms', 'slide/page', 'Marked by you'),
+    'pl': ('W skrócie', 'Na to zwrócić uwagę', 'Najważniejsze pojęcia', 'slajd/strona', 'Zaznaczone przez Ciebie', 'Brakuje w notatce'),
+    'de': ('Kurz gesagt', 'Besonders wichtig', 'Wichtige Begriffe', 'Folie/Seite', 'Von dir markiert', 'Fehlt in dieser Notiz'),
+    'es': ('En resumen', 'Presta atención a esto', 'Términos clave', 'diapositiva/página', 'Marcado por ti', 'Falta en este apunte'),
+    'en': ('In short', 'Pay attention to this', 'Key terms', 'slide/page', 'Marked by you', 'Missing from this note'),
 }
 
 
@@ -255,8 +269,8 @@ def place_text(place, page_label):
 
 
 def as_markdown(note, language='en'):
-    summary, stressed, terms, page_label, marked = LABELS.get(language, LABELS['en'])
-    lines = [f'# {note["title"]}', f'## {summary}', note['summary']]
+    summary, stressed, terms, page_label, marked, missing = LABELS.get(language, LABELS['en'])
+    lines = [f'# {note["title"]}', *([f'## {summary}', note['summary']] if note['summary'] else [])]
     if note['stressed']:
         lines += [f'## {stressed}', '\n'.join(f'- {item["text"]}' for item in note['stressed'])]
     if note.get('marks'):
@@ -266,4 +280,7 @@ def as_markdown(note, language='en'):
         lines += [f'## {section["title"]}', *([f'*{where}*'] if where else []), section['text']]
     if note['terms']:
         lines += [f'## {terms}', '\n'.join(f'- **{item["term"]}**: {item["meaning"]}' for item in note['terms'])]
+    if note.get('lost'):
+        gaps = [' - '.join(place_text(place, page_label) or place['file'] for place in item['places']) for item in note['lost']]
+        lines += [f'## {missing}', '\n'.join(f'- {gap}' for gap in gaps)]
     return '\n\n'.join(lines) + '\n'
