@@ -1,11 +1,13 @@
 const OmniStepsRun = (() => {
     const $ = id => document.getElementById(id);
     const VIEWS = { source: 'stepsSource', setup: 'stepsSetup', progress: 'stepsProgress', waiting: 'stepsWaiting', result: 'stepsResult', error: 'stepsError' };
+    const LOOK_MS = 200;
     const REMOVE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
     function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null, onTake = () => true, job = null, own = () => null }) {
         const views = { ...VIEWS, ...(job ? { result: job.view } : {}) };
         const state = { files: [], view: 'source', uploading: 0, jobId: null, download: null, nightAt: null };
+        const looked = { key: '', timer: null };
 
         function show(view) {
             state.view = view;
@@ -46,6 +48,21 @@ const OmniStepsRun = (() => {
             const ready = state.files.length > 0 && state.files.every(file => file.id && supported(file.name)) && steps().length > 0;
             $('stepsStart').disabled = !ready;
             $('stepsTonight').disabled = !ready;
+            lookAhead();
+        }
+
+        const stoppers = needs => (needs.some(({ blocks }) => blocks) ? needs.filter(({ ready }) => !ready) : []);
+
+        function lookAhead(again = false) {
+            const chosen = job || own() ? [] : steps();
+            const key = JSON.stringify(chosen);
+            if (state.view !== 'setup' || (key === looked.key && !again)) return;
+            looked.key = key;
+            clearTimeout(looked.timer);
+            looked.timer = setTimeout(async () => {
+                const found = chosen.length ? await OmniApi.post('/api/steps/check', { steps: chosen }).catch(() => null) : { needs: [] };
+                if (found && looked.key === key) OmniAbilities.notice($('stepsNeeds'), stoppers(found.needs), () => lookAhead(true));
+            }, LOOK_MS);
         }
 
         function drop(file) {
@@ -96,7 +113,13 @@ const OmniStepsRun = (() => {
 
         async function prepare(chosen, fileIds) {
             const { needs } = await OmniApi.post('/api/steps/check', { steps: chosen, file_ids: fileIds });
-            return download(needs.filter(({ name, ready }) => !ready && !['model', 'sight'].includes(name)).map(({ name }) => name));
+            const missing = stoppers(needs);
+            OmniAbilities.notice($('stepsNeeds'), missing, () => lookAhead(true));
+            if (missing.length) {
+                setTimeout(() => $('stepsNeeds').focus());
+                return false;
+            }
+            return download(needs.filter(({ ready }) => !ready).map(({ name }) => name));
         }
 
         async function download(names) {

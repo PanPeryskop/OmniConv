@@ -1755,9 +1755,13 @@ button.cselect-trigger.is-open .cselect-chevron { transform: rotate(180deg); }
 }
 @media (max-width: 480px) {
     .settings-row:has(> div + .btn), .settings-row:has(.settings-hint):has(> .settings-select) { flex-direction: column; align-items: stretch; gap: var(--space-3); padding: var(--space-4) 0; }
-    .settings-area .settings-row:has(.settings-hint) > .settings-select { width: 100%; max-width: none; }
+    .settings-area .settings-row:has(.settings-hint) > .settings-select, .settings-area .settings-row > #abilitiesLevel { width: 100%; max-width: none; }
 }
 .settings-hint { display: block; font-size: var(--text-sm); color: var(--text-tertiary); }
+.ability-row .settings-hint { overflow-wrap: anywhere; }
+.settings-area .ability-state { flex-shrink: 0; overflow-wrap: normal; white-space: nowrap; }
+.settings-area #abilitiesLevel { width: 250px; }
+.ability-row a.btn { text-decoration: none; }
 .settings-path { overflow-wrap: anywhere; }
 .chrome-steps { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-3) 0 0; padding-left: var(--space-5); font-size: var(--text-sm); color: var(--text-secondary); }
 .chrome-copy { display: block; margin-top: var(--space-1); padding: var(--space-1) var(--space-2); font-family: ui-monospace, Consolas, monospace; font-size: var(--text-xs); text-align: left; overflow-wrap: anywhere; color: var(--text-primary); background: var(--bg-tertiary); border: 1px solid var(--border-default); border-radius: var(--radius-sm); cursor: pointer; }

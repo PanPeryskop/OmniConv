@@ -146,6 +146,24 @@
             <div id="defaultFormats"></div>
         </div>
 
+        <div class="settings-panel" id="abilities" data-section="ai">
+            <h2 class="settings-heading" data-i18n="settings_abilities">What this computer can do</h2>
+            <p class="settings-hint" id="abilitiesComputer" data-i18n="abilities_checking"></p>
+            <p class="settings-hint hidden" id="abilitiesMemory" data-i18n="abilities_low_memory"></p>
+            <label class="settings-row" data-local>
+                <span>
+                    <strong data-i18n="abilities_level">Level</strong>
+                    <span class="settings-hint" id="abilitiesLevelHint" data-i18n="abilities_level_desc"></span>
+                </span>
+                <select class="settings-select" id="abilitiesLevel"></select>
+            </label>
+            <div id="abilitiesList"></div>
+            <div class="settings-row" data-local>
+                <span></span>
+                <button type="button" class="btn btn-outline" id="abilitiesRefresh" data-i18n="abilities_refresh">Check again</button>
+            </div>
+        </div>
+
         <div class="settings-panel" id="search" data-section="ai" data-local>
             <h2 class="settings-heading" data-i18n="settings_search">Questions about documents</h2>
             <div class="settings-row">
@@ -255,5 +273,7 @@
 <script src="{{ url_for('static', filename='js/recipes-strings.js') }}"></script>
 <script src="{{ url_for('static', filename='js/automation-strings.js') }}"></script>
 <script src="{{ url_for('static', filename='js/automation.js') }}"></script>
+<script src="{{ url_for('static', filename='js/abilities.js') }}"></script>
+<script src="{{ url_for('static', filename='js/abilities-settings.js') }}"></script>
 <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
 {% endblock %}

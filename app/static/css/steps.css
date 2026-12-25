@@ -16,6 +16,13 @@
 #stepsOptions { margin-top: var(--space-4); }
 #stepsOptions:empty { display: none; }
 .has-work #toolsArea, .has-work #recipesArea { margin-top: var(--space-5); }
+.steps-needs { margin-top: var(--space-5); padding: var(--space-4); background: var(--surface-glass); border: 1px solid var(--border-default); border-radius: var(--radius-lg); }
+.steps-needs.hidden { display: none; }
+.steps-needs:focus { outline: none; }
+.steps-needs > strong { font-size: var(--text-sm); }
+.steps-needs .settings-row { min-height: 52px; }
+.steps-needs .settings-row strong { font-size: var(--text-sm); }
+.steps-needs > strong + .settings-row { margin-top: var(--space-2); }
 .step-form .settings-row { min-height: 56px; }
 .step-form .settings-select { width: 260px; max-width: 58%; flex-shrink: 0; padding: var(--space-2) var(--space-3); font: inherit; font-size: var(--text-sm); color: var(--text-primary); background: var(--bg-tertiary); border: 1px solid var(--border-default); border-radius: var(--radius-md); }
 .step-form .settings-row:first-child { border-top: 0; }
