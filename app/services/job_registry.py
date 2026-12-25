@@ -4,6 +4,9 @@ import os
 import sqlite3
 import threading
 import time
+from functools import lru_cache
+
+import pymupdf
 
 from ..utils.doc_cache import previews
 from ..utils.exceptions import public_message
@@ -38,7 +41,17 @@ TEMPORARY = "kind IN ('convert', 'compress')"
 RECORD_SECONDS = 24 * 3600
 INTERRUPTED_SECONDS = 14 * 24 * 3600
 MAX_LISTED = 500
+SCANNED = ('scan', 'searchable', 'ocr')
 DELETE_BATCH = 500
+
+
+@lru_cache(maxsize=500)
+def has_many_pages(path):
+    try:
+        with pymupdf.open(path) as doc:
+            return doc.is_pdf and doc.page_count > 1
+    except (OSError, RuntimeError):
+        return False
 
 
 class JobRegistry:
@@ -188,6 +201,8 @@ class JobRegistry:
         row['file_available'] = bool(
             row['status'] == 'completed' and row['output_path'] and os.path.isfile(row['output_path'])
         )
+        if row['file_available'] and row['dst'] in SCANNED and has_many_pages(row['output_path']):
+            row['many_pages'] = True
         row.pop('output_path', None)
         row.pop('owner', None)
         return row

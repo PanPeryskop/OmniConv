@@ -10,6 +10,7 @@ from unittest import mock
 
 import pymupdf
 
+from app.services.job_registry import registry
 from app.services.pile import borders, model, names, write
 from app.services.pile.reading import read_pages
 from app.services.reviews import reviews
@@ -244,6 +245,14 @@ class PileApiTest(StepsCase):
                 time.sleep(0.05)
             self.finished(job_id)
         self.assertEqual(seen, [0, 1, 2, 3, 3, 4])
+
+    def test_the_jobs_list_knows_a_scan_with_many_pages(self):
+        for number, sheets in enumerate((files.lease(), files.note())):
+            path = self.folder / f'{number}.pdf'
+            path.write_bytes(files.text_pdf(sheets))
+            registry.start(f'job{number}', 'me', 'steps', 'scan', src='jpg', dst='scan')
+            registry.complete(f'job{number}', str(path))
+        self.assertEqual({job['id']: job.get('many_pages') for job in registry.list('me')}, {'job0': True, 'job1': None})
 
     def test_the_review_store_changes_only_an_own_pile(self):
         with self.assertRaises(CodedError):

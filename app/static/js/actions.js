@@ -32,6 +32,7 @@ const OmniActions = (() => {
         { id: 'metadata', url: '/pdf?tool=metadata', takes: ['pdf'] },
         { id: 'extract_images', url: '/pdf?tool=extract_images', takes: ['pdf'] },
         { id: 'scan', url: '/scan?tool=scan', takes: ['image'], several: true },
+        { id: 'pile', url: '/pile', takes: ['pdf', 'image'], several: true },
         { id: 'handwriting', url: '/scan?tool=handwriting', takes: ['image', 'pdf'], needs: ['sight'], several: true },
         { id: 'listen', url: '/listen', takes: READABLE, needs: ['voice'], several: true },
         { id: 'table', url: '/table', takes: [...READABLE, 'image'], needs: ['model'], several: true },
@@ -56,7 +57,7 @@ const OmniActions = (() => {
         ebook: ['translate', 'cards', 'ask', 'listen', 'table'], markdown: ['cards', 'ask', 'listen', 'table'], text: ['cards', 'ask', 'listen', 'table'],
         image: ['compress', 'ocr', 'translate', 'scan', 'ask'], video: ['compress', 'transcript', 'lecture', 'subtitles'], audio: ['transcript', 'lecture', 'compress', 'silence']
     };
-    const FIRST_TOGETHER = ['merge', 'transcript', 'lecture', 'ask', 'cards', 'compare', 'scan'];
+    const FIRST_TOGETHER = ['merge', 'transcript', 'lecture', 'ask', 'cards', 'compare', 'scan', 'pile'];
     const FORMATS = { ...JSON.parse(document.currentScript.dataset.formats), text: ['txt'], xml: ['xml'] };
     const SMALL = 'a ale an and archivo archivos as auf aus chce como con das datei dateien de del den der die do dla ein eine einen el en file files for from how i im in into it its jak la las los me mi mir mit moj moja moje my na nach o of on or para pliki plik plikami plikow pliku por prosze se to un una und von w wie with y z ze zu'.split(' ');
     const OWN = 3;
@@ -192,7 +193,8 @@ const OmniActions = (() => {
         const done = action => action.id === job.dst || FROM_ORIGINAL[job.dst]?.includes(action.id) || new URLSearchParams(action.url.split('?')[1]).get('tool') === job.dst || action.url === location.pathname;
         const fits = forFiles([job.output_name]).filter(action => !done(action) && !action.url.startsWith('/?') && !['convert', 'recipes'].includes(action.id) && works(action, known));
         const [check, convert] = ['check', 'convert'].map(actionOf);
-        const first = fits.filter(action => action !== check).slice(0, fits.includes(check) ? NEXT - 1 : NEXT);
+        const pile = job.many_pages ? fits.filter(({ id }) => id === 'pile') : [];
+        const first = [...pile, ...fits.filter(action => action !== check && action.id !== 'pile')].slice(0, fits.includes(check) ? NEXT - 1 : NEXT);
         return [...first, ...(fits.includes(check) ? [check] : []), ...(job.open_in.includes('convert') ? [convert] : [])];
     }
 

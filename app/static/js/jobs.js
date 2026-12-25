@@ -210,6 +210,7 @@ const OmniJobs = (() => {
         if (v === 'pdf_ocr') return 'PDF (OCR)';
         if (v === 'images') return t('jobs_format_images');
         if (v === 'form') return t('nav_forms');
+        if (v === 'pile') return t('nav_pile');
         return v.toUpperCase();
     }
 
@@ -242,6 +243,7 @@ const OmniJobs = (() => {
             if (job.dst === 'cards') return t(job.deck_id ? 'jobs_deck_ready' : 'jobs_deck_gone');
             const left = (job.reviews || []).reduce((sum, review) => sum + review.unsure, 0);
             if (left) return t('review_to_check', { count: left });
+            if (job.reviews?.length && job.dst === 'pile') return t('pile_ready');
             if (job.reviews?.length && !job.file_available) return t('review_checked');
             if (!job.file_available) return t('jobs_file_missing');
             return [job.output_size && formatBytes(job.output_size), job.expires_at && t('jobs_expires', { time: relative(job.expires_at) })].filter(Boolean).join(' · ');

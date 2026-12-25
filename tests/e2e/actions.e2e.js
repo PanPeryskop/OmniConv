@@ -7,11 +7,11 @@ const ASKED = {
     pl: {
         połącz: 'merge', 'polacz pdfy': 'merge', 'łączenie plików': 'merge', hasło: 'protect', haslem: 'protect', 'usuń hasło': 'unlock', ocr: 'ocr', tłumacz: 'translate',
         'przetłumacz umowę na polski': 'translate', zmniejsz: 'compress', 'zmniejszenie zdjęć': 'compress', 'przetłumacz pdf': 'translate_pdf', napisy: 'subtitles', 'podpisać umowę': 'sign', fiszki: 'cards',
-        obroc: 'organize', youtube: 'youtube', merge: 'merge', 'pdf na word': 'to_word', 'word na pdf': 'to_pdf', 'mp3 z filmu': 'to_mp3', 'skan na word': 'scan_word'
+        obroc: 'organize', youtube: 'youtube', merge: 'merge', 'pdf na word': 'to_word', 'word na pdf': 'to_pdf', 'mp3 z filmu': 'to_mp3', 'skan na word': 'scan_word', 'sterta skanów': 'pile', 'rozdziel stos kartek': 'pile'
     },
-    en: { join: 'merge', passwords: 'protect', ocr: 'ocr', translate: 'translate', 'shrink video': 'compress', 'rotate a page': 'organize' },
-    de: { zusammenfuegen: 'merge', zusammenfügen: 'merge', passwort: 'protect', ocr: 'ocr', übersetzen: 'translate', verkleinern: 'compress' },
-    es: { unir: 'merge', contrasena: 'protect', ocr: 'ocr', traducir: 'translate', reducir: 'compress' }
+    en: { join: 'merge', passwords: 'protect', ocr: 'ocr', translate: 'translate', 'shrink video': 'compress', 'rotate a page': 'organize', 'pile of papers': 'pile' },
+    de: { zusammenfuegen: 'merge', zusammenfügen: 'merge', passwort: 'protect', ocr: 'ocr', übersetzen: 'translate', verkleinern: 'compress', 'stapel scans': 'pile' },
+    es: { unir: 'merge', contrasena: 'protect', ocr: 'ocr', traducir: 'translate', reducir: 'compress', 'pila de papeles': 'pile' }
 };
 
 async function main() {
