@@ -193,7 +193,7 @@ Open a set of files in the library. OmniConv makes a practice test from them, ch
 | | |
 |:--|:--|
 | **Search everything** | <kbd>Ctrl</kbd> + <kbd>K</kbd> finds a word or an idea in files, recordings, notes, cards and conversations, and opens the exact page or minute |
-| **Recordings** | Turn an audio file into a note or text, cut out silence, remove noise from speech, tell speakers apart, make a PDF from the slides in a video, translate subtitles, record a lecture with live text |
+| **Recordings** | Turn an audio file into a note or text, cut out silence, reduce noise in speech, tell speakers apart, make a PDF from the slides in a video, translate subtitles, record a lecture with live text |
 | **Paper** | Turn photos into a clean scan, read handwriting together with formulas |
 | **Listen** | Make an MP3 with chapters from a document, read by a voice on your computer |
 | **Compare** | See what changed between two PDFs, side by side |

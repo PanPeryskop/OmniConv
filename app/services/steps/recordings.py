@@ -144,7 +144,7 @@ register(
     }, needs=lambda options: ('speech', 'speakers') if options['people'] else ('speech',), gives=lambda _extension, options: options['format']),
     Step('silence', 'recording', MEDIA, cut, 'Cuts long pauses and silence out of a recording or film.', {'pause': choice('short', 'normal', 'long', default='normal')},
          gives=lambda extension, _options: 'mp4' if extension in VIDEO else extension if extension in silence.KEPT_SOUND else 'mp3'),
-    Step('clean', 'recording', MEDIA, clean, 'Removes noise, hum and echo from speech in a recording or film and evens its loudness.', {'strength': choice(*clean_voice.LIMITS)},
+    Step('clean', 'recording', MEDIA, clean, 'Reduces noise, hum and echo in the speech of a recording or film and evens its loudness.', {'strength': choice(*clean_voice.LIMITS)},
          needs=lambda _options: ('clean',), gives=lambda extension, _options: clean_voice.result_type(extension, extension in VIDEO)),
     Step('subtitles', 'recording', MEDIA, add_subtitles, 'Adds subtitles to a film, also translated into another language, or gives an SRT file.', {
         'target': choice(*subtitles.TARGETS, kind='language'), 'form': choice('burned', 'track', 'srt'), 'language': LANGUAGE,
