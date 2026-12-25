@@ -16,6 +16,7 @@ from ..ocr.build import TEXT_SIZE, UNREAD
 from ..ocr.models import page_models
 from ..pages import EDGE_KINDS, Document, DocumentStore
 from ..pages.store import CONTENT, PICTURES
+from ..pages.text import as_printed
 from .paragraphs import LINES
 from .text_pages import FACTS, read_text_page
 
@@ -235,12 +236,6 @@ def join_pages(document):
         following.blocks.remove(first)
 
 
-def as_printed(block, number):
-    span = block.spans[number]
-    text = (span.readings[0].text if span.readings else span.text).strip()
-    return f'{block.marker} {text}' if not number and block.kind == 'list_item' and block.marker else text
-
-
 def parted(before, box):
     height, last = box[3] - box[1], before[3] - before[1]
     beside = min(before[3], box[3]) - max(before[1], box[1]) > min(height, last) * 0.5
@@ -253,7 +248,7 @@ def hidden_groups(page):
             continue
         groups, open_group = [], False
         for number, span in enumerate(block.spans):
-            text = as_printed(block, number)
+            text = as_printed(span, block, number)
             if text and span.box and UNREAD not in text:
                 if not open_group or parted(groups[-1][-1][1], span.box):
                     groups.append([])

@@ -11,7 +11,7 @@ KINDS = (
 )
 ORIGINS = ('pdf_text', 'ocr', 'model', 'user')
 STATES = ('sure', 'doubt', 'accepted', 'edited')
-REASONS = ('readings_differ', 'low_score', 'digits', 'checksum', 'unreadable', 'no_check')
+REASONS = ('readings_differ', 'low_score', 'digits', 'checksum', 'sum', 'no_such_date', 'unreadable', 'no_check')
 EDGE_KINDS = ('header', 'footer', 'page_number')
 
 

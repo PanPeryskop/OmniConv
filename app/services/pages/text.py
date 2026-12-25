@@ -11,6 +11,11 @@ def clean(text):
     return CONTROL.sub('', text)
 
 
+def as_printed(span, block=None, number=1):
+    text = (span.readings[0].text if span.readings else span.text).strip()
+    return f'{block.marker} {text}' if block and not number and block.kind == 'list_item' and block.marker else text
+
+
 def edges(page, names):
     return [block for block in page.blocks if block.kind in names]
 
