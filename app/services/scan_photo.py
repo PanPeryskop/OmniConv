@@ -153,25 +153,51 @@ def desk_edge(strips):
     return dirty[-1] + 1 if dirty else 0
 
 
-def trimmed(picture):
+def desk_margins(picture):
     height, width = picture.shape[:2]
     step, count = max(2, round(min(height, width) * 0.003)), 12
     top = desk_edge([picture[at * step:(at + 1) * step] for at in range(count)])
     bottom = desk_edge([picture[height - (at + 1) * step:height - at * step] for at in range(count)])
     left = desk_edge([picture[:, at * step:(at + 1) * step] for at in range(count)])
     right = desk_edge([picture[:, width - (at + 1) * step:width - at * step] for at in range(count)])
-    return picture[top * step:height - bottom * step, left * step:width - right * step]
+    return top * step, height - bottom * step, left * step, width - right * step
+
+
+def shift(across, down):
+    return numpy.array([[1, 0, across], [0, 1, down], [0, 0, 1]], dtype=numpy.float64)
+
+
+def flattened(picture, corners):
+    page = straightened(picture, corners)
+    height, width = page.shape[:2]
+    target = numpy.array([[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]], dtype=numpy.float32)
+    return page, cv2.getPerspectiveTransform(target, corners.astype(numpy.float32))
+
+
+def levelled(picture, matrix):
+    angle = lean(picture)
+    if abs(angle) < 0.2:
+        return picture, matrix
+    height, width = picture.shape[:2]
+    back = numpy.vstack([cv2.getRotationMatrix2D((width / 2, height / 2), -angle, 1), [0, 0, 1]])
+    return turned(picture, angle), matrix @ back
+
+
+def cleaned(picture, corners):
+    page, matrix = flattened(picture, corners)
+    clean = without_shadows(page)
+    top, bottom, left, right = desk_margins(clean)
+    return levelled(clean[top:bottom, left:right], matrix @ shift(left, top))
 
 
 def scan(path, look='color'):
     picture = load(path)
     corners = find_corners(picture)
-    page = straightened(picture, corners) if corners is not None else straightened(picture, ordered([[0, 0], [picture.shape[1] - 1, 0], [picture.shape[1] - 1, picture.shape[0] - 1], [0, picture.shape[0] - 1]]))
-    clean = without_shadows(page)
-    clean = trimmed(clean) if corners is not None else clean
-    angle = lean(clean)
-    if abs(angle) >= 0.2:
-        clean = turned(clean, angle)
+    if corners is not None:
+        clean, _ = cleaned(picture, corners)
+    else:
+        page = straightened(picture, ordered([[0, 0], [picture.shape[1] - 1, 0], [picture.shape[1] - 1, picture.shape[0] - 1], [0, picture.shape[0] - 1]]))
+        clean, _ = levelled(without_shadows(page), shift(0, 0))
     if look == 'gray':
         clean = cv2.cvtColor(clean, cv2.COLOR_BGR2GRAY)
     elif look == 'bw':
