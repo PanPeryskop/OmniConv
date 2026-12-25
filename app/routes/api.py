@@ -1,6 +1,7 @@
 from flask import Blueprint, current_app
 from werkzeug.exceptions import RequestEntityTooLarge
 from .api_common import api_response
+from .api_abilities import abilities_bp
 from .api_anki import anki_bp
 from .api_chat import chat_bp
 from .api_library import library_bp
@@ -34,6 +35,7 @@ api_bp.register_blueprint(lecture_bp)
 api_bp.register_blueprint(live_bp)
 api_bp.register_blueprint(local_bp)
 api_bp.register_blueprint(documents_bp)
+api_bp.register_blueprint(abilities_bp)
 
 @api_bp.errorhandler(RequestEntityTooLarge)
 def handle_file_too_large(e):

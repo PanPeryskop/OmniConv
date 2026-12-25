@@ -8,6 +8,7 @@ import time
 from ..utils.client import LOCAL_OWNER
 from ..utils.exceptions import CodedError
 from ..utils.file_handler import get_file_extension
+from . import abilities
 from . import steps as engine
 from .beside import put_beside
 from .library import new_id
@@ -221,8 +222,7 @@ class WatchedFolders:
 
     @staticmethod
     def parts_ready(steps):
-        from ..routes.api_steps import model_ready
-        return all(model_ready(name) for name in engine.missing_parts(steps))
+        return abilities.ready(engine.missing_parts(steps))
 
     def start(self, folder, steps, name, stamp):
         source = os.path.join(folder['path'], name)

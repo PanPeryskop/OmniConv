@@ -45,7 +45,10 @@ CLIP_CHARS = 200
 MAX_CLIP_CARDS = 5
 OCR_OPTIONS = ('ocr_engine', 'ocr_quality', 'ocr_script')
 STATUS_ERRORS = {'llm_offline': 'err_anki_llm_offline', 'llm_model_missing': 'err_anki_model_missing'}
-ERROR_STATUS = {'err_anki_llm_offline': 503, 'err_anki_model_missing': 503, 'err_file_missing': 404, 'err_library_missing': 404, 'err_live_missing': 404, 'err_pdf_password': 423}
+ERROR_STATUS = {
+    'err_need_lm_offline': 503, 'err_need_lm_missing': 503, 'err_need_model_missing': 503, 'err_need_weak': 503,
+    'err_anki_llm_offline': 503, 'err_anki_model_missing': 503, 'err_file_missing': 404, 'err_library_missing': 404, 'err_live_missing': 404, 'err_pdf_password': 423,
+}
 
 
 def failure(error):

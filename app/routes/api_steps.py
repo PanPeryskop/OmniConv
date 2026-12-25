@@ -2,17 +2,17 @@ import os
 
 from flask import Blueprint
 
+from ..services import abilities
 from ..services import recipes as recipe_service
 from ..services import steps as engine
-from ..services.llm import LLMService
 from ..services.recipes import Planner, recipes
 from ..services.sound_models import SOUND_PACKS
-from ..services.speech import SpeechService, speech_models
+from ..services.speech import SpeechService
 from ..services.step_jobs import night_start, step_jobs
 from ..utils.client import client_id
 from ..utils.exceptions import CodedError
 from ..utils.local import is_local_request, local_only
-from .api_anki import STATUS_ERRORS, handle_anki_error, require_model, start_job
+from .api_anki import handle_anki_error, start_job
 from .api_common import api_response, conversion_jobs, json_body, text_field, touch_file
 
 steps_bp = Blueprint('steps', __name__)
@@ -45,25 +45,8 @@ def ui_language(data):
     return data.get('ui_language') if data.get('ui_language') in UI_LANGUAGES else 'en'
 
 
-def model_ready(name):
-    if name == 'speech':
-        return speech_models.usable() is not None
-    if name in SOUND_PACKS:
-        return SOUND_PACKS[name].ready()
-    service = LLMService()
-    model = service.ocr_model() if name == 'sight' else service.anki_model()
-    return service.model_status(model, max_age=2) == 'ok'
-
-
 def check_needs(steps):
-    for name in engine.missing_parts(steps):
-        if model_ready(name):
-            continue
-        if name in ('model', 'sight'):
-            service = LLMService()
-            model = service.ocr_model() if name == 'sight' else service.anki_model()
-            raise CodedError(STATUS_ERRORS.get(service.model_status(model, max_age=2), 'err_anki_model_missing'), 'The model is not available', model=model)
-        raise CodedError(f'err_{name}_model_missing', 'The model is not downloaded yet')
+    abilities.require(engine.missing_parts(steps))
 
 
 @steps_bp.route('/steps', methods=['GET'])
@@ -81,7 +64,7 @@ def check_steps():
     current, results = engine.expected_types(steps, extensions_of(files)) if files else (set(), set())
     return api_response(data={
         'steps': steps, 'results': sorted(current | results),
-        'needs': [{'name': name, 'ready': model_ready(name)} for name in engine.missing_parts(steps)],
+        'needs': [abilities.as_need(found, is_local_request()) for found in abilities.check(engine.missing_parts(steps))],
     })
 
 
@@ -107,7 +90,7 @@ def plan_steps():
     wish, files = text_field(data, 'wish', recipe_service.MAX_WISH), owned_files(data.get('file_ids'))
     if not wish:
         raise CodedError('err_plan_empty', 'Write what you want to do')
-    require_model()
+    abilities.require(['model'])
     planner = Planner()
     return start_job('plan', planner, lambda _job: planner.plan(wish, extensions_of(files)))
 
