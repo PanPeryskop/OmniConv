@@ -99,26 +99,36 @@ class _TextWriter(HTMLParser):
         self.parts = []
         self.preformatted = 0
 
+    def _separate(self, text):
+        if self.parts and not self.preformatted:
+            self.parts[-1] = self.parts[-1].rstrip(' ')
+        self.parts.append(text)
+
     def handle_starttag(self, tag, attrs):
         if tag == 'li':
-            self.parts.append('\n- ')
-        elif tag == 'p' and next((part for part in reversed(self.parts) if part), '') == '\n- ':
+            self._separate('\n- ')
+        elif tag == 'p' and self.parts and self.parts[-1] == '\n- ':
             return
         elif tag == 'br':
-            self.parts.append('\n')
+            self._separate('\n')
         elif tag in ('td', 'th'):
-            self.parts.append('\t')
+            self._separate('\t')
         elif tag in BLOCKS:
-            self.parts.append('\n')
+            self._separate('\n')
         self.preformatted += tag == 'pre'
 
     def handle_endtag(self, tag):
         if tag in BLOCKS - {'li', 'tr'}:
-            self.parts.append('\n')
+            self._separate('\n')
         self.preformatted -= tag == 'pre'
 
     def handle_data(self, data):
-        self.parts.append(data if self.preformatted else re.sub(r'\s+', ' ', data) if data.strip() else '')
+        if not self.preformatted:
+            data = re.sub(r'\s+', ' ', data)
+            if not self.parts or self.parts[-1].endswith((' ', '\n', '\t')):
+                data = data.lstrip(' ')
+        if data:
+            self.parts.append(data)
 
 
 class _OutlineReader(HTMLParser):
@@ -143,7 +153,7 @@ class _OutlineReader(HTMLParser):
     def handle_data(self, data):
         if self.headings and len(self.headings[-1]) == 2:
             self.headings[-1][1] += data
-        if self.lines and data.strip():
+        if self.lines:
             self.lines[-1].append((data, self.bold > 0))
 
 
@@ -152,7 +162,7 @@ def outline(text: str) -> dict:
     reader = _OutlineReader()
     reader.feed(body)
     headings = [(level, ' '.join(title.split())) for level, title, *_ in reader.headings if title.strip()]
-    return {'text': as_text(body), 'headings': headings, 'lines': [line for line in reader.lines if line]}
+    return {'text': as_text(body), 'headings': headings, 'lines': [line for line in reader.lines if any(text.strip() for text, _ in line)]}
 
 
 def write_epub(text: str, output_path: str, title: str) -> None:

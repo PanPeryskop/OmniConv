@@ -16,7 +16,7 @@ from docx import Document
 from PIL import Image
 from pptx import Presentation
 
-from app.services import formats, markdown_doc, office
+from app.services import anki_bold, formats, markdown_doc, office
 from app.services.ffmpeg import NO_WINDOW, ffmpeg_path, probe
 from tests.test_anki import AppCase
 
@@ -343,6 +343,22 @@ class ConversionDetailsTest(ConversionCase):
         self.assertEqual(numbers['x'], numbers['y'])
         self.assertNotEqual(numbers['x'], numbers['z'])
         self.assertIn('dalej', [paragraph.text for paragraph in document.paragraphs])
+
+    def test_spaces_between_formatted_words_stay(self):
+        source = self.samples / 'spaces.docx'
+        document = Document()
+        paragraph = document.add_paragraph()
+        for text, bold in (('Jan', True), (' ', False), ('Kowalski', False), (' ma ', False), ('10', True), (' ', False), ('zł', False)):
+            run = paragraph.add_run(text)
+            run.bold, run.italic = bold, text == 'Kowalski'
+        document.save(source)
+        job = self.convert(self.upload(source)['file_id'], 'txt')
+        self.assertEqual(self.wait(job)['status'], 'completed')
+        self.assertEqual(self.result(job).decode().strip(), 'Jan Kowalski ma 10 zł')
+        self.assertEqual(markdown_doc.plain_text('| a | **b** *c* |\n|--|--|\n| 1 | 2 |\n'), 'a\tb c\n1\t2\n')
+        self.assertEqual(markdown_doc.plain_text('- **a** *b*\n- c\n\n**x**\n*y*  \nz\n\n```\nkod  x\n  y\n```\n'), '- a b\n- c\n\nx y\nz\n\nkod  x\n  y\n')
+        self.assertEqual(markdown_doc.as_text('<ul> <li> <p>a</p> </li> <li><b>b</b> <i>c</i> </li> </ul> <p> x <b>y</b> </p>'), '- a\n\n- b c\n\nx y\n')
+        self.assertEqual(anki_bold.phrases(markdown_doc.outline('Pisze **Jan** **Kowalski** dzisiaj')['lines'])[0]['text'], 'Jan Kowalski')
 
     def test_big_wide_table_is_tried_on_a_few_rows_and_stops_on_request(self):
         from app.services import story_pdf
