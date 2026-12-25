@@ -5,7 +5,7 @@ import pymupdf
 import pymupdf.mupdf as mupdf
 from pymupdf import _make_PdfFilterOptions
 
-from . import pdf_scan, pdf_tags
+from . import pdf_marks, pdf_scan, pdf_tags
 from .pdf_page import KEEP_GRAPHICS, MARKUP_KINDS, MOVABLE_ANNOTS, WIDGET_TYPES, annot_frame, prepare_page, rect_of, rgb, used_chars
 from .pdf_typeset import write_text
 
@@ -54,6 +54,7 @@ def annots_array(xrefs):
 def remove_text(ctx, page, op):
     removes = [rect_of(r) for r in op.get('remove') or []]
     marker = None
+    carried = pdf_marks.Carried()
     if removes:
         before = pdf_tags.text_ids(pdf_tags.contents(page)[1]) if pdf_tags.is_tagged(ctx.doc, page) else {}
         area = pymupdf.Rect(removes[0])
@@ -61,20 +62,28 @@ def remove_text(ctx, page, op):
             area |= r
         area = (area + (-1, -1, 1, 1)) & page.rect
         snapshot = page.get_pixmap(clip=area, matrix=pymupdf.Matrix(2, 2), alpha=False)
+        carried = pdf_marks.collect(page, [shrink(r) for r in removes])
         page = apply_own_redactions(page, [shrink(r) for r in removes], False, **KEEP_GRAPHICS)
+        lines = [rect + (-0.6, -0.6, 0.6, 0.6) for mark in carried.marks for rect in mark.drawn]
+        if lines:
+            page = apply_own_redactions(page, lines, False, images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED, text=pymupdf.PDF_REDACT_TEXT_NONE)
+            pdf_marks.forget_kept_rules(page, carried)
+        page = pdf_marks.restore_untouched(page, carried)
         if before:
             marker = pdf_tags.detach(page, before)
             page = ctx.doc.reload_page(page)
         cover = baked_background(page, area, snapshot)
         if cover and not pdf_scan.inpaint(page, area, snapshot, removes):
             page.draw_rect(area, color=None, fill=cover, overlay=True)
-    return page, marker
+    return page, (marker, carried)
 
 
-def place_text(ctx, page, op, marker=None):
+def place_text(ctx, page, op, left):
+    marker, carried = left
     if op.get('runs') and op.get('rect'):
         previous = set(page.get_contents())
-        overflow = write_text(page, op, ctx.picker(page), ctx)
+        overflow, words = write_text(page, op, ctx.picker(page), ctx)
+        pdf_marks.place(page, carried, words)
         if marker:
             pdf_tags.attach(page, marker, previous)
         if overflow:
@@ -83,8 +92,8 @@ def place_text(ctx, page, op, marker=None):
 
 
 def op_text(ctx, page, op):
-    page, marker = remove_text(ctx, page, op)
-    return place_text(ctx, page, op, marker)
+    page, left = remove_text(ctx, page, op)
+    return place_text(ctx, page, op, left)
 
 
 def rect_distance(a, b):
@@ -478,15 +487,15 @@ def text_batches(plan):
 
 
 def apply_text_batch(ctx, page, batch):
-    markers = []
+    removed = []
     for index, op in batch:
         ctx.current = (page.number, index)
-        page, marker = remove_text(ctx, page, op)
+        page, left = remove_text(ctx, page, op)
         page = ctx.doc.reload_page(page)
-        markers.append(marker)
-    for (index, op), marker in zip(batch, markers, strict=True):
+        removed.append(left)
+    for (index, op), left in zip(batch, removed, strict=True):
         ctx.current = (page.number, index)
-        page = ctx.doc.reload_page(place_text(ctx, page, op, marker))
+        page = ctx.doc.reload_page(place_text(ctx, page, op, left))
     return page
 
 

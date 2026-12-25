@@ -335,12 +335,23 @@ def visual_order(line):
     return [token for tokens in reversed(ordered) for token in tokens]
 
 
+def placed_chars(text, font, size, start, end):
+    widths = [font.glyph_advance(ord(char)) * size for char in text]
+    scale = (end - start) / (sum(widths) or 1)
+    chars = []
+    for char, width in zip(text, widths):
+        chars.append((char, start, start + width * scale))
+        start += width * scale
+    return chars
+
+
 def draw_layout(page, layout, align, ctx, rtl=False):
     rect, width = layout['rect'], layout['width']
-    writers, fonts = {}, {}
+    writers, fonts, words = {}, {}, []
     if rtl and align == 'left':
         align = 'right'
-    for line, last, baseline in layout['lines']:
+    for number, (line, last, baseline) in enumerate(layout['lines']):
+        word = None
         if rtl:
             line = visual_order(line)
         used = sum(t['width'] for t in line)
@@ -357,35 +368,42 @@ def draw_layout(page, layout, align, ctx, rtl=False):
             color = token['run'].get('c') or '#000000'
             y = baseline - token['rise']
             if token['space']:
+                word = None
                 for text, font, source, _glyphs in token['pieces']:
                     writer = writers.setdefault((color, source), pymupdf.TextWriter(page.rect))
                     fonts.setdefault(writer, set()).add(font)
                     writer.append((x, y), text, font=font, fontsize=token['size'])
                 x += token['width'] + gap_extra
                 continue
+            if word is None:
+                word = {'chars': [], 'baseline': baseline, 'size': token['size'], 'line': number}
+                words.append(word)
             pieces = token['pieces'][::-1] if rtl and any(shaping.is_rtl(p[0]) for p in token['pieces']) else token['pieces']
             for text, font, source, glyphs in pieces:
                 writer = writers.setdefault((color, source), pymupdf.TextWriter(page.rect))
                 fonts.setdefault(writer, set()).add(font)
+                start = x
                 if glyphs is not None:
                     x += shaping.append(writer, (x, y), font, token['size'], glyphs, token['cs'])
-                    continue
-                for chunk in (text if token['cs'] else [text]):
-                    writer.append((x, y), chunk, font=font, fontsize=token['size'])
-                    x += font.text_length(chunk, fontsize=token['size']) + token['cs'] * len(chunk)
+                else:
+                    for chunk in (text if token['cs'] else [text]):
+                        writer.append((x, y), chunk, font=font, fontsize=token['size'])
+                        x += font.text_length(chunk, fontsize=token['size']) + token['cs'] * len(chunk)
+                word['chars'].extend(placed_chars(text, font, token['size'], start, x))
     for (color, source), writer in writers.items():
         added = pdf_text.write(writer, page, *fonts[writer], color=rgb(color))
         if source:
             for xref in added:
                 ctx.origins[xref] = ctx.stable_font(source)
+    return words
 
 
 def write_text(page, op, picker, ctx):
     tokens = layout_runs(op, picker)
     if not any(t and not t['space'] for t in tokens):
-        return 0.0
+        return 0.0, []
     layout = fitted(page, op, tokens)
     text = ''.join(str(run.get('t') or '') for run in op.get('runs') or [])
-    draw_layout(page, layout, op.get('align') or 'left', ctx, shaping.mostly_rtl(text))
+    words = draw_layout(page, layout, op.get('align') or 'left', ctx, shaping.mostly_rtl(text))
     overflow = layout['bottom'] - layout['rect'].y1
-    return overflow if overflow > layout['size'] * 0.35 else 0.0
+    return overflow if overflow > layout['size'] * 0.35 else 0.0, words
