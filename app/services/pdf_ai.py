@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 from itertools import accumulate, groupby
 
+from ..utils.language import digits, trusted_term
 from .llm import LLMService, text_parts
 from .llm_queue import TurnCancelled
 
@@ -232,21 +233,6 @@ def translate_many(texts, language, context=None, low=0, high=0, marks=False):
     return [translate_one(text, language, context, low, high, marks) for text in texts]
 
 
-def trusted_term(source, term, target):
-    source, own = source.casefold(), re.findall(r'\w{3,}', term.casefold())
-    mixed = term.casefold() == target.casefold() and term.casefold() not in source and len(own) > 1 and all(word in source for word in own)
-    if mixed or digits(term) != digits(target):
-        return False
-    starts = '|'.join(re.escape(word[:5]) for word in own)
-    near = ' '.join(part for part in re.split(r'[.!?\n]', source) if starts and re.search(rf'\b(?:{starts})', part))
-    for word in re.findall(r'\w{3,}', target):
-        small = word.casefold()
-        alike = small in term.casefold() or word.islower() and any(SequenceMatcher(None, small, mine).ratio() >= 0.75 for mine in own)
-        if not alike and re.search(rf'\b{re.escape(small)}', near if word.islower() else source):
-            return False
-    return True
-
-
 def build_glossary(text, language, limit=MAX_GLOSSARY_TERMS):
     text = (text or '')[:MAX_GLOSSARY_SOURCE]
     if sum(c.isalpha() for c in text) < 40:
@@ -410,10 +396,6 @@ def read_marks(marked, reply):
     if opened is not None or seen != set(marked.styles) or any(LOOSE_MARK_RE.search(text) for text, _number in pieces):
         return None
     return merged_runs((char, marked.styles.get(number, marked.base)) for text, number in pieces for char in text)
-
-
-def digits(text):
-    return ''.join(char for char in text if char.isdigit())
 
 
 def related(first, second):

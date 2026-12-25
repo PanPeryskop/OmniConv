@@ -5,7 +5,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from ...utils.exceptions import CodedError
-from .checks import detect
+from .checks import detect, names_of
 from .engine import Translator
 from .memory import translation_memory
 from .tagged import TAG, core, cuts, plain, singles
@@ -145,8 +145,9 @@ def translate(waiting, languages, options, context, terms, subtitles, done, text
     total = len(waiting) + 1
     about = [VERSION, languages, options['tone'], options['numbers'], options.get('title'), [list(term) for term in terms], subtitles]
     phrases = frequent(texts) if len(waiting) > 1 else []
+    translator.names = names_of(texts)
     try:
-        translator.hints = context.unit(['terms', digest(about, phrases)], lambda: translator.find_terms(phrases), of=total)
+        translator.hints = context.unit(['terms', digest(about, phrases)], lambda: translator.find_terms(phrases, '\n'.join(texts)), of=total)
         before = []
         for number, batch in enumerate(waiting):
             described = [part.described() for part in batch]

@@ -37,7 +37,8 @@ FEW_LETTERS = 20
 ROOM = 30
 LANGUAGE_WORDS = 5
 ACRONYM = 5
-REASONS = ('missing', 'number', 'date', 'currency', 'tag', 'style', 'term', 'length', 'language')
+INNER_NAME = re.compile(r'(?<=[^\W\d_][ ,;(])[^\W\d_]{3,}|(?<=[^\W\d_], )[^\W\d_]{3,}')
+REASONS = ('missing', 'number', 'date', 'currency', 'name', 'tag', 'style', 'term', 'length', 'language')
 
 
 def detect(text):
@@ -109,6 +110,18 @@ def untouched(source, text):
     found = [word for word in re.findall(r'[^\W\d_]+', source) if len(word) > 2]
     names = [word for word in found if (word.isupper() and len(word) <= ACRONYM) or (word[0].isupper() and not word.isupper() and len(found) > 1)]
     return len(found) > len(names)
+
+
+def names_of(texts):
+    shown = [plain(text) for text in texts]
+    small = {word for text in shown for word in re.findall(r'[^\W\d_]{3,}', text) if word[0].islower()}
+    return {word.casefold() for text in shown for word in INNER_NAME.findall(text) if word[0].isupper() and word[1:].islower() and word.casefold() not in small}
+
+
+def strange_names(source, text, names, terms=()):
+    own = words(' '.join([source, *(wanted for _term, wanted, *_kept in terms)]))
+    given = {word for word in re.findall(r'[^\W\d_]{3,}', text) if word[0].isupper() and word.casefold() in names}
+    return {word for word in given if not any(mine.startswith(stem(first)) or first.startswith(stem(mine)) for first in words(word) for mine in own if len(mine) > 2)}
 
 
 def term_reasons(source, text, terms):

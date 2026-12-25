@@ -1,11 +1,12 @@
 import json
 import re
 
+from ...utils.language import trusted_term
 from ..anki_prompts import LANGUAGES
 from ..doc_chat import DocumentChat, schema
 from ..llm import LLMService
-from .checks import check, loops, mentions
-from .tagged import TAG, problems, repair, tidy
+from .checks import check, loops, mentions, strange_names
+from .tagged import TAG, plain, problems, repair, tidy
 
 TARGETS = ('pl', 'en', 'de', 'es', 'fr', 'it', 'uk', 'cs')
 TONES = {
@@ -45,9 +46,9 @@ TERMS_PROMPT = (
 )
 AGAIN = {
     'missing': 'the answer was empty', 'number': 'numbers differ from the original', 'date': 'dates or hours differ from the original',
-    'currency': 'the currency was changed', 'term': 'a term from <terms> was not used', 'length': 'the length does not fit', 'language': 'the text was not translated',
+    'currency': 'the currency was changed', 'name': 'it had a name that this part does not have, keep the names of this part', 'term': 'a term from <terms> was not used', 'length': 'the length does not fit', 'language': 'the text was not translated',
 }
-WEIGHTS = {'missing': 100, 'number': 20, 'date': 20, 'currency': 10, 'tag': 10, 'language': 10, 'length': 4, 'term': 3, 'style': 2}
+WEIGHTS = {'missing': 100, 'number': 20, 'date': 20, 'name': 20, 'currency': 10, 'tag': 10, 'language': 10, 'length': 4, 'term': 3, 'style': 2}
 MOST_TERMS = 30
 ANSWER_ROOM = 500
 LOOK_EVERY = 200
@@ -62,7 +63,7 @@ class Translator(DocumentChat):
     def __init__(self, languages, options, terms=(), subtitles=False, on_progress=None):
         super().__init__(on_progress)
         self.languages, self.options, self.terms, self.subtitles = languages, options, list(terms), subtitles
-        self.hints = []
+        self.hints, self.names = [], set()
 
     def model_name(self):
         return LLMService.text_model()
@@ -124,7 +125,8 @@ class Translator(DocumentChat):
     def judge(self, part, text):
         if text is None or loops(text) and not loops(part['text']):
             return ['missing']
-        return check(part['text'], text, self.languages, self.terms, self.options.get('numbers', 'target'), part.get('limit'), part['kept'])
+        strange = strange_names(plain(part['text']), plain(text), self.names, self.terms)
+        return check(part['text'], text, self.languages, self.terms, self.options.get('numbers', 'target'), part.get('limit'), part['kept']) + ['name'] * bool(strange)
 
     def translate(self, parts, before=()):
         answers = self.ask(parts, before)
@@ -153,7 +155,7 @@ class Translator(DocumentChat):
             remarks.append(f'tags were lost or changed, the translation must have exactly these: {tags}')
         return f'An earlier translation was rejected: {"; ".join(remarks)}.'
 
-    def find_terms(self, phrases):
+    def find_terms(self, phrases, text=''):
         if not phrases:
             return []
         source, target = map(language_name, self.languages)
@@ -164,6 +166,6 @@ class Translator(DocumentChat):
             pairs = [[' '.join(str(item['term']).split()), ' '.join(str(item['translation']).split())] for item in found]
         except (ValueError, KeyError, TypeError):
             return []
-        listed = {phrase.casefold() for phrase in phrases}
-        return [pair for pair in pairs if pair[0].casefold() in listed and 0 < len(pair[1]) <= 80][:MOST_TERMS]
+        listed, said = {phrase.casefold() for phrase in phrases}, (text or material).casefold()
+        return [pair for pair in pairs if pair[0].casefold() in listed and 0 < len(pair[1]) <= 80 and trusted_term(said, *pair)][:MOST_TERMS]
 

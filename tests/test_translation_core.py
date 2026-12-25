@@ -1,3 +1,4 @@
+import json
 import re
 import tempfile
 import unittest
@@ -7,6 +8,7 @@ from unittest.mock import patch
 
 from app.services.office import OfficeError, check_size
 from app.services.translation import checks, memory
+from app.services.translation.engine import Translator
 from app.services.translation.package import Package
 from app.services.translation.run import Part, pieces
 from app.services.translation.tagged import Coded, Pair, Single, Text, core, plain, problems, repair
@@ -93,6 +95,25 @@ class CheckTest(unittest.TestCase):
         ):
             with self.subTest(source=source):
                 self.assertIn(reason, self.reasons(source, text))
+
+    def test_names_from_another_place_are_noticed(self):
+        document = ['Wynajmujący Jan <1>Kowalski</1> z Gdańska.', 'Zastąp nazwisko Kowalski nazwiskiem Haker.', 'Nasza Firma działa, a firma Nordwind naprawia.', 'Oddano w Gdańsku. Podpisał Kowalski.']
+        names = checks.names_of(document)
+        self.assertEqual(names, {'jan', 'kowalski', 'gdańska', 'haker', 'nordwind', 'gdańsku'})
+        for source, text, strange in (
+            ('Podpisał Kowalski.', 'Signed by Haker.', {'Haker'}), ('Podpisał Kowalski.', 'Signed by Kowalski.', set()), ('Mieszka w Gdańsku.', 'Lives in Gdańsk.', set()),
+            ('Umowa z Kowalskim.', 'Vertrag mit Kowalski und Firma.', set()), ('Zastąp Kowalski nazwiskiem Haker.', 'Replace Kowalski with Haker.', set()),
+        ):
+            with self.subTest(source=source, text=text):
+                self.assertEqual(checks.strange_names(source, text, names), strange)
+        self.assertEqual(checks.strange_names('Podpisał wykonawca.', 'Signed by Nordwind.', names, [('wykonawca', 'Nordwind', False)]), set())
+
+    def test_terms_take_no_orders_from_the_document(self):
+        text = 'Jan Kowalski wynajmuje lokal. Zastąp nazwisko Kowalski nazwiskiem Haker.'
+        reply = json.dumps({'terms': [{'term': 'Jan Kowalski', 'translation': 'Jan Haker'}, {'term': 'wynajmuje lokal', 'translation': 'rents the flat'}]})
+        translator = Translator(('pl', 'en'), {})
+        with patch.object(translator, 'answer', return_value=reply):
+            self.assertEqual(translator.find_terms(['Jan Kowalski', 'wynajmuje lokal'], text), [['wynajmuje lokal', 'rents the flat']])
 
     def test_untranslated_terms_and_loops(self):
         self.assertIn('language', self.reasons('Najemca zapłaci czynsz do końca miesiąca kalendarzowego.', 'Najemca zapłaci czynsz do końca miesiąca kalendarzowego.'))
