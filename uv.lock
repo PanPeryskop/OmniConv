@@ -1487,6 +1487,19 @@ wheels = [
 ]
 
 [[package]]
+name = "lynxtsr"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "huggingface-hub" },
+    { name = "numpy" },
+    { name = "opencv-python-headless" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/66/16/ed94721c364dbac8e063972f2f8bbbe6f482f99f5287b4ec733ad2283958/lynxtsr-0.2.0-py3-none-any.whl", hash = "sha256:2d92dcfa9a426c1c5005f3c5c96de01ef922f716515a21c9e89831dfd930145b", size = 44147, upload-time = "2026-12-08T13:40:40.867Z" },
+]
+
+[[package]]
 name = "mammoth"
 version = "1.13.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2052,6 +2065,7 @@ dependencies = [
     { name = "fonttools" },
     { name = "genanki" },
     { name = "imageio-ffmpeg" },
+    { name = "lynxtsr" },
     { name = "mammoth" },
     { name = "markdown-it-py" },
     { name = "markdownify" },
@@ -2105,6 +2119,7 @@ requires-dist = [
     { name = "fonttools", specifier = "==4.69.1" },
     { name = "genanki", specifier = "==0.13.1" },
     { name = "imageio-ffmpeg", specifier = "==0.8.2" },
+    { name = "lynxtsr", specifier = "==0.2.0" },
     { name = "mammoth", specifier = "==1.13.1" },
     { name = "markdown-it-py", specifier = "==4.4.0" },
     { name = "markdownify", specifier = "==1.2.4" },
