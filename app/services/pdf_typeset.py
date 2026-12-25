@@ -22,6 +22,7 @@ class EditContext:
         self.original_xrefs = doc.xref_length()
         self.origins = {}
         self.chars = {}
+        self.fonts = {}
         self.profiles = {}
         self.matches = {}
         self.overflow = {}
@@ -109,7 +110,7 @@ class FontPicker:
         self.ctx = ctx
         self.cache = {}
         self.digests = {}
-        self.fonts = [f for f in page_fonts(page) if f[1] < ctx.original_xrefs]
+        self.fonts = [f for f in ctx.fonts.get(page.number) or page_fonts(page) if f[1] < ctx.original_xrefs]
         self.names = {xref: name for name, xref, _subset in self.fonts}
         self.subset = {xref for _name, xref, subset in self.fonts if subset}
         chars = ctx.chars.get(page.number)

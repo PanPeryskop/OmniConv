@@ -8,7 +8,7 @@ import pymupdf.mupdf as mupdf
 from pymupdf import _make_PdfFilterOptions
 
 from . import pdf_collisions, pdf_marks, pdf_order, pdf_scan, pdf_tags
-from .pdf_page import COLORED_ANNOTS, DRAWN_ANNOTS, FILLED_ANNOTS, FRAMED_ANNOTS, KEEP_GRAPHICS, MARKUP_KINDS, SHAPE_ANNOTS, WIDGET_TYPES, annot_frame, prepare_page, rect_of, rgb, used_chars
+from .pdf_page import COLORED_ANNOTS, DRAWN_ANNOTS, FILLED_ANNOTS, FRAMED_ANNOTS, KEEP_GRAPHICS, MARKUP_KINDS, SHAPE_ANNOTS, WIDGET_TYPES, annot_frame, page_fonts, prepare_page, rect_of, rgb, used_chars
 from .pdf_typeset import SMALLEST, readable_scale, write_text
 
 
@@ -602,7 +602,7 @@ def apply_text_batch(ctx, page, batch):
 
 def apply_page_ops(ctx, page, ops):
     prepare_page(page)
-    ctx.chars[page.number] = used_chars(page)
+    ctx.chars[page.number], ctx.fonts[page.number] = used_chars(page), page_fonts(page)
     for batch in text_batches(page_plan(ops)):
         if len(batch) > 1:
             page = apply_text_batch(ctx, page, batch)

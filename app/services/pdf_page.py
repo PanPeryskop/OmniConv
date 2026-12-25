@@ -252,7 +252,7 @@ def letter_spacing(span, font):
     return round(spacing, 3) if abs(spacing) > span['size'] * 0.02 else 0.0
 
 
-def text_blocks(page, fonts, ctx, turned=None):
+def text_blocks(page, fonts, ctx, turned=None, group=group_paragraphs):
     lookup = {name: ctx.stable_font(xref) for name, xref in font_lookup(fonts).items()}
     kinds, names = {}, {}
     for xref in set(lookup.values()) - {0}:
@@ -260,7 +260,7 @@ def text_blocks(page, fonts, ctx, turned=None):
         kinds[xref] = profile['kind'] if profile else None
         names[xref] = ctx.web_names(xref)
     result = []
-    paragraphs = group_paragraphs(join_justified(page, raw_lines(page, turned)))
+    paragraphs = group(join_justified(page, raw_lines(page, turned)))
     scanned = [all(s.get('alpha', 255) == 0 for l in lines for s in l['spans']) for lines in paragraphs]
     pixels = pdf_scan.raster(page) if any(scanned) else None
     scan_font = ctx.scan_font(page, pixels) if pixels is not None else None
@@ -295,6 +295,7 @@ def text_blocks(page, fonts, ctx, turned=None):
                 'brk': line_break_after(line, lines[i + 1] if i + 1 < len(lines) else None, bbox.x1),
                 'spans': spans,
                 'rects': [[round(v, 2) for v in s['bbox']] for s in line['spans']],
+                **({'marker': line['marker'][0]} if line.get('marker') else {}),
             })
         result.append({
             'bbox': [round(v, 2) for v in bbox],
