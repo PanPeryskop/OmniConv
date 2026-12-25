@@ -30,6 +30,7 @@ async function main() {
             await page.click('#ankiSetupMore summary');
             await page.click('#ankiGenerate');
             check(await page.isVisible('#ankiCount'), `${name}: a wrong number opens the options`);
+            await page.waitForFunction(() => localStorage.getItem('omniconv_anki_options') === 'open');
             await page.reload();
             await page.setInputFiles('#ankiInput', path.join(FIXTURES, 'pe_test.pdf'));
             await page.waitForSelector('#ankiType:visible');
