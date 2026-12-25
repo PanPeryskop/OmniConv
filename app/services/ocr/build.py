@@ -6,6 +6,7 @@ from statistics import median
 import cv2
 
 from ..pages import EDGE_KINDS, Block, Cell, Page, Reading, Span
+from .creases import without_creases
 from .layout import area, shared
 from .order import height_of, reading_groups, rows_of
 
@@ -428,7 +429,7 @@ def build_page(number, items, regions, picture, frame, store, read_table, partia
         if region.label == 'table' and lines:
             cells = read_table(picture, region.box)
             if cells:
-                blocks.append(table_block(cells, lines, page_box, region.score))
+                blocks.append(table_block(without_creases(picture, cells, lines), lines, page_box, region.score))
                 continue
         if region.label in PICTURES and not (lines and area(region.box) > PAPER * picture.shape[0] * picture.shape[1]):
             blocks.append(picture_block(number, index, region, picture, frame, store))
