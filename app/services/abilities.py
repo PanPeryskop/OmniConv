@@ -180,6 +180,7 @@ add('ocr', Variant('card', all_of(OCR_READY, needs('ocr_graphics', 'no_card'))),
 add_model('model', language_model)
 add_model('translate', translation_model)
 add_model('sight', picture_model)
+add('forms', Variant('full', model(language_model)), Variant('simple', state=LIMITED), lm=True)
 add('speech', Variant('card', all_of(pack('speech'), ON_GRAPHICS)), Variant('cpu', pack('speech')))
 add('speakers', Variant('ready', pack('speakers')))
 add('voice', Variant('ready', pack('voice')))
