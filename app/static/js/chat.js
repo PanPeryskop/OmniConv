@@ -169,6 +169,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const active = tab.dataset.tab === state.tab;
             tab.classList.toggle('active', active);
             tab.setAttribute('aria-selected', active);
+            if (active) els.tabs.scrollLeft = tab.offsetLeft - els.tabs.offsetLeft - (els.tabs.clientWidth - tab.offsetWidth) / 2;
         });
         i18n.set(els.tabs.querySelector('[data-tab="note"]'), state.notes.length ? 'library_tab_notes_count' : 'library_tab_notes', { count: state.notes.length });
         els.talkPanel.classList.toggle('hidden', !opened || !talking);
