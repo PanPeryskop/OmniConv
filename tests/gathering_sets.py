@@ -127,3 +127,67 @@ CHECKING_FINE = [
     ('Sala.txt', 'Szkolenie dla nowych pracowników jest w sali 12.', 'Sala BHP.txt', 'Szkolenie BHP jest w sali 7.'),
 ]
 SETS = {'tuning': (TUNING_CONFLICTS, TUNING_FINE), 'checking': (CHECKING_CONFLICTS, CHECKING_FINE)}
+
+PAGES = {
+    'tuning': [
+        ('próba kontrolna', [('Konsultacje z promotorem 2025-10-14.mp3', 'ma liczyć czterdzieści osób')]),
+        ('czynsz', [('Umowa najmu 2024.pdf', '2100 zł'), ('Umowa najmu 2026.pdf', '2450 zł')]),
+        ('okres wypowiedzenia', [('Umowa najmu 2026.pdf', 'trzymiesięcznego'), ('Regulamin budynku.pdf', 'miesięcznym okresem')]),
+        ('praca z domu', [('Regulamin pracy.pdf', 'dwunastu dni'), ('Zmiana regulaminu 2026.pdf', 'ośmiu dni')]),
+        ('sen a pamięć', [('Rozdział 1 Sen a pamięć.docx', 'utrwalaniu'), ('Walker sleep notes.md', 'hippocampus')]),
+        ('hodowla jedwabników', []),
+    ],
+    'checking': [
+        ('cholesterol', [('Wyniki krwi 2025-09.pdf', '231'), ('Wyniki krwi 2026-03.pdf', '196')]),
+        ('polisa OC', [('Polisa OC 2025.pdf', '742'), ('Polisa OC 2026.pdf', '811')]),
+        ('termin oddania projektu ze statystyki', [('Sylabus statystyka.docx', '19 stycznia'), ('Mail od prowadzącego.txt', '26 stycznia')]),
+        ('obrona pracy', [('Harmonogram pracy.txt', '26 czerwca')]),
+        ('testowanie hipotez', [('Wykład 2 Testowanie hipotez.pdf', 'odrzuceniu prawdziwej')]),
+        ('nurkowanie jaskiniowe', []),
+    ],
+    'commands': [
+        ('kocioł gazowy', [('Karta kotła.pdf', '24 kW'), ('Notatka od serwisu.txt', '4 listopada 2025')]),
+        ('wymiana kotła', [('Rozmowa z hydraulikiem.mp3', 'sześć tysięcy')]),
+    ],
+}
+
+SHEETS = {
+    'tuning': ('Wykład ekonomia.txt', [
+        'Inflacja to wzrost ogólnego poziomu cen w gospodarce.',
+        'Koszt alternatywny to wartość najlepszej możliwości, z której rezygnujemy.',
+        'PKB = C + I + G + NX',
+        'E = (ΔQ / Q) / (ΔP / P)',
+        'Popyt sztywny to popyt, którego elastyczność jest mniejsza od 1.',
+        'Cel inflacyjny NBP wynosi 2,5% z odchyleniem o 1 punkt procentowy.',
+        'Monopol to rynek, na którym działa tylko jeden sprzedawca.',
+        'Stopa bezrobocia = liczba bezrobotnych / liczba aktywnych zawodowo',
+    ], [
+        'Na poprzednim wykładzie w sali 214 było 60 osób.',
+        'Przykład: pani Ania kupiła 3 jabłka za 6 zł, a potem jeszcze 2 za 4 zł.',
+        'Podręcznik ma 480 stron i kosztuje 89 zł.',
+        'Kolokwium trwa 45 minut i odbędzie się w auli.',
+        'Ten slajd to tylko ciekawostka na koniec zajęć.',
+        'Autor książki urodził się w 1958 roku w Bostonie.',
+        'Zadanie 4 to praca domowa na przyszły tydzień.',
+        'W drugiej grupie zajęcia prowadzi doktorantka od 2 lat.',
+    ]),
+    'checking': ('Lecture networks.txt', [
+        'Latency is the time a packet needs to travel from the sender to the receiver.',
+        'Throughput = transferred data / time',
+        'A MAC address has 48 bits.',
+        'An IPv6 address has 128 bits.',
+        'A subnet mask is a number that separates the network part of an address from the host part.',
+        'Port 443 is used by HTTPS.',
+        'RTT = 2 * d / v',
+        'Congestion is a state in which more packets arrive than the link can carry.',
+    ], [
+        'The next lecture starts at 10:15 in room 7.',
+        'My first modem was a gift that cost 120 dollars.',
+        'Last year 85 students passed the exam.',
+        'Exercise 3 is a task for the lab on Friday.',
+        'The coffee machine on floor 2 is a good place to ask questions.',
+        'The photo on this slide is from 1994.',
+        'We have 20 minutes left before the break.',
+        'The author of the book is a professor who has 3 cats.',
+    ]),
+}
