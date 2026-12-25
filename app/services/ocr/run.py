@@ -11,6 +11,7 @@ from .. import reviews
 from ..pages import Block, Document, DocumentStore, Page, Span
 from ..pages.scans import gather, pack, save_page
 from . import build, doubts, second
+from .build import UNREAD
 from .models import page_models
 from .order import reading_order
 from .service import BUILT_FORMATS, OCRService
@@ -182,11 +183,14 @@ def searchable(item, source, path, _target, settings, context, service):
     ask_the_user(item, sheets, 'pdf', settings, context, {'lines': (lines, 'lines.json'), 'view': (base, f'{item.base}.pdf')})
 
 
-def write_layer(base, sheets, path):
+def write_layer(base, sheets, path, marked=()):
     font = pymupdf.Font('helv')
     with pymupdf.open(base) as pages:
         for sheet in sheets:
             OCRService._place_lines(pages[sheet['index']], [(text, pymupdf.Point(ends[:2]), pymupdf.Point(ends[2:]), height) for text, ends, height in sheet['lines'] if text], font)
+        for number, box in marked:
+            page = pages[number - 1]
+            page.add_highlight_annot(pymupdf.Rect(box) * page.derotation_matrix)
         pages.save(path, garbage=3, deflate=True)
 
 
@@ -241,7 +245,7 @@ def corrected(block, span, number, answer):
 
 
 def apply(review, folder):
-    target, answers = review.data['target'], answers_of(review)
+    target, answers, waiting = review.data['target'], answers_of(review), {item['id']: item['place'] for item in review.unchecked()}
     name = f'{review.data["stem"]}.{target}'
     path = os.path.join(folder, name)
     if target == 'pdf':
@@ -251,7 +255,7 @@ def apply(review, folder):
             for doubt, number in sheet['places'].items():
                 if doubt in answers:
                     sheet['lines'][number][0] = answers[doubt]
-        write_layer(review.files['view']['path'], sheets, path)
+        write_layer(review.files['view']['path'], sheets, path, [(place['page'], place['box']) for place in waiting.values()])
         return path, name
     with tempfile.TemporaryDirectory(dir=folder, ignore_cleanup_errors=True) as place:
         with zipfile.ZipFile(review.files['document']['path']) as package:
@@ -262,6 +266,11 @@ def apply(review, folder):
             for block, span, number, _ in places_of(page):
                 if span.doubt in answers:
                     span.text = corrected(block, span, number, answers[span.doubt])
+                if span.doubt not in waiting:
+                    span.doubt = ''
+                elif target in ('html', 'md', 'txt') and UNREAD not in span.text:
+                    end = len(span.text.rstrip())
+                    span.text = f'{span.text[:end]} {UNREAD}{span.text[end:]}'
         OCRService().write_built(found, store, path, target, {'ocr_theme': review.data['theme']})
     return path, name
 

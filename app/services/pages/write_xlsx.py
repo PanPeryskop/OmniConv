@@ -33,7 +33,7 @@ def amount(text):
 def write_xlsx(document, path):
     import openpyxl
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-    from openpyxl.styles import Alignment, Border, Font, Side
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
     tables = [(page, block) for page, block in document.blocks() if block.cells]
     if not tables:
@@ -54,6 +54,8 @@ def write_xlsx(document, path):
                 place.value = text
                 place.data_type = 's'
             place.font = Font(bold=cell.header)
+            if any(span.doubt for inner in cell.blocks for span in inner.spans):
+                place.fill = PatternFill('solid', fgColor='FFFF00')
             place.alignment = Alignment(wrap_text='\n' in text or len(text) > WIDEST, vertical='top', horizontal='center' if cell.column_span > 1 else None)
             if cell.column_span == 1:
                 widths[cell.column] = max(widths.get(cell.column, 8), min(WIDEST, max(map(len, text.split('\n'))) + 2))

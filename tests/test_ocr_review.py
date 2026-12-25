@@ -91,6 +91,26 @@ class ReviewTest(OcrCase):
                 self.assertNotIn('1 250,50', text)
                 self.assertIn('Woda ciepla', text)
 
+    def test_places_left_unchecked_are_marked(self):
+        for target in ('docx', 'txt', 'pdf'):
+            with self.subTest(target=target):
+                job_id, _ = self.convert('umowa.png', self.picture(), target, WEAK)
+                review = self.review(job_id)
+                done, data = self.applied(review, {'id': review.items[0]['id'], 'state': 'accepted'})
+                self.assertEqual(done['unchecked'], 1)
+                if target == 'txt':
+                    text = data.decode('utf-8')
+                    self.assertEqual((text.count('[?]'), 'Woda ciepla [?]' in text), (1, True))
+                elif target == 'docx':
+                    document = Document(io.BytesIO(data))
+                    paragraphs = [*document.paragraphs, *(paragraph for table in document.tables for row in table.rows for cell in row.cells for paragraph in cell.paragraphs)]
+                    self.assertEqual([run.text.strip() for paragraph in paragraphs for run in paragraph.runs if run.font.highlight_color], ['Woda ciepla'])
+                else:
+                    with pymupdf.open(stream=data) as document:
+                        page = document[0]
+                        (found,) = page.annots()
+                        self.assertIn('Woda', page.get_textbox(found.rect))
+
     def test_the_text_layer_page_keeps_its_answer_for_the_pdf_tools(self):
         data = page_files.data_of(page_files.scan_of(page_files.contract(2)))
         _job, state = self.convert('skan.pdf', data, 'pdf', pages=2)

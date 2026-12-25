@@ -162,6 +162,7 @@ class DocxWriter:
                 run.font.size = Pt(round(block.size * 2) / 2)
 
     def spans(self, paragraph, block, bold=None):
+        from docx.enum.text import WD_COLOR_INDEX
         from docx.shared import RGBColor
         for index, span in enumerate(block.spans):
             text = clean(span.text)
@@ -169,6 +170,8 @@ class DocxWriter:
             text = text.rstrip() if index == len(block.spans) - 1 else text
             run = self.linked(paragraph, span.link, text) if span.link else paragraph.add_run(text)
             run.bold, run.italic, run.underline = span.bold or bold, span.italic or None, span.underline or None
+            if span.doubt:
+                run.font.highlight_color = WD_COLOR_INDEX.YELLOW
             if span.script in ('super', 'sub'):
                 setattr(run.font, 'superscript' if span.script == 'super' else 'subscript', True)
             if span.color:
