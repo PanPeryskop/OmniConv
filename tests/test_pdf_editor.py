@@ -182,6 +182,36 @@ class PdfEditorTest(unittest.TestCase):
             last = self.wide_square(page, ops)
             self.assertEqual([round(b - a, 1) for a, b in zip(first, last)], [30, 15, 30, 15])
 
+    def drawn(self, page, ops):
+        return self.layout(page, ops)['annots'][-1]
+
+    def test_lines_arrows_and_drawings_can_be_moved(self):
+        points = [[[300, 400], [340, 460], [390, 420]], [[310, 470], [380, 480]]]
+        shapes = [{'kind': 'line', 'rect': [380, 440, 300, 400]}, {'kind': 'arrow', 'rect': [300, 400, 380, 440]}, {'kind': 'ink', 'points': points}]
+        for page in (ANNOT_PAGE, ROTATED_PAGE):
+            for shape in shapes:
+                with self.subTest(page=page, kind=shape['kind']):
+                    ops = [{'type': 'annot', 'page': page, 'width': 4, 'color': '#2563eb', **shape}]
+                    first = self.drawn(page, ops)
+                    self.assertTrue(first['movable'])
+                    for _step in range(3):
+                        now = self.drawn(page, ops)['rect']
+                        ops.append({'type': 'annot_edit', 'page': page, 'target': now, 'rect': [now[0] + 20, now[1] - 15, now[2] + 20, now[3] - 15]})
+                    last = self.drawn(page, ops)
+                    self.assertEqual([round(b - a) for a, b in zip(first['rect'], last['rect'])], [60, -45, 60, -45])
+                    (before, start), (after, end) = (self.picture_of(page, changes, rect) for changes, rect in ((ops[:1], first['rect']), (ops, last['rect'])))
+                    self.assertEqual([round(b - a) for a, b in zip(start, end)], [60, -45] * (len(start) // 2))
+                    self.assertLess(sum(abs(a - b) > 90 for a, b in zip(before, after)), len(before) * 0.01)
+
+    def picture_of(self, page, ops, rect):
+        with saved(self.path, ops) as doc:
+            sheet = doc[page]
+            sheet.remove_rotation()
+            x, y = round(rect[0]), round(rect[1])
+            pixels = sheet.get_pixmap(clip=(x - 2, y - 2, x + 96, y + 88), matrix=pymupdf.Matrix(2, 2)).samples
+            points = [a for a in sheet.annots() if a.type[1] in ('Line', 'Ink')][-1].vertices
+            return pixels, [value for point in (points if isinstance(points[0][0], float) else points[0]) for value in point]
+
     def test_polish_letters_are_drawn_in_form_fields(self):
         path = os.path.join(self.tmp, 'field.pdf')
         for size in (0, 11):

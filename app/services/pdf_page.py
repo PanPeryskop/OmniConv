@@ -15,7 +15,9 @@ SUBSET_RE = re.compile(r'^[A-Z]{6}\+')
 STYLE_RE = re.compile(r'[-,_ ]?(bold|black|heavy|semibold|demibold|italic|oblique|regular|roman|medium|book|mt|ps)+$', re.I)
 BULLETS = set('\u2022\u25aa\u25e6\u25cf\u25cb\u25a0\u25a1\u2013-*\u00b7\u27a2\u2713\u2714\u25ba\u25b6\u27a4\u25c6\u25c7')
 MARKUP_KINDS = ('highlight', 'underline', 'strikeout', 'squiggly')
-MOVABLE_ANNOTS = {'FreeText', 'Square', 'Circle', 'Text', 'Stamp', 'FileAttachment'}
+FRAMED_ANNOTS = {'FreeText', 'Square', 'Circle', 'Text', 'Stamp', 'FileAttachment'}
+DRAWN_ANNOTS = {'Line': 'L', 'Ink': 'InkList', 'PolyLine': 'Vertices', 'Polygon': 'Vertices'}
+MOVABLE_ANNOTS = FRAMED_ANNOTS | set(DRAWN_ANNOTS)
 WIDGET_TYPES = {
     pymupdf.PDF_WIDGET_TYPE_TEXT: 'text',
     pymupdf.PDF_WIDGET_TYPE_CHECKBOX: 'checkbox',
@@ -124,7 +126,7 @@ def guess_align(lines, bbox, page_width):
 
 
 def annot_frame(annot):
-    return annot.rect if annot.type[1] in MOVABLE_ANNOTS else annot.bounds
+    return annot.rect if annot.type[1] in FRAMED_ANNOTS else annot.bounds
 
 
 def collapse_tracking(span):

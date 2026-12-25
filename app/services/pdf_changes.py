@@ -1,5 +1,6 @@
 import re
 from collections import Counter
+from itertools import cycle
 
 import numpy as np
 import pymupdf
@@ -7,7 +8,7 @@ import pymupdf.mupdf as mupdf
 from pymupdf import _make_PdfFilterOptions
 
 from . import pdf_collisions, pdf_marks, pdf_order, pdf_scan, pdf_tags
-from .pdf_page import KEEP_GRAPHICS, MARKUP_KINDS, MOVABLE_ANNOTS, WIDGET_TYPES, annot_frame, prepare_page, rect_of, rgb, used_chars
+from .pdf_page import DRAWN_ANNOTS, FRAMED_ANNOTS, KEEP_GRAPHICS, MARKUP_KINDS, WIDGET_TYPES, annot_frame, prepare_page, rect_of, rgb, used_chars
 from .pdf_typeset import write_text
 
 
@@ -335,6 +336,21 @@ def clone_annot(page, annot, dx, dy):
     copy.update()
 
 
+def shifted_numbers(text, dx, dy):
+    steps = cycle((dx, dy))
+    return re.sub(r'[-+]?(?:\d+\.?\d*|\.\d+)', lambda number: f'{float(number[0]) + next(steps):.4f}', text)
+
+
+def move_drawing(page, annot, dx, dy):
+    doc, xref, key = page.parent, annot.xref, DRAWN_ANNOTS[annot.type[1]]
+    values = {name: array_text(doc, xref, name) for name in ('Rect', key)}
+    if any(value is None or re.search(r'\d+ \d+ R', value) for value in values.values()):
+        return page
+    for name, value in values.items():
+        doc.xref_set_key(xref, name, shifted_numbers(value, dx, -dy))
+    return doc.reload_page(page)
+
+
 def op_annot_edit(ctx, page, op):
     annot = find_annot(page, op['target'])
     if not annot:
@@ -344,7 +360,10 @@ def op_annot_edit(ctx, page, op):
         clone_annot(page, annot, dx, dy)
     elif op.get('delete'):
         page.delete_annot(annot)
-    elif op.get('rect') and annot.type[1] in MOVABLE_ANNOTS:
+    elif op.get('rect') and annot.type[1] in DRAWN_ANNOTS:
+        frame, rect = annot_frame(annot), rect_of(op['rect'])
+        return move_drawing(page, annot, rect.x0 - frame.x0, rect.y0 - frame.y0)
+    elif op.get('rect') and annot.type[1] in FRAMED_ANNOTS:
         annot.set_rect(rect_of(op['rect']))
         annot.update()
     return page
