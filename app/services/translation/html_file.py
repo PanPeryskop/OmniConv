@@ -13,9 +13,8 @@ WHOLE = frozenset('code kbd samp var script style pre svg math template noscript
 RAW = frozenset(('script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noframes'))
 BARE = frozenset(('title', 'option', 'text', 'optgroup'))
 SHOWN = ('alt', 'title', 'placeholder', 'aria-label', 'summary')
-MAX_TAG = 100_000
 NAME = re.compile(r'</?([a-zA-Z][^\s/>]*)')
-TAG = re.compile(r'</?[a-zA-Z][^\s/>]*(?:[^>"\']|"[^"]*"|\'[^\']*\')*+>')
+SPECIAL = re.compile(r'[>"\']')
 ATTRIBUTE = re.compile(r'(?<=[\s"\'])([a-zA-Z_:][-\w:.]*)\s*=\s*("[^"]*"|\'[^\']*\'|[^\s"\'>]+)')
 CHARSET = re.compile(rb'<meta[^>]{0,300}?charset\s*=\s*["\']?\s*([\w-]+)|^\s*<\?xml[^>]{0,200}?encoding\s*=\s*["\']([\w-]+)', re.I)
 LANGUAGE = re.compile(r'((?:^|[\s"\'])(?:xml:)?lang\s*=\s*)("[^"]*"|\'[^\']*\'|[^\s"\'>]+)', re.I)
@@ -30,8 +29,42 @@ class Token:
         self.kind, self.start, self.end, self.raw, self.name = kind, start, end, raw, name
 
 
+class TagEnds:
+    def __init__(self, text):
+        self.text, self.known, self.start, self.following = text, {}, 0, -1
+
+    def special(self, at):
+        if not self.start <= at <= self.following:
+            found = SPECIAL.search(self.text, at)
+            self.start, self.following = at, found.start() if found else len(self.text)
+        return self.following
+
+    def after(self, at):
+        passed, end = [], None
+        place = self.special(at)
+        while end is None:
+            if place in self.known:
+                end = self.known[place]
+            elif place == len(self.text):
+                end = 0
+            else:
+                passed.append(place)
+                mark = self.text[place]
+                closed = place if mark == '>' else self.text.find(mark, place + 1)
+                if mark == '>' or closed < 0:
+                    end = closed + 1
+                else:
+                    place = self.special(closed + 1)
+        self.known.update(dict.fromkeys(passed, end))
+        return end
+
+    def tag(self, start):
+        name = NAME.match(self.text, start)
+        return name and (self.after(name.end()) or self.after(name.start(1) + 1))
+
+
 def tokens(text):
-    at, size, raw_end = 0, len(text), ''
+    at, size, raw_end, ends = 0, len(text), '', TagEnds(text)
     while at < size:
         if raw_end:
             found = re.compile(rf'</{re.escape(raw_end)}(?=[\s/>])', re.I).search(text, at)
@@ -58,12 +91,12 @@ def tokens(text):
             at = size if end < 0 else end + 1
             yield Token('other', start, at, text[start:at])
             continue
-        found = TAG.match(text, start, start + MAX_TAG)
-        if not found:
+        end = ends.tag(start)
+        if not end:
             yield Token('text', start, start + 1, '<')
             at = start + 1
             continue
-        raw, at = found[0], found.end()
+        raw, at = text[start:end], end
         name = NAME.match(raw)[1].lower()
         closing = raw[1] == '/'
         alone = not closing and (name in VOID or raw.endswith('/>'))
@@ -94,34 +127,37 @@ def breaks(token):
     return token.name.rsplit(':', 1)[-1] not in INLINE if token.kind != 'text' else False
 
 
+def closed_by(run):
+    waiting, places, found = [], {}, {}
+    for number, token in enumerate(run):
+        if token.kind == 'open':
+            waiting.append(number)
+            places.setdefault(token.name, []).append(number)
+        elif token.kind == 'close' and places.get(token.name):
+            opened = places[token.name][-1]
+            while waiting and waiting[-1] >= opened:
+                places[run[waiting.pop()].name].pop()
+            found[opened] = number
+    return found
+
+
 def nodes_of(run):
-    root, stack = [], []
-    for token in run:
-        place = stack[-1][1].children if stack else root
+    closed = closed_by(run)
+    closing = set(closed.values())
+    root = []
+    stack = [root]
+    for number, token in enumerate(run):
         if token.kind == 'text':
-            place.append(Text(html.unescape(token.raw)))
-        elif token.kind in ('void', 'whole', 'other'):
-            place.append(Single(token.raw))
-        elif token.kind == 'open':
-            pair = Pair([token.raw, ''], [], kept=token.name == 'a')
-            place.append(pair)
-            stack.append((token, pair))
-        elif any(opened.name == token.name for opened, _pair in stack):
-            while stack[-1][0].name != token.name:
-                loosen(stack, root)
-            stack.pop()[1].payload[1] = token.raw
+            stack[-1].append(Text(html.unescape(token.raw)))
+        elif number in closed:
+            pair = Pair([token.raw, run[closed[number]].raw], [], kept=token.name == 'a')
+            stack[-1].append(pair)
+            stack.append(pair.children)
+        elif number in closing:
+            stack.pop()
         else:
-            place.append(Single(token.raw))
-    while stack:
-        loosen(stack, root)
+            stack[-1].append(Single(token.raw))
     return merged(root)
-
-
-def loosen(stack, root):
-    _token, pair = stack.pop()
-    place = stack[-1][1].children if stack else root
-    place.pop()
-    place += [Single(pair.payload[0]), *pair.children]
 
 
 def written(coded, text, marked=False):

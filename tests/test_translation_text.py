@@ -199,7 +199,13 @@ class HtmlTest(TextCase):
         start = time.time()
         for data in ('<b>' * 100_000, '<!--' * 100_000, '<a "' * 20_000, '<code>a' * 50_000, '<p>Tekst <b>ważny</b></p>' * 20_000):
             html_file.blocks(data)
-        self.assertLess(time.time() - start, 30)
+        self.assertLess(time.time() - start, 10)
+
+    def test_a_large_picture_inside_the_page_is_not_text(self):
+        picture = '<img alt="kot" src="data:image/png;base64,' + 'iVBORw0K' * 40_000 + '">'
+        found = html_file.text_segments(f'<p>Przed <b>obrazem</p>{picture}<p>Po obrazie</p>', 'html')
+        self.assertEqual([segment.text for segment in found][1:], ['Po obrazie', 'kot'])
+        self.assertLess(len(found[0].text), 40)
 
 
 class EpubTest(TextCase):
