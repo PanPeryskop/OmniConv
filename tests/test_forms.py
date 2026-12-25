@@ -20,6 +20,7 @@ from app.services.forms import checks, fill, meaning, values
 from app.services.forms.fields import Field
 from app.services.forms.profile import all_details, checked_profile, problems, profiles
 from app.services.reviews import reviews
+from app.services.steps.core import Context
 from app.utils.client import LOCAL_OWNER
 from app.utils.exceptions import CodedError
 from tests import other_browser
@@ -220,7 +221,7 @@ class ProfileFormTest(FormCase):
                 prepare(doc)
                 doc.save(self.folder / f'{name}.pdf', **saving)
             with self.assertRaises(CodedError) as failed:
-                fill.read_pdf_form(str(self.folder / f'{name}.pdf'), 'a.pdf', str(self.folder / 'out.pdf'))
+                fill.read_pdf_form(str(self.folder / f'{name}.pdf'), 'a.pdf', Context(str(self.folder)))
             self.assertEqual(failed.exception.code, code)
 
 

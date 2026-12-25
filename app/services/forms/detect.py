@@ -19,7 +19,9 @@ COMB_CELLS = 3
 TICK = (2.5, 14)
 TICK_STEP = (7, 22)
 WIDEST_LINE = 0.72
-UNITS = {'zl', 'zł', 'gr', '%', 'pln', 'eur', 'm2', 'm²', 'ha', ',', 'zł,', 'gr,', '€', 'usd', 'szt', 'szt.'}
+CROWDED = 0.5
+UNEVEN = 1.4
+UNITS = {'zl', 'z1', 'zt', 'z', 'zł', 'gr', '%', 'pln', 'eur', 'm2', 'm²', 'ha', ',', 'zł,', 'gr,', '€', 'usd', 'szt', 'szt.'}
 
 
 @dataclass
@@ -32,6 +34,7 @@ class Sheet:
     gray: object
     fills: list = made(default_factory=list)
     boxes: list = made(default_factory=list)
+    light: int = LIGHT
 
 
 def add_segment(across, down, one, two):
@@ -67,9 +70,9 @@ def drawn_lines(page):
     return across, down
 
 
-def blanks(page):
+def blanks_in(lines):
     fills, boxes = [], []
-    for chars in page_lines(page):
+    for chars in lines:
         text = ''.join(char.text for char in chars)
         for match in FILL_RE.finditer(text):
             blank = [char.rect for char in chars[match.start():match.end()] if not char.text.isspace()]
@@ -89,7 +92,7 @@ def gray_of(page):
 
 def sheet_of(page):
     across, down = drawn_lines(page)
-    fills, boxes = blanks(page)
+    fills, boxes = blanks_in(page_lines(page))
     return Sheet(page.rect.width, page.rect.height, read_pieces(page), across, down, gray_of(page), fills, boxes)
 
 
@@ -109,7 +112,7 @@ def closed_cells(sheet):
 
 def is_light(sheet, area):
     part = sheet.gray[int(area.y0 * ZOOM) + 3:int(area.y1 * ZOOM) - 3, int(area.x0 * ZOOM) + 3:int(area.x1 * ZOOM) - 3]
-    return bool(part.size) and float(numpy.median(part)) >= LIGHT
+    return bool(part.size) and float(numpy.median(part)) >= sheet.light
 
 
 def as_field(kind, area, cells=0, cell=None):
@@ -153,10 +156,12 @@ def cell_fields(sheet, cells, found):
             if cell.width >= 16 and cell.height < TALLEST:
                 made.append(as_field('text', cell, cell=cell))
             continue
-        bottom = max(piece.rect.y1 for piece in texts)
+        units = [piece for piece in texts if piece.text.casefold() in UNITS and piece.rect.x0 > (cell.x0 + cell.x1) / 2]
+        right = min((piece.rect.x0 for piece in units), default=cell.x1 - 1)
+        bottom = max((piece.rect.y1 for piece in texts if piece not in units), default=cell.y1)
         words = sum(len(piece.text.split()) for piece in texts)
         if cell.y1 - bottom >= FREE_ROOM and cell.width >= 25 and words <= 30:
-            made.append(as_field('text', pymupdf.Rect(cell.x0 + 1, bottom, cell.x1 - 1, cell.y1), cell=cell))
+            made.append(as_field('text', pymupdf.Rect(cell.x0 + 1, bottom, right, cell.y1), cell=cell))
         elif len(texts) == 1 and texts[0].text.casefold() in UNITS and cell.width >= 35:
             made.append(as_field('text', pymupdf.Rect(cell.x0 + 1, cell.y0, texts[0].rect.x0, cell.y1), cell=cell))
     return made
@@ -165,6 +170,11 @@ def cell_fields(sheet, cells, found):
 def overlap(one, two):
     both = pymupdf.Rect(one) & pymupdf.Rect(two)
     return 0 if both.is_empty else both.get_area()
+
+
+def even(places):
+    steps = [after - before for before, after in zip(places, places[1:], strict=False)]
+    return max(steps) < UNEVEN * min(steps)
 
 
 def comb_runs(sheet):
@@ -179,7 +189,7 @@ def comb_runs(sheet):
             if TICK_STEP[0] <= x - run[-1] <= TICK_STEP[1]:
                 run.append(x)
             elif x - run[-1] >= 2:
-                if len(run) >= COMB_CELLS:
+                if len(run) >= COMB_CELLS and even(run):
                     yield pymupdf.Rect(run[0], row[0][1] - 13, run[-1], row[0][1]), len(run) - 1
                 run = [x]
 
@@ -188,7 +198,7 @@ def comb_fields(sheet, found):
     for area, cells in comb_runs(sheet):
         size = area.get_area()
         taken = any(item.cells and overlap(item.rect, area) > 0.3 * size or item.kind == 'check' and overlap(item.rect, area) > 0.3 * size for item in found)
-        if taken or written_over(sheet, area):
+        if taken or written_over(sheet, area) or covered(sheet, area):
             continue
         under = [item for item in found if item.kind == 'text' and overlap(item.rect, area) > 0.4 * size]
         found[:] = [item for item in found if item not in under]
@@ -197,6 +207,10 @@ def comb_fields(sheet, found):
 
 def written_over(sheet, area):
     return any(overlap(piece.rect, area) > 0.45 * piece.rect.get_area() for piece in sheet.pieces)
+
+
+def covered(sheet, area):
+    return sum(overlap(piece.rect, area) for piece in sheet.pieces) > CROWDED * area.get_area()
 
 
 def fill_fields(sheet):

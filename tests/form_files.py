@@ -1,3 +1,5 @@
+import cv2
+import numpy
 import pymupdf
 
 PESEL, NIP, IBAN = '44051401458', '5261040828', 'PL61109010140000071219812874'
@@ -76,6 +78,25 @@ def tax_form(path, fields=True, rows=ROWS, rotation=0):
         if rotation:
             page.set_rotation(rotation)
         doc.save(path)
+    return str(path)
+
+
+def photo(source, path, turn=0.8, dpi=200):
+    with pymupdf.open(source) as doc:
+        page = doc[0].get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY)
+    gray = numpy.frombuffer(page.samples, numpy.uint8).reshape(page.height, page.stride)[:, :page.width]
+    middle = (page.width / 2, page.height / 2)
+    turned = cv2.warpAffine(gray, cv2.getRotationMatrix2D(middle, turn, 1), (page.width, page.height), borderValue=255)
+    noise = numpy.random.default_rng(1).normal(0, 6, turned.shape)
+    data = cv2.imencode('.jpg', numpy.clip(turned * 0.95 + noise, 0, 255).astype(numpy.uint8), [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
+    if str(path).endswith('.pdf'):
+        with pymupdf.open() as doc:
+            sheet = doc.new_page()
+            sheet.insert_image(sheet.rect, stream=data)
+            doc.save(path)
+    else:
+        with open(path, 'wb') as handle:
+            handle.write(data)
     return str(path)
 
 

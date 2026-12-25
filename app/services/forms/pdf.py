@@ -9,6 +9,7 @@ from .detect import closed_cells, find_fields, overlap, sheet_of
 from .fields import ON, Field
 from .layout import describe, in_reading_order, read_pieces, with_parts
 from .meaning import for_office, understand
+from .scans import is_scan
 from .values import wants_capitals, written
 
 KINDS = {
@@ -135,12 +136,12 @@ def useful(field):
     return field.found_by == 'widget' or bool(field.label)
 
 
-def read_page(page, stack, seen, widgets):
+def read_page(page, stack, seen, widgets, sheet=None):
     if widgets:
         fields, pieces = widget_fields(page, seen), read_pieces(page)
         give_cells(fields, page)
     else:
-        sheet = sheet_of(page)
+        sheet = sheet or sheet_of(page)
         fields, pieces = find_fields(sheet), sheet.pieces
     for field in fields:
         field.page, field.rect, field.area, field.found_by = page.number, rounded(field.rect), rounded(field.area), field.found_by or 'rules'
@@ -148,12 +149,17 @@ def read_page(page, stack, seen, widgets):
     return with_parts(fields), pieces, describe(fields, pieces, stack)
 
 
-def read_fields(doc, check=lambda: None):
+def scanned_pages(doc):
+    return [] if has_widgets(doc) else [page.number for page in doc if is_scan(page)]
+
+
+def read_fields(doc, check=lambda: None, sheets=None):
     widgets, fields, stack, seen, texts = has_widgets(doc), [], (), set(), []
     for number in range(doc.page_count):
         check()
-        page = make_upright(doc[number])
-        found, pieces, stack = read_page(page, stack, seen, widgets)
+        sheet = (sheets or {}).get(number)
+        page = doc[number] if sheet else make_upright(doc[number])
+        found, pieces, stack = read_page(page, stack, seen, widgets, sheet)
         fields += found
         texts += [piece.text for piece in pieces]
     return finished(fields), wants_capitals(texts)

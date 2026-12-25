@@ -6,8 +6,9 @@ import traceback
 from dataclasses import dataclass, field
 
 from ...utils.exceptions import CodedError, shortage_code
+from ..anki_source import IMAGE_FORMATS
 from ..steps.core import StepsStopped
-from . import pdf
+from . import pdf, scans
 from .checks import UNIQUE, fits, same
 from .fields import ON, OWN
 from .meaning import ACCOUNT, CONSENT, SIGNATURE
@@ -60,14 +61,21 @@ def quiet_failures():
         raise CodedError(shortage_code(error) or 'err_form_failed', 'The form could not be processed') from None
 
 
-def read_pdf_form(path, name, target, check=lambda: None):
-    with pdf.open_form(path) as doc:
-        fields, capitals = pdf.read_fields(doc, check)
+def read_pdf_form(path, name, context):
+    target, picture = context.target('form.pdf'), is_picture(name)
+    with pdf.pymupdf.open() if picture else pdf.open_form(path) as doc:
+        scanned = [0] if picture else pdf.scanned_pages(doc)
+        sheets = scans.read_scans(doc, scanned, context, path if picture else None) if scanned else {}
+        fields, capitals = pdf.read_fields(doc, context.check, sheets)
         if not fields:
             raise CodedError('err_form_no_fields', 'No fields were found in this file')
         doc.save(target, garbage=1, encryption=pdf.pymupdf.PDF_ENCRYPT_NONE)
         sizes = [[page.rect.width, page.rect.height] for page in doc]
     return Form(target, name, 'pdf', fields, capitals, sizes)
+
+
+def is_picture(name):
+    return os.path.splitext(name)[1].lstrip('.').lower() in IMAGE_FORMATS
 
 
 def person_for(field, people, chosen):

@@ -2,6 +2,7 @@ import os
 
 from flask import Blueprint, current_app, request
 
+from ..services.anki_source import IMAGE_FORMATS
 from ..services.forms import fill, match
 from ..services.forms import sources as form_sources
 from ..services.forms import review as form_review
@@ -21,7 +22,7 @@ from .api_documents import model_status, owned_file, run_in_context
 forms_bp = Blueprint('forms', __name__)
 forms_bp.register_error_handler(CodedError, handle_anki_error)
 
-FORM_TYPES = ('pdf',)
+FORM_TYPES = ('pdf', *IMAGE_FORMATS)
 MAX_SOURCES = 20
 
 
@@ -87,7 +88,7 @@ def read_sources(files, context, form):
     found, unread, hidden = [], 0, 0
     for number, file in enumerate(files):
         context.check()
-        with context.part(0.1 + 0.4 * number / len(files), 0.4 / len(files)):
+        with context.part(0.3 + 0.2 * number / len(files), 0.2 / len(files)):
             try:
                 source = form_sources.read_source(file, context)
             except CodedError as error:
@@ -143,8 +144,8 @@ def fill_form():
     def work(job, _uploads):
         with fill.quiet_failures():
             job['phase'] = 'reading'
-            form = fill.read_pdf_form(file['path'], file['name'], context.target('form.pdf'), context.check)
-            context.report(0.1)
+            with context.part(0, 0.3):
+                form = fill.read_pdf_form(file['path'], file['name'], context)
             sources = read_sources(given, context, form)
             job['phase'] = 'filling'
             found, ruled = answers_from(sources, form, context) if sources else ({}, {})

@@ -577,6 +577,11 @@ class OCRService(BaseConverter):
                     continue
                 yield i, total, self._ocr_pdf_page(page, engine, output_format, options, os.path.join(temp_dir, f'page_{i}.png'))
 
+    def read_pages(self, input_path: str, temp_dir: str):
+        self._resolve_engine({})
+        with self._readable_input(input_path) as path:
+            yield from self._read_pages(path, temp_dir)
+
     def _read_pages(self, input_path: str, temp_dir: str):
         import pymupdf
         if Path(input_path).suffix.lower() in IMAGE_EXTENSIONS:
