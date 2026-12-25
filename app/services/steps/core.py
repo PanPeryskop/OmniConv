@@ -26,6 +26,7 @@ SUFFIXES = {
     'cards': {'en': 'cards', 'pl': 'fiszki', 'de': 'Karten', 'es': 'tarjetas'},
     'smaller': {'en': 'smaller', 'pl': 'mniejszy', 'de': 'kleiner', 'es': 'pequeno'},
     'translated': {'en': 'translated', 'pl': 'tlumaczenie', 'de': 'uebersetzt', 'es': 'traducido'},
+    'repaired': {'en': 'repaired', 'pl': 'naprawiony', 'de': 'repariert', 'es': 'reparado'},
     'merged': {'en': 'merged', 'pl': 'polaczone', 'de': 'zusammen', 'es': 'unido'},
 }
 
@@ -119,8 +120,8 @@ class Context:
     def report(self, share, phase=None):
         self.on_progress(round((self.begin + self.width * min(1.0, max(0.0, share))) * 100, 1), phase)
 
-    def note(self, code, count=1):
-        self.notes.append({'code': code, 'count': count})
+    def note(self, code, count=1, **details):
+        self.notes.append({'code': code, 'count': count, **details})
 
     def unit(self, key, work, of=None, file=None):
         self.check()

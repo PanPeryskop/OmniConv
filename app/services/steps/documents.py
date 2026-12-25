@@ -1,15 +1,20 @@
 import os
+import time
 from pathlib import Path
 
 from ...utils.exceptions import CodedError
 from ...utils.language import guess_language
 from .. import handwriting, read_aloud, scan_photo
 from ..formats import INPUTS, OUTPUTS, group_of, outputs_for, split_target
+from ..repair import ARCHIVES, REPAIRABLE
+from ..repair.limits import MAX_SECONDS
 from ..sound_models import voice_models
 from ..speech import SpeechError
+from ..worker import WorkerFailed, WorkerStopped, run_worker
 from .core import Item, Step, StepsStopped, choice, register, switch
 
 WORKER = Path(__file__).parents[2] / 'workers' / 'sound.py'
+REPAIR_WORKER = WORKER.with_name('repair.py')
 IMAGES = tuple(INPUTS['image'])
 MEDIA = tuple(INPUTS['audio'] + INPUTS['video'])
 READABLE = ('pdf', 'docx', 'doc', 'pptx', 'ppt', 'epub', 'txt', 'md', 'markdown')
@@ -180,6 +185,26 @@ def listen(item, options, context):
     return [made]
 
 
+def repair(item, _options, context):
+    until = time.monotonic() + MAX_SECONDS
+    target = context.target(f'repaired.{item.extension}')
+    task = {'source': os.path.abspath(item.path), 'target': os.path.abspath(target), 'extension': item.extension, 'title': item.base}
+    try:
+        result = run_worker(REPAIR_WORKER, task, lambda: context.stopped() or time.monotonic() > until)
+    except WorkerStopped as error:
+        context.check()
+        raise CodedError('err_repair_slow', 'The repair took too long') from error
+    except WorkerFailed as error:
+        raise CodedError('err_repair_nothing', 'Nothing could be recovered') from error
+    if 'code' in result:
+        raise CodedError(result['code'], **result['details'])
+    for note in result['notes']:
+        context.note(note['code'], note['count'], file=item.name, **{key: value for key, value in note.items() if key not in ('code', 'count')})
+    made = context.product(item, result['extension'], 'repaired')
+    os.replace(target, made.path)
+    return [made]
+
+
 def same_or(extension):
     return lambda _given, _options: extension
 
@@ -200,6 +225,7 @@ register(
         'format': choice('mp3', 'm4b'),
     }, needs=lambda _options: ('voice',), gives=lambda _extension, options: options['format']),
     Step('compress', 'file', tuple(INPUTS['pdf'] + INPUTS['image'] + INPUTS['video'] + INPUTS['audio']), compress, 'Makes a file smaller.', {'level': choice('balanced', 'strong')}, gives=compressed_type),
+    Step('repair', 'file', REPAIRABLE, repair, 'Repairs a damaged file: saves as much as possible from a file that does not open. The original stays unchanged.', gives=lambda extension, _options: 'zip' if extension in ARCHIVES else extension),
     Step('convert', 'file', CONVERTIBLE, convert, 'Changes the file format (Word is docx, Excel is xlsx).', {'format': choice(*FORMATS, kind='format', default='pdf')},
          gives=lambda extension, options: extension if extension == options['format'] else ('zip' if options['format'] == 'images' else options['format']) if options['format'] in outputs_for(f'x.{extension}') else None),
     Step('merge', 'file', ('pdf',), merge, 'Joins several PDF files into one.', together=True, gives=same_or('pdf')),

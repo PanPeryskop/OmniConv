@@ -23,7 +23,7 @@ SETTLE_SECONDS = 60
 MAX_FOLDERS = 10
 MAX_AT_ONCE = 3
 STARTED = 'started'
-SINGLE_STEPS = ('searchable', 'scan', 'compress', 'handwriting', 'transcript', 'subtitles', 'listen')
+SINGLE_STEPS = ('searchable', 'scan', 'compress', 'handwriting', 'transcript', 'subtitles', 'listen', 'repair')
 
 
 def steps_of(action):
