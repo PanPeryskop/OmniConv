@@ -29,6 +29,7 @@ PAPER = 0.85
 BIG_LETTERS = 1.3
 SAME_SIZE = 1.16
 SHORT_LINE = 7
+UNREAD = '[?]'
 
 
 def around(boxes):
@@ -43,6 +44,19 @@ def owners(items, regions):
         best = max(shares, default=(0, 0, 0))
         if best[0] >= COVERS:
             found[index] = best[2]
+    return found
+
+
+def unread_lines(items, boxes, regions):
+    if not items:
+        return []
+    usual, pictures = median(height_of(item) for item in items), [region.box for region in regions if region.label in PICTURES]
+    found = []
+    for box in boxes:
+        height = box[3] - box[1]
+        read = any(shared(box, item[2]) > min(area(box), area(item[2])) * 0.3 for item in items)
+        if not read and usual * 0.5 <= height <= usual * 2 and box[2] - box[0] > height * 2 and all(shared(box, picture) < area(box) * COVERS for picture in pictures):
+            found.append((UNREAD, 0.0, tuple(box)))
     return found
 
 
@@ -161,7 +175,7 @@ def guess_headings(blocks):
     sizes = [block.size for block in blocks for _ in range(len(block.text)) if block.kind == 'paragraph']
     usual = median(sizes) if sizes else 0
     for block in blocks:
-        if block.size >= usual * BIG_LETTERS and len(block.spans) <= 2 and len(block.text) <= 120 and any(sign.isalpha() for sign in block.text):
+        if block.size and block.size >= usual * BIG_LETTERS and len(block.spans) <= 2 and len(block.text) <= 120 and any(sign.isalpha() for sign in block.text):
             block.kind, block.marker = 'heading', ''
 
 
@@ -402,10 +416,10 @@ def column_count(blocks, width):
     return most
 
 
-def build_page(number, items, regions, picture, frame, store, read_table):
+def build_page(number, items, regions, picture, frame, store, read_table, partial=False):
     (width, height), page_box = frame.sheet()[0], frame.on_page
     owned = owners(items, regions)
-    if items and len(owned) < len(items) * ENOUGH:
+    if items and not partial and len(owned) < len(items) * ENOUGH:
         regions, owned = [], {}
     blocks = []
     for index, region in enumerate(regions):
@@ -423,7 +437,7 @@ def build_page(number, items, regions, picture, frame, store, read_table):
             blocks += text_blocks(lines, kind, page_box)
     loose = [item for place, item in enumerate(items) if place not in owned]
     blocks = with_orphans(blocks, plain_blocks(loose, page_box)) if regions else plain_blocks(loose, page_box)
-    if not regions:
+    if partial or not regions:
         guess_headings(blocks)
     place_edges(blocks, height)
     list_items(blocks)

@@ -30,6 +30,7 @@ class Span:
     underline: bool = False
     script: str = ''
     link: str = ''
+    color: str = ''
     box: tuple[float, ...] | None = None
     score: float | None = None
     doubt: str = ''

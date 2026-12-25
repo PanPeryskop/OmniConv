@@ -37,9 +37,10 @@ def repeated(document, names):
 
 
 class DocxWriter:
-    def __init__(self, document, store):
+    def __init__(self, document, store, flowing=()):
         from docx import Document
         self.source = document
+        self.flowing = flowing
         self.store = store
         self.made = Document()
         self.size = typical_size(document)
@@ -60,7 +61,7 @@ class DocxWriter:
             before = len(self.made.element.body) - 1
             for block, start, order in numbered(blocks):
                 self.block(block, start, order)
-            if number and len(self.made.element.body) - 1 > before:
+            if number and page.number not in self.flowing and len(self.made.element.body) - 1 > before:
                 self.break_before(before)
         if not len(self.made.paragraphs):
             self.made.add_paragraph()
@@ -157,18 +158,32 @@ class DocxWriter:
     def shrink(self, paragraph, block):
         from docx.shared import Pt
         if block.size and abs(block.size - self.size) > self.size * 0.2:
-            for run in paragraph.runs:
+            for run in [*paragraph.runs, *(run for link in paragraph.hyperlinks for run in link.runs)]:
                 run.font.size = Pt(round(block.size * 2) / 2)
 
     def spans(self, paragraph, block, bold=None):
+        from docx.shared import RGBColor
         for index, span in enumerate(block.spans):
             text = clean(span.text)
             text = text.lstrip() if not index else text
             text = text.rstrip() if index == len(block.spans) - 1 else text
-            run = paragraph.add_run(text)
+            run = self.linked(paragraph, span.link, text) if span.link else paragraph.add_run(text)
             run.bold, run.italic, run.underline = span.bold or bold, span.italic or None, span.underline or None
             if span.script in ('super', 'sub'):
                 setattr(run.font, 'superscript' if span.script == 'super' else 'subscript', True)
+            if span.color:
+                run.font.color.rgb = RGBColor.from_string(span.color.lstrip('#').upper())
+
+    @staticmethod
+    def linked(paragraph, address, text):
+        from docx.opc.constants import RELATIONSHIP_TYPE
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+        run, link = paragraph.add_run(text), OxmlElement('w:hyperlink')
+        link.set(qn('r:id'), paragraph.part.relate_to(address, RELATIONSHIP_TYPE.HYPERLINK, is_external=True))
+        run._r.addprevious(link)
+        link.append(run._r)
+        return run
 
     def block(self, block, start, order):
         if block.picture:
@@ -196,7 +211,8 @@ class DocxWriter:
     def plain_caption(paragraph):
         from docx.shared import RGBColor
         for run in paragraph.runs:
-            run.font.color.rgb = RGBColor(0x40, 0x40, 0x40)
+            if run.font.color.rgb is None:
+                run.font.color.rgb = RGBColor(0x40, 0x40, 0x40)
 
     def count(self, paragraph, start, order):
         from ..markdown_doc import list_numbering
@@ -273,6 +289,6 @@ class DocxWriter:
 
 
 @one_at_a_time
-def write_docx(document, store, path):
-    DocxWriter(document, store).write(path)
+def write_docx(document, store, path, flowing=()):
+    DocxWriter(document, store, flowing).write(path)
 

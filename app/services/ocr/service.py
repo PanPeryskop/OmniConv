@@ -582,7 +582,7 @@ class OCRService(BaseConverter):
         with self._readable_input(input_path) as path:
             yield from self._read_pages(path, temp_dir)
 
-    def _read_pages(self, input_path: str, temp_dir: str):
+    def _read_pages(self, input_path: str, temp_dir: str, pages: Optional[set] = None):
         import pymupdf
         if Path(input_path).suffix.lower() in IMAGE_EXTENSIONS:
             picture = self._prepared(input_path, temp_dir)
@@ -599,22 +599,37 @@ class OCRService(BaseConverter):
             for i, page in enumerate(doc):
                 if self.is_cancelled:
                     return
+                if pages is not None and i not in pages:
+                    continue
                 items, path, back, zoom = self._read_turned(page, self.rapid_dpi / 72.0, os.path.join(temp_dir, 'page.png'))
                 with open_picture(path) as picture:
                     width, height = picture.size
                 yield i, doc.page_count, Rendered(path, width, height, zoom, tuple(back)), items
 
-    def _build_document(self, input_path: str, folder: str):
+    @staticmethod
+    def _built_page(index: int, frame, items: list, store, unread=()):
         from .. import scan_photo
-        from ..pages import Document, DocumentStore
         from . import build, layout, tables
+        picture = scan_photo.load(frame.path)
+        regions = layout.regions(page_models.layout(), picture) if items and page_models.ready() else []
+        return build.build_page(index + 1, [*items, *build.unread_lines(items, unread, regions)], regions, picture, frame, store, tables.read_table)
+
+    def read_page(self, input_path: str, index: int, folder: str, store, language: str = '') -> Optional[tuple]:
+        from .. import scan_photo
+        self._resolve_engine({'ocr_script': LANG_TO_SCRIPT.get(language, DEFAULT_RAPID_SCRIPT)})
+        found = next(self._read_pages(input_path, folder, {index}), None)
+        if found is None:
+            return None
+        frame, items = found[2:]
+        return self._built_page(index, frame, items, store, self._text_boxes(scan_photo.load(frame.path))), frame
+
+    def _build_document(self, input_path: str, folder: str):
+        from ..pages import Document, DocumentStore
+        from . import build
         document, store = Document(source_name=Path(input_path).name), DocumentStore(os.path.join(folder, 'document'))
-        with_layout = page_models.ready()
         try:
             for i, total, frame, items in self._read_pages(input_path, folder):
-                picture = scan_photo.load(frame.path)
-                regions = layout.regions(page_models.layout(), picture) if with_layout and items else []
-                document.pages.append(build.build_page(i + 1, items, regions, picture, frame, store, tables.read_table))
+                document.pages.append(self._built_page(i, frame, items, store))
                 self.report_progress(5 + int((i + 1) / total * 85))
                 if self.is_cancelled:
                     break
