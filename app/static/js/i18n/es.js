@@ -191,7 +191,7 @@ translations.es = Object.assign({
         "jobs_deck_ready": "Listo",
         "jobs_deck_gone": "El mazo se ha eliminado",
         "settings_clear_all": "Eliminar todos los datos",
-        "settings_clear_all_desc": "Detiene las tareas en curso y elimina los resultados, los archivos subidos, los mazos de tarjetas, la biblioteca con las conversaciones, los borradores de PDF, los glosarios, las traducciones aprobadas, el historial, las estadísticas y las cookies de SharePoint guardadas. Los ajustes y las firmas guardadas se quedan.",
+        "settings_clear_all_desc": "Detiene las tareas en curso y elimina los resultados, los archivos subidos, los mazos de tarjetas, la biblioteca con las conversaciones, los borradores de PDF, los glosarios, las traducciones aprobadas, el historial de cuentas de las facturas, el historial, las estadísticas y las cookies de SharePoint guardadas. Los ajustes y las firmas guardadas se quedan.",
         "settings_clear_all_button": "Eliminar todo",
         "settings_clear_stats_button": "Poner a cero",
         "settings_about": "Acerca de OmniConv",
@@ -1149,5 +1149,6 @@ translations.es = Object.assign({
         "pdf_tool_repair": "Reparar",
         "pdf_tool_repair_desc": "Salva lo que se pueda de un archivo dañado",
         "nav_repair": "Reparar un archivo",
-        "nav_forms": "Formulario"
+        "nav_forms": "Formulario",
+        "nav_invoices": "Facturas"
 }, translations.es);

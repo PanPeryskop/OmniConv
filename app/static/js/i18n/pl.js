@@ -197,7 +197,7 @@ translations.pl = Object.assign({
         "jobs_deck_ready": "Gotowe",
         "jobs_deck_gone": "Talia została usunięta",
         "settings_clear_all": "Usuń wszystkie dane",
-        "settings_clear_all_desc": "Zatrzymuje trwające zadania i usuwa wyniki, wgrane pliki, talie fiszek, bibliotekę z rozmowami, szkice PDF, słowniki, zatwierdzone tłumaczenia, historię, statystyki i zapisane pliki cookie SharePointa. Ustawienia i zapisane podpisy zostają.",
+        "settings_clear_all_desc": "Zatrzymuje trwające zadania i usuwa wyniki, wgrane pliki, talie fiszek, bibliotekę z rozmowami, szkice PDF, słowniki, zatwierdzone tłumaczenia, historię kont z faktur, historię, statystyki i zapisane pliki cookie SharePointa. Ustawienia i zapisane podpisy zostają.",
         "settings_clear_all_button": "Usuń wszystko",
         "settings_clear_stats_button": "Wyzeruj liczniki",
         "settings_about": "O programie",
@@ -1203,5 +1203,6 @@ translations.pl = Object.assign({
         "pdf_tool_repair": "Napraw",
         "pdf_tool_repair_desc": "Uratuj, co się da, z uszkodzonego pliku",
         "nav_repair": "Naprawa pliku",
-        "nav_forms": "Formularz"
+        "nav_forms": "Formularz",
+        "nav_invoices": "Faktury"
 }, translations.pl);

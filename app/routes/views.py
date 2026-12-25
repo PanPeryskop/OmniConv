@@ -167,6 +167,12 @@ def forms():
     return render_template('forms.html', forms=FORM_TYPES, formats=[*SUPPORTED_FORMATS, *SHEET_KINDS], local=is_local_request())
 
 
+@views_bp.route('/invoices')
+def invoices():
+    from .api_invoices import INVOICE_TYPES
+    return render_template('invoices.html', formats=INVOICE_TYPES, local=is_local_request())
+
+
 @views_bp.route('/chat')
 def chat():
     from ..services.anki_source import MEDIA_FORMATS, SUPPORTED_FORMATS

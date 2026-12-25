@@ -192,7 +192,7 @@ const translations = {
         "jobs_deck_ready": "Ready",
         "jobs_deck_gone": "The deck was deleted",
         "settings_clear_all": "Delete all data",
-        "settings_clear_all_desc": "Stops running jobs and deletes results, uploaded files, flashcard decks, the library with conversations, PDF drafts, glossaries, approved translations, history, stats and saved SharePoint cookies. Settings and saved signatures stay.",
+        "settings_clear_all_desc": "Stops running jobs and deletes results, uploaded files, flashcard decks, the library with conversations, PDF drafts, glossaries, approved translations, the account history from invoices, history, stats and saved SharePoint cookies. Settings and saved signatures stay.",
         "settings_clear_all_button": "Delete everything",
         "settings_clear_stats_button": "Reset counters",
         "settings_about": "About OmniConv",
@@ -1150,6 +1150,7 @@ const translations = {
         "pdf_tool_repair": "Repair",
         "pdf_tool_repair_desc": "Save what you can from a damaged file",
         "nav_repair": "Repair a file",
-        "nav_forms": "Form"
+        "nav_forms": "Form",
+        "nav_invoices": "Invoices"
     }
 };

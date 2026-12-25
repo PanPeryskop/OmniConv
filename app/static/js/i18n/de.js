@@ -191,7 +191,7 @@ translations.de = Object.assign({
         "jobs_deck_ready": "Fertig",
         "jobs_deck_gone": "Der Stapel wurde gelöscht",
         "settings_clear_all": "Alle Daten löschen",
-        "settings_clear_all_desc": "Stoppt laufende Aufgaben und löscht Ergebnisse, hochgeladene Dateien, Kartenstapel, die Bibliothek mit Gesprächen, PDF-Entwürfe, Glossare, bestätigte Übersetzungen, Verlauf, Statistik und gespeicherte SharePoint-Cookies. Einstellungen und gespeicherte Unterschriften bleiben.",
+        "settings_clear_all_desc": "Stoppt laufende Aufgaben und löscht Ergebnisse, hochgeladene Dateien, Kartenstapel, die Bibliothek mit Gesprächen, PDF-Entwürfe, Glossare, bestätigte Übersetzungen, den Kontoverlauf aus Rechnungen, Verlauf, Statistik und gespeicherte SharePoint-Cookies. Einstellungen und gespeicherte Unterschriften bleiben.",
         "settings_clear_all_button": "Alles löschen",
         "settings_clear_stats_button": "Zähler zurücksetzen",
         "settings_about": "Über OmniConv",
@@ -1149,5 +1149,6 @@ translations.de = Object.assign({
         "pdf_tool_repair": "Reparieren",
         "pdf_tool_repair_desc": "Rette, was geht, aus einer beschädigten Datei",
         "nav_repair": "Datei reparieren",
-        "nav_forms": "Formular"
+        "nav_forms": "Formular",
+        "nav_invoices": "Rechnungen"
 }, translations.de);

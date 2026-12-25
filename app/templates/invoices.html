@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}Invoices - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="invoices_page_title"{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/anki.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/compress.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/documents.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/invoices.css') }}">
+<section class="hero-section">
+    <h1 class="hero-heading" data-i18n="invoices_title">Read invoices</h1>
+    <p class="hero-description" data-i18n="invoices_desc">KSeF files, PDFs and photos. The app shows the invoice, checks the numbers and prepares the transfer.</p>
+</section>
+
+<section class="converter-area anki-area" id="toolsArea" data-formats="{{ formats|join(',') }}"{% if local %} data-local{% endif %}>
+    {% set drop, own_job = 'invoices_drop', True %}
+    {% include 'partials/steps_run.html' %}
+    <template id="invoicesOptions"><p class="option-hint" data-i18n="invoices_setup">KSeF files (XML) are read exactly. PDFs and photos need the language model and your check.</p></template>
+    <div class="hidden wide-area" id="invoicesResult">
+        <div class="table-head">
+            <p class="table-summary" id="invoicesSummary" aria-live="polite"></p>
+            <button type="button" class="btn btn-ghost btn-small" data-steps-reset data-i18n="invoices_new">Other invoices</button>
+            {% if local %}<button type="button" class="btn btn-ghost btn-small hidden" id="invoicesSaveAll" data-i18n="invoices_save_all">Remember all accounts</button>{% endif %}
+            <button type="button" class="btn btn-secondary btn-small" id="invoicesZip"><span data-i18n="invoices_zip">Download all PDFs</span></button>
+            <button type="button" class="btn btn-primary btn-small" id="invoicesExcel" data-i18n="invoices_excel">Download Excel</button>
+        </div>
+        <p class="option-hint hidden" id="invoicesModel"></p>
+        <ul class="table-failed hidden" id="invoicesFailed"></ul>
+        <ul class="invoice-list hidden" id="invoicesList" aria-label="List of invoices" data-i18n-aria="invoices_list"></ul>
+        <article class="invoice-view hidden" id="invoiceView" tabindex="-1"></article>
+        <p class="invoice-foot" id="invoicesRules"></p>
+    </div>
+    {% if local %}
+    <div class="invoice-store hidden" id="invoicesStore">
+        <p class="option-hint" id="invoicesStoreText"></p>
+        <button type="button" class="btn btn-ghost btn-small" id="invoicesForget" data-i18n="invoices_forget">Delete the history</button>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/invoices-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
+<script src="{{ url_for('static', filename='js/abilities.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-run.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-pages.js') }}"></script>
+<script src="{{ url_for('static', filename='js/invoices.js') }}"></script>
+{% endblock %}

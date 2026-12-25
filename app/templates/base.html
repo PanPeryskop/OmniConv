@@ -74,7 +74,7 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>
                         <span data-i18n="nav_download">Download</span>
                     </a>
-                    <a href="/pdf" class="nav-link {% if request.path in ('/pdf', '/scan', '/listen', '/compare', '/table', '/repair', '/forms') %}active{% endif %}">
+                    <a href="/pdf" class="nav-link {% if request.path in ('/pdf', '/scan', '/listen', '/compare', '/table', '/repair', '/forms', '/invoices') %}active{% endif %}">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6M12 12v6"/></svg>
                         <span data-i18n="pdf_btn">PDF</span>
                     </a>
@@ -163,7 +163,7 @@
             <a href="/recipes" data-many data-takes="{{ accepted_extensions() }}" {% if request.path == '/recipes' %}class="active" aria-current="page"{% endif %} data-i18n="nav_recipes">Recipes</a>
         </nav>
         {% endif %}
-        {% if request.path in ('/pdf', '/scan', '/listen', '/compare', '/table', '/repair', '/forms') %}
+        {% if request.path in ('/pdf', '/scan', '/listen', '/compare', '/table', '/repair', '/forms', '/invoices') %}
         <nav class="sub-nav" aria-label="PDF">
             <a href="/pdf" {% if request.path == '/pdf' %}class="active" aria-current="page"{% endif %} data-i18n="nav_pdf_tools">Tools</a>
             <a href="/scan" {% if request.path == '/scan' %}class="active" aria-current="page"{% endif %} data-i18n="nav_scan">Scan</a>
@@ -171,6 +171,7 @@
             <a href="/compare" {% if request.path == '/compare' %}class="active" aria-current="page"{% endif %} data-i18n="nav_compare">Compare</a>
             <a href="/table" {% if request.path == '/table' %}class="active" aria-current="page"{% endif %} data-i18n="nav_table">Table</a>
             <a href="/forms" {% if request.path == '/forms' %}class="active" aria-current="page"{% endif %} data-i18n="nav_forms">Form</a>
+            <a href="/invoices" {% if request.path == '/invoices' %}class="active" aria-current="page"{% endif %} data-i18n="nav_invoices">Invoices</a>
         </nav>
         {% endif %}
         {% if request.path in ('/youtube', '/sharepoint',) %}
