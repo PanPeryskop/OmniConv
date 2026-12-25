@@ -6,6 +6,7 @@ from .api_common import conversion_jobs, finish_cancelled, start_job, api_respon
 from ..utils.file_handler import clean_filename, get_file_extension, get_file_type, save_uploaded_file, generate_file_id, download_file_from_url, DownloadStopped
 from ..utils.requested import link_downloads
 from ..utils.exceptions import ConversionError, UnsupportedFormatError, error_code_of, public_message
+from ..utils.disk import check_room_for_work
 from ..utils.remote import check_free_space
 from ..services.formats import canonical, split_target
 from ..services.speech_convert import SpeechConverter
@@ -225,6 +226,7 @@ def run_conversion(job, output_format, options, progress_callback):
         output_path = job['output_path']
         if not os.path.getsize(input_path):
             raise ConversionError('The file is empty', code='err_file_empty')
+        check_room_for_work(os.path.dirname(output_path), [input_path])
 
         if recognizer == 'speech':
             converter = SpeechConverter(progress_callback)

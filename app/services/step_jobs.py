@@ -11,7 +11,8 @@ import zipfile
 from contextlib import closing
 from datetime import datetime, timedelta
 
-from ..utils.exceptions import error_code_of, public_message
+from ..utils.disk import DiskFullError, check_room_for_copies, check_room_for_work
+from ..utils.exceptions import error_code_of, public_message, shortage_code
 from ..utils.file_handler import clean_filename, generate_file_id
 from ..utils.slots import JobSlots, heavy_slots
 from . import steps as engine
@@ -106,13 +107,16 @@ class StepJobs:
         os.makedirs(folder)
         items = []
         try:
+            check_room_for_copies(self.folder, [path for path, _name in files])
             for number, (path, name) in enumerate(files):
                 name = clean_filename(name)
                 target = os.path.join(folder, f'{number}_{name}')
                 keep_copy(path, target)
                 items.append({'path': target, 'name': name})
-        except OSError:
+        except OSError as error:
             shutil.rmtree(os.path.dirname(folder), ignore_errors=True)
+            if shortage_code(error) == 'err_disk_full':
+                raise DiskFullError() from error
             raise
         title = title or (files[0][1] if len(files) == 1 else f'{files[0][1]} +{len(files) - 1}')
         job = self.new_job(job_id, owner, title, items)
@@ -259,6 +263,8 @@ class StepJobs:
         if any(not os.path.getsize(item.path) for item in items):
             from ..utils.exceptions import ConversionError
             raise ConversionError('The file is empty', code='err_file_empty')
+        for place in (self.outputs, self.folder):
+            check_room_for_work(place, [item.path for item in items])
         made = engine.run_steps(steps, items, context)
         path = self.keep(made, items[0].stem)
         if job.get('on_done'):

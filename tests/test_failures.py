@@ -94,5 +94,53 @@ class JobReasonTest(StepsCase):
                 self.assertEqual(response.get_json()['error']['code'], 'err_disk_full')
 
 
+def place(free):
+    return mock.patch('shutil.disk_usage', return_value=mock.Mock(free=free))
+
+
+GIGABYTE = 1024 ** 3
+
+
+class RoomTest(StepsCase):
+    def test_a_large_upload_is_refused_before_it_is_received(self):
+        body = b'x' * 2 * 1024 ** 2
+        for url, free in (('/api/upload', GIGABYTE), ('/api/upload-archive', GIGABYTE), ('/api/anki/sources', 1024 ** 2)):
+            with self.subTest(url), place(free), mock.patch('werkzeug.formparser.MultiPartParser.parse', side_effect=AssertionError('The file was stored')):
+                response = self.client.post(url, data=body, content_type='multipart/form-data; boundary=a')
+                self.assertEqual((response.status_code, response.get_json()['error']['code']), (507, 'err_disk_full'))
+
+    def test_uploads_that_fit_are_received(self):
+        picture = png_bytes('a')
+        with place(GIGABYTE + 3 * len(picture)):
+            self.upload('a.png', picture)
+        with place(100 * 1024 ** 2):
+            response = self.client.post('/api/anki/sources', data={'file': (io.BytesIO(b'Text ' * 400_000), 'a.txt')}, content_type='multipart/form-data')
+            self.assertNotEqual(response.get_json().get('error', {}) and response.get_json()['error'].get('code'), 'err_disk_full')
+
+    def test_work_that_cannot_fit_does_not_begin(self):
+        picture, paper = self.upload('a.png', png_bytes('a')), self.upload('a.pdf', pdf_bytes(FACTS))
+        calls = {
+            '/api/convert': ('app.services.image.ImageConverter.convert', {'file_id': picture, 'output_format': 'jpg'}),
+            '/api/compress': ('app.services.compressor.ImageCompressor.compress', {'file_id': picture, 'target_size_mb': 0.01}),
+            '/api/steps/run': ('app.services.step_jobs.engine.run_steps', {'steps': [{'id': 'compress'}], 'file_ids': [paper]}),
+        }
+        for url, (target, data) in calls.items():
+            with self.subTest(url), place(10), mock.patch(target) as work:
+                job_id = self.call('post', url, **data)['job_id']
+                state = self.client.get(f'/api/status/{job_id}').get_json()['data']
+                end = time.time() + 10
+                while state['status'] not in ('failed', 'completed') and time.time() < end:
+                    time.sleep(0.05)
+                    state = self.client.get(f'/api/status/{job_id}').get_json()['data']
+                self.assertEqual((state['status'], state['error_code']), ('failed', 'err_disk_full'))
+                work.assert_not_called()
+
+    def test_a_job_that_cannot_be_copied_names_the_disk(self):
+        paper = self.upload('a.pdf', pdf_bytes(FACTS))
+        with mock.patch('app.services.step_jobs.keep_copy', side_effect=full_disk()):
+            for url, data in (('/api/steps/run', {'steps': [{'id': 'compress'}], 'file_ids': [paper]}), ('/api/convert', {'file_id': paper, 'output_format': 'docx', 'tonight': True})):
+                self.assertEqual(self.call('post', url, 507, **data)['code'], 'err_disk_full')
+
+
 if __name__ == '__main__':
     unittest.main()
