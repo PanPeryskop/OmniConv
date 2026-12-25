@@ -140,7 +140,7 @@
             item.doubt && `<span class="compare-doubt">${escapeHtml(t(`compare_doubt_${item.doubt}`))}</span>`,
             full && `<span class="compare-crops">${cropHtml(item, 'left')}${cropHtml(item, 'right')}</span>`
         ].filter(Boolean).join('');
-        return `<li><button type="button" data-change="${index}"${full ? ' class="is-full"' : ''}><span class="compare-kind is-${item.kind}">${escapeHtml(t(`compare_kind_${item.kind}`))}</span><span class="compare-text">${context}${body}</span><span class="compare-page-number">${escapeHtml([reasons, t('compare_page', { page })].filter(Boolean).join(' · '))}</span>${extra}</button></li>`;
+        return `<li><button type="button" data-change="${index}"${full ? ' class="is-full"' : ''}><span class="compare-kind is-${item.kind}">${escapeHtml(t(`compare_kind_${item.kind}`))}</span><span class="compare-text">${context}${body}</span><span class="compare-page-number">${escapeHtml([item.times && `×${item.times}`, reasons, t('compare_page', { page })].filter(Boolean).join(' · '))}</span>${extra}</button></li>`;
     }
 
     const inGroup = name => state.order.filter(index => state.result.changes[index].group === name);
@@ -214,7 +214,7 @@
         state.result = result;
         state.current = -1;
         state.asked = Date.now();
-        state.order = GROUPS.flatMap(name => result.changes.map((item, index) => index).filter(index => result.changes[index].group === name));
+        state.order = GROUPS.flatMap(name => result.changes.map((item, index) => index).filter(index => result.changes[index].group === name).sort((one, two) => name === 'misread' ? Number(!result.changes[one].reasons.length) - Number(!result.changes[two].reasons.length) : 0));
         $('compareList').replaceChildren();
         show('compareResult');
         render();

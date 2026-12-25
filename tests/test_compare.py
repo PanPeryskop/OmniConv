@@ -144,11 +144,20 @@ class RulesTest(unittest.TestCase):
             ('Kara wynosi 5% za dzień zwłoki.', 'Kara wynosi 15% za dzień zwłoki.', {}, 'important', None),
             ('Kara wynosi 8% za dzień zwłoki.', 'Kara wynosi 6% za dzień zwłoki.', {}, 'important', None),
             ('Kara wynosi 5% za dzień zwłoki.', 'Kara wynosi 15% za dzień zwłoki.', {'unsure': True}, 'misread', 'unsure'),
+            ('Zapłata wynosi 40,00 zł za etap.', 'Zapłata wynosi 40,00 zt za etap.', {}, 'misread', 'alike'),
+            ('Najem trwa 3 dni od podpisu.', 'Najem trwa 3 lat od podpisu.', {}, 'important', None),
+            ('Zapłata wynosi 40 EUR za etap.', 'Zapłata wynosi 40 PLN za etap.', {}, 'important', None),
+            ('Kara wynosi 5% za dzień zwłoki.', 'Kara wynosi 5 zł za dzień zwłoki.', {}, 'important', None),
             ('Spotkanie jest w biurze firmy.', 'Spotkanie jest w siedzibie firmy.', {}, 'words', None),
         ):
             with self.subTest(before=before, after=after):
                 item, = found(before, after, scan=True, **more)
                 self.assertEqual((item['group'], item.get('doubt')), (group, doubt))
+
+    def test_the_same_doubtful_word_is_listed_once_with_all_its_places(self):
+        lines = [f'Osoba {name} odbiera protokół w piśmie.' for name in ('alfa', 'beta', 'gamma')]
+        items = found(lines, [line.replace('piśmie', 'pismie') for line in lines], scan=True)
+        self.assertEqual([(item['group'], item['before'], item['times'], len(item['left']), len(item['right'])) for item in items], [('misread', 'piśmie', 3, 3, 3)])
 
     def test_a_number_inside_a_moved_sentence_is_still_important(self):
         moved, others = 'Wykonawca zapłaci karę 5% wartości za każdy dzień zwłoki w oddaniu prac.', [f'Zdanie numer {name} opisuje zwykłe zasady wspólnej pracy stron.' for name in ('alfa', 'beta', 'gamma', 'delta')]

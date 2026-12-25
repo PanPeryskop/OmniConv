@@ -55,6 +55,8 @@ COMPANY = re.compile(r'(?:sp\.|z|o\.o\.|S\.?A\.?|S\.?C\.?|S\.?K\.?A?\.?|GmbH|AG|
 ADDRESS = re.compile(r'\S+@\S+|https?://\S+|www\.\S+', re.I)
 NEGATED = ('nie', 'un', 'in', 'im', 'ir', 'il', 'non', 'dis', 'des')
 LOOKS = str.maketrans({'0': 'o', 'Q': 'o', '1': 'l', '|': 'l', '!': 'l', 'I': 'l', '5': 's', '$': 's', '§': 's', '8': 'b', '6': 'b', '2': 'z', 'ł': 'l', 'Ł': 'l', 'ß': 'b', 'ı': 'l'})
+BLURRED = str.maketrans({'t': 'l', 'f': 'l', 'i': 'l', 'j': 'l', '/': 'l'})
+TRIMMED = '.,;:'
 PAIRS = (('rn', 'm'), ('vv', 'w'), ('cl', 'd'))
 
 
@@ -67,6 +69,18 @@ def looks(text):
     for pair, one in PAIRS:
         text = text.replace(pair, one)
     return re.sub(r'[\W_]+', '', text)
+
+
+def blurred(text):
+    return looks(text.replace('/', 'l')).translate(BLURRED)
+
+
+def only_marks_lost(one, two):
+    first, second = re.sub(r'\D', '', one), re.sub(r'\D', '', two)
+    letters = [re.sub(r'[\W\d_]+', '', text) for text in (one, two)]
+    if not first or first != second or max(map(len, letters)) > 3 or ('%' in one) != ('%' in two) and any(letters):
+        return False
+    return max(map(len, letters)) <= 2 if not all(letters) else SequenceMatcher(None, *map(blurred, letters), autojunk=False).ratio() >= 0.5
 
 
 def alike(one, two):
@@ -231,8 +245,12 @@ class Judge:
     def misread(self, before, after):
         if before and after and alike(text_of(before), text_of(after)):
             return 'alike'
-        for words, others, name in ((after, before, 'left'), (before, after, 'right')):
+        if before and after and only_marks_lost(text_of(before), text_of(after)):
+            return 'alike'
+        for words, others, name, whole in ((after, before, 'left', self.right), (before, after, 'right', self.left)):
             scanned = [word for word in words if word.scan]
+            if not words and whole.words and whole.words[0].scan and len(text_of(others).strip('.,;:()')) <= 2:
+                return 'unsure'
             if any(word.unsure for word in scanned):
                 return 'unsure'
             if scanned and others and len(words) == len(others) and all(self.strange(one, two, name) for one, two in zip(words, others) if bare(one) != bare(two)):
@@ -241,8 +259,10 @@ class Judge:
 
     def strange(self, word, other, side):
         one, two = bare(word), bare(other)
-        plain = min(len(one), len(two)) >= 5 and not any(sign.isdigit() for sign in one + two)
-        return plain and one not in self.known[side] and SequenceMatcher(None, one, two, autojunk=False).ratio() >= LIKE_WORD and not any(two == f'{prefix}{one}' or one == f'{prefix}{two}' for prefix in NEGATED)
+        first, second = blurred(one or word.key), blurred(two)
+        if one in self.known[side] or any(sign.isdigit() for sign in one + two):
+            return False
+        return (first == second or min(len(one), len(two)) >= 5 and SequenceMatcher(None, first, second, autojunk=False).ratio() >= LIKE_WORD) and not any(two == f'{prefix}{one}' or one == f'{prefix}{two}' for prefix in NEGATED)
 
 
 def own_sentence(context):
@@ -251,9 +271,23 @@ def own_sentence(context):
     return ' '.join(words[start:])
 
 
+def repeated(items):
+    known, kept = {}, []
+    for item in items:
+        name = (item['before'].strip(TRIMMED), item['after'].strip(TRIMMED)) if item.get('doubt') == 'alike' and not item['reasons'] else None
+        if name in known:
+            first = known[name]
+            first.update(times=first.get('times', 1) + 1, left=[*first['left'], *item['left']], right=[*first['right'], *item['right']])
+            continue
+        kept.append(item)
+        if name:
+            known[name] = item
+    return kept
+
+
 def judged(items, left, right):
     judge = Judge(left, right)
-    return [{**item, 'context': own_sentence(item['context'])} for item in map(judge.judge, items)]
+    return repeated([{**item, 'context': own_sentence(item['context'])} for item in map(judge.judge, items)])
 
 
 

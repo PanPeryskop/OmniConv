@@ -101,7 +101,7 @@ class Report:
         elif changes and not self.result['groups'][IMPORTANT]:
             self.add('paragraph', Span(texts['none'], bold=True))
         for group in (IMPORTANT, MISREAD, WORDS, LAYOUT):
-            items = [item for item in changes if item['group'] == group]
+            items = sorted((item for item in changes if item['group'] == group), key=lambda item: group == MISREAD and not item['reasons'])
             if not items:
                 continue
             self.add('heading', texts[group].format(self.result['groups'][group]), level=2, size=15)
@@ -120,7 +120,7 @@ class Report:
         value = f'{before} → {after}' if kind not in ('moved',) and before and after else after or before
         spans = [Span(f'{number}. {texts[kind]}', bold=True)]
         spans += [Span(f': {item["count"]}')] if item.get('count') else [Span(': '), Span(value, bold=crops)]
-        self.add('paragraph', *spans, Span(f' ({", ".join(filter(None, (item["cell"], texts["page"].format(place["page"] + 1))))})'))
+        self.add('paragraph', *spans, Span(f' ({", ".join(filter(None, (item.get("times") and f"×{item["times"]}", item["cell"], texts["page"].format(place["page"] + 1))))})'))
         if item.get('about'):
             self.add('paragraph', item['about'])
         elif crops and item['context']:
