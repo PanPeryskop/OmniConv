@@ -511,7 +511,7 @@ const PdfAgent = (() => {
         } else if (type === 'tool') {
             const item = chat.items.find(i => i.type === 'tool' && i.turn === run.turn && i.call_id === data.call_id);
             if (item) {
-                Object.assign(item, { status: data.status || item.status, summary: data.summary || item.summary, done: Number(data.done) || 0, total: Number(data.total) || 0 });
+                Object.assign(item, { status: data.status || item.status, summary: data.summary || item.summary, proposed: Number(data.proposed) || 0, done: Number(data.done) || 0, total: Number(data.total) || 0 });
                 place(item);
                 save();
             } else {

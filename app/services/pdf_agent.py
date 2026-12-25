@@ -346,7 +346,7 @@ class AgentTurn:
                 'role': 'tool', 'tool_call_id': call.id, 'name': call.name, 'error': error, 'summary': label,
                 'content': composed(content),
             })
-            self.emit('tool', {'call_id': call.id, 'name': call.name, 'args': call.args, 'status': 'error' if error else 'done', 'summary': label})
+            self.emit('tool', {'call_id': call.id, 'name': call.name, 'args': call.args, 'status': 'error' if error else 'done', 'summary': label, 'proposed': len(accepted)})
             if call.name == 'finish' and not error:
                 summary = str(call.args.get('summary') or '').strip()
         return summary

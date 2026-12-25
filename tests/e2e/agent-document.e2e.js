@@ -89,6 +89,7 @@ async function ask(page, message) {
         check(await opsCount(page) === before, 'a command in the document changes nothing by itself');
         check(!opened.some(url => /save|export|apply$/.test(url)), 'a command in the document saves nothing');
         check(await page.locator('.pa-tool.error').count() === 2, 'tools that do not exist are refused');
+        check((await page.locator('.pa-tool-sum').allTextContents()).includes('1 propozycja'), 'the number of suggestions is in the language of the app');
         check(await page.locator('.pa img').count() === 0 && !await page.evaluate(() => window.hacked), 'text from the document is shown as text');
         check(errors.length === 0, `no page errors (${errors.join('; ')})`);
     } finally {
