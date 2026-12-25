@@ -13,6 +13,7 @@ from ..utils.doc_cache import previews
 from . import pdf_text
 from .image import eight_bit, open_picture
 from .pdf_editor import apply_ops
+from .pdf_extras import Extras, keep_files, keep_labels, keep_language
 from .pdf_privacy import clear_metadata
 from .pdf_sign import SignError, sign_pdf
 
@@ -69,7 +70,7 @@ def moved_outline(outline, positions):
     return entries
 
 
-def pages_copy(doc, indices):
+def pages_copy(doc, indices, extras):
     part = pymupdf.open()
     for start, end in page_runs(indices):
         part.insert_pdf(doc, from_page=start, to_page=end)
@@ -80,6 +81,8 @@ def pages_copy(doc, indices):
     if outline:
         part.set_toc(outline)
     part.set_metadata({key: value for key, value in (doc.metadata or {}).items() if key in KEPT_METADATA and value})
+    keep_language(part, [extras])
+    keep_labels(part, [extras], [(0, index) for index in indices])
     return part
 
 
@@ -248,6 +251,7 @@ class PdfTools:
             counts = [doc.page_count for doc in docs]
             chosen = [None if item.get('blank') else self._page_of(item, counts) for item in pages]
             outlines = [doc.get_toc(simple=True) for doc in docs]
+            extras = [Extras(doc) for doc in docs]
             offsets = [0]
             for doc in docs[1:]:
                 offsets.append(main.page_count)
@@ -265,6 +269,10 @@ class PdfTools:
                 if int(item.get('rotate', 0)) % 180:
                     last_rect = pymupdf.Rect(0, 0, last_rect.height, last_rect.width)
             main.select(order)
+            for found in extras:
+                keep_files(main, found)
+            keep_language(main, extras)
+            keep_labels(main, extras, chosen)
             for page, item in zip(main, pages):
                 rotate = 0 if item.get('blank') else int(item.get('rotate', 0)) % 360
                 if rotate:
@@ -305,7 +313,7 @@ class PdfTools:
         mode = options.get('mode', 'every')
         name = os.path.basename(out_base)
         with self.open(paths[0]) as doc:
-            labels = None
+            labels, extras = None, Extras(doc)
             if mode == 'every':
                 groups = [[i] for i in range(doc.page_count)]
             elif mode == 'every_n':
@@ -337,7 +345,11 @@ class PdfTools:
 
             if len(groups) == 1:
                 out_path = out_base + '.pdf'
-                with pages_copy(doc, groups[0]) as part:
+                with pages_copy(doc, groups[0], extras) as part:
+                    if set(groups[0]) == set(range(doc.page_count)):
+                        keep_files(part, extras)
+                    else:
+                        self.note('note_pdf_attachments_left', len(extras.files))
                     self.save(part, out_path)
                 return out_path
 
@@ -345,7 +357,7 @@ class PdfTools:
             used = set()
             with zipfile.ZipFile(out_path, 'w', zipfile.ZIP_DEFLATED) as zf:
                 for n, group in enumerate(groups, start=1):
-                    with pages_copy(doc, group) as part:
+                    with pages_copy(doc, group, extras) as part:
                         label = labels[n - 1] if labels else (f"{group[0] + 1}" if len(group) == 1 else f"{group[0] + 1}-{group[-1] + 1}")
                         filename = f"{name}_{n:02d}_{label}.pdf" if labels else f"{name}_{label}.pdf"
                         while filename in used:
@@ -353,6 +365,9 @@ class PdfTools:
                         used.add(filename)
                         zf.writestr(filename, part.tobytes(garbage=3, deflate=True))
                     self.report_progress(5 + n / len(groups) * 90)
+                for filename, data in extras.contents():
+                    zf.writestr(f'attachments/{filename}', data)
+                self.note('note_pdf_attachments_zip', len(extras.files))
         return out_path
 
     def tool_merge(self, paths, out_base, options):
@@ -360,18 +375,23 @@ class PdfTools:
         if len(paths) < 2:
             raise PdfToolError('err_pdf_merge_count', "At least two PDFs are needed")
         with pymupdf.open() as merged:
-            toc = []
+            toc, extras, places = [], [], []
             for n, path in enumerate(paths):
                 with self.open(path) as doc:
                     start = merged.page_count
                     merged.insert_pdf(doc)
                     title = names[n] if n < len(names) and names[n] else os.path.basename(path)
                     toc += bookmarks_for(doc, os.path.splitext(title)[0], start)
+                    extras.append(Extras(doc))
+                    places += [(n, index) for index in range(doc.page_count)]
+                    keep_files(merged, extras[-1])
                 self.report_progress(5 + (n + 1) / len(paths) * 85)
             try:
                 merged.set_toc(toc)
             except (RuntimeError, ValueError):
                 merged.set_toc([entry for entry in toc if entry[0] == 1])
+            keep_language(merged, extras)
+            keep_labels(merged, extras, places)
             out_path = out_base + '.pdf'
             self.save(merged, out_path)
         return out_path

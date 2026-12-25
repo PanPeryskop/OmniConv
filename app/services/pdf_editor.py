@@ -10,6 +10,7 @@ import pymupdf
 from . import pdf_scan
 from .font_match import FontLibrary
 from .pdf_changes import apply_page_ops, ocr_able, page_images
+from .pdf_extras import Extras, keep_files, keep_labels, keep_language
 from .pdf_page import MOVABLE_ANNOTS, WIDGET_TYPES, annot_frame, bare_name, page_fonts, prepare_page, rect_of, text_blocks
 from .pdf_privacy import clear_metadata, forget_hidden
 from .pdf_search import MAX_MATCHES, search_page
@@ -170,7 +171,11 @@ def apply_ops(doc, ops, progress=None):
     if cleanup and isinstance(cleanup.get('options'), dict):
         sanitize(doc, cleanup['options'])
     if order != list(range(doc.page_count)):
+        extras = Extras(doc)
         doc.select(order)
+        keep_files(doc, extras)
+        keep_language(doc, [extras])
+        keep_labels(doc, [extras], [(0, index) if index < count else None for index in order])
     cleaned = forget_hidden(doc, ctx.hidden) if any(op.get('type') == 'redact' for op in ops or []) else {}
     return {'signature': placement, 'cleaned': cleaned, 'fonts_added': bool(ctx.origins) or any(op.get('type') == 'text' and op.get('runs') for op in ops or [])}
 

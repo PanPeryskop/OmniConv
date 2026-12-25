@@ -3,10 +3,13 @@ import os
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
 import pymupdf
 from PIL import Image
 
+from app.services import pdf_extras
+from app.services.compressor import PdfCompressor
 from app.services.pdf_tools import PdfToolError, PdfTools
 from app.utils.doc_cache import DocumentCache
 
@@ -23,6 +26,12 @@ def make_pdf(path, pages=2, toc=None, title='', xmp=False):
             doc.set_xml_metadata('<x:xmpmeta xmlns:x="adobe:ns:meta/">Old author</x:xmpmeta>')
         doc.save(path)
     return path
+
+
+def noisy_picture(seed):
+    buffer = io.BytesIO()
+    Image.effect_noise((900, 1200), 60 + seed).convert('RGB').save(buffer, 'JPEG', quality=95)
+    return buffer.getvalue()
 
 
 class PdfToolsTest(unittest.TestCase):
@@ -122,6 +131,72 @@ class PdfToolsTest(unittest.TestCase):
                 with self.subTest(tool=tool, packed=packed, options=options), pymupdf.open(self.run_tool(tool, [source], **options)) as doc:
                     self.assertFalse(any(doc.metadata[key] for key in ('title', 'author')))
                     self.assertFalse([xref for xref in range(1, doc.xref_length()) if 'Kowalczyk' in doc.xref_object(xref)])
+
+    def with_attachment(self, name, content, tree=False, language='pl', labels=None):
+        path = self.path(name)
+        with pymupdf.open() as doc:
+            for number in range(3):
+                page = doc.new_page()
+                page.insert_text((72, 72), f'Page {number + 1}')
+                page.insert_image(pymupdf.Rect(72, 100, 500, 700), stream=noisy_picture(number))
+            doc.embfile_add('faktura.xml', content, filename='faktura.xml', ufilename='faktura.xml')
+            catalog = doc.pdf_catalog()
+            _, files = doc.xref_get_key(catalog, 'Names/EmbeddedFiles/Names')
+            shared = doc.get_new_xref()
+            doc.update_object(shared, files[files.index('<<'):files.rindex('>>') + 2])
+            doc.xref_set_key(catalog, 'AF', f'[{shared} 0 R]')
+            doc.xref_set_key(catalog, 'Names/EmbeddedFiles', f'<</Names[(faktura.xml) {shared} 0 R]>>')
+            if tree:
+                node = doc.get_new_xref()
+                doc.update_object(node, f'<</Limits[(faktura.xml)(faktura.xml)]/Names[(faktura.xml) {shared} 0 R]>>')
+                doc.xref_set_key(catalog, 'Names/EmbeddedFiles', f'<</Kids[{node} 0 R]>>')
+            doc.xref_set_key(catalog, 'Lang', f'({language})')
+            if labels:
+                doc.set_page_labels(labels)
+            doc.save(path)
+        return path
+
+    def attached(self, path):
+        with pymupdf.open(path) as doc:
+            linked = len(pdf_extras.related_files(doc))
+            return dict(pdf_extras.Extras(doc).contents()), linked, doc.xref_get_key(doc.pdf_catalog(), 'Lang')[1], [page.get_label() for page in doc]
+
+    def test_attachments_survive_every_tool_that_rebuilds_the_file(self):
+        roman = [{'startpage': 0, 'prefix': '', 'style': 'r', 'firstpagenum': 1}, {'startpage': 1, 'prefix': 'A-', 'style': 'D', 'firstpagenum': 5}]
+        for tree in (False, True):
+            first = self.with_attachment('a.pdf', b'<first/>', tree, 'pl-PL', roman)
+            second = self.with_attachment('b.pdf', b'<second/>', tree, 'pl-PL')
+            swapped = [{'src': 0, 'index': 2}, {'blank': True}, {'src': 0, 'index': 0}]
+            both = {'faktura.xml': b'<first/>', 'faktura (2).xml': b'<second/>'}
+            for tool, paths, options, expected in (
+                ('compress', [first], {'mode': 'strong'}, ({'faktura.xml': b'<first/>'}, 1, 'pl-PL', ['i', 'A-5', 'A-6'])),
+                ('merge', [first, second], {}, (both, 2, 'pl-PL', ['i', 'A-5', 'A-6', '1', '2', '3'])),
+                ('organize', [first], {'pages': swapped}, ({'faktura.xml': b'<first/>'}, 1, 'pl-PL', ['A-6', '', 'i'])),
+                ('organize', [first, second], {'pages': [{'src': 1, 'index': 1}, {'src': 0, 'index': 1}]}, (both, 2, 'pl-PL', ['2', 'A-5'])),
+                ('edit', [first], {'ops': [{'type': 'page', 'action': 'move', 'page': 2, 'to': 0}]}, ({'faktura.xml': b'<first/>'}, 1, 'pl-PL', ['A-6', 'i', 'A-5'])),
+            ):
+                with self.subTest(tool=tool, tree=tree, files=len(paths)):
+                    self.assertEqual(self.attached(self.run_tool(tool, paths, **options)), expected)
+        with mock.patch.object(PdfCompressor, 'find_ghostscript', return_value=None):
+            self.assertEqual(self.attached(self.run_tool('compress', [first], mode='strong'))[0], {'faktura.xml': b'<first/>'})
+
+    def test_merged_files_in_two_languages_have_none(self):
+        merged = self.run_tool('merge', [self.with_attachment('a.pdf', b'1'), self.with_attachment('b.pdf', b'2', language='de')])
+        self.assertEqual(self.attached(merged)[2], 'null')
+
+    def test_split_says_where_the_attachments_are(self):
+        source = self.with_attachment('a.pdf', b'<first/>')
+        tools = PdfTools()
+        with zipfile.ZipFile(tools.run('split', [source], self.path('parts'), {'mode': 'every'})) as archive:
+            self.assertEqual(archive.namelist(), ['parts_1.pdf', 'parts_2.pdf', 'parts_3.pdf', 'attachments/faktura.xml'])
+            self.assertEqual(archive.read('attachments/faktura.xml'), b'<first/>')
+        self.assertEqual(tools.notes, [{'code': 'note_pdf_attachments_zip', 'count': 1}])
+        tools = PdfTools()
+        self.assertEqual(self.attached(tools.run('split', [source], self.path('cut'), {'mode': 'extract', 'ranges': '2'}))[0], {})
+        self.assertEqual(tools.notes, [{'code': 'note_pdf_attachments_left', 'count': 1}])
+        tools = PdfTools()
+        self.assertEqual(len(self.attached(tools.run('split', [source], self.path('whole'), {'mode': 'every_n', 'n': 9}))[0]), 1)
+        self.assertEqual(tools.notes, [])
 
     def test_changed_metadata_removes_old_xmp(self):
         source = make_pdf(self.path('a.pdf'), title='Old', xmp=True)

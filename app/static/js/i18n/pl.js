@@ -837,6 +837,8 @@ translations.pl = Object.assign({
         "note_redact_metadata": "Usunięto też tytuł, autora i inne dane o dokumencie.",
         "note_redact_attachments": "Usunięto załączniki: {count}.",
         "note_redact_bookmarks": "Zakryto nazwy zakładek: {count}.",
+        "note_pdf_attachments_zip": "Załączniki ({count}) są w folderze „attachments” w tym ZIP-ie, a nie w częściach.",
+        "note_pdf_attachments_left": "Nowy plik ma tylko wybrane strony. Załączniki, które zostały w oryginale: {count}.",
         "settings_keep_forever": "Nie usuwaj",
         "settings_adopt": "Dane z innych przeglądarek",
         "settings_adopt_desc": "Na tym komputerze czekają dane, których tu nie widać. Zadania: {jobs}, talie: {decks}, biblioteki: {library}. Część może należeć do telefonu.",

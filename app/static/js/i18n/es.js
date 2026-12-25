@@ -795,6 +795,8 @@ translations.es = Object.assign({
         "note_redact_metadata": "También se han eliminado el título, el autor y otros datos del documento.",
         "note_redact_attachments": "Adjuntos eliminados: {count}.",
         "note_redact_bookmarks": "Nombres de marcadores tapados: {count}.",
+        "note_pdf_attachments_zip": "Los adjuntos ({count}) están en la carpeta «attachments» del ZIP, no en las partes.",
+        "note_pdf_attachments_left": "El archivo nuevo solo tiene las páginas elegidas. Adjuntos que quedan en el original: {count}.",
         "settings_keep_forever": "No eliminar nunca",
         "settings_adopt": "Datos de otros navegadores",
         "settings_adopt_desc": "En este ordenador hay datos que no ves aquí. Tareas: {jobs}, mazos: {decks}, bibliotecas: {library}. Puede que algunos sean de un teléfono.",

@@ -796,6 +796,8 @@ const translations = {
         "note_redact_metadata": "The title, author and other document details were removed too.",
         "note_redact_attachments": "Attachments removed: {count}.",
         "note_redact_bookmarks": "Bookmark names covered: {count}.",
+        "note_pdf_attachments_zip": "The attachments ({count}) are in the “attachments” folder of the ZIP, not in the parts.",
+        "note_pdf_attachments_left": "The new file has only the chosen pages. Attachments left in the original: {count}.",
         "settings_keep_forever": "Never delete",
         "settings_adopt": "Data from other browsers",
         "settings_adopt_desc": "This computer has data you cannot see here. Jobs: {jobs}, decks: {decks}, libraries: {library}. Some of it may belong to a phone.",

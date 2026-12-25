@@ -469,7 +469,7 @@ class PdfCompressor(BaseCompressor):
                                                dpi, quality, grayscale)
                     if gs_out:
                         consider(self._structural(gs_out, os.path.join(tmp, f'gs_{dpi}_{quality}_s.pdf'),
-                                                  strip_metadata=strip_metadata, subset=False),
+                                                  strip_metadata=strip_metadata, subset=False, original=input_path),
                                  f'ghostscript {dpi} dpi / q{quality}')
                 self.report_progress(int(base + span / 2))
 
@@ -523,8 +523,9 @@ class PdfCompressor(BaseCompressor):
         )
 
     def _structural(self, in_path: str, out_path: str, strip_metadata: bool,
-                    subset: bool) -> Optional[str]:
+                    subset: bool, original: Optional[str] = None) -> Optional[str]:
         import pymupdf
+        from .pdf_extras import Extras, forget_files, keep_files, keep_language
         try:
             with pymupdf.open(in_path) as doc:
                 if subset:
@@ -532,6 +533,12 @@ class PdfCompressor(BaseCompressor):
                         doc.subset_fonts()
                     except Exception:
                         logger.debug('Font subsetting failed', exc_info=True)
+                if original:
+                    with pymupdf.open(original) as source:
+                        extras = Extras(source)
+                        forget_files(doc)
+                        keep_files(doc, extras)
+                        keep_language(doc, [extras])
                 self._save_structural(doc, out_path, strip_metadata)
             return out_path
         except Exception:

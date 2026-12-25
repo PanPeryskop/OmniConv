@@ -795,6 +795,8 @@ translations.de = Object.assign({
         "note_redact_metadata": "Titel, Autor und andere Angaben zum Dokument wurden ebenfalls entfernt.",
         "note_redact_attachments": "Entfernte Anhänge: {count}.",
         "note_redact_bookmarks": "Geschwärzte Lesezeichen: {count}.",
+        "note_pdf_attachments_zip": "Die Anhänge ({count}) liegen im Ordner „attachments“ in der ZIP-Datei, nicht in den Teilen.",
+        "note_pdf_attachments_left": "Die neue Datei enthält nur die gewählten Seiten. Anhänge, die im Original bleiben: {count}.",
         "settings_keep_forever": "Nie löschen",
         "settings_adopt": "Daten aus anderen Browsern",
         "settings_adopt_desc": "Auf diesem Computer liegen Daten, die hier nicht sichtbar sind. Aufgaben: {jobs}, Stapel: {decks}, Bibliotheken: {library}. Ein Teil kann zu einem Handy gehören.",
