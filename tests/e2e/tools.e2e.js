@@ -56,6 +56,15 @@ async function main() {
         await page.setInputFiles('#stepsInput', [{ name: 'jeden.png', mimeType: 'image/png', buffer: paper }, { name: 'dwa.png', mimeType: 'image/png', buffer: paper }]);
         await page.waitForSelector('#stepsStart:not([disabled])');
         await page.click('[data-option="ocr"] .settings-check');
+        check(!await page.isChecked('[data-option="unbend"] input'), 'flattening bent pages is off until asked');
+        await page.click('[data-option="unbend"] .settings-check');
+        await page.click('#stepsStart');
+        await page.waitForSelector('dialog[open]');
+        check(/PaddlePaddle/.test(await page.textContent('dialog[open]')), 'flattening asks before the model is downloaded');
+        await shot('scan-unbend');
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#stepsStart:not([disabled])');
+        await page.click('[data-option="unbend"] .settings-check');
         await page.click('#stepsStart');
         await page.waitForSelector('#stepsResult:not(.hidden)', { timeout: 60000 });
         await shot('scan-result');

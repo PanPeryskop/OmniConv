@@ -111,7 +111,9 @@ def readable_pdf(source, target, context):
 
 
 def scan(items, options, context):
-    pictures, whole, unbender = [], 0, unbend.PageUnbender() if options['unbend'] else None
+    from ..ocr import OCRService
+    pictures, whole = [], 0
+    unbender = unbend.PageUnbender(OCRService(), context.target('bent.png')) if options['unbend'] else None
     for number, item in enumerate(items):
         context.check()
         picture, found = scan_photo.scan(item.path, options['look'], unbender)

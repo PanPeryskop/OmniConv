@@ -235,6 +235,22 @@ def in_look(picture, look):
     return black_and_white(picture) if look == 'bw' else picture
 
 
+def unbent_versions(page, found, unbender):
+    clean = tidy(page, found)
+    before = waviness(clean)
+    if before < BENT:
+        return [clean]
+    once = unbender.flat(page)
+    flat = [tidy(version, found) for version in (once, unbender.flat(once))]
+    return [clean, *(version for version in flat if waviness(version) < before * STRAIGHTER)]
+
+
+def in_look(picture, look):
+    if look == 'gray':
+        return cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
+    return black_and_white(picture) if look == 'bw' else picture
+
+
 def scan(path, look='color', unbender=None):
     picture = load(path)
     corners = find_corners(picture)

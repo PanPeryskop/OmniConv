@@ -14,7 +14,7 @@ import pymupdf
 import numpy
 
 from app.routes.api_common import conversion_jobs
-from app.services import ffmpeg, read_aloud, scan_photo, silence, slides_video, speakers, subtitles
+from app.services import ffmpeg, read_aloud, scan_photo, silence, slides_video, speakers, subtitles, unbend
 from app.services.settings import settings
 from app.services.sound_models import SOUND_PACKS
 from app.services.speech import SpeechService, as_srt, invented, readable, speech_models
@@ -472,6 +472,61 @@ class PhotoTest(StepsCase):
         page, found = scan_photo.scan(str(path))
         self.assertFalse(found)
         self.assertAlmostEqual(page.shape[0] / page.shape[1], 1.41, delta=0.1)
+
+    def bent(self, size=60):
+        rows = numpy.full((1400, 1000, 3), 255, numpy.uint8)
+        for y in range(120, 1300, 40):
+            for x in range(80, 900, 45):
+                cv2.rectangle(rows, (x, y), (x + 32, y + 14), (0, 0, 0), -1)
+        down, across = numpy.mgrid[0:1400, 0:1000].astype(numpy.float32)
+        picture = cv2.remap(rows, across, down + size * numpy.sin(across / 1000 * numpy.pi), cv2.INTER_LINEAR, borderValue=(255, 255, 255))
+        path = self.folder / f'bent{size}.png'
+        cv2.imwrite(str(path), picture)
+        return str(path), rows
+
+    def test_a_flat_page_is_the_same_with_flattening(self):
+        path, _rows = self.bent(0)
+        unbender = mock.Mock()
+        self.assertTrue(numpy.array_equal(scan_photo.scan(path)[0], scan_photo.scan(path, 'color', unbender)[0]))
+        unbender.flat.assert_not_called()
+
+    def test_flattening_is_used_only_when_the_text_is_read_no_worse(self):
+        for size, readings, better in ((15, [10, 9, 10.3], True), (15, [10, 10.1, 9], False), (60, [10, 10, 9], True), (60, [10, 9.9, 9], False), (60, [0, 0, 0], True)):
+            with self.subTest(size=size, readings=readings):
+                path, rows = self.bent(size)
+                today = scan_photo.scan(path)[0]
+                unbender = unbend.PageUnbender.__new__(unbend.PageUnbender)
+                with mock.patch.object(unbender, 'flat', side_effect=lambda page: cv2.resize(rows, page.shape[1::-1]), create=True), mock.patch.object(unbender, 'reading', side_effect=readings, create=True):
+                    found = scan_photo.scan(path, 'color', unbender)[0]
+                self.assertEqual(numpy.array_equal(found, today), not better)
+                self.assertEqual(scan_photo.waviness(found) < scan_photo.waviness(today) / 2, better)
+
+    def test_a_page_that_is_not_straighter_stays(self):
+        path, _rows = self.bent()
+        unbender = mock.Mock(flat=lambda page: page)
+        self.assertTrue(numpy.array_equal(scan_photo.scan(path)[0], scan_photo.scan(path, 'color', unbender)[0]))
+        unbender.most_readable.assert_not_called()
+
+    def test_the_grid_says_where_every_point_comes_from(self):
+        unbender = unbend.PageUnbender.__new__(unbend.PageUnbender)
+        down, across = numpy.mgrid[-1:1:45j, -1:1:31j].astype(numpy.float32)
+        unbender.name, unbender.session = 'image', mock.Mock()
+        picture = cv2.GaussianBlur(cv2.imread(self.bent()[0]), (0, 0), 6)
+        unbender.session.run.return_value = [numpy.stack([across, down])[None]]
+        self.assertLess(numpy.abs(unbender.flat(picture).astype(int) - picture).max(), 40)
+        unbender.session.run.return_value = [numpy.stack([-across, down])[None]]
+        self.assertLess(numpy.abs(unbender.flat(picture).astype(int) - picture[:, ::-1]).max(), 40)
+        self.assertEqual(unbender.session.run.call_args.args[1]['image'].shape, (1, 3, 712, 488))
+
+    def test_flattening_is_off_until_asked_and_needs_its_model(self):
+        self.assertFalse(checked_steps([{'id': 'scan'}])[0]['options']['unbend'])
+        path = self.folder / 'photo.jpg'
+        paper_photo(path)
+        file_id = self.upload('photo.jpg', path.read_bytes())
+        steps = [{'id': 'scan', 'options': {'unbend': True}}]
+        self.assertEqual(self.call('post', '/api/steps/run', 400, steps=steps, file_ids=[file_id])['code'], 'err_unbend_model_missing')
+        self.assertEqual([(need['name'], need['blocks']) for need in self.call('post', '/api/steps/check', steps=steps, file_ids=[file_id])['needs']], [('unbend', False)])
+        self.assertEqual(self.client.get('/api/unbend/status').get_json()['data'], {'ready': False, 'size': 31664242, 'can_download': True})
 
 
 class PackTest(StepsCase):
