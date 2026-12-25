@@ -11,7 +11,7 @@ dependencies = [
     "Flask-SocketIO==5.7.3",
     "simple-websocket==1.1.0",
     "requests==2.34.2",
-    "PyMuPDF==1.27.1",
+    "PyMuPDF==2.3",
     "pdf2docx==0.5.9",
     "pdfplumber==0.11.9",
     "openpyxl==3.1.5",

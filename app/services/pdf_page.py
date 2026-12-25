@@ -120,6 +120,10 @@ def guess_align(lines, bbox, page_width):
     return 'left'
 
 
+def annot_frame(annot):
+    return annot.rect if annot.type[1] in MOVABLE_ANNOTS else annot.bounds
+
+
 def collapse_tracking(span):
     chars = span['chars']
     text = ''.join(c['c'] for c in chars)
@@ -128,10 +132,14 @@ def collapse_tracking(span):
         span['text'] = text
         return
     kept = []
+    tracked = any(char['c'] == ' ' and char.get('synthetic') for char in chars)
     for i, char in enumerate(chars):
         if char['c'] != ' ':
             kept.append(char)
-        elif i + 1 < len(chars) and chars[i + 1]['c'] == ' ' and (not kept or kept[-1]['c'] != ' '):
+            continue
+        typed = tracked and not char.get('synthetic')
+        doubled = i + 1 < len(chars) and chars[i + 1]['c'] == ' '
+        if (typed or doubled) and (not kept or kept[-1]['c'] != ' '):
             kept.append(char)
     span['chars'] = kept
     span['text'] = ''.join(c['c'] for c in kept)

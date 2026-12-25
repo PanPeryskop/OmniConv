@@ -1,3 +1,5 @@
+import os
+import tempfile
 import threading
 import unittest
 
@@ -26,6 +28,16 @@ class PdfLockTest(unittest.TestCase):
             self.assertFalse(read.wait(0.2))
         self.assertTrue(read.wait(2))
         thread.join()
+
+    def test_damaged_file_can_be_removed_while_its_error_is_handled(self):
+        handle, path = tempfile.mkstemp('.pdf')
+        with os.fdopen(handle, 'wb') as file:
+            file.write(b'not really a file')
+        try:
+            pymupdf.open(path)
+        except pymupdf.FileDataError:
+            os.remove(path)
+        self.assertFalse(os.path.exists(path))
 
     def test_installs_once(self):
         before = pymupdf.Page.get_text

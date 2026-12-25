@@ -10,7 +10,7 @@ import pymupdf
 from . import pdf_scan
 from .font_match import FontLibrary
 from .pdf_changes import apply_page_ops, ocr_able, page_images
-from .pdf_page import MOVABLE_ANNOTS, WIDGET_TYPES, bare_name, page_fonts, prepare_page, rect_of, text_blocks
+from .pdf_page import MOVABLE_ANNOTS, WIDGET_TYPES, annot_frame, bare_name, page_fonts, prepare_page, rect_of, text_blocks
 from .pdf_privacy import clear_metadata, forget_hidden
 from .pdf_search import MAX_MATCHES, search_page
 from .pdf_typeset import EditContext
@@ -35,7 +35,7 @@ def page_layout(page, ctx=None):
         kind = annot.type[1]
         if kind in ('Popup', 'Link', 'Widget'):
             continue
-        annots.append({'kind': kind, 'rect': [round(v, 2) for v in annot.rect], 'movable': kind in MOVABLE_ANNOTS, 'text': annot.info.get('content', '')})
+        annots.append({'kind': kind, 'rect': [round(v, 2) for v in annot_frame(annot)], 'movable': kind in MOVABLE_ANNOTS, 'text': annot.info.get('content', '')})
     widgets = []
     for widget in page.widgets():
         kind = WIDGET_TYPES.get(widget.field_type)

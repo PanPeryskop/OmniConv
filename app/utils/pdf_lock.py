@@ -1,6 +1,7 @@
 import functools
 import inspect
 import threading
+import traceback
 
 pdf_lock = threading.RLock()
 GUARDED = (
@@ -28,10 +29,25 @@ def guarded_member(member):
     return None
 
 
+def release_after_failure(work):
+    @functools.wraps(work)
+    def opened(*args, **kwargs):
+        try:
+            return work(*args, **kwargs)
+        except Exception as error:
+            failure = error
+            while failure:
+                traceback.clear_frames(failure.__traceback__)
+                failure = failure.__cause__
+            raise
+    return opened
+
+
 def install():
     import pymupdf
     if hasattr(pymupdf, 'omniconv_lock'):
         return
+    pymupdf.Document.__init__ = release_after_failure(pymupdf.Document.__init__)
     for name in GUARDED:
         owner = getattr(pymupdf, name)
         for key, member in list(vars(owner).items()):

@@ -6,7 +6,7 @@ import pymupdf.mupdf as mupdf
 from pymupdf import _make_PdfFilterOptions
 
 from . import pdf_scan, pdf_tags
-from .pdf_page import KEEP_GRAPHICS, MARKUP_KINDS, MOVABLE_ANNOTS, WIDGET_TYPES, prepare_page, rect_of, rgb, used_chars
+from .pdf_page import KEEP_GRAPHICS, MARKUP_KINDS, MOVABLE_ANNOTS, WIDGET_TYPES, annot_frame, prepare_page, rect_of, rgb, used_chars
 from .pdf_typeset import write_text
 
 
@@ -238,7 +238,7 @@ def find_annot(page, rect):
     for annot in page.annots():
         if annot.type[1] in ('Popup', 'Link', 'Widget'):
             continue
-        diff = rect_distance(annot.rect, target)
+        diff = rect_distance(annot_frame(annot), target)
         if diff < score:
             best, score = annot, diff
     return best
@@ -251,7 +251,7 @@ def shifted(points, dx, dy):
 def clone_annot(page, annot, dx, dy):
     kind = annot.type[1]
     colors = annot.colors
-    rect = annot.rect + (dx, dy, dx, dy)
+    rect = annot_frame(annot) + (dx, dy, dx, dy)
     vertices = annot.vertices or []
     if kind in ('Square', 'Circle'):
         copy = page.add_rect_annot(rect) if kind == 'Square' else page.add_circle_annot(rect)
@@ -384,7 +384,7 @@ def op_redact(ctx, page, op, fill=(0, 0, 0)):
     covered = [w.xref for w in page.widgets() if hits(w.rect)]
     if covered:
         page = remove_widgets(page, set(covered))
-    for xref in [a.xref for a in page.annots() if a.type[1] not in ('Popup', 'Redact') and hits(a.rect)]:
+    for xref in [a.xref for a in page.annots() if a.type[1] not in ('Popup', 'Redact') and hits(a.bounds)]:
         annot = page.load_annot(xref)
         if annot:
             page.delete_annot(annot)
