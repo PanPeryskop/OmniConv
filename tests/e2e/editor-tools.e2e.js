@@ -151,6 +151,8 @@ async function turnedText(page, width, touch) {
     await page.waitForSelector('.pe-tip');
     const tip = await page.locator('.pe-tip').boundingBox();
     check((await page.textContent('.pe-tip')).includes('obrócony') && tip.x >= 0 && tip.x + tip.width <= width, `${width}: turned text says why it cannot be changed`);
+    const bar = await page.locator('#peDock').boundingBox();
+    check(tip.y + tip.height <= bar.y, `${width}: the toolbar does not cover the explanation`);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/turned-${width}.png` });
 }
 
