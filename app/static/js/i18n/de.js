@@ -1041,6 +1041,7 @@ translations.de = Object.assign({
         "note_images_unreadable": "Ausgelassene Bilder: {count}. Ihr Format kann nicht gelesen werden.",
         "note_gif_length": "Das GIF enthält nur den gewählten Teil des Videos.",
         "intake_busy": "Warte, bis die aktuelle Arbeit fertig ist.",
+        "intake_xml": "XML-Dateien öffnet „Rechnungen lesen“. Lege sie dort oder getrennt ab.",
         "next_file": "Nächste Datei",
         "next_files": "Nächste Dateien",
         "more": "Mehr",

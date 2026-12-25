@@ -1041,6 +1041,7 @@ translations.es = Object.assign({
         "note_images_unreadable": "Imágenes omitidas: {count}. No se puede leer su formato.",
         "note_gif_length": "El GIF contiene solo la parte elegida del vídeo.",
         "intake_busy": "Espera a que termine el trabajo actual.",
+        "intake_xml": "Los archivos XML se abren en «Leer facturas». Suéltalos allí o por separado.",
         "next_file": "Otro archivo",
         "next_files": "Otros archivos",
         "more": "Más",

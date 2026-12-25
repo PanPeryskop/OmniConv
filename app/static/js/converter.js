@@ -58,9 +58,16 @@
         $('progressPercent').textContent = `${Math.round(percent)}%`;
     }
 
-    function takeFiles(files) {
+    const isXml = file => OmniFormats.extension(file.name) === 'xml';
+
+    function takeFiles(given) {
+        const files = given.filter(file => !isXml(file));
+        const together = files.length || OmniBatch.isOpen();
+        if (together && files.length < given.length) Toast.info(t('intake_xml'));
+        if (together && !files.length) return;
         if (OmniBatch.isOpen()) return OmniBatch.add(files);
         if (state.upload || state.view === 'progress') return Toast.info(t('intake_busy'));
+        if (!files.length) return readInvoices(given);
         const [first] = files;
         const keepCurrent = state.view === 'setup';
         if (files.length === 1 && !keepCurrent && !OmniIntake.isArchive(first.name)) return selectFile(first);
@@ -82,6 +89,27 @@
         } catch (error) {
             if (error instanceof JobCancelled) reset();
             else fail(error, () => selectFile(file));
+        } finally {
+            state.upload = null;
+            setUploading(false);
+        }
+    }
+
+    async function readInvoices(files) {
+        const ids = [];
+        state.tab = 'upload';
+        show('source');
+        state.upload = new AbortController();
+        setUploading(true);
+        try {
+            for (const file of files) {
+                const onProgress = percent => uploadProgress((ids.length * 100 + percent) / files.length);
+                ids.push((await OmniApi.upload(file, { path: '/api/invoices/upload', onProgress, signal: state.upload.signal })).file_id);
+            }
+            location.href = OmniActions.link(OmniActions.all().find(action => action.id === 'invoices'), { files: ids });
+        } catch (error) {
+            if (error instanceof JobCancelled) reset();
+            else fail(error, () => readInvoices(files));
         } finally {
             state.upload = null;
             setUploading(false);

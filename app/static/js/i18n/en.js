@@ -1042,6 +1042,7 @@ const translations = {
         "note_images_unreadable": "Pictures left out: {count}. Their format cannot be read.",
         "note_gif_length": "The GIF holds only the chosen part of the video.",
         "intake_busy": "Wait until the current work is done.",
+        "intake_xml": "XML files open in “Read invoices”. Drop them there or drop them alone.",
         "next_file": "Next file",
         "next_files": "Next files",
         "more": "More",

@@ -12,7 +12,7 @@ const OmniActions = (() => {
         { id: 'translate', url: '/?format=translate', takes: ['pdf', 'image', 'word', 'slides', 'ebook', 'markdown', 'sheet', 'page', 'captions'], needs: ['translate'] },
         { id: 'translate_pdf', url: '/pdf?tool=edit&first=translate', takes: ['pdf'], needs: ['model'] },
         { id: 'forms', url: '/forms', takes: ['pdf', 'word', 'image'], needs: ['forms'], several: true },
-        { id: 'invoices', url: '/invoices', takes: ['pdf', 'image'], several: true },
+        { id: 'invoices', url: '/invoices', takes: ['xml', 'pdf', 'image'], several: true },
         { id: 'repair', url: '/repair', takes: [...DOCUMENTS, 'sheet', 'image'], several: true },
         { id: 'ask', url: '/chat', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
         { id: 'cards', url: '/anki', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
@@ -54,7 +54,7 @@ const OmniActions = (() => {
         image: ['compress', 'ocr', 'translate', 'scan', 'ask'], video: ['compress', 'transcript', 'lecture', 'subtitles'], audio: ['transcript', 'lecture', 'compress', 'silence']
     };
     const FIRST_TOGETHER = ['merge', 'transcript', 'lecture', 'ask', 'cards', 'compare', 'scan'];
-    const FORMATS = { ...JSON.parse(document.currentScript.dataset.formats), text: ['txt'] };
+    const FORMATS = { ...JSON.parse(document.currentScript.dataset.formats), text: ['txt'], xml: ['xml'] };
     const SMALL = 'a ale an and archivo archivos as auf aus chce como con das datei dateien de del den der die do dla ein eine einen el en file files for from how i im in into it its jak la las los me mi mir mit moj moja moje my na nach o of on or para pliki plik plikami plikow pliku por prosze se to un una und von w wie with y z ze zu'.split(' ');
     const OWN = 3;
     const FOREIGN = 2;

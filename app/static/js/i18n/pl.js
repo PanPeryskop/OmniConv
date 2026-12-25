@@ -1095,6 +1095,7 @@ translations.pl = Object.assign({
         "note_images_unreadable": "Pominięte obrazy: {count}. Nie da się odczytać ich formatu.",
         "note_gif_length": "GIF zawiera tylko wybrany fragment filmu.",
         "intake_busy": "Poczekaj, aż skończy się bieżąca praca.",
+        "intake_xml": "Pliki XML otwiera „Czytaj faktury”. Upuść je tam albo osobno.",
         "next_file": "Kolejny plik",
         "next_files": "Kolejne pliki",
         "more": "Więcej",

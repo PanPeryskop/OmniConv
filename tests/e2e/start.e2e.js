@@ -78,6 +78,30 @@ async function main() {
         await page.waitForSelector('#compareResult:not(.hidden)', { timeout: 60000 });
         check(true, 'two files are compared at once');
 
+        const drop = names => page.evaluate(files => {
+            const data = new DataTransfer();
+            files.forEach(([name, text]) => data.items.add(new File([text], name)));
+            document.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+        }, names);
+        const plain = '<?xml version="1.0"?><rss><channel><title>Nowości</title></channel></rss>';
+        await page.goto(app.url);
+        check((await page.getAttribute('#fileInput', 'accept')).split(',').includes('.xml'), 'the file window shows XML files');
+        await drop([['nowosci.xml', plain], ['druga.xml', plain]]);
+        await page.waitForURL('**/invoices**', { timeout: 15000 });
+        await page.click('#stepsStart:not([disabled])');
+        await page.waitForSelector('#invoicesFailed li');
+        check(await page.$$eval('#invoicesFailed li', rows => rows.map(row => row.textContent).join('|')) === 'nowosci.xml: Ten plik XML nie jest fakturą z KSeF.|druga.xml: Ten plik XML nie jest fakturą z KSeF.', 'dropped XML files go to the invoices and a plain one gets a clear answer');
+        await page.goto(app.url);
+        await drop([['nowosci.xml', plain], ['notatki.md', '# Notatki']]);
+        await page.waitForSelector('.toast:has-text("Czytaj faktury")');
+        await page.waitForSelector('#batchArea:not(.hidden) .file-item, #formatSelection:not(.hidden)');
+        check(new URL(page.url()).pathname === '/', 'the other files stay on the start page');
+        await page.goto(app.url);
+        await page.keyboard.press('Control+k');
+        await page.fill('.find-dialog input', 'xml');
+        await page.waitForSelector('.find-option[href="/invoices"]');
+        await page.keyboard.press('Escape');
+
         const phone = await (await browser.newContext({ locale: 'pl-PL', viewport: { width: 390, height: 844 } })).newPage();
         phone.on('pageerror', error => problems.push(error.message));
         await phone.goto(app.url);
