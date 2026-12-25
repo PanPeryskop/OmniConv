@@ -11,6 +11,7 @@ from .tagged import TAG, plain, problems, repair
 AROUND = 160
 LABEL = 60
 KIND = 'translation'
+VIEW = 'view'
 
 
 def group_id(segment):
@@ -39,14 +40,14 @@ def items_of(segments, groups):
         items.append({
             'id': group_id(first), 'kind': 'text', 'label': f'{first.number}. {words[:LABEL]}{"…" if len(words) > LABEL else ""}', 'group': first.place,
             'before': shown(first.source, first.literals), 'value': shown(group.target, first.literals), 'quote': first.text, 'unsure': bool(group.reasons), 'reason': ' '.join(group.reasons),
-            'place': {'file': None, 'context': [f'{texts[at - 1][-AROUND:]}\n' if at else '', f'\n{texts[at + 1][:AROUND]}' if at + 1 < len(texts) else '']},
+            'place': {**(first.spot and {'file': VIEW, **first.spot} or {'file': None}), 'context': [f'{texts[at - 1][-AROUND:]}\n' if at else '', f'\n{texts[at + 1][:AROUND]}' if at + 1 < len(texts) else '']},
         })
     return items
 
 
-def keep(context, item, path, segments, groups, languages, style, options):
+def keep(context, item, path, segments, groups, languages, style, options, view=None):
     data = {'languages': languages, 'style': style, 'options': options, 'stem': item.base}
-    return context.review(KIND, item.stem, items_of(segments, groups), {'source': (path, item.name)}, data)
+    return context.review(KIND, item.stem, items_of(segments, groups), {'source': (path, item.name), **({VIEW: (view, f'{item.base}.pdf')} if view else {})}, data)
 
 
 def apply(review, folder):
@@ -63,7 +64,7 @@ def apply(review, folder):
         if item['state'] in ('accepted', 'edited') and segment.target != segment.source:
             approved[name] = segment
     suffix = SUFFIXES['translated'].get(review.language, SUFFIXES['translated']['en'])
-    name = f'{review.data["stem"]}_{suffix}{os.path.splitext(path)[1]}'
+    name = f'{review.data["stem"]}_{suffix}{options.get("picture") or os.path.splitext(path)[1]}'
     target = os.path.join(folder, name)
     files.apply(path, segments, target, options)
     if options.get('remember') and review.owner:

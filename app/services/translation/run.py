@@ -17,6 +17,8 @@ LONG = 1500
 BEFORE = 2
 PHRASES = 60
 PHRASE_TIMES = 3
+LEAST = 6
+SHORTER = 'The translation in <before> is right but too long for its place. Write a shorter one with the same meaning, at most {limit} characters. Keep every number and name.'
 WORTH = re.compile(r'[^\W\d_]{2,}')
 SENTENCE_END = re.compile(r'[.!?…]["”»)]?\s+$')
 PHRASE = re.compile(r'[^\W\d_]{3,}(?:[ -][^\W\d_]{2,}){0,2}')
@@ -161,3 +163,36 @@ def translate(waiting, languages, options, context, terms, subtitles, done, text
         if error.code == 'err_cancelled':
             context.check()
         raise
+
+
+def shorter(translator, part, text, limit):
+    answer = translator.ask([{**part, 'limit': limit}], [[part['text'], text]], SHORTER.format(limit=limit)).get(1)
+    before, after = translator.judge(part, text), translator.judge(part, answer)
+    return answer if answer and len(plain(answer)) < len(plain(text)) and not set(after) - set(before) else None
+
+
+def shorten(groups, shares, languages, options, context, terms=()):
+    tight = [(group, min(shares[segment.key] for segment in group.segments if segment.key in shares)) for group in groups if any(segment.key in shares for segment in group.segments)]
+    tight = [(group, share) for group, share in tight if group.target != group.first.source and len(list(pieces(group.first.source))) == 1]
+    if not tight:
+        return
+    translator = context.hold(Translator(languages, options, terms, on_progress=lambda **_values: None))
+    translator.names = names_of([group.first.source for group in groups])
+    before, context.scope = context.scope, f'{context.scope}/shorter'
+    try:
+        for group, share in tight:
+            part = Part(group.first.source, group.first)
+            numbers = {old: new for new, old in part.back.items()}
+            text = TAG.sub(lambda tag, numbers=numbers: f'<{tag[1]}{numbers[int(tag[2])]}{tag[3]}>' if int(tag[2]) in numbers else '', group.target[len(part.head):len(group.target) - len(part.tail)])
+            limit = max(LEAST, int(len(plain(text)) * share))
+            answer = context.unit(['shorter', digest(part.id, text, limit)], lambda part=part, text=text, limit=limit: shorter(translator, part.described(), text, limit), of=len(tight))
+            if answer:
+                group.target = part.whole(answer)
+                for segment in group.segments:
+                    segment.target = group.target
+    except CodedError as error:
+        if error.code == 'err_cancelled':
+            context.check()
+        raise
+    finally:
+        context.scope = before
