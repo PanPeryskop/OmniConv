@@ -28,7 +28,7 @@ async function main() {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-'));
     execFileSync(PYTHON, ['-c', MAKE, folder]);
     const file = name => path.join(folder, name);
-    const lm = await startFakeLm({ rules: [{ match: 'older: 5%', steps: says('Kara umowna wynosi 15% zamiast 5%.') }, { match: 'older: 48', steps: says('Wynagrodzenie zmieniono z 48 500,00 zł na 46 500,00 zł.') }, { match: '<difference>', steps: says('Ta zmiana jest bezpieczna i bez znaczenia.') }], port: Number(process.env.FAKE_LM_PORT || 1287) });
+    const lm = await startFakeLm({ rules: [{ match: 'only in the older version: 5%', steps: says('Kara umowna wynosi 15% zamiast 5%.') }, { match: 'only in the older version: 48', steps: says('Wynagrodzenie zmieniono z 48 500,00 zł na 46 500,00 zł.') }, { match: '<difference>', steps: says('Ta zmiana jest bezpieczna i bez znaczenia.') }], port: Number(process.env.FAKE_LM_PORT || 1287) });
     const app = await startApp({ port: Number(process.env.E2E_PORT || 5087), env: { ...lm.env, CUDA_VISIBLE_DEVICES: '-1', OCR_DEVICE: 'cpu' } });
     const browser = await chromium.launch();
     try {
