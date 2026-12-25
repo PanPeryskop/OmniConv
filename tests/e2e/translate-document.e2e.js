@@ -12,8 +12,9 @@ const MAKE = `
 import sys
 sys.path.insert(0, sys.argv[2])
 from docx import Document
-from tests.fakes.translation_files import word_file
+from tests.fakes.translation_files import sheet_file, word_file
 word_file(sys.argv[1] + '/umowa.docx')
+sheet_file(sys.argv[1] + '/koszty.xlsx')
 doc = Document()
 line = doc.add_paragraph('LICZBA: do 5 stycznia zapłać ')
 line.add_run('150 zł').bold = True
@@ -117,15 +118,15 @@ async function main() {
         await shot('batch-done');
 
         await page.goto(app.url);
-        await page.setInputFiles('#fileInput', TEXTS.map(([name]) => path.join(folder, name)));
-        check(await page.locator('.file-group').count() === 3, 'pages, subtitles and notes have their own groups');
+        await page.setInputFiles('#fileInput', [...TEXTS.map(([name]) => name), 'koszty.xlsx'].map(name => path.join(folder, name)));
+        check(await page.locator('.file-group').count() === 4, 'pages, sheets, subtitles and notes have their own groups');
         await page.locator('.file-group-select').first().selectOption('translate');
-        await page.waitForFunction(() => document.querySelectorAll('.file-group-options .step-form').length === 3);
+        await page.waitForFunction(() => document.querySelectorAll('.file-group-options .step-form').length === 4);
         for (const select of await page.locator('.file-group-options [data-option=target] select').all()) await select.selectOption('en');
         await shot('batch-texts');
         await page.click('#batchActions .btn-primary');
         await page.waitForSelector('#batchComplete:not(.hidden)');
-        check(await page.locator('.file-item-status.done').count() === 3, 'pages, subtitles and notes are translated');
+        check(await page.locator('.file-item-status.done').count() === 4, 'pages, sheets, subtitles and notes are translated');
         await page.goto(`${app.url}/about`);
         await shot('about');
 

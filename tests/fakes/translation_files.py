@@ -6,6 +6,15 @@ from docx import Document
 from docx.enum.text import WD_COLOR_INDEX
 from docx.oxml import parse_xml
 from docx.shared import RGBColor
+from openpyxl import Workbook
+from openpyxl.cell.rich_text import CellRichText, TextBlock
+from openpyxl.cell.text import InlineFont
+from openpyxl.chart import BarChart, Reference
+from openpyxl.comments import Comment
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.worksheet.table import Table, TableStyleInfo
+from lxml import etree
 from PIL import Image
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
@@ -197,3 +206,69 @@ def slides_file(path):
     shape.text_frame.text = 'Tekst w grupie\vdruga linia'
     deck.save(path)
     return path
+
+
+def sheet_file(path):
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'Koszty'
+    sheet['A1'], sheet['A1'].font = 'Zestawienie kosztów najmu', Font(bold=True, size=16)
+    sheet.merge_cells('A1:D1')
+    for row in (('Pozycja', 'Kwota', 'Zapłacone', 'Uwagi'), ('Czynsz podstawowy', 1250.5, 'Tak', 'Płatne z góry do 10 stycznia'), ('Prąd i gaz', 320, 'Nie', 'Według licznika'), ('Woda', 80, 'Tak', 'Według licznika')):
+        sheet.append(row)
+    sheet.add_table(Table(displayName='Koszty', ref='A2:D5', tableStyleInfo=TableStyleInfo(name='TableStyleMedium2', showRowStripes=True)))
+    sheet['A7'], sheet['B7'] = 'Razem', '=SUM(Koszty[Kwota])'
+    sheet['A8'], sheet['B8'] = 'Zapłacone pozycje', '=COUNTIF(C3:C5,"Tak")'
+    sheet['A9'] = '="Do zapłaty: "&B7'
+    sheet['A10'] = CellRichText('Uwaga: ', TextBlock(InlineFont(b=True), 'nie płać gotówką'), ' w kasie')
+    sheet['A11'], sheet['A11'].alignment = 'Pierwsza linia\nDruga linia', Alignment(wrap_text=True)
+    sheet['A12'], sheet['A12'].font, sheet['A12'].fill = 'Biały napis', Font(color='FFFFFFFF'), PatternFill('solid', fgColor='FF203060')
+    sheet['B3'].comment = Comment('Sprawdź kwotę w umowie', 'Biuro')
+    choice = DataValidation(type='list', formula1='"Tak,Nie"')
+    sheet.add_data_validation(choice)
+    choice.add('C3:C5')
+    for column, width in zip('ABCD', (22, 12, 12, 24)):
+        sheet.column_dimensions[column].width = width
+    sheet.oddHeader.center.text = 'Biuro rachunkowe &P'
+    chart = BarChart()
+    chart.title = 'Koszty w miesiącu'
+    chart.add_data(Reference(sheet, min_col=2, min_row=2, max_row=5), titles_from_data=True)
+    chart.set_categories(Reference(sheet, min_col=1, min_row=3, max_row=5))
+    sheet.add_chart(chart, 'A15')
+    other = book.create_sheet('Słownik')
+    other.append(('Czynsz podstawowy', 'Opłata za lokal'))
+    other.append(('=VLOOKUP("Woda",Koszty!A3:D5,4,FALSE)',))
+    book.save(path)
+    return path
+
+
+def with_shared_strings(source, target):
+    names = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+    strings, seen = etree.Element(f'{names}sst', nsmap={None: names[1:-1]}), {}
+    with zipfile.ZipFile(source) as package, zipfile.ZipFile(target, 'w') as made:
+        parts = {name: package.read(name) for name in package.namelist() if name != 'xl/sharedStrings.xml'}
+        for name in [name for name in parts if name.startswith('xl/worksheets/sheet')]:
+            root = etree.fromstring(parts[name])
+            for cell in root.iter(f'{names}c'):
+                text = cell.find(f'{names}is')
+                if text is None:
+                    continue
+                key = etree.tostring(text)
+                if key not in seen:
+                    seen[key] = len(seen)
+                    item = etree.SubElement(strings, f'{names}si')
+                    item.extend(text)
+                    strings.set('uniqueCount', str(len(seen)))
+                cell.remove(text)
+                cell.set('t', 's')
+                etree.SubElement(cell, f'{names}v').text = str(seen[key])
+            parts[name] = etree.tostring(root)
+        types, rels = '[Content_Types].xml', 'xl/_rels/workbook.xml.rels'
+        if b'sharedStrings' not in parts[types]:
+            parts[types] = parts[types].replace(b'</Types>', b'<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>')
+        if b'sharedStrings' not in parts[rels]:
+            parts[rels] = parts[rels].replace(b'</Relationships>', b'<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>')
+        parts['xl/sharedStrings.xml'] = etree.tostring(strings)
+        for name, data in parts.items():
+            made.writestr(name, data)
+    return target

@@ -7,6 +7,7 @@ from unittest import mock
 
 from docx import Document
 from docx.enum.text import WD_COLOR_INDEX
+from openpyxl import load_workbook
 from pptx import Presentation
 
 from app.routes.api_common import conversion_jobs
@@ -18,7 +19,7 @@ from app.services.translation.memory import glossaries, translation_memory
 from app.utils.client import LOCAL_OWNER
 from tests import other_browser
 from tests.fakes.translator import reply
-from tests.fakes.translation_files import book_file, slides_file, word_file
+from tests.fakes.translation_files import book_file, sheet_file, slides_file, word_file
 from tests.test_anki import FakeModel
 from tests.test_night import NightCase
 
@@ -91,6 +92,12 @@ class StepTest(TranslationCase):
         slide = Presentation(io.BytesIO(data)).slides[0]
         self.assertEqual(slide.shapes.title.text, 'xUmowa xnajmu xlokalu xna xrok 2026')
         self.assertIn('1 250,50', slide.placeholders[1].text_frame.text.replace('\u00a0', ' ').replace('1,250.50', '1 250,50'))
+
+    def test_sheets_are_translated(self):
+        with TranslatingModel():
+            state, data = self.translate('a.xlsx', Path(sheet_file(str(self.folder / 'sheet.xlsx'))).read_bytes())
+        self.assertEqual((state['result_names'], state['notes'][0]), (['a_tlumaczenie.xlsx'], {'code': 'note_translate_frozen', 'count': 5}))
+        self.assertEqual([cell.value for cell in load_workbook(io.BytesIO(data))['Koszty'][3]], ['xCzynsz xpodstawowy', 1250.5, 'Tak', 'xPlatne z xgory xdo 10 January'])
 
     def test_text_files_are_translated(self):
         cases = (

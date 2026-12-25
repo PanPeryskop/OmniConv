@@ -27,7 +27,7 @@ FILE_TYPE_MAP = {
     'ico': 'image', 'heic': 'image', 'heif': 'image',
     'pdf': 'document', 'md': 'document', 'markdown': 'document',
     'docx': 'document', 'doc': 'document', 'pptx': 'document', 'ppt': 'document', 'epub': 'document',
-    'html': 'document', 'htm': 'document', 'srt': 'document'
+    'html': 'document', 'htm': 'document', 'srt': 'document', 'xlsx': 'document'
 }
 
 

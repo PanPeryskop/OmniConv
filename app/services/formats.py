@@ -38,8 +38,8 @@ POPULAR = {
     'ebook': ['pdf', 'txt', 'docx'],
 }
 
-TRANSLATABLE = ('docx', 'doc', 'md', 'markdown', 'html', 'htm', 'epub', 'srt', 'pptx', 'ppt')
-TRANSLATE_ONLY = {'page': ['html', 'htm'], 'captions': ['srt']}
+TRANSLATABLE = ('docx', 'doc', 'md', 'markdown', 'html', 'htm', 'epub', 'srt', 'pptx', 'ppt', 'xlsx')
+TRANSLATE_ONLY = {'sheet': ['xlsx'], 'page': ['html', 'htm'], 'captions': ['srt']}
 DOCUMENT_GROUPS = ('pdf', 'markdown', 'word', 'slides', 'ebook')
 ALIASES = {'jpeg': 'jpg', 'tif': 'tiff', 'pdf_ocr': 'ocr-pdf', 'markdown': 'md', 'heif': 'heic', 'mpg': 'mpeg'}
 
