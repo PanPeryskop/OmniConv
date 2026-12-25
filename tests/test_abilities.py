@@ -98,7 +98,8 @@ class AbilityTest(AbilityCase):
         for name in ('p1', 'p2', 'p2_12gb', 'ram_15_12'):
             with self.subTest(machine=name), on(name):
                 self.assertEqual(abilities.choose('sight')['details']['model'], WANTED[name])
-        self.assertEqual(model_plan.sight_model(BEST, 24, 15, {BEST}, set()), SCANS)
+        self.assertEqual(model_plan.sight_model(BEST, 24, 15, {BEST}, set()), 'qwen/qwen3.5-9b')
+        self.assertEqual(model_plan.sight_model(BEST, 24, 15, {BEST, SCANS}, {BEST, SCANS}), SCANS)
 
     def test_a_missing_program_comes_with_one_way_out(self):
         with on('no_office'):
@@ -165,7 +166,7 @@ class AbilityTest(AbilityCase):
 
 class ModelChoiceTest(AbilityCase):
     def test_the_computer_of_today_keeps_its_models(self):
-        with FakeModel([], models=(BEST, SCANS, SMALL, 'qwen/qwen3.5-9b')), on('p3'):
+        with FakeModel([], models=(BEST, SCANS, SMALL)), on('p3'):
             LLMService().available_models()
             self.assertEqual(set(LLMService.roles().values()), {BEST, SCANS})
             os.environ.update(LLM_MODEL=BEST, LLM_OCR_MODEL=SCANS)

@@ -380,7 +380,7 @@ Most options are in **Settings**. The rest are environment variables, which you 
 | `OMNICONV_LMSTUDIO_AUTOSTART` | `1` | `0` stops OmniConv from starting the LM Studio server |
 | `LMSTUDIO_API_URL` | `http://127.0.0.1:1234/api/v1/chat` | Address of LM Studio |
 | `LLM_MODEL` | `google/gemma-4-26b-a4b-qat` | Language model for every task. When it is empty, the app uses a model that you have |
-| `LLM_OCR_MODEL` | `qwen/qwen3-vl-8b` | Model that reads scans and photos. When it is empty and this model is not downloaded, the language model reads them |
+| `LLM_OCR_MODEL` | `qwen/qwen3.5-9b` | Model that reads scans and photos. When it is empty and this model is not downloaded, the language model reads them |
 | `OCR_DEVICE` | `auto` | `auto`, `gpu` or `cpu` |
 | `WHISPER_MODEL` | empty | `large-v3` or `large-v3-turbo`. Empty means it is picked for your graphics card |
 | `WHISPER_DEVICE` | `auto` | `auto`, `cuda` or `cpu` |
