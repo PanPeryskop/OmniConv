@@ -272,7 +272,7 @@ class PrivacyTest(FormCase):
             self.made(review_id)
         self.assertIn('ValueError', ' '.join(logs.output))
         self.assert_clean('\n'.join(logs.output).encode(), 'logs')
-        self.assert_clean(json.dumps(list(conversion_jobs.values()), default=str, ensure_ascii=False).encode(), 'jobs')
+        self.assert_clean(repr(list(conversion_jobs.values())).encode(), 'jobs')
         self.assert_clean(self.client.get('/api/jobs').data, 'job list')
         self.assert_clean('\n'.join(name for folder in ('DATA_FOLDER', 'OUTPUT_FOLDER', 'UPLOAD_FOLDER') for _path, _folders, names in os.walk(self.app.config[folder]) for name in names).encode(), 'names')
 
