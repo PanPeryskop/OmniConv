@@ -12,7 +12,7 @@ from ..translation.package import Package
 from ..translation.word_parts import q
 
 TEXTS, SITES = ('txt',), ('html', 'htm')
-COMPARABLE = (*INPUTS['pdf'], *INPUTS['word'], *TEXTS, *INPUTS['markdown'], *SITES, *(name for name in INPUTS['image'] if name != 'ico'), *INPUTS['slides'], *INPUTS['ebook'])
+COMPARABLE = tuple(name for group in ('pdf', 'word', 'text', 'markdown', 'page', 'image', 'slides', 'ebook', 'sheet', 'open', 'notebook', 'drawing') for name in INPUTS[group] if name != 'ico')
 WORD_TEXTS = ('document.main+xml', 'document.macroEnabled.main+xml', 'template.main+xml', '.header+xml', '.footer+xml', '.footnotes+xml', '.endnotes+xml')
 COMMENTS = ('commentRangeStart', 'commentRangeEnd', 'commentReference')
 VERSION = 1
@@ -77,7 +77,9 @@ def as_pdf(item, target, context):
         body = (text_body if item.extension in TEXTS else site_body)(decoded(item.path))
         finished(write_pdf(body, target, context.stopped))
         return
-    os.replace(convert_with(item, 'pdf', {}, context)[0].path, target)
+    from ..steps.core import Item
+    same_name = Item(item.path, f'table.{item.extension}') if item.extension in INPUTS['sheet'] else item
+    os.replace(convert_with(same_name, 'pdf', {}, context)[0].path, target)
 
 
 def word_as_pdf(path, item, target, context):

@@ -7,6 +7,7 @@ import pymupdf
 from docx import Document
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
+from openpyxl import Workbook
 
 from app.services import office
 from app.services.comparing.describing import confirmed
@@ -84,7 +85,26 @@ class CompareCase(NightCase):
         return [(item['group'], item['before'], item['after']) for item in result['changes']]
 
 
+def as_xlsx(lines):
+    book, kept = Workbook(), io.BytesIO()
+    for line in lines:
+        book.active.append([line])
+    book.save(kept)
+    return kept.getvalue()
+
+
+def as_rtf(lines):
+    letters = ''.join(sign if ord(sign) < 128 else f'\\u{ord(sign)}?' for sign in '\n'.join(lines))
+    return ('{\\rtf1\\ansi ' + letters.replace('\n', '\\par ') + '}').encode()
+
+
 class FormatsTest(CompareCase):
+    def test_sheets_and_rtf_are_compared(self):
+        for name, make in (('xlsx', as_xlsx), ('rtf', as_rtf), ('csv', as_txt)):
+            with self.subTest(name=name):
+                result = self.compared((f'stara.{name}', make(OLD)), (f'nowa.{name}', make(NEW)))
+                self.assertEqual(self.listed(result), [('important', '14 dni', '30 dni'), ('words', 'biurze', 'siedzibie')])
+
     def test_every_kind_of_file_is_compared_with_a_pdf(self):
         for kind, make in FILES.items():
             with self.subTest(kind=kind):
