@@ -160,5 +160,83 @@ class TablePartsTest(PartsCase):
         self.assertEqual((first['rows'], first['problem'], len(second['rows'])), ([], 'err_chat_failed', 3))
 
 
+def question(found, number=0):
+    return {
+        'kind': 'open', 'topic': found[:20], 'question': f'Pytanie {number}: {found}', 'answer': 'Odpowiedź.', 'wrong_options': [], 'points': [], 'passage': 1, 'quote': found,
+    }
+
+
+class StudyPartsTest(PartsCase):
+    def test_missing_questions_are_written_from_other_parts(self):
+        def answer(name, user):
+            if name != 'questions':
+                return {'groups': [], 'pairs': []}
+            found = QUOTE_RE.findall(user)
+            return {'questions': [question(found[0]) if int(re.search(r'\d+', found[0])[0]) % 2 else {**question(found[0]), 'quote': 'Zmyślone zdanie, którego nie ma.'}]}
+        self.use(Model(answer))
+        body = study.StudyWriter().test([pages(90)], 10, 'open')
+        self.assertEqual((len(body['questions']), body['wanted']), (10, 10))
+        self.assertLess(body['read'], body['total'])
+
+    def test_a_shorter_test_says_how_many_questions_were_wanted(self):
+        model = self.use(Model(lambda name, user: {'questions': [question(QUOTE_RE.findall(user)[0])]} if name == 'questions' else {'groups': [], 'pairs': []}))
+        body = study.StudyWriter().test([pages(2)], 10, 'open')
+        self.assertEqual((len(body['questions']), body['wanted']), (1, 10))
+        self.assertLessEqual(len(model.asked), 3)
+        self.assertIn('Pytanie 0', model.asked[1])
+
+    def test_one_bad_part_does_not_lose_a_test_or_a_map(self):
+        def answer(name, user):
+            found = QUOTE_RE.findall(user)
+            if name == 'questions':
+                return {'questions': [question(item) for item in found]}
+            if name == 'map':
+                return {'concepts': [{'name': f'Temat{re.search("[0-9]+", item)[0]}', 'meaning': item} for item in found], 'links': []}
+            return {'groups': [], 'pairs': []}
+        self.use(Model(answer))
+        source = pages(30, lambda number: f'{BROKEN} ' if number == 12 else '')
+        self.assertEqual(len(study.StudyWriter().test([source], 10, 'open')['questions']), 10)
+        found = study.StudyWriter().map([source])
+        self.assertGreaterEqual(len(found['concepts']), 28)
+        self.assertTrue(any(place['page'] == 12 for item in found['lost'] for place in item['places']))
+
+    def test_one_bad_part_of_an_old_test_is_named(self):
+        def answer(name, user):
+            return {'questions': [{'question': item, 'topic': f'Temat {item[14:17]}'} for item in QUOTE_RE.findall(user)]} if name == 'past' else {'groups': [], 'pairs': []}
+        self.use(Model(answer))
+        with mock.patch.object(study.search_models, 'ready', return_value=False):
+            body = study.StudyWriter().past([pages(9, lambda number: f'{BROKEN} ' if number == 5 else '')], None, [pages(1)])
+        self.assertGreaterEqual(len(body['tests'][0]['questions']), 7)
+        self.assertEqual(body['tests'][0]['lost'][0]['places'][0]['page'], 5)
+
+    def test_one_question_from_a_long_file(self):
+        self.use(Model(lambda name, user: {'questions': [question(QUOTE_RE.findall(user)[0])]}))
+        self.assertEqual(len(study.StudyWriter().test([pages(40)], 1, 'open')['questions']), 1)
+
+    def test_a_broken_model_ends_with_its_error(self):
+        model = self.use(Model(None, always_broken=True))
+        for work in (lambda writer: writer.test([pages(60)], 10, 'open'), lambda writer: writer.map([pages(60)]), lambda writer: writer.past([pages(60)], None, [])):
+            model.asked.clear()
+            with self.assertRaises(CodedError) as caught:
+                work(study.StudyWriter())
+            self.assertEqual(caught.exception.code, 'err_chat_failed')
+            self.assertLessEqual(len(model.asked), 12)
+
+
+class SummaryPartsTest(PartsCase):
+    room = 6000
+
+    def test_a_summary_of_a_long_document_survives_one_bad_part(self):
+        def answer(name, _user):
+            if name == 'plan':
+                return {'question': 'Streść', 'scope': 'whole_document', 'terms': ['a'] * 8}
+            return {'notes': 'Notatka z części.'} if name == 'notes' else {'found': True, 'overview': True, 'answer': 'Streszczenie.', 'quotes': []}
+        self.use(Model(answer))
+        with mock.patch.object(doc_chat.search_models, 'ready', return_value=False):
+            found = doc_chat.DocumentChat().answer([pages(30, lambda number: f'{BROKEN} ' if number == 12 else '')], 'Streść')
+        self.assertEqual(found['answer'], 'Streszczenie.')
+        self.assertLess(found['read'], found['total'])
+
+
 if __name__ == '__main__':
     unittest.main()

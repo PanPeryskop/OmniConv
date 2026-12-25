@@ -59,6 +59,8 @@ label.study-option:has(input:checked) { border-color: var(--accent-primary); bac
 .study-review s { color: var(--text-tertiary); }
 .study-next { padding: var(--space-4) var(--space-5); line-height: 1.6; background: var(--surface-glass); border-radius: var(--radius-lg); }
 
+.study-lost .note-places { margin: var(--space-2) 0 0; }
+.study-notes:empty { display: none; }
 .study-tests { display: flex; flex-direction: column; }
 .study-test { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; font-size: var(--text-sm); }
 .study-test span { min-width: 0; }

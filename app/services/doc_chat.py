@@ -206,6 +206,8 @@ def span_of(passages):
 def evenly(items, limit):
     if len(items) <= limit:
         return items
+    if limit < 2:
+        return [items[len(items) // 2]]
     return [items[round(index * (len(items) - 1) / (limit - 1))] for index in range(limit)]
 
 
@@ -276,18 +278,28 @@ class DocumentChat(CardGenerator):
         groups = blocks(passages, max(min(room, NOTE_CHARS), min(room, sum(len(passage['text']) for passage in passages) // MAX_NOTES + PASSAGE_CHARS)))
         chosen = evenly(groups, MAX_NOTES)
         self.on_progress(phase='notes', parts_seen=0, parts_total=len(chosen))
-        done = []
+        done, partial, trail = [], {}, Trail()
+        note_key = lambda group: hash(tuple(passage['text'] for passage in group))
+
+        def write(group):
+            return self.reply(NOTES_FORMAT, NOTES_SCHEMA, NOTES_PROMPT, material(group), 500)['notes']
 
         def take(group):
-            key = hash(tuple(passage['text'] for passage in group))
+            key = note_key(group)
             if key not in saved:
-                saved[key] = self.reply(NOTES_FORMAT, NOTES_SCHEMA, NOTES_PROMPT, material(group), 500)['notes']
+                made, lost = self.in_parts(group, write, trail)
+                if made:
+                    (partial if lost else saved)[key] = '\n'.join(made)
             done.append(key)
             self.on_progress(phase='notes', parts_seen=len(done), parts_total=len(chosen))
 
         self.run_tasks(chosen, take)
+        written = {**partial, **saved}
+        chosen = [group for group in chosen if note_key(group) in written]
+        if not chosen:
+            raise trail.problem
         share = room // len(chosen)
-        return [{**group[0], 'text': saved[hash(tuple(passage['text'] for passage in group))][:share]} for group in chosen], len(groups)
+        return [{**group[0], 'text': written[note_key(group)][:share]} for group in chosen], len(chosen) - len(partial), len(groups)
 
     def answer(self, sources, question, history=(), saved=None):
         question = MARK_RE.sub('', TAG_RE.sub('', question)).strip()
@@ -302,8 +314,7 @@ class DocumentChat(CardGenerator):
             asked, plain = [plan['question']] if smart else [question, plan['question']], question
             question += '' if plan['question'] == question else f'\n(Meaning: {MARK_RE.sub("", plan["question"])})'
             if overview:
-                shown, total = self.notes(passages, room, {} if saved is None else saved)
-                read = len(shown)
+                shown, read, total = self.notes(passages, room, {} if saved is None else saved)
             else:
                 passages = search_passages(sources) if smart else passages
                 ranked, precise = self.ranked(passages, asked, plan['terms'], smart, lambda: self.plan(sources, plain, history)['terms'])

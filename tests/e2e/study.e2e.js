@@ -56,6 +56,7 @@ async function main() {
         await page.dblclick('#examStart');
         await page.waitForSelector('.study-question textarea');
         check(await page.locator('.study-question').count() === 2, 'the test has both questions');
+        check(/Powstało 2 z \d+ pytań/.test(await page.innerText('#studyBody')), 'a shorter test says so');
         const jobs = (await (await page.request.get(`${app.url}/api/jobs`)).json()).data;
         check(await page.locator('#studyList').isHidden() && !JSON.stringify(jobs).includes('"running"'), 'a double click makes one test');
         check(!/Żeby usunąć/.test(await page.innerText('#studyBody')), 'the right answer is not on the page before checking');
