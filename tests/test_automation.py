@@ -251,7 +251,8 @@ class MenuTest(FolderCase):
     def test_each_type_gets_only_what_works(self):
         types = windows_menu.actions_by_type()
         self.assertEqual(types['pdf'], ['smaller', 'searchable'])
-        self.assertEqual(types['docx'], ['pdf'])
+        for name in ('docx', 'xlsx', 'csv', 'html', 'txt', 'odt', 'ipynb', 'svg'):
+            self.assertEqual(types[name], ['pdf'])
         self.assertEqual(types['mp3'], ['smaller', 'transcript'])
 
     def test_turning_on_and_off(self):

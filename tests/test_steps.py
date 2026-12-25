@@ -133,6 +133,14 @@ class RunTest(StepsCase):
             self.assertAlmostEqual(doc[0].rect.height / doc[0].rect.width, 1.41, delta=0.06)
         self.assert_no_work_left()
 
+    def test_a_recipe_converts_tables_notebooks_and_old_texts(self):
+        notebook = b'{"nbformat": 4, "metadata": {}, "cells": [{"cell_type": "markdown", "source": "# Zeszyt"}]}'
+        ids = [self.upload(name, data) for name, data in (('dane.csv', b'a;b\n1;2\n'), ('zeszyt.ipynb', notebook), ('list.rtf', b'{\\rtf1 Tekst}'))]
+        steps = [{'id': 'convert', 'options': {'format': 'md'}}]
+        self.assertEqual(self.call('post', '/api/steps/check', steps=steps, file_ids=ids)['results'], ['md'])
+        state = self.finished(self.call('post', '/api/steps/run', steps=steps, file_ids=ids)['job_id'])
+        self.assertEqual(sorted(state['result_names']), ['dane.md', 'list.md', 'zeszyt.md'])
+
     def test_two_results_come_in_one_archive(self):
         ids = [self.upload(f'{name}.png', png_bytes(name)) for name in ('raz', 'dwa')]
         job = self.call('post', '/api/steps/run', steps=[{'id': 'convert', 'options': {'format': 'jpg'}}], file_ids=ids)
