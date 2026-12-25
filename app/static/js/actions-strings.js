@@ -211,7 +211,7 @@ I18n.extend('de', {
     action_then: 'Wie weiter?',
     action_next: 'Wähle eine Datei. Danach: {name}',
     start_wish: 'Was möchtest du tun?',
-    start_example: 'zum Beispiel: verbinden, Passwort, übersetzen',
+    start_example: 'zum Beispiel: verbinden, Passwort',
     start_other: 'Du kannst auch',
     start_all: 'Alle Aktionen',
     start_learn: 'Lernen und Fragen',

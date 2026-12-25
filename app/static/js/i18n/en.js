@@ -65,7 +65,7 @@ const translations = {
         "menu_toggle": "Toggle menu",
         "find_button": "Search (Ctrl+K)",
         "find_title": "Search everything",
-        "find_hint": "Search your files or say what you want to do",
+        "find_hint": "Search or say what to do",
         "find_page": "p. {page}",
         "find_cards": "cards: {count}",
         "find_untitled": "Untitled",
