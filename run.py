@@ -828,8 +828,10 @@ class TrayApp:
 
 def create_application():
     from app import create_app
+    from app.services.llm import LLMService
     from app.utils.network import keep_tailnet_access, start_lan_access
     app = create_app()
+    LLMService().look_in_background()
     print(f'\nOmniConv is running at {LOCAL_URL}')
     keep_tailnet_access(app, PORT)
     if start_lan_access(app, PORT):

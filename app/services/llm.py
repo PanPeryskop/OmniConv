@@ -4,14 +4,17 @@ import logging
 import os
 import base64
 import threading
+import time
 from typing import Optional
 
+from . import machine, model_plan
 from .llm_queue import MODEL_QUEUE, TurnCancelled
+from .settings import settings
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_OCR_MODEL = 'qwen/qwen3-vl-8b'
-DEFAULT_MODEL = 'google/gemma-4-26b-a4b-qat'
+DEFAULT_OCR_MODEL = model_plan.DEFAULT_OCR_MODEL
+DEFAULT_MODEL = model_plan.DEFAULT_MODEL
 IMAGE_REQUEST_CHARS = 8000
 CONNECT_SECONDS = 5
 ANSWER_SECONDS = 600
@@ -32,7 +35,14 @@ CORRECTION_FORMATS = {
 
 
 def chosen_model(setting=None) -> str:
-    return (setting and os.environ.get(setting)) or os.environ.get('LLM_MODEL') or DEFAULT_MODEL
+    named = (setting and os.environ.get(setting)) or os.environ.get('LLM_MODEL')
+    if named:
+        return named
+    installed = LLMService().remembered_models()[0]
+    if installed is None:
+        return DEFAULT_MODEL
+    computer = machine.hardware()
+    return model_plan.main_model(computer.card_gb, computer.ram_gb, installed, settings.get('machine_level', 'auto')) or DEFAULT_MODEL
 
 
 def cut_text(text: str, limit: int) -> tuple:
@@ -62,8 +72,9 @@ def text_parts(text: str, limit: int = PART_CHARS) -> list:
 class LLMService:
     OFFLINE_RETRY_SECONDS = 5.0
 
-    _models_cache = {'at': 0.0, 'keys': None, 'checked': False, 'thinkers': frozenset()}
+    _models_cache = {'at': 0.0, 'keys': None, 'checked': False, 'thinkers': frozenset(), 'seers': frozenset(), 'last': (None, frozenset())}
     _models_lock = threading.Lock()
+    _look_lock = threading.Lock()
     _swap_lock = threading.Lock()
 
     def __init__(self, api_url=None, stopped=None):
@@ -73,7 +84,14 @@ class LLMService:
 
     @staticmethod
     def ocr_model() -> str:
-        return os.environ.get('LLM_OCR_MODEL') or DEFAULT_OCR_MODEL
+        if os.environ.get('LLM_OCR_MODEL'):
+            return os.environ['LLM_OCR_MODEL']
+        installed, seers = LLMService().remembered_models()
+        if installed is None:
+            return DEFAULT_OCR_MODEL
+        computer = machine.hardware()
+        level = settings.get('machine_level', 'auto')
+        return model_plan.sight_model(chosen_model(), computer.card_gb, computer.ram_gb, installed, seers, level) or DEFAULT_OCR_MODEL
 
     @staticmethod
     def formatting_model() -> str:
@@ -159,27 +177,63 @@ class LLMService:
                     logger.warning("Could not unload %s: %s", key, e)
 
     def available_models(self, max_age: float = 30.0):
-        import time
         cache = LLMService._models_cache
         with LLMService._models_lock:
             ttl = max_age if cache['keys'] is not None else min(max_age, self.OFFLINE_RETRY_SECONDS)
             if cache['checked'] and time.time() - cache['at'] < ttl:
                 return cache['keys']
-            keys, thinkers = None, frozenset()
-            try:
-                base = self.api_url.rsplit('/api/', 1)[0]
-                response = requests.get(f"{base}/api/v1/models", timeout=1.5)
-                response.raise_for_status()
-                found = [m for m in response.json().get('models', []) if m.get('key')]
-                keys = {m['key'] for m in found}
-                thinkers = frozenset(
+            found = self.ask_for_models()
+            self.keep_models(found)
+            return found['keys']
+
+    def ask_for_models(self) -> dict:
+        try:
+            response = requests.get(f"{self.base_url}/api/v1/models", timeout=1.5)
+            response.raise_for_status()
+            found = [m for m in response.json().get('models', []) if m.get('key')]
+            return {
+                'keys': {m['key'] for m in found},
+                'thinkers': frozenset(
                     m['key'] for m in found
                     if 'off' in (((m.get('capabilities') or {}).get('reasoning') or {}).get('allowed_options') or ())
-                )
-            except Exception:
-                keys, thinkers = None, frozenset()
-            cache.update(at=time.time(), keys=keys, checked=True, thinkers=thinkers)
-            return keys
+                ),
+                'seers': frozenset(m['key'] for m in found if (m.get('capabilities') or {}).get('vision')),
+            }
+        except Exception:
+            return {'keys': None, 'thinkers': frozenset(), 'seers': frozenset()}
+
+    @staticmethod
+    def keep_models(found):
+        cache = LLMService._models_cache
+        cache.update(at=time.time(), checked=True, **found)
+        if found['keys'] is not None:
+            cache['last'] = (found['keys'], found['seers'])
+
+    def remembered_models(self, max_age: float = 30.0) -> tuple:
+        cache = LLMService._models_cache
+        fresh = max_age if cache['keys'] is not None else self.OFFLINE_RETRY_SECONDS
+        if not cache['checked'] or time.time() - cache['at'] > fresh:
+            self.look_in_background()
+        return (cache['keys'], cache['seers']) if cache['keys'] is not None else cache['last']
+
+    def look_in_background(self):
+        if not LLMService._look_lock.acquire(blocking=False):
+            return
+        before = LLMService._models_cache['at']
+
+        def look():
+            try:
+                found = self.ask_for_models()
+                with LLMService._models_lock:
+                    if LLMService._models_cache['at'] == before:
+                        self.keep_models(found)
+            finally:
+                LLMService._look_lock.release()
+
+        threading.Thread(target=look, daemon=True, name='lm-models').start()
+
+    def seers(self) -> frozenset:
+        return (self.available_models() or set()) & LLMService._models_cache['seers']
 
     def resolve_model(self, model_key: str) -> str:
         keys = self.available_models() or set()

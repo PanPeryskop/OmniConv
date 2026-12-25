@@ -15,7 +15,7 @@ CODE_LENGTH = 8
 RETENTION_CHOICES = (1, 6, 24, 72, 168, 0)
 START_PAGES = ('/', '/compress', '/recordings', '/recipes', '/youtube', '/pdf', '/chat', '/anki', '/jobs')
 SECRET_KEYS = ('access_code', 'secret')
-DEFAULTS = {'lan_access': False, 'tailnet_access': False, 'extensions': [], 'night_hour': 23, 'watched': [], 'windows_menu': ''}
+DEFAULTS = {'lan_access': False, 'tailnet_access': False, 'extensions': [], 'night_hour': 23, 'watched': [], 'windows_menu': '', 'machine_level': 'auto'}
 
 
 def new_access_code():

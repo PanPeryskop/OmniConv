@@ -13,8 +13,9 @@ from pathlib import Path
 from ..utils.exceptions import ConversionError
 from ..utils.graphics import NO_WINDOW, graphics_memory
 from ..utils.processes import start_child, stop_tree
-from . import captions, ffmpeg, model_files
+from . import captions, ffmpeg, machine, model_files
 from .search_models import search_models
+from .settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -62,20 +63,19 @@ class SpeechCancelled(Exception):
 class SpeechModels:
     def __init__(self):
         self.folder = None
-        self.chosen = None
         self.lock = threading.Lock()
 
     def init_app(self, app):
         self.folder = Path(app.config['DATA_FOLDER'], 'models')
-        self.chosen = None
 
     def name(self):
         wanted = os.environ.get('WHISPER_MODEL')
         if wanted in MODELS:
             return wanted
-        if not self.chosen:
-            self.chosen = 'large-v3' if graphics_memory()[0] >= LARGE_MODEL_MEMORY else 'large-v3-turbo'
-        return self.chosen
+        level = settings.get('machine_level', 'auto')
+        if level != 'auto':
+            return 'large-v3' if level == 'best' else 'large-v3-turbo'
+        return 'large-v3' if machine.hardware().cuda_memory >= LARGE_MODEL_MEMORY else 'large-v3-turbo'
 
     def path(self, name):
         return self.folder / f'faster-whisper-{name}'
