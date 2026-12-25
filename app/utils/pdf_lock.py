@@ -10,10 +10,10 @@ GUARDED = (
 )
 
 
-def one_at_a_time(work):
+def one_at_a_time(work, lock=pdf_lock):
     @functools.wraps(work)
     def guarded(*args, **kwargs):
-        with pdf_lock:
+        with lock:
             return work(*args, **kwargs)
     guarded.guarded = True
     return guarded

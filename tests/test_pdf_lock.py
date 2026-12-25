@@ -2,6 +2,7 @@ import os
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 import pymupdf
 
@@ -38,6 +39,11 @@ class PdfLockTest(unittest.TestCase):
         except pymupdf.FileDataError:
             os.remove(path)
         self.assertFalse(os.path.exists(path))
+
+    def test_a_font_can_be_closed_after_python_cleared_the_module(self):
+        font = pymupdf.Font('helv')
+        with mock.patch.object(pdf_lock, 'pdf_lock', None):
+            font.__del__()
 
     def test_installs_once(self):
         before = pymupdf.Page.get_text
