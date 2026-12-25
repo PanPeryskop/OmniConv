@@ -5,12 +5,14 @@ import unittest
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from unittest import mock
 
 import cv2
 import numpy
 import pymupdf
 
 from app.services import anki_source
+from app.services.invoices import accounts as account_history
 from app.services.invoices import checks, labels, payment, reading
 from app.services.invoices.accounts import accounts
 from app.services.invoices.ksef import ksef_number, read_invoice
@@ -319,7 +321,21 @@ class AccountHistoryTest(StepsCase):
             handle.write(b'broken')
         with self.assertRaises(CodedError):
             accounts.load()
-        self.assertEqual(accounts.load(), [])
+        self.assertEqual((accounts.load(), accounts.trouble()), ([], 'lost'))
+        accounts.init_app(self.app)
+        self.assertEqual(accounts.trouble(), 'lost')
+        accounts.seen()
+        self.assertEqual(accounts.trouble(), '')
+        self.assertTrue(accounts.clear())
+        self.assertEqual([name for name in os.listdir(os.path.dirname(accounts.path)) if name.startswith(os.path.basename(accounts.path))], [])
+
+    def test_a_file_that_is_only_busy_is_not_put_aside(self):
+        accounts.remember([read(files.invoice_xml('A/1'))])
+        accounts.init_app(self.app)
+        with mock.patch.object(account_history, 'read_protected', side_effect=PermissionError('busy')):
+            self.assertRaises(CodedError, accounts.load)
+            self.assertEqual(accounts.trouble(), 'busy')
+        self.assertEqual((accounts.trouble(), self.compared('A/2')['state']), ('', 'same'))
 
 
 def decoded(transfer):

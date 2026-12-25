@@ -4,12 +4,13 @@
     const AMOUNTS = ['net', 'vat', 'total'];
     const WIDE = ['seller_name', 'buyer_name', 'account'];
     const LEVELS = { bad: 'invoices_level_bad', look: 'invoices_level_look', note: 'invoices_level_note' };
-    const HISTORY = { first: 'invoices_history_first', same: 'invoices_history_same', other: 'invoices_history_other', unknown: 'invoices_history_unknown' };
+    const HISTORY = { first: 'invoices_history_first', same: 'invoices_history_same', other: 'invoices_history_other', unknown: 'invoices_history_unknown', lost: 'invoices_history_lost' };
+    const TROUBLES = { lost: 'invoices_trouble_lost', busy: 'invoices_trouble_busy' };
     const HISTORY_FAR = { ...HISTORY, same: 'invoices_history_same_far', other: 'invoices_history_other_far' };
     const REASONS = {
         schema: 'invoices_reason_schema', paid: 'invoices_reason_paid', correction: 'invoices_reason_correction', advance: 'invoices_reason_advance', check: 'invoices_reason_check', amount: 'invoices_reason_amount',
         no_account: 'invoices_reason_no_account', many_accounts: 'invoices_reason_many_accounts', account: 'invoices_reason_account', currency: 'invoices_reason_currency', names: 'invoices_reason_names',
-        split: 'invoices_reason_split', title: 'invoices_reason_title', other_account: 'invoices_reason_other_account', ksef: 'invoices_reason_ksef'
+        split: 'invoices_reason_split', title: 'invoices_reason_title', other_account: 'invoices_reason_other_account', history_lost: 'invoices_reason_history_lost', ksef: 'invoices_reason_ksef'
     };
     const NOTES = { ksef_soon: 'invoices_note_ksef_soon', factor: 'invoices_note_factor' };
     const local = 'local' in $('toolsArea').dataset;
@@ -100,7 +101,6 @@
     }
 
     function historyCard({ history }) {
-        if (!history) return null;
         if (!local) return card(t('invoices_history'), make('p', '', t(HISTORY_FAR[history.state])), make('p', '', t('invoices_history_far')));
         const text = make('p', '', t(HISTORY[history.state], { count: history.count }));
         if (history.saved) return card(t('invoices_history'), text, make('p', '', t('invoices_saved')));
@@ -174,7 +174,7 @@
         const said = transfer.reason ? t(REASONS[transfer.reason]) : t(transfer.kind === 'epc' ? 'invoices_scan_epc' : 'invoices_scan_zbp');
         return card(
             t('invoices_transfer'), picture, make('p', '', said), ...transfer.notes.map(note => make('p', '', t(NOTES[note]))),
-            transfer.reason === 'other_account' || state.known ? tick(t('invoices_known'), state.known, value => reload({ known: value })) : null,
+            ['other_account', 'history_lost'].includes(transfer.reason) || state.known ? tick(t('invoices_known'), state.known, value => reload({ known: value })) : null,
             transfer.reason === 'ksef' || state.private ? tick(t('invoices_private'), state.private, value => reload({ private: value })) : null,
             ['paid', 'correction'].includes(transfer.reason) ? null : list, transfer.companies ? ksefForm(view) : null);
     }
@@ -260,9 +260,10 @@
     }
 
     async function loadList() {
-        const { rows, checked_on: checkedOn } = await OmniApi.request(address(`?${new URLSearchParams({ ui_language: i18n.currentLang })}`));
+        const { rows, history, checked_on: checkedOn } = await OmniApi.request(address(`?${new URLSearchParams({ ui_language: i18n.currentLang })}`));
         Object.assign(state, { rows, checkedOn });
         renderList();
+        showTrouble(history);
         loadStore();
     }
 
@@ -292,11 +293,19 @@
         OmniJobs.refresh();
     }
 
+    function showTrouble(trouble) {
+        $('invoicesTrouble').classList.toggle('hidden', !trouble);
+        $('invoicesTroubleSeen')?.classList.toggle('hidden', trouble !== 'lost');
+        $('invoicesTroubleText').textContent = trouble ? t(TROUBLES[trouble]) : '';
+    }
+
     async function loadStore() {
         if (!local) return;
         const size = await OmniApi.request('/api/invoices/accounts').catch(() => null);
         $('invoicesStore').classList.toggle('hidden', !size?.invoices);
-        if (size) $('invoicesStoreText').textContent = t('invoices_store', size);
+        if (!size) return;
+        $('invoicesStoreText').textContent = t('invoices_store', size);
+        showTrouble(size.trouble);
     }
 
     async function show(result) {
@@ -361,6 +370,11 @@
     $('invoicesForget')?.addEventListener('click', quiet(async () => {
         if (!await OmniDialog.confirm(t('invoices_forget_ask'), { action: 'invoices_forget', danger: true })) return;
         await OmniApi.request('/api/invoices/accounts', { method: 'DELETE' });
+        if (state.result) await reload();
+        else await loadStore();
+    }));
+    $('invoicesTroubleSeen')?.addEventListener('click', quiet(async () => {
+        await OmniApi.request('/api/invoices/accounts/seen', { method: 'POST' });
         if (state.result) await reload();
         else await loadStore();
     }));

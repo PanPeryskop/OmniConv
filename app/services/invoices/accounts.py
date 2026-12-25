@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 FILE = 'invoice-accounts.bin'
 MAX_ENTRIES = 20000
+LOST = '.unreadable'
 
 
 def used_accounts(invoice):
@@ -38,9 +39,14 @@ class AccountHistory:
             try:
                 entries = json.loads(read_protected(self.path))['entries']
                 self.known = [{key: str(entry[key]) for key in ('company', 'name', 'number', 'account', 'issued')} for entry in entries]
+            except PermissionError:
+                raise CodedError('err_invoice_history_busy', 'The account history cannot be opened now') from None
             except (OSError, ValueError, KeyError, TypeError) as error:
-                aside = f'{self.path}.{int(time.time())}.unreadable'
-                os.replace(self.path, aside)
+                aside = f'{self.path}.{int(time.time())}{LOST}'
+                try:
+                    os.replace(self.path, aside)
+                except OSError:
+                    raise CodedError('err_invoice_history_busy', 'The account history cannot be opened now') from None
                 logger.error('The account history could not be read (%s). The file was put aside as %s', type(error).__name__, os.path.basename(aside))
                 raise CodedError('err_invoice_history_lost', 'The account history cannot be read on this computer') from None
             return self.known
@@ -84,13 +90,30 @@ class AccountHistory:
         entries = self.load()
         return {'invoices': len({(entry['company'], entry['number']) for entry in entries}), 'companies': len({entry['company'] for entry in entries})}
 
+    def files(self):
+        folder, name = os.path.split(self.path)
+        return [os.path.join(folder, item) for item in os.listdir(folder) if item.startswith(name)] if os.path.isdir(folder) else []
+
+    def trouble(self):
+        try:
+            self.load()
+        except CodedError as error:
+            if error.code == 'err_invoice_history_busy':
+                return 'busy'
+        return 'lost' if any(path.endswith(LOST) for path in self.files()) else ''
+
+    def seen(self):
+        with self.lock:
+            for path in self.files():
+                if path.endswith(LOST):
+                    os.replace(path, f'{path.removesuffix(LOST)}.old')
+
     def clear(self):
         with self.lock:
             self.known = None
-            folder, name = os.path.split(self.path)
-            found = [item for item in os.listdir(folder) if item.startswith(name)] if os.path.isdir(folder) else []
-            for item in found:
-                os.remove(os.path.join(folder, item))
+            found = self.files()
+            for path in found:
+                os.remove(path)
             return bool(found)
 
 

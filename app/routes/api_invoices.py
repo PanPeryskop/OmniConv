@@ -29,6 +29,7 @@ invoices_bp.register_error_handler(CodedError, handle_anki_error)
 
 INVOICE_TYPES = ('xml', 'pdf', *IMAGE_FORMATS)
 MAX_FILES = 1000
+HIDING = {'other': 'other_account', 'lost': 'history_lost'}
 
 
 def extension_of(name):
@@ -62,7 +63,9 @@ def compared(invoice):
     try:
         history = accounts.compare(invoice)
     except CodedError:
-        return None
+        history = {'state': 'lost', 'count': 0, 'saved': False}
+    if history['state'] == 'first' and accounts.trouble():
+        history['state'] = 'lost'
     return history if is_local_request() else {'state': history['state']}
 
 
@@ -70,9 +73,9 @@ def remarks(job, index, invoice, history, twins):
     found = checks.problems(invoice)
     if index in twins:
         found.insert(0, checks.problem(checks.BAD, 'repeated', file=job['_invoices'][twins[index]].file))
-    elif history and history.get('again') and index not in job['_remembered']:
+    elif history.get('again') and index not in job['_remembered']:
         found.insert(0, checks.problem(checks.BAD, 'repeated_saved'))
-    if history and history['state'] == 'other':
+    if history['state'] == 'other':
         found.insert(0, checks.problem(checks.BAD, 'other_account', count=history['count']) if 'count' in history else checks.problem(checks.BAD, 'other_account_far'))
     return found
 
@@ -93,8 +96,8 @@ def row_of(job, index, invoice, twins, language):
 
 def transfer_view(invoice, history, language, private, known):
     transfer = payment.transfer_of(invoice, private=private)
-    if transfer.code and history and history['state'] == 'other' and not known:
-        transfer.reason, transfer.code = 'other_account', ''
+    if transfer.code and history['state'] in HIDING and not known:
+        transfer.reason, transfer.code = HIDING[history['state']], ''
     return {
         'name': transfer.name, 'account': in_groups(transfer.account), 'amount': labels.money(transfer.amount, language), 'currency': transfer.currency, 'title': transfer.title, 'ksef': transfer.ksef,
         'kind': transfer.kind, 'reason': transfer.reason, 'notes': transfer.notes, 'companies': payment.between_companies(invoice), 'picture': payment.qr_picture(transfer) if transfer.code else '',
@@ -191,7 +194,7 @@ def list_invoices(job_id):
     job, language = read_job(job_id), language_asked()
     twins = checks.repeated(job['_invoices'])
     rows = [row_of(job, index, invoice, twins, language) for index, invoice in enumerate(job['_invoices'])]
-    return api_response(data={'rows': rows, 'local': is_local_request(), 'checked_on': labels.day(labels.CHECKED_ON, language)})
+    return api_response(data={'rows': rows, 'local': is_local_request(), 'history': accounts.trouble(), 'checked_on': labels.day(labels.CHECKED_ON, language)})
 
 
 @invoices_bp.route('/invoices/<job_id>/<int:index>', methods=['GET'])
@@ -249,7 +252,15 @@ def remember(job_id):
 @invoices_bp.route('/invoices/accounts', methods=['GET'])
 @local_only
 def account_history():
-    return api_response(data=accounts.size())
+    trouble = accounts.trouble()
+    return api_response(data={**({'invoices': 0, 'companies': 0} if trouble == 'busy' else accounts.size()), 'trouble': trouble})
+
+
+@invoices_bp.route('/invoices/accounts/seen', methods=['POST'])
+@local_only
+def history_seen():
+    accounts.seen()
+    return api_response(data={'trouble': accounts.trouble()})
 
 
 @invoices_bp.route('/invoices/accounts', methods=['DELETE'])

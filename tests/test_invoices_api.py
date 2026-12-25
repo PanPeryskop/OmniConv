@@ -3,6 +3,7 @@ import time
 import unittest
 import zipfile
 from datetime import date, datetime
+from pathlib import Path
 from unittest import mock
 
 import openpyxl
@@ -12,7 +13,6 @@ from app.routes import api_invoices
 from app.services.invoices import payment
 from app.services.invoices.accounts import accounts
 from app.services.invoices.ksef import read_invoice
-from app.utils.exceptions import CodedError
 from tests import invoice_files as files
 from tests import other_browser
 from tests.test_steps import StepsCase
@@ -91,7 +91,7 @@ class InvoiceApiTest(StepsCase):
     def test_accounts_are_kept_only_after_a_click_and_another_one_needs_its_own_consent(self):
         job_id = self.opened(('a.xml', files.invoice_xml('A/1')))['job_id']
         self.assertEqual(self.one(job_id)['history']['state'], 'first')
-        self.assertEqual(self.call('get', '/api/invoices/accounts'), {'invoices': 0, 'companies': 0})
+        self.assertEqual(self.call('get', '/api/invoices/accounts'), {'invoices': 0, 'companies': 0, 'trouble': ''})
         self.assertEqual(self.call('post', f'/api/invoices/{job_id}/remember'), {'kept': 1, 'skipped': 0})
         self.assertEqual(self.one(job_id)['problems'], [])
         other = self.opened(('b.xml', files.invoice_xml('A/2', pay=files.payment(files.OTHER_ACCOUNT))))['job_id']
@@ -198,10 +198,37 @@ class InvoiceApiTest(StepsCase):
         api_invoices.export.write_excel(str(self.folder / 'x.xlsx'), invoices, {}, 'pl')
         self.assertLess(time.perf_counter() - started, 20)
 
-    def test_a_question_with_broken_history_still_shows_the_invoice(self):
+    def broken(self):
+        accounts.clear()
+        Path(accounts.path).write_bytes(b'broken')
+        accounts.init_app(self.app)
+
+    def test_a_lost_history_is_told_whatever_is_asked_first(self):
         job_id = self.opened(('a.xml', files.invoice_xml()))['job_id']
-        with mock.patch.object(accounts, 'compare', side_effect=CodedError('err_invoice_history_lost', 'x')):
-            self.assertIsNone(self.one(job_id)['history'])
+        ways = {
+            'list': lambda: self.rows(job_id), 'one': lambda: self.one(job_id), 'size': lambda: self.call('get', '/api/invoices/accounts'),
+            'excel': lambda: self.call('post', f'/api/invoices/{job_id}/export', format='xlsx'), 'remember': lambda: self.client.post(f'/api/invoices/{job_id}/remember', json={}),
+        }
+        for name, first in ways.items():
+            with self.subTest(first=name), mock.patch.object(payment, 'KSEF_IN_TITLE', date.max):
+                self.broken()
+                first()
+                for _turn in range(2):
+                    self.assertEqual(self.call('get', f'/api/invoices/{job_id}')['history'], 'lost')
+                    self.assertEqual(self.call('get', '/api/invoices/accounts')['trouble'], 'lost')
+                    view = self.one(job_id)
+                    self.assertEqual((view['history']['state'], view['transfer']['reason'], view['transfer']['picture']), ('lost', 'history_lost', ''))
+                self.assertTrue(self.one(job_id, more='&known=1')['transfer']['picture'])
+                self.assertEqual(other_browser(self.app).post('/api/invoices/accounts/seen').status_code, 403)
+                self.call('post', '/api/invoices/accounts/seen')
+                self.assertEqual((self.call('get', f'/api/invoices/{job_id}')['history'], self.one(job_id)['history']['state']), ('', 'first'))
+                self.assertTrue(self.one(job_id)['transfer']['picture'])
+
+    def test_a_phone_is_told_that_the_history_is_lost(self):
+        self.broken()
+        self.client = other_browser(self.app)
+        job_id = self.opened(('a.xml', files.invoice_xml()))['job_id']
+        self.assertEqual((self.one(job_id)['history'], self.call('get', f'/api/invoices/{job_id}')['history']), ({'state': 'lost'}, 'lost'))
 
 
 if __name__ == '__main__':

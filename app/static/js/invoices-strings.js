@@ -30,6 +30,10 @@ I18n.extend('en', {
     invoices_history_same_far: 'The same account as on earlier invoices of this company.',
     invoices_history_other_far: 'Another account than on earlier invoices of this company.',
     invoices_history_far: 'Accounts are remembered only on the computer running OmniConv.',
+    invoices_history_lost: 'The account could not be compared with earlier invoices.',
+    invoices_trouble_lost: 'The account history could not be read. The old file was put aside and a new history starts. The app does not know the earlier accounts any more, so check them yourself.',
+    invoices_trouble_busy: 'The account history cannot be opened now. Accounts are not compared. Try again in a moment.',
+    invoices_trouble_seen: 'I understand',
     invoices_saved: 'Saved in your history.',
     invoices_save: 'Remember this account',
     invoices_save_all: 'Remember all accounts',
@@ -66,6 +70,7 @@ I18n.extend('en', {
     invoices_reason_split: 'No code: this invoice needs a split payment (MPP). Choose that kind of transfer in your bank.',
     invoices_reason_title: 'No code: the title is too long for it. Copy the data.',
     invoices_reason_other_account: 'The code is hidden, because the account is not the one from earlier invoices. Call the company first.',
+    invoices_reason_history_lost: 'The code is hidden, because the account could not be compared with earlier invoices. Check the account first.',
     invoices_reason_ksef: 'Since 1 January 2027 a transfer between VAT companies must have the KSeF number. It has 35 characters and the title in the code holds 32. Copy the number to your bank.',
     invoices_note_ksef_soon: 'A transfer between VAT companies made from 1 January 2027 needs the KSeF number.',
     invoices_note_factor: 'The money goes to another company (a factor), not to the seller.',
@@ -89,6 +94,7 @@ I18n.extend('en', {
     err_invoice_ksef: 'This KSeF number is wrong. It has 35 characters. Copy it whole.',
     err_invoice_nothing: 'There is nothing to save.',
     err_invoice_history_lost: 'The account history cannot be read on this computer. The old file was put aside and a new history starts.',
+    err_invoice_history_busy: 'The account history cannot be opened now. Try again in a moment.',
     err_invoice_history_full: 'The account history is full ({max}). Delete it to start again.'
 });
 
@@ -124,6 +130,10 @@ I18n.extend('pl', {
     invoices_history_same_far: 'To samo konto co na poprzednich fakturach tej firmy.',
     invoices_history_other_far: 'Inne konto niż na poprzednich fakturach tej firmy.',
     invoices_history_far: 'Konta zapamiętasz tylko na komputerze z OmniConv.',
+    invoices_history_lost: 'Konta nie dało się porównać z poprzednimi fakturami.',
+    invoices_trouble_lost: 'Nie udało się odczytać historii kont. Stary plik odłożono, a historia zaczyna się od nowa. Aplikacja nie zna już wcześniejszych kont, więc sprawdź je samodzielnie.',
+    invoices_trouble_busy: 'Teraz nie da się otworzyć historii kont. Konta nie są porównywane. Spróbuj za chwilę.',
+    invoices_trouble_seen: 'Rozumiem',
     invoices_saved: 'Zapisane w Twojej historii.',
     invoices_save: 'Zapamiętaj to konto',
     invoices_save_all: 'Zapamiętaj wszystkie konta',
@@ -160,6 +170,7 @@ I18n.extend('pl', {
     invoices_reason_split: 'Bez kodu: ta faktura wymaga podzielonej płatności (MPP). Wybierz taki przelew w banku.',
     invoices_reason_title: 'Bez kodu: tytuł jest na niego za długi. Skopiuj dane.',
     invoices_reason_other_account: 'Kod jest ukryty, bo konto jest inne niż na poprzednich fakturach. Najpierw zadzwoń do firmy.',
+    invoices_reason_history_lost: 'Kod jest ukryty, bo konta nie dało się porównać z poprzednimi fakturami. Najpierw sprawdź konto.',
     invoices_reason_ksef: 'Od 1.01.2027 przelew między firmami z VAT musi mieć numer KSeF. Ma on 35 znaków, a tytuł w kodzie mieści 32. Skopiuj numer do banku.',
     invoices_note_ksef_soon: 'Przelew między firmami z VAT od 1.01.2027 wymaga numeru KSeF.',
     invoices_note_factor: 'Pieniądze trafią do innej firmy (faktora), nie do sprzedawcy.',
@@ -183,6 +194,7 @@ I18n.extend('pl', {
     err_invoice_ksef: 'Ten numer KSeF jest błędny. Ma on 35 znaków. Skopiuj go w całości.',
     err_invoice_nothing: 'Nie ma czego zapisać.',
     err_invoice_history_lost: 'Historii kont nie da się odczytać na tym komputerze. Stary plik odłożono, a historia zaczyna się od nowa.',
+    err_invoice_history_busy: 'Teraz nie da się otworzyć historii kont. Spróbuj za chwilę.',
     err_invoice_history_full: 'Historia kont jest pełna ({max}). Usuń ją, żeby zacząć od nowa.'
 });
 
@@ -218,6 +230,10 @@ I18n.extend('de', {
     invoices_history_same_far: 'Dasselbe Konto wie auf früheren Rechnungen dieser Firma.',
     invoices_history_other_far: 'Ein anderes Konto als auf früheren Rechnungen dieser Firma.',
     invoices_history_far: 'Konten merkst du dir nur auf dem Computer mit OmniConv.',
+    invoices_history_lost: 'Das Konto konnte nicht mit früheren Rechnungen verglichen werden.',
+    invoices_trouble_lost: 'Der Kontoverlauf konnte nicht gelesen werden. Die alte Datei wurde beiseitegelegt, ein neuer Verlauf beginnt. Die App kennt die früheren Konten nicht mehr, prüfe sie also selbst.',
+    invoices_trouble_busy: 'Der Kontoverlauf lässt sich gerade nicht öffnen. Konten werden nicht verglichen. Versuche es gleich noch einmal.',
+    invoices_trouble_seen: 'Verstanden',
     invoices_saved: 'In deinem Verlauf gespeichert.',
     invoices_save: 'Dieses Konto merken',
     invoices_save_all: 'Alle Konten merken',
@@ -254,6 +270,7 @@ I18n.extend('de', {
     invoices_reason_split: 'Kein Code: Diese Rechnung braucht Split Payment (MPP). Wähle diese Überweisungsart in deiner Bank.',
     invoices_reason_title: 'Kein Code: Der Verwendungszweck ist zu lang. Kopiere die Daten.',
     invoices_reason_other_account: 'Der Code ist verborgen, weil das Konto anders ist als auf früheren Rechnungen. Ruf zuerst die Firma an.',
+    invoices_reason_history_lost: 'Der Code ist verborgen, weil das Konto nicht mit früheren Rechnungen verglichen werden konnte. Prüfe zuerst das Konto.',
     invoices_reason_ksef: 'Seit dem 1.1.2027 braucht eine Überweisung zwischen MwSt.-Firmen die KSeF-Nummer. Sie hat 35 Zeichen, der Zweck im Code fasst 32. Kopiere die Nummer in deine Bank.',
     invoices_note_ksef_soon: 'Ab dem 1.1.2027 braucht eine Überweisung zwischen MwSt.-Firmen die KSeF-Nummer.',
     invoices_note_factor: 'Das Geld geht an eine andere Firma (Factor), nicht an den Verkäufer.',
@@ -277,6 +294,7 @@ I18n.extend('de', {
     err_invoice_ksef: 'Diese KSeF-Nummer ist falsch. Sie hat 35 Zeichen. Kopiere sie vollständig.',
     err_invoice_nothing: 'Es gibt nichts zu speichern.',
     err_invoice_history_lost: 'Der Kontoverlauf kann auf diesem Computer nicht gelesen werden. Die alte Datei wurde beiseitegelegt, ein neuer Verlauf beginnt.',
+    err_invoice_history_busy: 'Der Kontoverlauf lässt sich gerade nicht öffnen. Versuche es gleich noch einmal.',
     err_invoice_history_full: 'Der Kontoverlauf ist voll ({max}). Lösche ihn, um neu zu beginnen.'
 });
 
@@ -312,6 +330,10 @@ I18n.extend('es', {
     invoices_history_same_far: 'La misma cuenta que en facturas anteriores de esta empresa.',
     invoices_history_other_far: 'Otra cuenta que en facturas anteriores de esta empresa.',
     invoices_history_far: 'Las cuentas se guardan solo en el ordenador con OmniConv.',
+    invoices_history_lost: 'La cuenta no se pudo comparar con facturas anteriores.',
+    invoices_trouble_lost: 'No se pudo leer el historial de cuentas. El archivo antiguo se apartó y empieza un historial nuevo. La aplicación ya no conoce las cuentas anteriores, así que compruébalas tú.',
+    invoices_trouble_busy: 'Ahora no se puede abrir el historial de cuentas. Las cuentas no se comparan. Inténtalo de nuevo en un momento.',
+    invoices_trouble_seen: 'Entendido',
     invoices_saved: 'Guardado en tu historial.',
     invoices_save: 'Recordar esta cuenta',
     invoices_save_all: 'Recordar todas las cuentas',
@@ -348,6 +370,7 @@ I18n.extend('es', {
     invoices_reason_split: 'Sin código: esta factura exige pago dividido (MPP). Elige ese tipo de transferencia en tu banco.',
     invoices_reason_title: 'Sin código: el concepto es demasiado largo. Copia los datos.',
     invoices_reason_other_account: 'El código está oculto porque la cuenta no es la de facturas anteriores. Llama primero a la empresa.',
+    invoices_reason_history_lost: 'El código está oculto porque la cuenta no se pudo comparar con facturas anteriores. Comprueba primero la cuenta.',
     invoices_reason_ksef: 'Desde el 1/1/2027 una transferencia entre empresas con IVA debe llevar el número KSeF. Tiene 35 caracteres y el concepto del código admite 32. Copia el número en tu banco.',
     invoices_note_ksef_soon: 'Desde el 1/1/2027 una transferencia entre empresas con IVA necesita el número KSeF.',
     invoices_note_factor: 'El dinero va a otra empresa (un factor), no al vendedor.',
@@ -371,5 +394,6 @@ I18n.extend('es', {
     err_invoice_ksef: 'Este número KSeF es incorrecto. Tiene 35 caracteres. Cópialo entero.',
     err_invoice_nothing: 'No hay nada que guardar.',
     err_invoice_history_lost: 'El historial de cuentas no se puede leer en este ordenador. El archivo antiguo se apartó y empieza un historial nuevo.',
+    err_invoice_history_busy: 'Ahora no se puede abrir el historial de cuentas. Inténtalo de nuevo en un momento.',
     err_invoice_history_full: 'El historial de cuentas está lleno ({max}). Bórralo para empezar de nuevo.'
 });

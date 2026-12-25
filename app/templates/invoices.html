@@ -15,6 +15,10 @@
 </section>
 
 <section class="converter-area anki-area" id="toolsArea" data-formats="{{ formats|join(',') }}"{% if local %} data-local{% endif %}>
+    <div class="invoice-trouble hidden" id="invoicesTrouble" role="status">
+        <p id="invoicesTroubleText"></p>
+        {% if local %}<button type="button" class="btn btn-secondary btn-small hidden" id="invoicesTroubleSeen" data-i18n="invoices_trouble_seen">I understand</button>{% endif %}
+    </div>
     {% set drop, own_job = 'invoices_drop', True %}
     {% include 'partials/steps_run.html' %}
     <template id="invoicesOptions"><p class="option-hint" data-i18n="invoices_setup">KSeF files (XML) are read exactly. PDFs and photos need the language model and your check.</p></template>
