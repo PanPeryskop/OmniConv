@@ -64,7 +64,7 @@ translations.es = Object.assign({
         "menu_toggle": "Abrir o cerrar el menú",
         "find_button": "Buscar (Ctrl+K)",
         "find_title": "Buscar en todo",
-        "find_hint": "Busca en archivos, grabaciones, notas y tarjetas",
+        "find_hint": "Busca en tus archivos o escribe qué quieres hacer",
         "find_page": "pág. {page}",
         "find_cards": "tarjetas: {count}",
         "find_untitled": "Sin nombre",

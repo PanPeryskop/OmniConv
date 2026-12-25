@@ -64,7 +64,7 @@ translations.pl = Object.assign({
         "menu_toggle": "Menu",
         "find_button": "Szukaj (Ctrl+K)",
         "find_title": "Szukaj wszędzie",
-        "find_hint": "Szukaj w plikach, nagraniach, notatkach i fiszkach",
+        "find_hint": "Szukaj w plikach albo napisz, co chcesz zrobić",
         "find_page": "str. {page}",
         "find_cards": "fiszki: {count}",
         "find_untitled": "Bez nazwy",

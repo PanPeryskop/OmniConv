@@ -11,7 +11,7 @@
     };
     const UNUSABLE = ['err_file_missing', 'err_file_empty', 'err_pdf_damaged', 'err_pdf_not_pdf', 'err_office_damaged', 'err_image_damaged', 'err_document_empty', 'err_document_too_large', 'err_book_locked', 'err_speech_no_audio'];
     const DAMAGED = ['err_pdf_damaged', 'err_pdf_not_pdf', 'err_office_damaged', 'err_image_damaged'];
-    const state = { file: null, again: null, format: null, jobId: null, upload: null, engines: null, rapid: null, translate: null, tab: 'upload', view: 'source' };
+    const state = { file: null, again: null, wanted: new URLSearchParams(location.search).get('format'), format: null, jobId: null, upload: null, engines: null, rapid: null, translate: null, tab: 'upload', view: 'source' };
 
     function show(view) {
         state.view = view;
@@ -105,7 +105,7 @@
     function accept(data, name, source) {
         state.file = { ...data, name };
         const extension = OmniFormats.extension(name);
-        const choice = OmniFormats.preferred(data.group, data.output_formats, data.default_format, extension);
+        const choice = data.output_formats.includes(state.wanted) ? state.wanted : OmniFormats.preferred(data.group, data.output_formats, data.default_format, extension);
         renderFile(source);
         renderFormats(extension);
         selectFormat(choice);
@@ -522,5 +522,7 @@
         selectFormat(format);
     });
 
+    OmniActions.announce();
+    OmniBatch.prefer(state.wanted);
     OmniJobs.takeHandoff().then(data => { if (data) accept(data, data.filename); }).catch(fail);
 })();

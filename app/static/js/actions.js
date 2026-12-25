@@ -1,0 +1,129 @@
+const OmniActions = (() => {
+    const DOCUMENTS = ['pdf', 'word', 'slides', 'ebook', 'markdown'];
+    const READABLE = [...DOCUMENTS, 'text'];
+    const MEDIA = ['video', 'audio'];
+    const LIST = [
+        { id: 'to_pdf', url: '/?format=pdf', takes: ['image', 'word', 'slides', 'ebook', 'markdown'] },
+        { id: 'to_word', url: '/?format=docx', takes: ['pdf', 'slides', 'ebook', 'markdown'] },
+        { id: 'ocr', url: '/pdf?tool=ocr', takes: ['pdf', 'image'], needs: ['ocr'] },
+        { id: 'scan_word', url: '/?format=ocr-docx', takes: ['image', 'pdf'], needs: ['ocr'] },
+        { id: 'compress', url: '/compress', takes: ['pdf', 'image', ...MEDIA] },
+        { id: 'merge', url: '/pdf?tool=merge', takes: [...DOCUMENTS, 'image'], several: true },
+        { id: 'translate', url: '/pdf?tool=edit&first=translate', takes: ['pdf'], needs: ['model'] },
+        { id: 'ask', url: '/chat', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
+        { id: 'cards', url: '/anki', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
+        { id: 'edit', url: '/pdf?tool=edit', takes: ['pdf'] },
+        { id: 'sign', url: '/pdf?tool=edit&first=sign', takes: ['pdf'] },
+        { id: 'protect', url: '/pdf?tool=protect', takes: ['pdf'] },
+        { id: 'unlock', url: '/pdf?tool=unlock', takes: ['pdf'] },
+        { id: 'split', url: '/pdf?tool=split', takes: ['pdf'] },
+        { id: 'organize', url: '/pdf?tool=organize', takes: ['pdf'] },
+        { id: 'to_excel', url: '/?format=xlsx', takes: ['pdf'] },
+        { id: 'to_images', url: '/?format=images', takes: ['pdf'] },
+        { id: 'hide', url: '/pdf?tool=hide', takes: ['pdf'] },
+        { id: 'watermark', url: '/pdf?tool=watermark', takes: ['pdf'] },
+        { id: 'page_numbers', url: '/pdf?tool=page_numbers', takes: ['pdf'] },
+        { id: 'metadata', url: '/pdf?tool=metadata', takes: ['pdf'] },
+        { id: 'extract_images', url: '/pdf?tool=extract_images', takes: ['pdf'] },
+        { id: 'scan', url: '/scan?tool=scan', takes: ['image'], several: true },
+        { id: 'handwriting', url: '/scan?tool=handwriting', takes: ['image', 'pdf'], needs: ['sight'], several: true },
+        { id: 'listen', url: '/listen', takes: READABLE, needs: ['voice'], several: true },
+        { id: 'table', url: '/table', takes: [...READABLE, 'image'], needs: ['model'], several: true },
+        { id: 'compare', url: '/compare', takes: [] },
+        { id: 'lecture', url: '/recordings?tool=lecture', takes: MEDIA, needs: ['speech', 'model'], several: true },
+        { id: 'transcript', url: '/recordings?tool=transcript', takes: MEDIA, needs: ['speech'], several: true },
+        { id: 'subtitles', url: '/recordings?tool=subtitles', takes: MEDIA, needs: ['speech'], several: true },
+        { id: 'to_mp3', url: '/?format=mp3', takes: ['video', 'audio'] },
+        { id: 'silence', url: '/recordings?tool=silence', takes: MEDIA, several: true },
+        { id: 'slides', url: '/recordings?tool=slides', takes: ['video'], several: true },
+        { id: 'to_gif', url: '/?format=gif', takes: ['video'] },
+        { id: 'live', url: '/recordings?tool=live', takes: [], needs: ['speech'] },
+        { id: 'youtube', url: '/youtube', takes: [] },
+        { id: 'sharepoint', url: '/sharepoint', takes: [] },
+        { id: 'to_jpg', url: '/?format=jpg', takes: ['image'] },
+        { id: 'convert', url: '/', takes: [...DOCUMENTS, 'image', ...MEDIA] },
+        { id: 'recipes', url: '/recipes', takes: [...DOCUMENTS, 'image', ...MEDIA], several: true }
+    ];
+    const FORMATS = { ...JSON.parse(document.currentScript.dataset.formats), text: ['txt'] };
+    const SMALL = 'a ale an and archivo archivos as auf aus chce como con das datei dateien de del den der die do dla ein eine einen el en file files for from how i im in into it its jak la las los me mi mir mit moj moja moje my na nach o of on or para pliki plik plikami plikow pliku por prosze se to un una und von w wie with y z ze zu'.split(' ');
+    const OWN = 3;
+    const FOREIGN = 2;
+    const KIND = 1;
+    const GOAL = 1;
+    const LONG = 4;
+    const SHORT = 3;
+    const ENDING = 2;
+
+    const fold = text => text.toLowerCase().replace(/ł/g, 'l').replace(/ß/g, 'ss').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+    const split = text => fold(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const plain = word => word.replace(/([aou])e/g, '$1');
+    const name = action => t(`action_${action.id}`);
+    const texts = (key, languages) => languages.flatMap(language => split(translations[language]?.[key] || ''));
+    const groupOf = file => Object.keys(FORMATS).find(group => FORMATS[group].includes(OmniFormats.extension(file)));
+
+    function same(asked, known) {
+        if (known.startsWith(asked)) return asked.length > 1 || asked === known;
+        if (!asked.startsWith(known)) return false;
+        return known.length >= LONG || (known.length === SHORT && asked.length <= SHORT + ENDING);
+    }
+
+    const has = (words, asked) => words.some(word => same(asked, word) || same(plain(asked), plain(word)));
+
+    function vocabulary(action) {
+        const own = i18n.currentLang;
+        const foreign = LANGUAGES.filter(language => language !== own);
+        const key = `action_${action.id}`;
+        return [
+            [OWN, [...texts(key, [own]), ...texts(`${key}_words`, [own])]], [FOREIGN, [...texts(key, foreign), ...texts(`${key}_words`, foreign)]],
+            [KIND, action.takes.flatMap(group => [...texts(`action_kind_${group}`, LANGUAGES), ...(FORMATS[group] || [])])]
+        ].map(([points, words]) => [points, words.filter(word => !SMALL.includes(word))]);
+    }
+
+    function aims(action, word) {
+        const goal = split(name(action)).pop();
+        return goal === word ? GOAL : 0;
+    }
+
+    function find(question, list = LIST) {
+        const all = split(question);
+        const asked = all.filter(word => !SMALL.includes(word));
+        if (!asked.length) return [];
+        const rated = list.map(action => {
+            const known = vocabulary(action);
+            const points = asked.map(word => known.find(([, words]) => has(words, word))?.[0] || 0);
+            return { action, matched: points.filter(Boolean).length, sure: Math.max(...points) > KIND, points: points.reduce((sum, value) => sum + value, asked.length > 1 ? aims(action, asked[asked.length - 1]) : 0) };
+        }).filter(({ sure }) => sure);
+        const most = Math.max(0, ...rated.map(({ matched }) => matched));
+        return rated.filter(({ matched }) => matched === most).sort((first, second) => second.points - first.points)
+            .map(({ action, matched }) => ({ ...action, whole: matched === asked.length }));
+    }
+
+    function forFiles(names) {
+        const groups = names.map(groupOf);
+        const fits = LIST.filter(action => groups.every(group => action.takes.includes(group)) && (names.length < 2 || action.several));
+        return names.length > 1 ? [...fits].sort((first, second) => (second.id === 'merge') - (first.id === 'merge')) : fits;
+    }
+
+    function link(action, { files = [], job = null } = {}) {
+        const url = new URL(action.url, location.origin);
+        if (job) url.searchParams.set('job', job);
+        else if (files.length) url.searchParams.set('file', files.join(','));
+        return url.pathname + url.search;
+    }
+
+    function announce() {
+        const wanted = LIST.find(action => action.url === location.pathname + location.search);
+        if (wanted) i18n.set(document.querySelector('.hero-description'), 'action_next', { name: name(wanted) });
+    }
+
+    async function load() {
+        const { abilities } = await OmniApi.request('/api/abilities').catch(() => ({ abilities: [] }));
+        return Object.fromEntries(abilities.map(ability => [ability.id, ability]));
+    }
+
+    function missing(action, abilities) {
+        return (action.needs || []).map(id => abilities[id]).find(ability => ability && !['ready', 'limited'].includes(ability.state)) || null;
+    }
+
+    return { all: () => LIST, announce, find, fold, forFiles, link, load, missing, name };
+})();

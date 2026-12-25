@@ -1,3 +1,4 @@
+import json
 import os
 
 from flask import Blueprint, current_app, redirect, render_template, send_from_directory
@@ -75,6 +76,12 @@ def accepted_extensions(*groups):
     from ..services.formats import INPUTS, TRANSLATE_ONLY
     known = INPUTS if groups else {**INPUTS, **TRANSLATE_ONLY}
     return ','.join(f'.{extension}' for group in groups or known for extension in known[group])
+
+
+@views_bp.app_template_global()
+def input_formats():
+    from ..services.formats import INPUTS
+    return json.dumps(INPUTS)
 
 
 @views_bp.app_template_global()

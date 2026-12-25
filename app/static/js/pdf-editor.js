@@ -173,7 +173,7 @@ const PdfEditor = (() => {
         document.addEventListener('languagechange', () => s && (renderContext(), updateStatus(), renderBanner(), renderSheet(), renderThumbs()));
     }
 
-    async function open(file, { onSave, ops } = {}) {
+    async function open(file, { onSave, ops, first } = {}) {
         init();
         s = {
             fileId: file.file_id, ops: Array.isArray(ops) ? ops.slice() : [], redo: [], zoom: 1, tool: 'edit', pages: [], selection: null, editor: null,
@@ -205,6 +205,8 @@ const PdfEditor = (() => {
             s.keepalive = setInterval(keepAlive, KEEPALIVE_MS);
             if (s.ops.length) storeDraft();
             else offerDraft();
+            if (first === 'sign') setTool('sign');
+            if (first === 'translate') toggleSheet('translate');
         } catch (err) {
             Toast.error(err.message);
             close(true);

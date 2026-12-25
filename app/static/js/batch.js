@@ -19,7 +19,7 @@ const OmniBatch = (() => {
         { name: 'max_duration', label: 'gif_length', value: 10, min: 0.5, max: 60, step: 0.5 },
         { name: 'width', label: 'gif_width', value: 480, choices: [320, 480, 720, 1080] }
     ];
-    const state = { items: [], formats: {}, options: {}, engines: null, capabilities: null, running: false, starting: false, stopped: false, collapsed: new Set(), nextId: 1, open: false, onClose: () => null };
+    const state = { items: [], wanted: null, formats: {}, options: {}, engines: null, capabilities: null, running: false, starting: false, stopped: false, collapsed: new Set(), nextId: 1, open: false, onClose: () => null };
 
     const ready = OmniApi.request('/api/capabilities').then(value => { state.capabilities = value; });
 
@@ -34,6 +34,7 @@ const OmniBatch = (() => {
         if (!capability) return null;
         if (state.formats[group]) return state.formats[group];
         if (compressing) return 'medium';
+        if (capability.output.includes(state.wanted)) return state.wanted;
         const present = new Set(state.items.filter(item => item.group === group).map(item => OmniFormats.extension(item.name).replace('jpeg', 'jpg')));
         const preferred = OmniFormats.preferred(group, capability.output, capability.default);
         return [preferred, ...capability.popular].find(format => !present.has(format)) || preferred;
@@ -448,5 +449,5 @@ const OmniBatch = (() => {
     document.addEventListener('languagechange', () => { if (state.items.length) render(); });
     OmniApi.keep(() => state.items.map(item => item.fileId));
 
-    return { add: addFiles, addUploaded, isOpen: () => state.open, onClose: action => { state.onClose = action; } };
+    return { add: addFiles, addUploaded, isOpen: () => state.open, prefer: format => { state.wanted = format; }, onClose: action => { state.onClose = action; } };
 })();

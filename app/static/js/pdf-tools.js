@@ -17,6 +17,8 @@ document.addEventListener('DOMContentLoaded', () => {
         current: -1,
         merge: [],
         tool: null,
+        wanted: null,
+        first: null,
         jobId: null,
         run: null,
         pages: [],
@@ -192,7 +194,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             if (!infos.length) return;
             startSession(infos);
-            if (infos.length > 1) openTool('merge');
+            openWanted(infos.length > 1 ? 'merge' : state.wanted);
         } catch (err) {
             if (err instanceof JobCancelled) Toast.info(err.message);
             else tell(err, () => openFiles(files));
@@ -210,6 +212,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state.merge = infos.map(info => mergeEntry(info));
         state.lastResult = null;
         state.expired = false;
+        i18n.set(document.querySelector('.hero-description'), 'pdf_hero_desc');
         els.expired.classList.add('hidden');
         els.drop.classList.add('hidden');
         els.restoring.classList.add('hidden');
@@ -217,6 +220,11 @@ document.addEventListener('DOMContentLoaded', () => {
         renderFile();
         showTools();
         saveSession();
+    }
+
+    function openWanted(tool) {
+        state.wanted = null;
+        if (tool && document.querySelector(`[data-tool="${CSS.escape(tool)}"]`)) openTool(tool);
     }
 
     function mergeEntry(info) {
@@ -280,8 +288,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function openEditor(ops) {
         state.tool = 'edit';
+        const { first } = state;
+        state.first = null;
         PdfEditor.open(file(), {
             ops,
+            first,
             onSave: (saved, extra = {}) => {
                 state.editOps = saved;
                 startJob('edit', { options: { ops: saved, ...extra } });
@@ -574,7 +585,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const infos = await Promise.all((await findIds).map(fetchInfo));
             startSession(tool === 'merge' ? infos : infos.slice(0, 1));
-            if (tool && document.querySelector(`[data-tool="${CSS.escape(tool)}"]`)) openTool(tool);
+            openWanted(tool);
         } catch (err) {
             tell(err);
         } finally {
@@ -585,7 +596,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function restoreSession() {
         let saved = null;
         try { saved = JSON.parse(sessionStorage.getItem(SESSION_KEY)); } catch (e) {}
-        if (!saved?.versions?.length) return;
+        if (!saved?.versions?.length) return OmniActions.announce();
         els.drop.classList.add('hidden');
         els.restoring.classList.remove('hidden');
         try {
@@ -599,6 +610,7 @@ document.addEventListener('DOMContentLoaded', () => {
             els.workspace.classList.remove('hidden');
             renderFile();
             showTools();
+            openWanted(state.wanted);
         } catch (err) {
             try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
             els.restoring.classList.add('hidden');
@@ -608,9 +620,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const handoff = new URLSearchParams(location.search);
-    if (handoff.get('job')) openHandoff(OmniJobs.takeHandoff().then(data => [data.file_id]));
-    else if (handoff.get('file')) {
-        history.replaceState(null, '', location.pathname);
-        openHandoff(handoff.get('file').split(','), handoff.get('tool'));
-    } else restoreSession();
+    const wanted = handoff.get('tool');
+    state.first = handoff.get('first');
+    if (handoff.get('job')) openHandoff(OmniJobs.takeHandoff().then(data => [data.file_id]), wanted);
+    else if (handoff.get('file')) openHandoff(handoff.get('file').split(','), wanted);
+    else {
+        state.wanted = wanted;
+        restoreSession();
+    }
+    history.replaceState(null, '', location.pathname);
 });

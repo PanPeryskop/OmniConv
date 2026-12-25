@@ -64,7 +64,7 @@ translations.de = Object.assign({
         "menu_toggle": "Menü ein-/ausblenden",
         "find_button": "Suchen (Strg+K)",
         "find_title": "Überall suchen",
-        "find_hint": "Dateien, Aufnahmen, Notizen und Karten durchsuchen",
+        "find_hint": "Dateien suchen oder schreiben, was du tun willst",
         "find_page": "S. {page}",
         "find_cards": "Karten: {count}",
         "find_untitled": "Ohne Namen",
