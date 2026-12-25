@@ -166,12 +166,18 @@ def read_lines(pages, picture, settings, context, service):
     return sheets, skipped
 
 
+def own_zoom(page):
+    scans = [image for image in page.get_image_info() if abs(pymupdf.Rect(image['bbox']) & page.rect) > abs(page.rect) / 2]
+    return min(SHARP_ZOOM, max(max(image['width'], image['height']) / max(pymupdf.Rect(image['bbox']).br - pymupdf.Rect(image['bbox']).tl) for image in scans)) if scans else SHARP_ZOOM
+
+
 def mend_lines(made, page):
     if sum(bool(NUMBER.fullmatch(block.text)) and '.' in block.text for block in made.blocks) < FEWEST_POINTS:
         return doubts.mended(made)
-    found = page.get_pixmap(matrix=pymupdf.Matrix(SHARP_ZOOM, SHARP_ZOOM), colorspace=pymupdf.csGRAY, alpha=False)
+    zoom = own_zoom(page)
+    found = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), colorspace=pymupdf.csGRAY, alpha=False)
     picture = numpy.frombuffer(found.samples, numpy.uint8).reshape(found.height, found.stride)[:, :found.width]
-    return doubts.mended(made, picture, lambda box: tuple(value * SHARP_ZOOM for value in box))
+    return doubts.mended(made, picture, lambda box: tuple(value * zoom for value in box))
 
 
 def searchable(item, source, path, _target, settings, context, service):

@@ -4,7 +4,7 @@ import cv2
 import numpy
 import pymupdf
 
-from app.services.ocr import doubts
+from app.services.ocr import doubts, run
 from app.services.pages import Block, Cell, Page, Span
 
 ZOOM = 200 / 72
@@ -59,6 +59,21 @@ class DecimalTests(unittest.TestCase):
                 with self.subTest(font=font, blur=blur):
                     page, values = read('.', font, blur)
                     self.assertEqual((values, doubts.find_doubts(page)), (WITH_POINTS, []))
+
+    def test_the_text_layer_of_a_pdf_gets_its_commas_back(self):
+        for sign, wanted in ((',', VALUES), ('.', WITH_POINTS)):
+            for turn in (0, 90):
+                with self.subTest(sign=sign, turn=turn), pymupdf.open() as document:
+                    page, picture = scanned(sign, blur=1.2)
+                    picture = cv2.resize(picture, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+                    lines = [*page.blocks[:-1], *(cell.blocks[0] for cell in page.blocks[-1].cells)]
+                    sheet = document.new_page(width=842, height=595) if turn else document.new_page()
+                    if turn:
+                        sheet.set_rotation(turn)
+                        picture = cv2.rotate(picture, cv2.ROTATE_90_COUNTERCLOCKWISE)
+                    sheet.insert_image(sheet.mediabox, stream=cv2.imencode('.png', picture)[1].tobytes())
+                    run.mend_lines(Page(1, 595, 842, blocks=lines), sheet)
+                    self.assertEqual([block.text for block in lines if block.text[0].isdigit()], wanted)
 
     def test_an_english_page_is_left_alone(self):
         self.assertEqual(read(',', words='Average nitrate level')[1], WITH_POINTS)
