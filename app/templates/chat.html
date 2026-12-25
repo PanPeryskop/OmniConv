@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/anki.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/study.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/gathering.css') }}">
 <section class="hero-section chat-hero" id="chatHero">
     <h1 class="hero-heading" data-i18n="chat_hero_title">Library</h1>
     <p class="hero-description" data-i18n="chat_hero_desc">Answers come only from your files, with the place they were found in.</p>
@@ -33,6 +34,7 @@
             <button type="button" role="tab" data-tab="note" aria-controls="notePanel" data-i18n="library_tab_notes">Note</button>
             <button type="button" role="tab" data-tab="study" aria-controls="studyPanel" data-i18n="library_tab_study">Test yourself</button>
             <button type="button" role="tab" data-tab="map" aria-controls="mapPanel" data-i18n="library_tab_map">Map</button>
+            <button type="button" role="tab" data-tab="gather" aria-controls="gatherPanel" data-i18n="library_tab_gather">From many files</button>
         </div>
     </div>
 
@@ -162,6 +164,28 @@
         </div>
     </div>
 
+    <div class="hidden" id="gatherPanel" role="tabpanel">
+        <div class="study-sheets" id="gatherKinds" role="group" aria-label="From many files" data-i18n-aria="library_tab_gather">
+            <button type="button" data-gather="sheet" data-i18n="gather_sheet">Cheat sheet</button>
+        </div>
+        <div class="study-setup" id="gatherSetup">
+            <p class="option-hint" id="gatherHint" data-i18n="gather_sheet_hint">Formulas, definitions and numbers from the chosen files on one A4 page.</p>
+            <fieldset class="hidden" id="gatherFiles">
+                <legend class="field-label" data-i18n="gather_files">Files</legend>
+                <div class="gather-files" id="gatherFileList"></div>
+            </fieldset>
+            <button type="button" class="btn btn-primary" id="gatherStart" data-i18n="gather_sheet_start">Prepare the cheat sheet</button>
+        </div>
+        <div class="study-progress hidden" id="gatherProgress" aria-live="polite">
+            <p class="chat-state" id="gatherState"></p>
+            <div class="progress-track large"><div class="progress-bar" id="gatherFill"></div></div>
+            <p class="option-hint" data-i18n="study_background">You can close this page. The result will be waiting here.</p>
+            <button type="button" class="btn btn-ghost btn-small" id="gatherStop" data-i18n="cancel">Cancel</button>
+        </div>
+        <div class="chat-suggestions hidden" id="gatherList"></div>
+        <article class="study gathered hidden" id="gatherBody"></article>
+    </div>
+
     <form class="chat-composer hidden" id="chatForm">
         <textarea class="text-input" id="chatQuestion" rows="1" maxlength="{{ max_question }}" data-i18n="chat_placeholder" placeholder="Ask about your document" aria-label="Your question" data-i18n-aria="chat_question"></textarea>
         <button type="submit" class="btn btn-primary" id="chatSend" aria-label="Ask" data-i18n-aria="chat_send">
@@ -182,5 +206,7 @@
 <script src="{{ url_for('static', filename='js/study-strings.js') }}"></script>
 <script src="{{ url_for('static', filename='js/study-map.js') }}"></script>
 <script src="{{ url_for('static', filename='js/study.js') }}"></script>
+<script src="{{ url_for('static', filename='js/gathering-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/gathering.js') }}"></script>
 <script src="{{ url_for('static', filename='js/chat.js') }}"></script>
 {% endblock %}

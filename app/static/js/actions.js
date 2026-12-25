@@ -18,6 +18,7 @@ const OmniActions = (() => {
         { id: 'repair', url: '/repair', takes: [...DOCUMENTS, 'sheet', 'image'], several: true },
         { id: 'check', url: '/check', takes: ['pdf', 'word', 'slides', 'sheet', 'image'], several: true, formats: ['pdf', 'docx', 'xlsx', 'pptx', 'jpg', 'jpeg', 'png', 'webp', 'tiff', 'tif', 'heic', 'heif', 'gif'] },
         { id: 'ask', url: '/chat', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
+        { id: 'cheat_sheet', url: '/chat?tab=gather&gather=sheet', takes: [...READABLE, 'image', ...MEDIA], several: true },
         { id: 'cards', url: '/anki', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
         { id: 'edit', url: '/pdf?tool=edit', takes: ['pdf'] },
         { id: 'sign', url: '/pdf?tool=edit&first=sign', takes: ['pdf'] },
@@ -63,7 +64,7 @@ const OmniActions = (() => {
         ebook: ['translate', 'cards', 'ask', 'listen', 'table'], markdown: ['cards', 'ask', 'listen', 'table'], text: ['to_pdf', 'cards', 'ask', 'listen', 'table'],
         drawing: ['to_jpg', 'to_pdf', 'merge', 'convert'], notebook: ['to_pdf', 'to_word', 'merge', 'convert'], open: ['to_pdf', 'to_word', 'merge', 'convert'], page: ['to_pdf', 'to_word', 'translate', 'convert'], sheet: ['to_pdf', 'translate', 'check', 'convert'], image: ['compress', 'ocr', 'translate', 'scan', 'background', 'ask'], video: ['compress', 'transcript', 'lecture', 'subtitles'], audio: ['transcript', 'lecture', 'compress', 'silence']
     };
-    const FIRST_TOGETHER = ['merge', 'transcript', 'lecture', 'ask', 'cards', 'compare', 'scan', 'pile'];
+    const FIRST_TOGETHER = ['merge', 'transcript', 'lecture', 'ask', 'cards', 'cheat_sheet', 'compare', 'scan', 'pile'];
     const FORMATS = { ...JSON.parse(document.currentScript.dataset.formats), text: ['txt'], xml: ['xml'] };
     const SMALL = 'a ale an and archivo archivos as auf aus chce como con das datei dateien de del den der die do dla ein eine einen el en file files for from how i im in into it its jak la las los me mi mir mit moj moja moje my na nach o of on or para pliki plik plikami plikow pliku por prosze se to un una und von w wie with y z ze zu'.split(' ');
     const OWN = 3;

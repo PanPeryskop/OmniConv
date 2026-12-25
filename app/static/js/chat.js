@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const EXAMPLES = ['chat_example_summary', 'chat_example_terms', 'chat_example_numbers'];
     const FILE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/></svg>';
     const AUDIO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v4"/></svg>';
-    const TABS = ['talk', 'note', 'study', 'map'];
+    const TABS = ['talk', 'note', 'study', 'map', 'gather'];
     const ALL = 'all';
     const ASK_KEY = 'omniconv_ask';
     const NOTE_FORMATS = ['docx', 'pdf', 'md'];
@@ -172,7 +172,7 @@ document.addEventListener('DOMContentLoaded', () => {
         i18n.set(els.tabs.querySelector('[data-tab="note"]'), state.notes.length ? 'library_tab_notes_count' : 'library_tab_notes', { count: state.notes.length });
         els.talkPanel.classList.toggle('hidden', !opened || !talking);
         els.notePanel.classList.toggle('hidden', !opened || state.tab !== 'note');
-        if (opened) study.refresh();
+        if (opened) [study, gathering].forEach(part => part.refresh());
         renderTalks();
         const typing = opened && (loaded || everywhere()) && talking;
         els.question.dataset.i18n = everywhere() ? 'library_all_placeholder' : 'chat_placeholder';
@@ -405,7 +405,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function useLibrary(data) {
         Object.assign(state, { library: data.id, title: data.title, sources: data.files, talks: data.talks, notes: data.notes });
-        study.use(data);
+        [study, gathering].forEach(part => part.use(data));
     }
 
     async function addSource(source, place) {
@@ -689,7 +689,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function selectTab(tab) {
         state.tab = tab;
         renderControls();
-        study.show(tab);
+        [study, gathering].forEach(part => part.show(tab));
         save();
         if (tab === 'note' && !state.note && state.notes.length) openNote(state.notes[0].id);
     }
@@ -697,7 +697,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function goHome() {
         visit++;
         Object.assign(state, blank());
-        study.leave();
+        [study, gathering].forEach(part => part.leave());
         setDraft('');
         hideAlert();
         renderSources();
@@ -721,7 +721,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (here !== visit) return;
         Object.assign(state, blank(), { tab, noteJob });
         useLibrary(data);
-        study.show(tab);
+        [study, gathering].forEach(part => part.show(tab));
         setDraft(draft);
         renderSources();
         renderThread();
@@ -785,7 +785,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const remove = e.target.closest('[data-remove]');
         const unread = e.target.closest('[data-read]');
         if (unread) return read(unread.dataset.read);
-        if (remove && !state.job && !state.noteJob && !study.busy()) removeSource(remove.dataset.remove);
+        if (remove && !state.job && !state.noteJob && !study.busy() && !gathering.busy()) removeSource(remove.dataset.remove);
     });
     els.clear.addEventListener('click', startTalk);
     els.talkPick.addEventListener('change', () => (els.talkPick.value ? openTalk(els.talkPick.value) : startTalk()));
@@ -874,7 +874,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderSources();
         renderThread();
         renderNote();
-        study.languageChanged();
+        [study, gathering].forEach(part => part.languageChanged());
         if (!state.library) renderLibrary();
         if (alertShown) els.alertText.textContent = alertShown.map(errorText).join(' ');
     });
@@ -882,7 +882,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(keepAlive, KEEPALIVE_MS);
     document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? keepAlive() : save()));
 
-    async function openHandoff(handoffs) {
+    async function openHandoff(handoffs, tab) {
         goHome();
         let failure = null;
         const place = { library: null };
@@ -891,6 +891,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 try { await addSource(await api('/api/anki/sources', { json }), place); } catch (e) { failure = e; }
             }
         });
+        if (state.library && tab !== state.tab) selectTab(tab);
         if (failure) showAlert(failure);
     }
 
@@ -903,7 +904,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const question = (query.get('ask') || '').trim();
         const opened = { tab: TABS.includes(query.get('tab')) ? query.get('tab') : 'talk', note: query.get('note') || undefined, talk: query.get('talk') || undefined };
         if (location.search) history.replaceState(null, '', location.pathname);
-        if (handoffs.length) return openHandoff(handoffs);
+        gathering.prefer(query.get('gather'));
+        if (handoffs.length) return openHandoff(handoffs, opened.tab);
         if (question) {
             const wanted = sessionStorage.getItem(ASK_KEY) === question;
             sessionStorage.removeItem(ASK_KEY);
@@ -925,10 +927,12 @@ document.addEventListener('DOMContentLoaded', () => {
         goHome();
     }
 
-    const study = LibraryStudy({
+    const tools = {
         api, follow, cancelJob, showAlert, hideAlert, placesHtml, placeOf, inline, button, dateText, libraryUrl,
         ready: canWork, sources: () => state.sources
-    });
+    };
+    const study = LibraryStudy(tools);
+    const gathering = LibraryGathering(tools);
 
     OmniSpeech.search.status().then(({ ready }) => {
         canSearchBetter = !ready;

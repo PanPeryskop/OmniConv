@@ -1,0 +1,29 @@
+.gather-files { display: flex; flex-direction: column; gap: var(--space-1); max-height: 240px; margin-top: var(--space-2); overflow-y: auto; }
+.gather-files .check-row { justify-content: flex-start; min-height: 32px; overflow-wrap: anywhere; }
+#gatherList .chat-chip { text-align: left; border-radius: var(--radius-lg); }
+#gatherList .chat-chip.is-active { border-color: var(--accent-primary); color: var(--text-primary); }
+#gatherList small { display: block; color: var(--text-tertiary); }
+#gatherProgress .progress-track { width: 100%; }
+.gathered .note-place { max-width: 100%; text-align: left; border-radius: var(--radius-md); overflow-wrap: anywhere; }
+
+.gather-sheet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: var(--space-4) var(--space-6); align-items: start; }
+.gather-fit { position: sticky; top: 5rem; z-index: 2; grid-column: 1 / -1; display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--bg-secondary); border: 1px solid var(--border-default); border-radius: var(--radius-lg); }
+.gather-fit .progress-bar { background: var(--color-success); }
+.gather-fit.is-over { border-color: var(--color-warning); }
+.gather-fit.is-over .progress-bar { background: var(--color-warning); }
+.gather-fit .chat-actions { margin: 0; }
+.gather-groups { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
+.gather-items { display: flex; flex-direction: column; }
+.gather-item { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
+.gather-item label { display: flex; align-items: flex-start; gap: var(--space-3); line-height: 1.55; cursor: pointer; }
+.gather-item input { flex: none; width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent-primary); }
+.gather-item .note-place { margin-left: calc(20px + var(--space-3)); }
+.gather-formula { display: inline-block; max-width: 100%; height: auto; padding: 2px; vertical-align: middle; background: #fff; border-radius: var(--radius-sm); }
+.gather-page { position: sticky; top: 14rem; margin: 0; }
+.gather-page img { display: block; width: 100%; background: #fff; border: 1px solid var(--border-default); }
+
+@media (max-width: 760px) {
+    .gather-sheet { grid-template-columns: minmax(0, 1fr); }
+    .gather-page { position: static; }
+}
+.gather-rest summary { padding: var(--space-3) 0; color: var(--text-secondary); cursor: pointer; }
