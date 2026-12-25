@@ -1,9 +1,9 @@
 import re
-from difflib import SequenceMatcher
 
 from . import anki_bold
 from .anki_source import letters
 from .card_text import spaced, with_mathjax
+from .quote_facts import nearly_stated, stated, tokens
 
 PREVIOUS_CHARS = 400
 CHUNK_CHARS = 5000
@@ -103,29 +103,37 @@ def locate(quote, passages, hint=None):
     if isinstance(hint, int) and 1 <= hint <= len(passages):
         order.insert(0, order.pop(hint - 1))
     if is_formula(quote):
-        found = next((i for i in order if compact(quote) in compact(passages[i]['text'])), None)
+        found = next((i for i in order if formula_in(compact(quote), compact(passages[i]['text']))), None)
         if found is not None:
             return passages[found]
-    pieces = [piece for piece in (normalized(part) for part in ELLIPSIS_RE.split(quote)) if len(piece) >= MIN_QUOTE]
-    if len(pieces) < 2:
-        return locate_text(normalized(quote), passages, order)
-    found = [locate_text(piece, passages, order) for piece in pieces]
-    return found[0] if all(found) else None
+    pieces = [piece for piece in ELLIPSIS_RE.split(quote) if normalized(piece)]
+    long = [piece for piece in pieces if len(normalized(piece)) >= MIN_QUOTE]
+    if len(pieces) < 2 or not long:
+        return locate_text(quote, passages, order)
+    found = [locate_text(piece, passages, order) for piece in long]
+    if not all(found):
+        return None
+    short = [piece for piece in pieces if piece not in long and any(not key[0].isalpha() for key, _raw in tokens(piece))]
+    return found[0] if all(any(stated(piece, passage['text']) for passage in found) for piece in short) else None
 
 
-def locate_text(needle, passages, order):
+def formula_in(needle, haystack):
+    ends = r'(?![\d]|[.,]\d)' if needle[-1].isdigit() else ''
+    begins = r'(?<!\d)(?<!\d[.,])' if needle[0].isdigit() else ''
+    return bool(re.search(f'{begins}{re.escape(needle)}{ends}', haystack))
+
+
+def locate_text(quote, passages, order):
+    needle = normalized(quote)
     haystacks = [normalized(passage['text']) for passage in passages]
     for index in order:
-        if needle in haystacks[index] and len(needle) >= min(MIN_QUOTE, len(haystacks[index])):
+        if needle in haystacks[index] and len(needle) >= min(MIN_QUOTE, len(haystacks[index])) and stated(quote, passages[index]['text']):
             return passages[index]
     if len(needle) < MIN_QUOTE * 1.5:
         return None
-    best = None
-    for index in order:
-        size = SequenceMatcher(None, needle, haystacks[index], autojunk=False).find_longest_match().size
-        if size >= len(needle) * QUOTE_MATCH and (best is None or size > best[0]):
-            best = (size, index)
-    return passages[best[1]] if best else None
+    sizes = {index: 0 if needle in haystacks[index] else nearly_stated(quote, passages[index]['text'], QUOTE_MATCH) for index in order}
+    best = max(order, key=sizes.get, default=None)
+    return passages[best] if best is not None and sizes[best] else None
 
 
 def restore_math(text):

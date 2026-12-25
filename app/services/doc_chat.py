@@ -192,7 +192,7 @@ def evenly(items, limit):
 
 def exact_place(quote, passage):
     parts = passage.get('parts') or [passage]
-    return locate(quote, parts) or locate(quote[:len(quote) // 2], parts) or parts[0]
+    return locate(quote, parts) or locate(quote[:len(quote) // 2].rpartition(' ')[0], parts) or parts[0]
 
 
 def proving(quotes, shown):
