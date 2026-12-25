@@ -265,7 +265,7 @@ def note_of(notes, found):
 def without_model(fact, notes):
     words = meaning_words(fact['text'])
     near = notes.near(fact['text'], 1)
-    absent = len(words) >= PLAIN_STEMS and (not near or notes.share(fact['text'], notes.beside(near[0])) <= PLAIN_SHARE)
+    absent = len(words) >= PLAIN_STEMS and (not near or notes.share(fact['text'], notes.beside(near[0])) < PLAIN_SHARE)
     return {'status': 'missing' if absent else 'unsure'}
 
 

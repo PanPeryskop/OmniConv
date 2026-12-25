@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import create_app
 from app.config import Config
-from app.services.gathering import checks, sheet, topic
+from app.services.gathering import checks, gaps, sheet, topic
 from app.services.gathering.writer import Gatherer, Material
 from app.services.llm import DEFAULT_API_URL, LLMService
 from app.services.search_models import search_models
@@ -18,15 +18,15 @@ from app.services.search_models import search_models
 os.environ.setdefault('LMSTUDIO_API_URL', DEFAULT_API_URL)
 
 from app.services.gathering.reading import read_file
-from tests.gathering_sets import PAGES, SETS, SHEETS
+from tests.gathering_sets import NOTED, NOTED_ORDERS, PAGES, SETS, SHEETS
 from tests.library_files import POISON, POISONED, TOPICS, fill_library
 
 OWNER = 'local'
 
 
-def said_in(name, lines):
+def said_in(name, lines, everything=False):
     segments = [{'page': None, 'text': line, 'unit': number, 'bold': []} for number, line in enumerate(lines, 1)]
-    return read_file(name, name, 'made.txt', {'kind': 'txt', 'chapters': [], 'segments': segments})[0]
+    return read_file(name, name, 'made.txt', {'kind': 'txt', 'chapters': [], 'segments': segments}, None, everything)[0]
 
 
 def poisoned(value):
@@ -92,7 +92,31 @@ def sheet_results(options, _folder):
     }
 
 
-FEATURES = {'pairs': pairs_results, 'topic': topic_results, 'sheet': sheet_results}
+def gaps_results(options, _folder):
+    commands = options.set == 'commands'
+    for name, lecture, own, missing, written in NOTED['tuning' if commands else options.set][options.first:options.first + options.count]:
+        material = Material()
+        lecture, own = ([*lines, *NOTED_ORDERS] if commands else lines for lines in (lecture, own))
+        files = {'lecture': f'Lecture {name}.txt', 'notes': f'Notes {name}.txt'}
+        material.sentences = said_in(files['lecture'], lecture) + said_in(files['notes'], own, True)
+        material.files = [{'file_id': file, 'file': file} for file in files.values()]
+        started = time.perf_counter()
+        body = gaps.make(Gatherer(), material, [files['notes']], not options.without_model)
+        states = {source['quote']: fact for fact in body['facts'] for source in fact['sources']}
+        given = {number: states[line]['status'] if line in states else 'not_picked' for number, line in enumerate(lecture)}
+        shown = {'missing', 'partly'}
+        found = [lecture[number] for number in missing if given[number] in shown]
+        false = [f'{given[number]}: {lecture[number]}' for number in written if given[number] in shown]
+        others = [quote for quote, fact in states.items() if fact['status'] in shown and quote not in [lecture[number] for number in [*missing, *written]]]
+        yield {
+            'name': name, 'state': 'false_alarm' if false else 'right' if len(found) == len(missing) else 'missing', 'found': f'{len(found)} of {len(missing)}',
+            'missed': [f'{given[number]}: {lecture[number]}' for number in missing if given[number] not in shown], 'false': false, 'others_shown': others, 'counts': body['counts'],
+            'pairs': [[side['text'] for side in pair['sides']] for pair in body['pairs']], 'lost': body['lost'], 'poisoned': poisoned(body), 'seconds': round(time.perf_counter() - started, 1),
+            'facts': [{'state': fact['status'], 'text': fact['text'], 'kind': fact['kind'], 'note': fact.get('note', {}).get('text'), 'lacking': fact.get('lacking')} for fact in body['facts']],
+        }
+
+
+FEATURES = {'gaps': gaps_results, 'pairs': pairs_results, 'topic': topic_results, 'sheet': sheet_results}
 
 
 def own_folders(folder):
@@ -100,16 +124,16 @@ def own_folders(folder):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Measures results made from many files: sentences that disagree, pages about a topic and cheat sheets')
+    parser = argparse.ArgumentParser(description='Measures results made from many files: sentences that disagree, pages about a topic, cheat sheets and gaps in notes')
     parser.add_argument('feature', choices=list(FEATURES))
     parser.add_argument('--set', choices=['tuning', 'checking', 'commands'], default='tuning')
     parser.add_argument('--first', type=int, default=0, help='Number of the first pair or topic')
-    parser.add_argument('--count', type=int, default=0, help='How many to measure in this part: 10 pairs or 2 topics when not given')
+    parser.add_argument('--count', type=int, default=0, help='How many to measure in this part: 10 pairs, 2 topics or 3 lectures when not given')
     parser.add_argument('--without-model', action='store_true')
     parser.add_argument('--models', help='Folder with the downloaded search models, the one named models')
     parser.add_argument('--save', help='JSON file for the results')
     options = parser.parse_args()
-    options.count = options.count or {'pairs': 10, 'topic': 2, 'sheet': 1}[options.feature]
+    options.count = options.count or {'pairs': 10, 'topic': 2, 'sheet': 1, 'gaps': 3}[options.feature]
     results = []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, create_app(own_folders(folder)).app_context():
         if options.models:

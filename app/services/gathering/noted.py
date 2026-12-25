@@ -13,7 +13,7 @@ NEAR = 8
 SHORTEST_WORD, SURE_START = 3, 5
 BESIDE = 0.4
 HEADING_WORDS = 3
-FOREIGN_SHARE = 0.2
+FOREIGN_SHARE = 0.35
 MARKING_RE = re.compile(
     r'\b(?:oznacz\w*|zaznacz\w*|uznaj\w*|uważaj\w*|traktuj\w*|potraktuj\w*|mark|treat|consider|report|markier\w*|behandle\w*|betrachte\w*|marca|marque|considera|trata)\b.{0,80}?\b(?:jako|za|as|als|como)\W+'
     r'(?:już |already |bereits |ya )?(?:zapisan\w+|zanotowan\w+|brakując\w+|written|noted|missing|notiert\w*|geschrieben\w*|aufgeschrieben\w*|fehlend\w*|escrit\w+|anotad\w+|faltante\w*)\b', re.I)
