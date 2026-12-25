@@ -139,6 +139,13 @@ class LibrarySearch:
             db.execute('INSERT INTO passage_words (rowid, title, words) VALUES (?, ?, ?)', (number, title, ' '.join(index_words(passage['text']))))
         db.execute('INSERT INTO passage_files VALUES (?, ?, ?)', (file_id, stamp, status))
 
+    def files(self, owner, files=None, check=lambda: None):
+        self.sync(owner, check)
+        with closing(self.connect()) as db:
+            rows = db.execute(f'SELECT DISTINCT p.file_id, f.status, f.stamp, i.about FROM passage_files p {MINE}', (owner,)).fetchall()
+        found = [(file_id, status, stamp, json.loads(about)['title']) for file_id, status, stamp, about in rows if files is None or file_id in files]
+        return sorted(found, key=lambda row: (row[3].casefold(), row[0]))
+
     def find(self, owner, questions, terms=(), limit=LIMIT, files=None, patience=PATIENCE, check=lambda: None, on_progress=lambda *_: None):
         self.sync(owner, check, on_progress)
         with closing(self.connect()) as db:

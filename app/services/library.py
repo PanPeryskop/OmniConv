@@ -145,10 +145,12 @@ class LibraryStore(SavedStore):
 
     def move_owner(self, owner, target):
         super().move_owner(owner, target)
-        self.write('UPDATE library_talks SET library_id = ? WHERE library_id = ?', all_of(target), all_of(owner))
+        for table in ('library_talks', 'library_studies'):
+            self.write(f'UPDATE {table} SET library_id = ? WHERE library_id = ?', all_of(target), all_of(owner))
 
     def delete_all(self, owner):
-        self.write('DELETE FROM library_talks WHERE library_id = ?', all_of(owner))
+        for table in ('library_talks', 'library_studies'):
+            self.write(f'DELETE FROM {table} WHERE library_id = ?', all_of(owner))
         return super().delete_all(owner)
 
     def note(self, note_id, owner):
@@ -164,6 +166,9 @@ class LibraryStore(SavedStore):
 
     def study(self, study_id, owner):
         found = self.child('library_studies', study_id, owner)
+        if not found:
+            rows = self.read('SELECT * FROM library_studies WHERE id = ? AND library_id = ?', study_id, all_of(owner))
+            found = {**rows[0], 'library_id': ALL} if rows else None
         return found and {**found, 'body': json.loads(found['body'])}
 
     def latest_study(self, library_id, kind):
@@ -173,7 +178,7 @@ class LibraryStore(SavedStore):
     def save_study(self, library_id, kind, title, body, study_id=None):
         now, text = time.time(), json.dumps(body, ensure_ascii=False)
         with self.lock:
-            if not self.read('SELECT id FROM library WHERE id = ?', library_id):
+            if not library_id.startswith(f'{ALL}:') and not self.read('SELECT id FROM library WHERE id = ?', library_id):
                 return None
             if study_id and self.write('UPDATE library_studies SET title = ?, body = ?, updated_at = ? WHERE id = ?', title[:MAX_TITLE], text, now, study_id):
                 return study_id

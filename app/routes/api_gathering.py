@@ -1,0 +1,108 @@
+from flask import Blueprint, current_app
+
+from ..services.gathering import sheet_print, work
+from ..services.gathering.drafts import drafts
+from ..services.job_registry import registry
+from ..services.library import library, new_id
+from ..services.llm import LLMService
+from ..utils.client import client_id
+from ..utils.exceptions import CodedError
+from .api_anki import MAX_LIBRARY_FILES, handle_anki_error, safe_name, start_job
+from .api_common import api_response, conversion_jobs, json_body, unique_output_base
+from .api_library import owned_child, owned_library
+
+gathering_bp = Blueprint('gathering', __name__)
+gathering_bp.register_error_handler(CodedError, handle_anki_error)
+
+PRINTED = ('docx', 'pdf')
+
+
+def owned_gathering(study_id):
+    found = owned_child('study', study_id)
+    if found['kind'] not in work.KINDS:
+        raise CodedError('err_library_missing', 'This item no longer exists')
+    return work.seen_now(found, conversion_jobs)
+
+
+def language_of(data):
+    language = data.get('ui_language')
+    return language if language in sheet_print.LABELS else 'en'
+
+
+def files_wanted(library_id, file_ids):
+    known = library.file_ids(library_id)
+    wanted = [file_id for file_id in file_ids if file_id in known] if isinstance(file_ids, list) else known
+    if not wanted:
+        raise CodedError('err_anki_no_material', 'Choose at least one file')
+    if len(wanted) > MAX_LIBRARY_FILES:
+        raise CodedError('err_anki_too_many_files', 'Too many files', max=MAX_LIBRARY_FILES)
+    return wanted
+
+
+def start(study_id, library_id, kind):
+    owner, writer = client_id(), work.new_writer()
+    with_model = LLMService().model_status(LLMService.anki_model(), max_age=2) == 'ok'
+    return start_job('gather', writer, lambda job: work.carry_out(study_id, owner, library_id, kind, with_model, job, writer), details={'study_id': study_id})
+
+
+@gathering_bp.route('/library/<library_id>/gather', methods=['POST'])
+def gather(library_id):
+    data = json_body()
+    kind, collection = data.get('kind'), owned_library(library_id)
+    if kind not in work.KINDS:
+        raise CodedError('err_anki_options', 'Unknown options')
+    files = files_wanted(library_id, data.get('file_ids'))
+    study_id = work.begin(library_id, kind, collection['title'], {'files': files})
+    return start(study_id, library_id, kind)
+
+
+@gathering_bp.route('/library/gathered/<study_id>', methods=['GET'])
+def open_gathering(study_id):
+    return api_response(data=owned_gathering(study_id))
+
+
+@gathering_bp.route('/library/gathered/<study_id>', methods=['DELETE'])
+def delete_gathering(study_id):
+    owned_gathering(study_id)
+    library.delete_study(study_id)
+    drafts.drop(study_id)
+    return api_response(data={'deleted': True})
+
+
+@gathering_bp.route('/library/gathered/<study_id>/again', methods=['POST'])
+def carry_on(study_id):
+    found = owned_gathering(study_id)
+    if found['body']['state'] == work.WORKING:
+        raise CodedError('err_gather_busy', 'This is still being prepared')
+    return start(study_id, found['library_id'], found['kind'])
+
+
+def chosen_items(body, wanted):
+    wanted = set(wanted if isinstance(wanted, list) else body.get('chosen') or ())
+    return [item for item in body.get('items', ()) if item['id'] in wanted]
+
+
+@gathering_bp.route('/library/gathered/<study_id>/layout', methods=['POST'])
+def lay_out(study_id):
+    found, data = owned_gathering(study_id), json_body()
+    if found['kind'] != 'sheet' or 'items' not in found['body']:
+        raise CodedError('err_library_missing', 'This item no longer exists')
+    labels, items = sheet_print.LABELS[language_of(data)], chosen_items(found['body'], data.get('chosen'))
+    library.change_study(study_id, lambda body: {**body, 'chosen': [item['id'] for item in items]})
+    fit = sheet_print.layout(items, labels)
+    return api_response(data={**fit, 'preview': sheet_print.preview(items, fit['size'], labels) if items else None})
+
+
+@gathering_bp.route('/library/gathered/<study_id>/print', methods=['POST'])
+def print_gathering(study_id):
+    found, data = owned_gathering(study_id), json_body()
+    file_format = data.get('format')
+    if file_format not in PRINTED or 'files' not in found['body']:
+        raise CodedError('err_anki_options', 'Unknown export format')
+    title = safe_name(found['title']) or 'sheet'
+    target = unique_output_base(str(current_app.config['OUTPUT_FOLDER']), title, found['kind'], tuple(f'.{name}' for name in PRINTED)) + f'.{file_format}'
+    work.write_file(found, file_format, target, language_of(data))
+    job_id, name = new_id(), f'{title}.{file_format}'
+    registry.start(job_id, client_id(), 'note', name, src='md', dst=file_format)
+    registry.complete(job_id, target)
+    return api_response(data={'job_id': job_id, 'download_url': f'/api/jobs/{job_id}/download'})

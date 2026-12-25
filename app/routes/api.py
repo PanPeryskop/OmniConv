@@ -4,6 +4,7 @@ from .api_common import api_response
 from .api_abilities import abilities_bp
 from .api_anki import anki_bp
 from .api_chat import chat_bp
+from .api_gathering import gathering_bp
 from .api_library import library_bp
 from .api_convert import convert_bp
 from .api_compress import compress_bp
@@ -40,6 +41,7 @@ api_bp.register_blueprint(chat_bp)
 api_bp.register_blueprint(library_bp)
 api_bp.register_blueprint(steps_bp)
 api_bp.register_blueprint(study_bp)
+api_bp.register_blueprint(gathering_bp)
 api_bp.register_blueprint(lecture_bp)
 api_bp.register_blueprint(live_bp)
 api_bp.register_blueprint(local_bp)

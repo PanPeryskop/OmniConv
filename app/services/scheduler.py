@@ -104,11 +104,13 @@ def drop_old_indexes():
     from .anki_decks import decks
     from .doc_index import document_index
     from .finder import finder
+    from .gathering.drafts import drafts
     from .library import library
     from .library_search import library_search
     document_index.forget_missing(set(conversion_jobs) | decks.saved_ids() | library.saved_ids())
     finder.clean()
     library_search.clean()
+    drafts.clean()
 
 
 def scheduled_cleanup(app):

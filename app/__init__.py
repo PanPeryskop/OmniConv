@@ -103,6 +103,8 @@ def create_app(config_class=Config):
     finder.init_app(app)
     from .services.library_search import library_search
     library_search.init_app(app)
+    from .services.gathering.drafts import drafts
+    drafts.init_app(app)
     decks.on_removed = library.on_removed = library.forget_answers
 
     from .utils.client import init_client_id

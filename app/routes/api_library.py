@@ -81,7 +81,7 @@ def create_library():
 @library_bp.route('/library/<library_id>', methods=['GET'])
 def open_library(library_id):
     if library_id == ALL:
-        return api_response(data={'id': ALL, 'title': '', 'files': [], 'talks': library.talks(all_of(client_id())), 'notes': [], 'studies': []})
+        return api_response(data={'id': ALL, 'title': '', 'files': [], 'talks': library.talks(all_of(client_id())), 'notes': [], 'studies': library.studies(all_of(client_id()))})
     return api_response(data=described(library_id))
 
 
