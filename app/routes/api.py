@@ -15,6 +15,7 @@ from .api_documents import documents_bp
 from .api_check import check_bp
 from .api_forms import forms_bp
 from .api_invoices import invoices_bp
+from .api_letters import letters_bp
 from .api_lecture import lecture_bp
 from .api_live import live_bp
 from .api_local import local_bp
@@ -42,6 +43,7 @@ api_bp.register_blueprint(local_bp)
 api_bp.register_blueprint(documents_bp)
 api_bp.register_blueprint(forms_bp)
 api_bp.register_blueprint(invoices_bp)
+api_bp.register_blueprint(letters_bp)
 api_bp.register_blueprint(check_bp)
 api_bp.register_blueprint(abilities_bp)
 api_bp.register_blueprint(reviews_bp)

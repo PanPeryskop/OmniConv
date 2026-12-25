@@ -269,9 +269,9 @@ def forget_accounts():
     return api_response(data={'removed': accounts.clear()})
 
 
-def finished_file(owner, path, title, kind):
+def finished_file(owner, path, title, kind, source='xml'):
     job_id = generate_file_id()
-    registry.start(job_id, owner, 'steps', title, src='xml', dst=kind)
+    registry.start(job_id, owner, 'steps', title, src=source, dst=kind)
     registry.complete(job_id, path)
     return {'job_id': job_id, 'filename': os.path.basename(path), 'download_url': f'/api/jobs/{job_id}/download'}
 
