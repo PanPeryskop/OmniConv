@@ -71,6 +71,8 @@ def create_app(config_class=Config):
     translation_memory.init_app(app)
     from .services.forms.profile import profiles
     profiles.init_app(app)
+    from .services.invoices.accounts import accounts
+    accounts.init_app(app)
 
     from .services.speech import speech_models
     speech_models.init_app(app)
