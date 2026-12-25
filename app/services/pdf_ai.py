@@ -85,7 +85,7 @@ def is_stopped():
     return bool(stopped and stopped())
 
 
-def ask(system_prompt, text):
+def ask(system_prompt, text, most=None):
     stopped = STOPPED.get()
     if stopped and stopped():
         raise AiError('err_cancelled', 'Cancelled')
@@ -93,6 +93,8 @@ def ask(system_prompt, text):
     if reason != 'ok':
         raise AiError(f'err_ai_{reason}', 'The language model is not available')
     payload = {'model': LLMService.text_model(), 'system_prompt': system_prompt, 'input': text, 'temperature': 0.3, 'stream': False}
+    if most:
+        payload['max_output_tokens'] = most
     try:
         result = LLMService(stopped=stopped)._send_request(payload)
     except TurnCancelled as e:

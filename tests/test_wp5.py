@@ -16,7 +16,7 @@ TEXT_PAGE, IMAGE_PAGE, ANNOT_PAGE = 0, 1, 2
 NAMES = {
     'list_pages', 'read_page', 'search', 'find_passages', 'replace_text', 'proofread', 'set_style', 'insert_text',
     'delete_text', 'highlight', 'add_note', 'redact', 'translate', 'page_action', 'finish',
-    pdf_agent_bulk.run_over_document.__name__, pdf_agent_bulk.replace_all.__name__,
+    pdf_agent_bulk.run_over_document.__name__, pdf_agent_bulk.replace_all.__name__, pdf_agent_bulk.read_document.__name__,
 }
 
 

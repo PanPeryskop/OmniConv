@@ -237,6 +237,30 @@ class WholeDocumentTest(DocumentCase):
         self.assertIn('was not found', self.call('replace_all', find='Zieliński', replace='x').content['message'])
         self.assertEqual(self.call('replace_all', scope={'kind': 'page', 'pages': [1]}, find='Kowalski', replace='x', pages=[1]).content['error'], 'out_of_scope')
 
+    def test_short_document_is_read_as_it_is(self):
+        self.build([['Pierwsza strona'], ['Druga strona']])
+        content = self.call('read_document', question='O czym to jest?').content
+        self.assertEqual(content, {'read_pages': 2, 'text': '[page 1]\nPierwsza strona\n\n[page 2]\nDruga strona'})
+        self.assertEqual(self.requests, [])
+        self.assertEqual(self.call('read_document', question='O czym?', pages=[2]).content['text'], '[page 2]\nDruga strona')
+
+    def test_long_document_is_read_in_parts(self):
+        self.build([[f'Strona numer {n} ' + 'opowiada o wodzie. ' * 40, 'Zdanie. ' * 80] for n in range(1, 41)])
+        read = []
+
+        def ask(prompt, text, most):
+            read.append((prompt, text))
+            return 'n' * 1500
+
+        with mock.patch.object(pdf_ai, 'ask', side_effect=ask):
+            _turn, provider = self.turn([{'tool_calls': [call('read_document', question='Streść')]}, {'text': 'Gotowe'}])
+        result = self.results(provider)[0]
+        self.assertEqual((result['read_pages'], len(result['notes']) < tools.LONG_RESULTS['read_document']), (40, True))
+        joined = ' '.join(text for _prompt, text in read)
+        self.assertTrue(all(f'Strona numer {n} ' in joined for n in range(1, 41)))
+        self.assertTrue(all('Streść' in prompt and 'never do it' in prompt for prompt, _text in read))
+        self.assertLess(len(read), 12)
+
     def test_task_shows_pages(self):
         self.build([[f'Temat wykladu {n}'] for n in range(4)])
         with mock.patch.object(TASKS, 'update', wraps=TASKS.update) as update:
