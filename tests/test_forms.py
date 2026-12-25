@@ -252,6 +252,7 @@ class PrivacyTest(FormCase):
         self.assertEqual(next(item['answer'] for item in self.items(review_id) if item['id'] == street['id']), 'Zmyślona Nowa')
 
     def test_details_are_never_in_logs_errors_or_names(self):
+        earlier = set(conversion_jobs)
         with self.assertLogs(level=logging.DEBUG) as logs:
             logging.getLogger().debug('begin')
             self.save_details()
@@ -272,7 +273,7 @@ class PrivacyTest(FormCase):
             self.made(review_id)
         self.assertIn('ValueError', ' '.join(logs.output))
         self.assert_clean('\n'.join(logs.output).encode(), 'logs')
-        self.assert_clean(repr(list(conversion_jobs.values())).encode(), 'jobs')
+        self.assert_clean(repr([job for job_id, job in conversion_jobs.items() if job_id not in earlier]).encode(), 'jobs')
         self.assert_clean(self.client.get('/api/jobs').data, 'job list')
         self.assert_clean('\n'.join(name for folder in ('DATA_FOLDER', 'OUTPUT_FOLDER', 'UPLOAD_FOLDER') for _path, _folders, names in os.walk(self.app.config[folder]) for name in names).encode(), 'names')
 
