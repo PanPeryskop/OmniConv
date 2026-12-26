@@ -8,6 +8,7 @@ const OmniMotion = (() => {
 
     function follow(transition) {
         running = transition;
+        transition.ready.catch(() => null);
         transition.finished.catch(() => null).then(() => {
             if (running !== transition) return;
             running = null;

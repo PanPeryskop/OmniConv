@@ -76,6 +76,14 @@ class GuardTest(AppCase):
         with pymupdf.open(self.file('dlugi.pdf', b'LONG')):
             self.assertLess(time.monotonic() - began, 2.8)
 
+    def test_work_on_one_file_looks_at_it_once(self):
+        sent = self.client.post('/api/upload', data={'file': (io.BytesIO(broken.pdf()), 'umowa.pdf')}, content_type='multipart/form-data').get_json()
+        for _ in range(3):
+            found = self.client.post('/api/pdf/edit/search', json={'file_id': sent['data']['file_id'], 'ops': [], 'query': 'a'})
+            self.assertEqual(found.status_code, 200)
+            time.sleep(0.02)
+        self.assertEqual(len(self.looked()), 1)
+
     def test_our_own_files_are_not_looked_at(self):
         path = self.folder / 'wlasny.pdf'
         path.write_bytes(broken.pdf())

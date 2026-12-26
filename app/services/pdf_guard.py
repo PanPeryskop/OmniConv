@@ -93,6 +93,13 @@ class PdfGuard:
         if look and look.bad:
             raise CodedError('err_pdf_damaged' if look.path.endswith('.pdf') else 'err_office_damaged', f'Reading this file stops the reader ({look.bad})')
 
+    def refresh(self, path):
+        with self.changed:
+            look = self.looks.pop(identity(path), None)
+            os.utime(path, None)
+            if look:
+                self.looks[identity(path)] = look
+
     def next_look(self):
         with self.changed:
             if not self.waiting:
