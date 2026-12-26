@@ -7,14 +7,14 @@ const { ROOT, PYTHON } = require('./helpers');
 
 const ORIGIN = 'chrome-extension://dncogfgadlkigkipompedeincgnafcjl';
 
-async function startChrome(settings) {
+async function startChrome(settings, more = []) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'omniconv-chrome-'));
     const folder = path.join(home, 'extension');
     const built = spawnSync(PYTHON, [path.join(ROOT, 'scripts', 'build_extension.py'), folder], { encoding: 'utf8' });
     if (built.status) throw new Error(built.stderr);
     const binary = process.env.CHROME_EXE ? { executablePath: process.env.CHROME_EXE } : { channel: 'chromium' };
     const context = await chromium.launchPersistentContext(path.join(home, 'profile'), {
-        ...binary, headless: true, viewport: { width: 1000, height: 760 }, args: [`--disable-extensions-except=${folder}`, `--load-extension=${folder}`]
+        ...binary, headless: true, viewport: { width: 1000, height: 760 }, args: [`--disable-extensions-except=${folder}`, `--load-extension=${folder}`, ...more]
     });
     const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker', { timeout: 20000 });
     const errors = [];

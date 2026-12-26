@@ -48,7 +48,7 @@ class SettledTest(unittest.TestCase):
         self.assertEqual(settled([], 0, 9), ([], '', 8))
 
 
-class LiveTest(AppCase):
+class LiveCase(AppCase):
     def setUp(self):
         super().setUp()
         worker = self.folder / 'fake_live.py'
@@ -68,6 +68,8 @@ class LiveTest(AppCase):
     def finish(self, lecture_id, **data):
         return self.wait(f'/api/anki/jobs/{self.call("post", f"/api/live/{lecture_id}/finish", **data)["job_id"]}')
 
+
+class LiveTest(LiveCase):
     def test_sound_sent_again_is_not_doubled_and_text_appears(self):
         lecture_id = self.call('post', '/api/live', language='pl')['id']
         data = sound(6)

@@ -6,6 +6,7 @@ from flask import Blueprint, Response, current_app, request
 from ..services import anki_source, speech
 from ..services.lecture_note import checked_marks
 from ..services.live_lecture import live_lectures, wav_head
+from ..services.meeting_note import checked_turns, with_labels
 from ..utils.client import client_id
 from ..utils.exceptions import CodedError
 from ..utils.file_handler import generate_file_id
@@ -113,7 +114,10 @@ def begin_end(lecture_id, lecture, data, owner):
     name = f'{title}.m4a'
     path = os.path.join(str(current_app.config['UPLOAD_FOLDER']), f'{generate_file_id()}.m4a')
     draft = live_lectures.stop(lecture_id)
-    worker = LectureWorker(data.get('note') is not False)
+    about, spoken = 'meeting' if data.get('about') == 'meeting' else 'lecture', data.get('ui_language')
+    length = live_lectures.seconds(lecture_id)
+    mine = checked_turns(data.get('mine'), length)
+    worker = LectureWorker(data.get('note') is not False, about, spoken)
     file_id = keep_source(path, name, anki_source.build_material('speech', {'seconds': round(live_lectures.seconds(lecture_id))}))['file_id']
     app = current_app._get_current_object()
 
@@ -131,7 +135,7 @@ def begin_end(lecture_id, lecture, data, owner):
             return None
         with app.app_context():
             source = conversion_jobs[file_id]
-            source['anki'] = anki_source.apply_speech({**source['anki'], 'marks': lecture['marks']}, found)
+            source['anki'] = anki_source.apply_speech({**source['anki'], 'marks': lecture['marks'], 'about': about}, with_labels(found, getattr(worker.service, 'segments', None), mine, length, spoken))
             result = worker.keep(job, owner, title, {file_id: source})
         live_lectures.drop(lecture_id)
         return {'file_id': file_id, **result}

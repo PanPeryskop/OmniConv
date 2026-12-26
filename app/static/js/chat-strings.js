@@ -1,4 +1,10 @@
 I18n.extend('en', {
+    note_decisions: 'Decisions',
+    note_tasks: 'Tasks',
+    note_questions: 'Open questions',
+    note_due: 'due: {due}',
+    note_outdated: 'changed later',
+    note_unsure: 'check in the recording',
     chat_page_title: 'Chat with files - OmniConv',
     chat_hero_title: 'Chat with files',
     chat_hero_desc: 'Ask your documents. Answers come only from your files, with the place they were found in.',
@@ -100,6 +106,12 @@ I18n.extend('en', {
 });
 
 I18n.extend('pl', {
+    note_decisions: 'Decyzje',
+    note_tasks: 'Zadania',
+    note_questions: 'Sprawy otwarte',
+    note_due: 'termin: {due}',
+    note_outdated: 'później zmienione',
+    note_unsure: 'sprawdź w nagraniu',
     chat_page_title: 'Czat z plikami - OmniConv',
     chat_hero_title: 'Czat z plikami',
     chat_hero_desc: 'Pytaj swoje dokumenty. Odpowiedzi pochodzą tylko z Twoich plików i pokazują miejsce w tekście.',
@@ -207,6 +219,12 @@ I18n.extend('pl', {
 });
 
 I18n.extend('de', {
+    note_decisions: 'Entscheidungen',
+    note_tasks: 'Aufgaben',
+    note_questions: 'Offene Fragen',
+    note_due: 'Termin: {due}',
+    note_outdated: 'später geändert',
+    note_unsure: 'in der Aufnahme prüfen',
     chat_page_title: 'Chat mit Dateien - OmniConv',
     chat_hero_title: 'Chat mit Dateien',
     chat_hero_desc: 'Frag deine Dokumente. Die Antworten stammen nur aus deinen Dateien und zeigen die Stelle im Text.',
@@ -308,6 +326,12 @@ I18n.extend('de', {
 });
 
 I18n.extend('es', {
+    note_decisions: 'Decisiones',
+    note_tasks: 'Tareas',
+    note_questions: 'Asuntos abiertos',
+    note_due: 'plazo: {due}',
+    note_outdated: 'cambiado después',
+    note_unsure: 'compruébalo en la grabación',
     chat_page_title: 'Chat con archivos - OmniConv',
     chat_hero_title: 'Chat con archivos',
     chat_hero_desc: 'Pregunta a tus documentos. Las respuestas salen solo de tus archivos e indican dónde se han encontrado.',

@@ -3,6 +3,13 @@
         <ul class="steps-files live-old hidden" id="liveOld"></ul>
         <div class="step-form">
             <div class="settings-row">
+                <label for="liveAbout"><strong data-i18n="live_about">What is recorded</strong></label>
+                <select class="settings-select" id="liveAbout" title="A meeting gets decisions, tasks and open questions" data-i18n-title="live_about_hint">
+                    <option value="lecture" data-i18n="val_about_lecture">Lecture</option>
+                    <option value="meeting" data-i18n="val_about_meeting">Conversation or meeting</option>
+                </select>
+            </div>
+            <div class="settings-row">
                 <label for="liveLanguage"><strong data-i18n="live_language">Language of the lecture</strong></label>
                 <select class="settings-select" id="liveLanguage" data-languages="{{ speech_languages|join(',') }}"></select>
             </div>

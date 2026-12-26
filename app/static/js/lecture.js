@@ -111,7 +111,7 @@ const OmniLecture = (() => {
 
     function step(catalogue) {
         return {
-            id: 'lecture', order: ['language'], options: { language: catalogue.byId.transcript.options.language },
+            id: 'lecture', order: ['about', 'language'], options: { about: catalogue.byId.note.options.about, language: catalogue.byId.transcript.options.language },
             accepts: [...recordings, ...area.dataset.slides.split(',')]
         };
     }
@@ -121,7 +121,7 @@ const OmniLecture = (() => {
         start: async (fileIds, options) => {
             sound.pause();
             const marks = Object.fromEntries([...kept].filter(([, { marks: times }]) => times.length).map(([file, { marks: times }]) => [file.id, times]));
-            const { job_id: id } = await OmniApi.post('/api/lecture-notes', { file_ids: fileIds, marks, ...options });
+            const { job_id: id } = await OmniApi.post('/api/lecture-notes', { file_ids: fileIds, marks, ui_language: i18n.currentLang, ...options });
             unsent = false;
             remember(id);
             return id;

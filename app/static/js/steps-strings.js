@@ -1,4 +1,8 @@
 I18n.extend('en', {
+    val_about_lecture: 'Lecture',
+    val_about_meeting: 'Conversation or meeting',
+    opt_note_about: 'About',
+    opt_lecture_about: 'About',
     step_choose: 'Choose files',
     step_choose_desc: 'Only the files that fit go on. By type, name or content.',
     step_rename: 'Change the names',
@@ -254,6 +258,10 @@ I18n.extend('en', {
     note_photo_ink: 'This may not be a signature on a light sheet. Check the result.'
 });
 I18n.extend('pl', {
+    val_about_lecture: 'Wykład',
+    val_about_meeting: 'Rozmowa lub spotkanie',
+    opt_note_about: 'Co to za materiał',
+    opt_lecture_about: 'Co to za materiał',
     step_choose: 'Wybierz pliki',
     step_choose_desc: 'Dalej idą tylko pasujące pliki. Według typu, nazwy albo treści.',
     step_rename: 'Zmień nazwy',
@@ -509,6 +517,10 @@ I18n.extend('pl', {
     note_photo_ink: 'To może nie być podpis na jasnej kartce. Sprawdź wynik.'
 });
 I18n.extend('de', {
+    val_about_lecture: 'Vorlesung',
+    val_about_meeting: 'Gespräch oder Besprechung',
+    opt_note_about: 'Art des Materials',
+    opt_lecture_about: 'Art des Materials',
     step_choose: 'Dateien auswählen',
     step_choose_desc: 'Nur passende Dateien gehen weiter. Nach Typ, Name oder Inhalt.',
     step_rename: 'Namen ändern',
@@ -764,6 +776,10 @@ I18n.extend('de', {
     note_photo_ink: 'Das ist vielleicht keine Unterschrift auf hellem Papier. Prüfe das Ergebnis.'
 });
 I18n.extend('es', {
+    val_about_lecture: 'Clase',
+    val_about_meeting: 'Conversación o reunión',
+    opt_note_about: 'Tipo de material',
+    opt_lecture_about: 'Tipo de material',
     step_choose: 'Elegir archivos',
     step_choose_desc: 'Solo siguen los archivos que encajan. Por tipo, nombre o contenido.',
     step_rename: 'Cambiar los nombres',

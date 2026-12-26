@@ -126,6 +126,10 @@ body.drag-over .chat-area .anki-sources:not(:empty) { outline: 2px dashed var(--
 .note-stressed { border-left: 3px solid var(--color-warning); }
 .note-stressed ul { padding-left: var(--space-5); line-height: 1.65; }
 .note-stressed li + li { margin-top: var(--space-2); }
+.note-agreed { border-left-color: var(--color-success); }
+.note-due { margin-left: var(--space-1); padding: 1px var(--space-2); font-size: var(--text-xs); border-radius: var(--radius-full); background: var(--surface-glass-hover); }
+.is-outdated { opacity: 0.65; text-decoration: line-through; }
+.is-outdated > * { display: inline-block; text-decoration: none; }
 .note-places { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
 .note-places:empty { display: none; }
 .note-place { padding: 2px var(--space-2); font: inherit; font-size: var(--text-xs); color: var(--text-secondary); background: var(--surface-glass); border: 1px solid var(--border-default); border-radius: var(--radius-full); cursor: pointer; }

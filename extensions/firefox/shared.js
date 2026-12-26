@@ -535,6 +535,9 @@ const OC = (() => {
         await cacheStore().set({ [`cache:${key}`]: { at: Date.now(), value } });
     }
 
+    const language = () => LANGUAGES.find(lang => locale.toLowerCase().startsWith(lang)) || "en";
+    const appUrl = async path => normalizeServer((await getSettings()).serverUrl) + path;
+
     function mediaErrorText(category, message) {
         return MEDIA_ERRORS[category] ? t(MEDIA_ERRORS[category]) : message || t("errUnknown");
     }
@@ -544,6 +547,6 @@ const OC = (() => {
         ACTIVE_STATES, LOGIN_ERRORS, NO_MEDIA_ERRORS, mediaErrorText, loginCookies, hasLoginAccess, askLoginAccess, dropLoginAccess, accessHeaders, isPrivateChannel, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
         presetFormat, serverFormatLabel, labelHeight, youtubeParts, singleVideoUrl, isSharePoint, isWebUrl,
         filenameFromUrl, extOf, fileTypeForUrl, sanitizeFilename, sanitizeFolder, filenameFor,
-        targetLabel, formatNumber, formatBytes, formatDuration, uid, isActive, cacheGet, cacheSet
+        language, appUrl, targetLabel, formatNumber, formatBytes, formatDuration, uid, isActive, cacheGet, cacheSet
     };
 })();

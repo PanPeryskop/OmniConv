@@ -910,5 +910,62 @@
   },
   "actOpenDeck": {
     "message": "Stapel öffnen"
+  },
+  "callOffer": {
+    "message": "Gespräch aufnehmen"
+  },
+  "callTitle": {
+    "message": "Gespräch aufnehmen und Notiz schreiben"
+  },
+  "callConsent": {
+    "message": "Sag allen, dass du aufnimmst. In vielen Ländern brauchst du ihre Zustimmung. Der Ton bleibt auf deinem Computer."
+  },
+  "callVoice": {
+    "message": "Auch mein Mikrofon aufnehmen"
+  },
+  "callVoiceHint": {
+    "message": "Dein Mikrofon wird auch aufgenommen, wenn du dich im Gespräch stummschaltest. Hier kannst du es jederzeit ausschalten."
+  },
+  "callStart": {
+    "message": "Aufnahme starten"
+  },
+  "callCancel": {
+    "message": "Abbrechen"
+  },
+  "callOn": {
+    "message": "Aufnahme · $1"
+  },
+  "callHeard": {
+    "message": "Aufgenommen $1"
+  },
+  "callWriting": {
+    "message": "Notiz wird geschrieben · $1%"
+  },
+  "callDone": {
+    "message": "Beenden und Notiz schreiben"
+  },
+  "callResume": {
+    "message": "Weiter aufnehmen"
+  },
+  "callVoiceOff": {
+    "message": "Mein Mikrofon ausschalten"
+  },
+  "callVoiceOn": {
+    "message": "Mein Mikrofon einschalten"
+  },
+  "callStopped": {
+    "message": "Die Aufnahme wurde angehalten. Was aufgenommen ist, ist sicher."
+  },
+  "callNoVoice": {
+    "message": "Dein Mikrofon wird nicht aufgenommen, der Browser hat es nicht erlaubt. Die anderen werden aufgenommen."
+  },
+  "callQuiet": {
+    "message": "Gerade ist niemand zu hören."
+  },
+  "callGone": {
+    "message": "Auf dieser Seite gibt es kein Gespräch zum Aufnehmen."
+  },
+  "callJoin": {
+    "message": "Tritt zuerst dem Gespräch bei. Sobald jemand da ist, kannst du aufnehmen."
   }
 }

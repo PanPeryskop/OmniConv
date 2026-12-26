@@ -248,6 +248,13 @@ document.addEventListener('DOMContentLoaded', () => {
         return places.map(place => `<button type="button" class="note-place" data-place="${escapeHtml(JSON.stringify(place))}" title="${escapeHtml(place.file)}">${'time' in place ? '▶ ' : ''}${escapeHtml(placeName(place))}</button>`).join('');
     }
 
+    function agreedHtml(items, title) {
+        const rows = items.map(item => `<li class="${item.outdated ? 'is-outdated' : ''}">${item.who ? `<strong>${inline(item.who)}</strong>: ` : ''}${inline(item.text)}
+            ${item.due ? `<span class="note-due">${escapeHtml(t('note_due', { due: item.due }))}</span>` : ''}${item.outdated ? `<span class="note-due">${escapeHtml(t('note_outdated'))}</span>` : ''}
+            ${item.unsure ? `<span class="note-due">${escapeHtml(t('note_unsure'))}</span>` : ''}${placesHtml(item.places)}${item.check.length ? `<span class="chat-note is-warning">${escapeHtml(t('note_check', { numbers: item.check.join(', ') }))}</span>` : ''}</li>`).join('');
+        return rows && `<div class="note-stressed note-agreed"><h3>${escapeHtml(t(title))}</h3><ul>${rows}</ul></div>`;
+    }
+
     function renderNote() {
         const note = state.note?.body;
         els.noteBody.classList.toggle('hidden', !note);
@@ -260,6 +267,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${section.check.length ? `<p class="chat-note is-warning">${escapeHtml(t('note_check', { numbers: section.check.join(', ') }))}</p>` : ''}
             </section>`).join('');
         const stressed = note.stressed.map(item => `<li>${inline(item.text)} ${placesHtml(item.places)}</li>`).join('');
+        const agreed = [['decisions', 'note_decisions'], ['tasks', 'note_tasks'], ['questions', 'note_questions']].map(([kind, title]) => agreedHtml(note[kind] || [], title)).join('');
         const marks = (note.marks || []).map(item => `<li>${inline(item.text)} ${placesHtml(item.places)}</li>`).join('');
         const lost = (note.lost || []).map(({ places }) => `<li>${places.map(place => placesHtml([place])).join(' – ')}</li>`).join('');
         const terms = note.terms.map(item => `<div><dt>${inline(item.term)}</dt><dd>${inline(item.meaning)}</dd></div>`).join('');
@@ -269,6 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
             ${lost && `<div class="note-stressed"><h3>${escapeHtml(t('note_lost'))}</h3><p>${escapeHtml(t('note_lost_hint'))}</p><ul>${lost}</ul></div>`}
             ${note.summary && `<div class="note-summary"><h3>${escapeHtml(t('note_summary'))}</h3><div class="chat-answer">${richText(note.summary)}</div></div>`}
+            ${agreed}
             ${stressed && `<div class="note-stressed"><h3>${escapeHtml(t('note_stressed'))}</h3><ul>${stressed}</ul></div>`}
             ${marks && `<div class="note-stressed"><h3>${escapeHtml(t('note_marks'))}</h3><ul>${marks}</ul></div>`}
             ${sections}
@@ -648,7 +657,7 @@ document.addEventListener('DOMContentLoaded', () => {
         noteProgress = null;
         const here = state.library;
         try {
-            const job = await api(`${libraryUrl()}/notes`, { json: {} });
+            const job = await api(`${libraryUrl()}/notes`, { json: { ui_language: i18n.currentLang } });
             if (here !== state.library) return;
             state.noteJob = job.job_id;
         } catch (e) {

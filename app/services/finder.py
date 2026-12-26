@@ -82,6 +82,9 @@ def file_rows(path):
 
 def note_rows(body):
     yield {}, f'{body["summary"]}\n' + '\n'.join(item['text'] for item in [*body['stressed'], *body.get('marks', [])])
+    for kind in ('decisions', 'tasks', 'questions'):
+        if body.get(kind):
+            yield {}, '\n'.join(' '.join(part for part in (item.get('who'), item['text'], item.get('due')) if part) for item in body[kind])
     for section in body['sections']:
         yield {'section': section['title']}, f'{section["title"]}\n{section["text"]}'
     if body['terms']:

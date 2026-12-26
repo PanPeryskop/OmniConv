@@ -225,6 +225,12 @@ class LectureNote(DocumentChat):
         if not sections:
             raise trail.problem or CodedError('err_note_failed', 'The model gave no usable note')
         self.on_progress(phase='answer')
+        return {
+            **self.shape(parts, sections, sources),
+            'files': [source['name'] for source in sources], 'lost': [{'places': span_of(passages)} for passages in lost],
+        }
+
+    def shape(self, parts, sections, sources):
         final = self.final(sections, sources)
         terms = {}
         for term in (term for part in parts for term in part['terms']):
@@ -232,30 +238,40 @@ class LectureNote(DocumentChat):
         return {
             'title': clean(final['title']), 'summary': clean(final['summary']), 'sections': sections,
             'stressed': [item for part in parts for item in part['stressed']], 'terms': list(terms.values())[:MAX_TERMS],
-            'files': [source['name'] for source in sources], 'lost': [{'places': span_of(passages)} for passages in lost],
         }
 
-    def final(self, sections, sources):
+    @staticmethod
+    def outline(sections, extra=()):
         share = max(200, SUMMARY_CHARS // len(sections))
-        outline = material([{'file': section['title'], 'page': None, 'chapter': '', 'text': section['text'][:share]} for section in sections])
+        return material([*({'file': section['title'], 'page': None, 'chapter': '', 'text': section['text'][:share]} for section in sections), *extra])
+
+    @staticmethod
+    def unnamed(sources):
+        named = next((source for source in sources if source['kind'] == 'speech'), sources[0])
+        return {'title': named['name'].rpartition('.')[0] or named['name'], 'summary': ''}
+
+    def final(self, sections, sources):
         try:
-            return self.reply(FINAL_FORMAT, FINAL_SCHEMA, FINAL_PROMPT, outline, 900)
+            return self.reply(FINAL_FORMAT, FINAL_SCHEMA, FINAL_PROMPT, self.outline(sections), 900)
         except CodedError as error:
             if error.code not in PART_ERRORS:
                 raise
             logger.warning('The note has no summary: %s', error)
-            named = next((source for source in sources if source['kind'] == 'speech'), sources[0])
-            return {'title': named['name'].rpartition('.')[0] or named['name'], 'summary': ''}
+            return self.unnamed(sources)
 
-    def part(self, block):
-        data = self.reply(PART_FORMAT, PART_SCHEMA, PART_PROMPT, material(described(block)), 4000)
+    @staticmethod
+    def sections(found, block):
         sections = []
-        for section in data['sections']:
+        for section in found:
             text = clean(section['text'])
             if text:
                 sections.append({'title': clean(section['title']), 'text': text, 'places': places(section['passages'], block), 'check': unknown_numbers(text, block)})
+        return sections
+
+    def part(self, block):
+        data = self.reply(PART_FORMAT, PART_SCHEMA, PART_PROMPT, material(described(block)), 4000)
         return {
-            'sections': sections,
+            'sections': self.sections(data['sections'], block),
             'stressed': [{'text': clean(item['text']), 'places': places(item['passages'], block)} for item in data['stressed'] if clean(item['text'])],
             'terms': [{'term': clean(item['term']), 'meaning': clean(item['meaning'])} for item in data['terms'] if clean(item['term']) and clean(item['meaning'])],
         }
@@ -269,6 +285,20 @@ LABELS = {
 }
 
 
+MEETING_LABELS = {
+    'pl': ('Decyzje', 'Zadania', 'Sprawy otwarte', 'termin', 'później zmienione', 'sprawdź w nagraniu'),
+    'de': ('Entscheidungen', 'Aufgaben', 'Offene Fragen', 'Termin', 'später geändert', 'in der Aufnahme prüfen'),
+    'es': ('Decisiones', 'Tareas', 'Asuntos abiertos', 'plazo', 'cambiado después', 'compruébalo en la grabación'),
+    'en': ('Decisions', 'Tasks', 'Open questions', 'due', 'changed later', 'check in the recording'),
+}
+
+
+def agreed(item, due, changed, unsure, page_label):
+    where = ', '.join(text for text in (place_text(place, page_label) for place in item['places']) if text)
+    details = '; '.join(part for part in (f'{due}: {item["due"]}' if item.get('due') else '', changed if item.get('outdated') else '', unsure if item.get('unsure') else '', where) if part)
+    return f'- {f"**{item["who"]}**: " if item.get("who") else ""}{item["text"]}{f" *({details})*" if details else ""}'
+
+
 def place_text(place, page_label):
     return short_clock(place['time']) if 'time' in place else f'{page_label} {place["page"]}' if place.get('page') else ''
 
@@ -276,6 +306,11 @@ def place_text(place, page_label):
 def as_markdown(note, language='en'):
     summary, stressed, terms, page_label, marked, missing = LABELS.get(language, LABELS['en'])
     lines = [f'# {note["title"]}', *([f'## {summary}', note['summary']] if note['summary'] else [])]
+    if note.get('kind') == 'meeting':
+        *titles, due, changed, unsure = MEETING_LABELS.get(language, MEETING_LABELS['en'])
+        for title, kind in zip(titles, ('decisions', 'tasks', 'questions'), strict=True):
+            if note[kind]:
+                lines += [f'## {title}', '\n'.join(agreed(item, due, changed, unsure, page_label) for item in note[kind])]
     if note['stressed']:
         lines += [f'## {stressed}', '\n'.join(f'- {item["text"]}' for item in note['stressed'])]
     if note.get('marks'):
