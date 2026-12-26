@@ -193,7 +193,8 @@
         else Toast.success(t('settings_saved'));
     });
     OcrRapidOptions.init(document.querySelector('#ocr [data-ocr-rapid]'));
-    $('themeSelect').addEventListener('change', e => OmniTheme.choose(e.target.value));
+    $('themeSelect').addEventListener('change', e => OmniTheme.choose(e.target.value, e.target.closest('.settings-row')));
+    buildPalette();
     $('clearStatsBtn').addEventListener('click', () => clearStored('settings_clear_stats_confirm', 'settings_stats_cleared', () => OmniStats.clear()));
 
     $('clearAllBtn').addEventListener('click', async e => {
@@ -256,8 +257,47 @@
         if (local) loadModels();
     });
 
+    function swatch(name, input) {
+        const label = document.createElement('label');
+        label.className = 'palette-swatch';
+        label.dataset.colour = name;
+        input.dataset.i18nAria = label.dataset.i18nTitle = `palette_${name}`;
+        const dot = document.createElement('span');
+        dot.className = 'palette-dot';
+        label.append(input, dot);
+        return label;
+    }
+
+    function buildPalette() {
+        const ready = OmniPalette.themes.map(name => {
+            const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'palette', value: name });
+            const node = swatch(name, input);
+            input.addEventListener('change', () => OmniTheme.paint(name, node));
+            return node;
+        });
+        const picker = Object.assign(document.createElement('input'), { type: 'color', id: 'paletteOwn' });
+        const own = swatch('own', picker);
+        own.lastChild.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+        picker.addEventListener('input', () => OmniTheme.paint(picker.value));
+        $('paletteList').replaceChildren(...ready, own);
+        i18n.apply();
+    }
+
     function renderTheme() {
         $('themeSelect').value = OmniTheme.chosen();
+        const [mode, colour] = [document.documentElement.dataset.theme, OmniTheme.colour()];
+        const custom = !OmniPalette.themes.includes(colour);
+        const accent = value => { const seed = OmniPalette.seedOf(value); return seed ? OmniPalette.shades(seed)[mode]['--accent-primary'] : mode === 'dark' ? '#ffffff' : '#000000'; };
+        $('paletteList').querySelectorAll('.palette-swatch').forEach(node => {
+            const own = node.dataset.colour === 'own';
+            const chosen = own ? custom : node.dataset.colour === colour;
+            node.classList.toggle('is-chosen', chosen);
+            if (!own) node.firstChild.checked = chosen;
+            const dot = node.lastChild;
+            dot.style.setProperty('--dot', own && !custom ? 'transparent' : accent(own ? colour : node.dataset.colour));
+            dot.style.setProperty('--dot-ink', own && custom ? 'var(--bg-primary)' : 'currentColor');
+        });
+        $('paletteOwn').value = OmniPalette.seedOf(colour) || '#2f6fde';
     }
 
     document.addEventListener('themechange', renderTheme);

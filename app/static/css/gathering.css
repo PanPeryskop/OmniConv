@@ -18,9 +18,9 @@
 .gather-item label { display: flex; align-items: flex-start; gap: var(--space-3); line-height: 1.55; cursor: pointer; }
 .gather-item input { flex: none; width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent-primary); }
 .gather-item .note-place { margin-left: calc(20px + var(--space-3)); }
-.gather-formula { display: inline-block; max-width: 100%; height: auto; padding: 2px; vertical-align: middle; background: #fff; border-radius: var(--radius-sm); }
+.gather-formula { display: inline-block; max-width: 100%; height: auto; padding: 2px; vertical-align: middle; background: var(--paper); border-radius: var(--radius-sm); }
 .gather-page { position: sticky; top: 14rem; margin: 0; }
-.gather-page img { display: block; width: 100%; background: #fff; border: 1px solid var(--border-default); }
+.gather-page img { display: block; width: 100%; background: var(--paper); border: 1px solid var(--border-default); }
 
 @media (max-width: 760px) {
     .gather-sheet { grid-template-columns: minmax(0, 1fr); }

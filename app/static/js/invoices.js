@@ -82,10 +82,12 @@
     }
 
     function problemsCard(view) {
-        if (!view.problems.length) return card(t('invoices_checks'), make('p', '', t('invoices_clear')));
         const list = make('ul', 'invoice-problems');
+        list.dataset.leaveList = 'problems';
+        if (!view.problems.length) return card(t('invoices_checks'), make('p', '', t('invoices_clear')), list);
         list.append(...view.problems.map(problem => {
             const item = make('li');
+            item.dataset.leaves = problem.text;
             item.append(level(problem.level), document.createTextNode(problem.text));
             return item;
         }));
@@ -195,7 +197,12 @@
         input.value = input.dataset.before = written(field.name, field.value);
         const label = make('label', '', field.label);
         label.htmlFor = input.id;
-        if (field.unsure) label.append(level('look'));
+        label.dataset.leaveList = field.name;
+        if (field.unsure) {
+            const mark = level('look');
+            mark.dataset.leaves = 'look';
+            label.append(mark);
+        }
         row.append(label, input);
         if (field.choices.length) {
             const choices = make('div', 'invoice-choices', t('invoices_choose'));
@@ -255,7 +262,10 @@
         const { view } = state;
         const side = make('div', 'invoice-side');
         side.append(...[problemsCard(view), historyCard(view), transferCard(view)].filter(Boolean));
-        $('invoiceView').replaceChildren(view.fields.length ? fieldsCard(view) : paperCard(view), side);
+        const draw = () => $('invoiceView').replaceChildren(view.fields.length ? fieldsCard(view) : paperCard(view), side);
+        if (state.drawn === state.index) OmniMotion.redraw($('invoiceView'), draw);
+        else draw();
+        state.drawn = state.index;
         $('invoiceView').classList.remove('hidden');
     }
 
@@ -309,7 +319,7 @@
     }
 
     async function show(result) {
-        Object.assign(state, { result, rows: [], view: null, index: 0, private: false, known: false });
+        Object.assign(state, { result, rows: [], view: null, index: 0, drawn: null, private: false, known: false });
         $('invoiceView').classList.add('hidden');
         await loadList();
         if (state.rows.length) await open((state.rows.find(row => row.level === 'bad') || state.rows[0]).index);

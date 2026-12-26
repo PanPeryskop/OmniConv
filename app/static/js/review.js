@@ -7,7 +7,6 @@
     const SNIPPET_WIDTH = 0.7;
     const SNIPPET_MARGIN = 0.025;
     const PHONE = matchMedia('(max-width: 760px)');
-    const MARKS = { accepted: 'M5 12l5 5 9-10', edited: 'M5 12l5 5 9-10', rejected: 'M6 6l12 12M18 6L6 18' };
     const root = $('review');
     const base = `/api/reviews/${encodeURIComponent(root.dataset.review)}`;
     const state = { review: null, byId: new Map(), filter: 'unsure', current: null, limit: PORTION, editing: null, picked: null, zoom: 0, undo: [], spots: new Map(), view: null, page: 1, side: null };
@@ -58,7 +57,7 @@
     const known = key => key in translations.en;
     const item = id => state.byId.get(id);
     const current = () => item(state.current);
-    const FILTERS = { all: () => true, unsure: found => found.unsure, empty: found => !found.unsure && !found.value };
+    const FILTERS = { all: () => true, unsure: found => found.unsure && (found.state === 'open' || found.id === state.current), empty: found => !found.unsure && !found.value };
     const shown = () => state.review.items.filter(FILTERS[state.filter]);
     const nameOf = found => found.label || t('review_unnamed', { page: found.target?.page || 1 });
     const sideOf = found => (!found.target ? 'place' : !found.place ? 'target' : state.side || (found.reason === 'many_numbers' ? 'place' : 'target'));
@@ -98,7 +97,8 @@
         const node = make('span', 'review-mark', found.state === 'open' && found.unsure ? '?' : undefined);
         node.setAttribute('role', 'img');
         node.setAttribute('aria-label', t(`review_state_${found.state}`));
-        if (MARKS[found.state]) node.append(icon(MARKS[found.state]));
+        if (found.state === 'rejected') node.append(icon('M6 6l12 12M18 6L6 18'));
+        else if (found.state !== 'open') node.append(OmniDone.node());
         return node;
     }
 
@@ -225,7 +225,7 @@
 
     function element(found) {
         const node = make('li', classes(found));
-        node.dataset.id = found.id;
+        node.dataset.id = node.dataset.leaves = found.id;
         if (found.id === state.current) node.append(row(found), card(found));
         else node.append(row(found));
         return node;
@@ -386,8 +386,9 @@
             state.picked = null;
         }
         state.current = id;
-        const at = shown().findIndex(found => found.id === id);
-        if (at >= state.limit) paintList();
+        const list = shown();
+        const at = list.findIndex(found => found.id === id);
+        if (at >= state.limit || (nodeOf(before) && !list.some(found => found.id === before))) OmniMotion.redraw($('reviewList').parentNode, paintList);
         else repaint([before, id]);
         if (focus) focusCard();
         showPlace();
@@ -412,11 +413,11 @@
         changes.forEach(({ id, state: value, answer = null }) => Object.assign(item(id), { state: value, answer }));
         state.editing = null;
         state.picked = null;
-        if (changes.length === 1 && !state.review.items.some(found => found.depends_on.length)) {
+        if (changes.length === 1 && nodeOf(changes[0].id) && !state.review.items.some(found => found.depends_on.length)) {
             repaint([changes[0].id]);
             paintCounts();
         } else {
-            paintList();
+            OmniMotion.redraw($('reviewList').parentNode, paintList);
         }
     }
 

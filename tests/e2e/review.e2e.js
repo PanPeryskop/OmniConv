@@ -70,7 +70,7 @@ async function main() {
         };
         const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
         const summary = () => page.innerText('#reviewSummary');
-        const label = () => page.innerText('.review-item.is-current .review-label');
+        const label = () => page.innerText('.review-item.is-current:not(.is-leaving) .review-label');
 
         await page.goto(`${app.url}/table`);
         await page.setInputFiles('#stepsInput', path.join(folder, 'faktura.pdf'));
@@ -105,12 +105,12 @@ async function main() {
         await restart();
         await page.reload();
         await page.waitForSelector('.review-sheet i');
-        check(/Zostało 1 miejsce/.test(await summary()) && await page.locator('.review-item.is-edited').count() === 1, 'decisions are there after a restart');
-        await page.focus('.review-item.is-current .review-card');
+        check(/Zostało 1 miejsce/.test(await summary()) && await page.locator('.review-item').count() === 1, 'decisions are there after a restart');
+        await page.focus('.review-item.is-current:not(.is-leaving) .review-card');
         await page.keyboard.press('Enter');
         check(/Wszystko sprawdzone/.test(await summary()), 'Enter approves');
         await page.click('[data-filter="all"]');
-        check(await page.locator('.review-item').count() === 4, 'all places can be shown');
+        check(await page.locator('.review-item').count() === 4 && await page.locator('.review-item.is-edited').count() === 1, 'all places can be shown');
         const [download] = await Promise.all([page.waitForEvent('download'), page.click('#reviewApply')]);
         await download.saveAs(path.join(folder, 'made.xlsx'));
         const row = execFileSync(PYTHON, ['-c', 'import sys, openpyxl; print([str(cell.value) for cell in openpyxl.load_workbook(sys.argv[1]).worksheets[0][2]])', path.join(folder, 'made.xlsx')]).toString();
@@ -127,7 +127,7 @@ async function main() {
         await page.keyboard.press('Enter');
         check(await label() === 'Kaucja', 'the chosen answer is approved');
         await page.keyboard.press('Enter');
-        check(await label() === 'Kaucja' && await page.locator('.review-item.is-current.is-open').count() === 1, 'a place without a value waits for a choice');
+        check(await label() === 'Kaucja' && await page.locator('.review-item.is-current:not(.is-leaving).is-open').count() === 1, 'a place without a value waits for a choice');
         await page.keyboard.press('1');
         await page.keyboard.press('Enter');
         check(/onerror/.test(await label()), 'text from the file is shown as text');
@@ -160,9 +160,9 @@ async function main() {
         const small = await page.evaluate(() => [...document.querySelectorAll('#review button, #review a')].filter(node => node.offsetParent && (node.getBoundingClientRect().height < 43.99 || node.getBoundingClientRect().width < 43.99)).map(node => node.outerHTML.slice(0, 80)));
         check(!small.length, `buttons are at least 44 points (${small.join(' ')})`);
         await page.click('[data-show="list"]');
+        await page.click('[data-filter="all"]');
         await shot('phone-list');
         check(await page.locator('.review-row:visible').count() > 1 && await fits(), 'the list is shown on request');
-        await page.click('[data-filter="all"]');
         await page.click('.review-item[data-id="term"] .review-row');
         check(await page.getAttribute('#review', 'data-shown') === 'card' && await label() === 'Termin zapłaty', 'a place from the list opens as a card');
         await page.waitForTimeout(400);

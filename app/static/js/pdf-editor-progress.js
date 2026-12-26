@@ -6,7 +6,7 @@ const PdfProgress = (() => {
     const TOAST_MIN_S = 2;
     const ACTIVITY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>';
     const CLOSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
-    const DONE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
+    const DONE_ICON = OmniDone.mark;
     const FAIL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16.5h.01"/><circle cx="12" cy="12" r="9"/></svg>';
     const RING = '<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="pe-ring-track" cx="18" cy="18" r="15"/><circle class="pe-ring-arc" cx="18" cy="18" r="15" pathLength="100"/></svg>';
 

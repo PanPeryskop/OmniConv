@@ -93,13 +93,13 @@ async function main() {
         await shot('result');
 
         await page.click('#resultReviews a');
-        await page.waitForSelector('.review-item.is-current .review-value');
+        await page.waitForSelector('.review-item.is-current:not(.is-leaving) .review-value');
         check(await page.locator('.review-value .review-tag').count() === 2, 'marks are shown as small labels');
-        check((await page.innerText('.review-item.is-current .review-reason')).includes('Liczby'), 'the reason is told');
+        check((await page.innerText('.review-item.is-current:not(.is-leaving) .review-reason')).includes('Liczby'), 'the reason is told');
         await shot('review');
-        await page.click('.review-item.is-current [data-action=edit]');
-        await page.fill('.review-item.is-current textarea', 'By 5 January pay <1>150 zł</1> to the office account.');
-        await page.click('.review-item.is-current [data-action=save]');
+        await page.click('.review-item.is-current:not(.is-leaving) [data-action=edit]');
+        await page.fill('.review-item.is-current:not(.is-leaving) textarea', 'By 5 January pay <1>150 zł</1> to the office account.');
+        await page.click('.review-item.is-current:not(.is-leaving) [data-action=save]');
         const [download] = await Promise.all([page.waitForEvent('download'), page.click('#reviewApply')]);
         check(download.suggestedFilename().startsWith('pismo_tlumaczenie'), 'the corrected file is saved');
 
@@ -179,7 +179,7 @@ async function main() {
         await choose('zdjecie.jpg', 'docx');
         await translate('zdjecie_tlumaczenie', 'docx');
         await page.click('#resultReviews a');
-        await page.waitForSelector('.review-item.is-current');
+        await page.waitForSelector('.review-item.is-current:not(.is-leaving)');
         await page.waitForTimeout(1500);
         await shot('photo-review');
         await page.goto(app.url);

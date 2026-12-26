@@ -1,3 +1,4 @@
+{% from 'partials/done.html' import done_mark %}
 <div class="panel drop-area" id="stepsSource">
     <div class="drop-content">
         <div class="drop-icon">
@@ -47,9 +48,7 @@
 </div>
 
 <div class="panel result-panel hidden" id="stepsResult">
-    <div class="result-icon">
-        <svg viewBox="0 0 88 88" stroke="currentColor"><circle cx="44" cy="44" r="38"/><path d="M28 44l11 11 21-21" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </div>
+    {{ done_mark() }}
     <h3 class="result-heading" data-i18n="steps_done">Done!</h3>
     <p class="result-filename" id="stepsResultNames"></p>
     <p class="result-note is-plain hidden" id="stepsResultNote"></p>

@@ -90,10 +90,14 @@
         const list = make('ul');
         list.append(...warnings.map(({ code, quote }) => {
             const item = make('li', '', t(`letters_seen_${code}`));
+            item.dataset.leaves = `${code} ${quote || ''}`;
             if (quote) item.append(make('small', '', `„${quote}”`));
             return item;
         }));
-        return card(t('letters_attention'), 'letter-warned', list, small(t('letters_attention_hint')));
+        list.dataset.leaveList = 'warnings';
+        const node = card(t('letters_attention'), 'letter-warned', list, small(t('letters_attention_hint')));
+        node.dataset.leaves = 'warnings';
+        return node;
     }
 
     function headCard(view) {
@@ -253,7 +257,12 @@
             const row = make('div');
             const name = t(`letters_field_${found.name}`);
             const title = make('dt', '', name);
-            if (found.unsure && found.value) title.append(make('span', 'invoice-level is-look', t('letters_check')));
+            title.dataset.leaveList = found.name;
+            if (found.unsure && found.value) {
+                const mark = make('span', 'invoice-level is-look', t('letters_check'));
+                mark.dataset.leaves = 'look';
+                title.append(mark);
+            }
             const values = found.choices.map(choice => shown({ ...choice, name: found.name })).join('; ');
             const text = found.value ? shown(found) : values ? t('letters_several', { values }) : t('letters_missing');
             row.append(...[title, make('dd', found.value || values ? '' : 'is-missing', text), show(found.place, found.quote, name)].filter(Boolean));
@@ -303,10 +312,11 @@
     function render() {
         const { view } = state;
         const main = make('div', 'letter-main');
+        main.dataset.leaveList = 'cards';
         const side = make('div', 'invoice-side');
         main.append(...[warningsCard(view), headCard(view), whenCard(view), nextCard(view)].filter(Boolean));
         side.append(...[factsCard(view), termsCard(view)].filter(Boolean));
-        $('letterView').replaceChildren(main, side);
+        OmniMotion.redraw($('letterView'), () => $('letterView').replaceChildren(main, side));
         $('letterView').classList.remove('hidden');
         $('lettersHints').textContent = [!view.helped && t('letters_no_model'), view.scanned && t('letters_scanned')].filter(Boolean).join(' ');
         $('lettersRules').textContent = t('letters_rules', { date: dayText(view.checked_on, false) });

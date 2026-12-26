@@ -117,10 +117,10 @@ async function main() {
         await page.waitForSelector('#reviewSure.hidden', { state: 'attached' });
         check(await page.locator('.review-item.is-unsure').count() >= 3, 'account, consent and signature still wait');
         await open('Wyrażam zgodę');
-        check(/Niezaznaczone/.test(await page.innerText('.review-item.is-current .review-value')) && /decydujesz tylko Ty/.test(await page.innerText('.review-item.is-current .review-reason')), 'a consent is not ticked');
+        check(/Niezaznaczone/.test(await page.innerText('.review-item.is-current:not(.is-leaving) .review-value')) && /decydujesz tylko Ty/.test(await page.innerText('.review-item.is-current:not(.is-leaving) .review-reason')), 'a consent is not ticked');
         await shot('forms-consent');
-        await page.click('.review-item.is-current .review-choice:nth-child(1)');
-        await page.click('.review-item.is-current [data-action="accept"]');
+        await page.click('.review-item.is-current:not(.is-leaving) .review-choice:nth-child(1)');
+        await page.click('.review-item.is-current:not(.is-leaving) [data-action="accept"]');
         await open('25. Uwagi', 'all');
         check(!/Zmyślone/.test(await page.innerText('.review-list')), 'an answer without a proof is not proposed');
         const [download] = await Promise.all([page.waitForEvent('download'), page.click('#reviewApply')]);

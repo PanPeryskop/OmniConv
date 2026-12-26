@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from 'partials/done.html' import done_mark %}
 
 {% block title %}PDF Tools - OmniConv{% endblock %}
 {% block title_i18n %} data-i18n="pdf_page_title"{% endblock %}
@@ -528,9 +529,7 @@
         </div>
 
         <div class="panel result-panel hidden" id="pdfResult">
-            <div class="result-icon">
-                <svg viewBox="0 0 88 88" stroke="currentColor"><circle cx="44" cy="44" r="38"/><path d="M28 44l11 11 21-21" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </div>
+            {{ done_mark() }}
             <h3 class="result-heading" data-i18n="all_done">Done!</h3>
             <p class="result-filename" id="pdfResultName"></p>
             <div class="pdf-result-size">
