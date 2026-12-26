@@ -1,13 +1,15 @@
 const { chromium } = require('playwright');
 const path = require('path');
-const { answerDialogs, startApp, check, FIXTURES } = require('./helpers');
+const { answerDialogs, startApp, check, FIXTURES, withoutModel } = require('./helpers');
 
 async function main() {
     const app = await startApp({ port: Number(process.env.E2E_PORT || 5096) });
     const browser = await chromium.launch();
     try {
         const problems = [];
-        const page = await (await browser.newContext({ locale: 'pl-PL', viewport: { width: 1280, height: 860 } })).newPage();
+        const context = await browser.newContext({ locale: 'pl-PL', viewport: { width: 1280, height: 860 } });
+        await withoutModel(context);
+        const page = await context.newPage();
         page.on('pageerror', error => problems.push(error.message));
         await answerDialogs(page);
         const steps = async () => {

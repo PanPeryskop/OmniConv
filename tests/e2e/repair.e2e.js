@@ -3,7 +3,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { chromium } = require('playwright');
-const { answerDialogs, startApp, check } = require('./helpers');
+const { answerDialogs, PYTHON, ROOT, startApp, check } = require('./helpers');
 
 const SHOTS = process.env.E2E_SHOTS;
 const MAKE = `
@@ -20,7 +20,7 @@ for name, data in {
 
 async function main() {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'repair-'));
-    execFileSync(process.env.E2E_PYTHON || 'python', ['-W', 'ignore', '-c', MAKE, folder], { cwd: path.join(__dirname, '..', '..') });
+    execFileSync(PYTHON, ['-W', 'ignore', '-c', MAKE, folder], { cwd: ROOT });
     const file = name => path.join(folder, name);
     const app = await startApp({ port: Number(process.env.E2E_PORT || 5087) });
     const browser = await chromium.launch();

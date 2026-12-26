@@ -3,10 +3,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { chromium, devices } = require('playwright');
-const { answerDialogs, startApp, startFakeLm, check } = require('./helpers');
+const { PYTHON, answerDialogs, startApp, startFakeLm, check } = require('./helpers');
 
 const ROOT = path.resolve(__dirname, '../..');
-const PYTHON = process.env.E2E_PYTHON || 'python';
 const text = value => ({ text: JSON.stringify(value) });
 const NOTES = [
     'Entropia to, jak już mówiliśmy, miara nieuporządkowania układu.', 'Prąd elektryczny to uporządkowany ruch ładunków.', 'Napięcie w gniazdku wynosi 230 V.',

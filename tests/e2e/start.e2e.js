@@ -1,6 +1,6 @@
 const { chromium } = require('playwright');
 const path = require('path');
-const { answerDialogs, startApp, check, FIXTURES } = require('./helpers');
+const { answerDialogs, startApp, check, FIXTURES, withoutModel } = require('./helpers');
 
 const SHOTS = process.env.E2E_SHOTS;
 
@@ -23,6 +23,7 @@ async function main() {
         };
         const shot = async name => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
 
+        await withoutModel(context);
         await page.goto(app.url);
         check(!(await shown()).length, 'the start is calm: a file or one field');
         check(/Konwertuj/.test(await page.textContent('.hero-description')), 'the usual description stays');
