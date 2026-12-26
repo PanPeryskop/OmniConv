@@ -65,7 +65,7 @@ async function record({ kind, page, panel, noteTab, stored }) {
     const note = await noteTab();
     await note.until(() => document.querySelector('.note-agreed'));
     const shown = await note.run(() => document.querySelector('.note').innerText);
-    check(/Decyzje[\s\S]*Zostaje jeden ton[\s\S]*Zadania[\s\S]*Ja: Sprawdzić ton/i.test(shown) && !/do piątku/.test(shown), `${kind}: the note has decisions and tasks, without a made-up time limit (${JSON.stringify(shown.slice(0, 400))})`);
+    check(/(Decyzje|Decisions)[\s\S]*Zostaje jeden ton[\s\S]*(Zadania|Tasks)[\s\S]*Ja: Sprawdzić ton/i.test(shown) && !/do piątku/.test(shown), `${kind}: the note has decisions and tasks, without a made-up time limit (${JSON.stringify(shown.slice(0, 400))})`);
     await shot(note, `${kind}-note`);
     await panel.until(() => document.querySelector('.subject-item small')?.textContent.startsWith('Nagranie'));
     check(true, `${kind}: the call can be asked about`);

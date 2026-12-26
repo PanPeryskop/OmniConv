@@ -28,7 +28,10 @@ function answerDialogs(page, answer = 'yes') {
 
 async function withoutModel(context) {
     await context.route('**/api/abilities', async route => {
-        const response = await route.fetch();
+        const response = await route.fetch().catch(error => {
+            if (!/closed|disposed/.test(error.message)) throw error;
+        });
+        if (!response) return;
         const body = await response.json();
         body.data.abilities.filter(ability => ability.reason === 'weak' || /_lm$/.test(ability.offer?.kind || '')).forEach(ability => Object.assign(ability, {
             state: 'start_lm', reason: 'lm_offline', offer: { kind: 'start_lm' }, text: 'ability_why_lm_offline', details: {}
