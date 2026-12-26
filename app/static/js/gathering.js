@@ -3,7 +3,7 @@ const LibraryGathering = tools => {
     const LAYOUT_MS = 250;
     const FEW = 6;
     const MAX_PLACES = 4;
-    const PHASES = { reading: 'gather_phase_reading', picking: 'gather_phase_picking', pairs: 'gather_phase_pairs', judging: 'gather_phase_judging', facts: 'gather_phase_facts', arranging: 'gather_phase_arranging', taught: 'gather_phase_taught', noted: 'gather_phase_noted', sought: 'gather_phase_sought', search: 'chat_state_search', index: 'chat_state_index', loading: 'chat_state_loading' };
+    const PHASES = { describing: 'gather_phase_describing', reading: 'gather_phase_reading', picking: 'gather_phase_picking', pairs: 'gather_phase_pairs', judging: 'gather_phase_judging', facts: 'gather_phase_facts', arranging: 'gather_phase_arranging', taught: 'gather_phase_taught', noted: 'gather_phase_noted', sought: 'gather_phase_sought', search: 'chat_state_search', index: 'chat_state_index', loading: 'chat_state_loading' };
     const TOP_GAPS = 10;
     const NOTE_NAMES = /notat|notiz|mitschrift|apunte|(?<!lecture[ _-]?|class[ _-]?|[a-z])notes?(?![a-z])/i;
     const WRITTEN = /\.(docx?|md|txt|rtf|odt)$/i;
@@ -281,7 +281,8 @@ const LibraryGathering = tools => {
         box.closest('.gather-gap').classList.toggle('is-done', box.checked);
     }
 
-    const VIEWS = { sheet: sheetHtml, check: checkHtml, topic: topicHtml, gaps: gapsHtml };
+    const refs = LibraryReferences({ ...tools, body, headHtml, scopeHtml, placeButton, opened, address: item => url(item.id, '/cite') });
+    const VIEWS = { sheet: sheetHtml, check: checkHtml, topic: topicHtml, gaps: gapsHtml, refs: refs.html };
 
     function stoppedHtml(item) {
         const failure = item.body.error;
@@ -297,6 +298,7 @@ const LibraryGathering = tools => {
         const stopped = item.body.state === 'stopped' ? stoppedHtml(item) : '';
         body.innerHTML = item.body.files ? stopped + VIEWS[item.kind](item) : headHtml(item, '') + stopped;
         if (item.kind === 'sheet') layOut();
+        if (item.kind === 'refs' && item.body.entries) refs.cite();
     }
 
     function paint() {
@@ -381,7 +383,7 @@ const LibraryGathering = tools => {
     }
 
     function use(data) {
-        if (state.library !== data.id) Object.assign(state, blank(), { library: data.id, shown: state.shown, kind: data.id === 'all' && ['sheet', 'gaps'].includes(preferred) ? 'check' : preferred });
+        if (state.library !== data.id) Object.assign(state, blank(), { library: data.id, shown: state.shown, kind: data.id === 'all' && ['sheet', 'gaps', 'refs'].includes(preferred) ? 'check' : preferred });
         state.items = data.studies;
         paintForms();
     }

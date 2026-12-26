@@ -1,4 +1,6 @@
 I18n.extend('en', {
+    action_bibliography: 'Bibliography',
+    action_bibliography_words: 'bibliography references citation cite apa mla ieee bibtex sources',
     find_actions: 'What you can do',
     find_mine: 'Favourites and recent',
     start_pin: 'Favourite',
@@ -133,6 +135,8 @@ I18n.extend('en', {
     action_signature_words: 'signature paper transparent png ink scan'
 });
 I18n.extend('pl', {
+    action_bibliography: 'Bibliografia',
+    action_bibliography_words: 'bibliograf przypis cytow cytat źródł zrodl apa mla ieee bibtex iso 690',
     find_actions: 'Co możesz zrobić',
     find_mine: 'Ulubione i ostatnie',
     start_pin: 'Ulubione',
@@ -267,6 +271,8 @@ I18n.extend('pl', {
     action_signature_words: 'podpis kartk przezroczyst png atrament skan'
 });
 I18n.extend('de', {
+    action_bibliography: 'Literaturverzeichnis',
+    action_bibliography_words: 'literatur quelle zitat zitier bibliograf apa mla ieee bibtex',
     find_actions: 'Was du tun kannst',
     find_mine: 'Favoriten und zuletzt benutzt',
     start_pin: 'Favorit',
@@ -401,6 +407,8 @@ I18n.extend('de', {
     action_signature_words: 'unterschrift papier durchsichtig transparent png tinte'
 });
 I18n.extend('es', {
+    action_bibliography: 'Bibliografía',
+    action_bibliography_words: 'bibliograf referenc cita citar fuente apa mla ieee bibtex',
     find_actions: 'Qué puedes hacer',
     find_mine: 'Favoritas y recientes',
     start_pin: 'Favorita',

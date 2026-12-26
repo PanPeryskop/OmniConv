@@ -1,6 +1,6 @@
 from flask import Blueprint, current_app
 
-from ..services.gathering import gaps, pages, sheet_print, topic, work
+from ..services.gathering import citing, gaps, pages, references, sheet_print, topic, work
 from ..services.doc_chat import MARK_RE
 from ..services.gathering.drafts import drafts
 from ..services.gathering.wording import content_stems
@@ -108,6 +108,17 @@ def tick(study_id):
     return api_response(data={'id': data['id'], 'done': done})
 
 
+@gathering_bp.route('/library/gathered/<study_id>/cite', methods=['POST'])
+def cite(study_id):
+    found, data = owned_gathering(study_id), json_body()
+    if found['kind'] != 'refs' or 'entries' not in found['body']:
+        raise CodedError('err_library_missing', 'This item no longer exists')
+    body = library.change_study(study_id, lambda body: references.changed(body, data))
+    if body is None:
+        raise CodedError('err_library_missing', 'This item no longer exists')
+    return api_response(data=references.shown(body, language_of(data)))
+
+
 def chosen_items(body, wanted):
     wanted = set(wanted if isinstance(wanted, list) else body.get('chosen') or ())
     return [item for item in body.get('items', ()) if item['id'] in wanted]
@@ -128,11 +139,18 @@ def lay_out(study_id):
 def print_gathering(study_id):
     found, data = owned_gathering(study_id), json_body()
     file_format = data.get('format')
-    if file_format not in PRINTED or 'files' not in found['body']:
+    formats = citing.FILES if found['kind'] == 'refs' else PRINTED
+    if file_format not in formats or 'files' not in found['body']:
         raise CodedError('err_anki_options', 'Unknown export format')
     title = safe_name(found['title'] or sheet_title(found['kind'], data)) or 'sheet'
-    target = unique_output_base(str(current_app.config['OUTPUT_FOLDER']), title, found['kind'], tuple(f'.{name}' for name in PRINTED)) + f'.{file_format}'
-    work.write_file(found, file_format, target, language_of(data))
+    target = unique_output_base(str(current_app.config['OUTPUT_FOLDER']), title, found['kind'], tuple(f'.{name}' for name in formats)) + f'.{file_format}'
+    if found['kind'] == 'refs':
+        body = references.shown(found['body'], language_of(data))
+        if not body['lines']:
+            raise CodedError('err_gather_no_sources', 'Choose at least one source with a title')
+        citing.write_file(body['entries'], file_format, body['style'], body['language'], target)
+    else:
+        work.write_file(found, file_format, target, language_of(data))
     job_id, name = new_id(), f'{title}.{file_format}'
     registry.start(job_id, client_id(), 'note', name, src='md', dst=file_format)
     registry.complete(job_id, target)

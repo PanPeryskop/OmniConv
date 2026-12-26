@@ -22,6 +22,7 @@ const OmniActions = (() => {
         { id: 'conflicts', url: '/chat?tab=gather&gather=check', takes: [...READABLE, 'image', ...MEDIA], several: true },
         { id: 'topic_page', url: '/chat?tab=gather&gather=topic', takes: [...READABLE, 'image', ...MEDIA], several: true },
         { id: 'notes_gaps', url: '/chat?tab=gather&gather=gaps', takes: [...READABLE, 'image', ...MEDIA], several: true },
+        { id: 'bibliography', url: '/chat?tab=gather&gather=refs', takes: [...READABLE, 'image'], several: true },
         { id: 'cards', url: '/anki', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
         { id: 'edit', url: '/pdf?tool=edit', takes: ['pdf'] },
         { id: 'sign', url: '/pdf?tool=edit&first=sign', takes: ['pdf'] },

@@ -170,6 +170,7 @@
             <button type="button" data-gather="check" data-i18n="gather_check">Worth checking</button>
             <button type="button" data-gather="topic" data-i18n="gather_topic">Topic page</button>
             <button type="button" data-gather="gaps" data-i18n="gather_gaps">What is missing in my notes</button>
+            <button type="button" data-gather="refs" data-i18n="gather_refs">Bibliography</button>
         </div>
         <div class="study-setup" id="gatherSetup">
             <p class="option-hint" id="gatherHint" data-i18n="gather_sheet_hint">Formulas, definitions and numbers from the chosen files on one A4 page.</p>
@@ -214,6 +215,7 @@
 <script src="{{ url_for('static', filename='js/study-map.js') }}"></script>
 <script src="{{ url_for('static', filename='js/study.js') }}"></script>
 <script src="{{ url_for('static', filename='js/gathering-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/references.js') }}"></script>
 <script src="{{ url_for('static', filename='js/gathering.js') }}"></script>
 <script src="{{ url_for('static', filename='js/chat.js') }}"></script>
 {% endblock %}

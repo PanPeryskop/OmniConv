@@ -926,13 +926,13 @@ document.addEventListener('DOMContentLoaded', () => {
             if (query.get('source')) AnkiPages.showSource({ file_id: query.get('source'), unit: Number(query.get('unit')) }, query.get('quote') || '');
             return;
         }
-        if (opened.tab === 'gather' && !['sheet', 'gaps'].includes(query.get('gather'))) return openLibrary(ALL, { tab: 'gather' });
+        if (opened.tab === 'gather' && !['sheet', 'gaps', 'refs'].includes(query.get('gather'))) return openLibrary(ALL, { tab: 'gather' });
         if (saved.library && !query.get('gather')) return openLibrary(saved.library, saved);
         goHome();
     }
 
     const tools = {
-        api, follow, cancelJob, showAlert, hideAlert, placesHtml, placeOf, inline, button, dateText, libraryUrl,
+        api, follow, cancelJob, showAlert, hideAlert, copyText, placesHtml, placeOf, inline, button, dateText, libraryUrl,
         ready: canWork, sources: () => state.sources, everywhere
     };
     const study = LibraryStudy(tools);
