@@ -1,4 +1,7 @@
 I18n.extend('en', {
+    action_order: 'Do it in steps',
+    action_bibliography: 'Bibliography',
+    action_bibliography_words: 'bibliography references citation cite apa mla ieee bibtex sources',
     find_actions: 'What you can do',
     find_mine: 'Favourites and recent',
     start_pin: 'Favourite',
@@ -40,7 +43,7 @@ I18n.extend('en', {
     action_letters: 'What to do with a letter',
     action_letters_words: 'letter mail official office court order payment demand deadline appeal fine decision',
     action_repair: 'Repair a file',
-    action_repair_words: 'repair fix damaged broken corrupt rescue recover open',
+    action_repair_words: 'repair fix damaged broken corrupt rescue recover open interrupted',
     action_check: 'Check before you send',
     action_check_words: 'send mail email hidden metadata author gps location comments tracked changes clean private safe',
     action_ask: 'Ask about a document',
@@ -133,6 +136,9 @@ I18n.extend('en', {
     action_signature_words: 'signature paper transparent png ink scan'
 });
 I18n.extend('pl', {
+    action_order: 'Zrób to po kolei',
+    action_bibliography: 'Bibliografia',
+    action_bibliography_words: 'bibliograf przypis cytow cytat źródł zrodl apa mla ieee bibtex iso 690',
     find_actions: 'Co możesz zrobić',
     find_mine: 'Ulubione i ostatnie',
     start_pin: 'Ulubione',
@@ -174,7 +180,7 @@ I18n.extend('pl', {
     action_letters: 'Co zrobić z pismem',
     action_letters_words: 'pism urząd urzęd urzędow sąd nakaz zapłat wezwani termin odwołani sprzeciw mandat decyzj zus skarbow wypowiedzeni',
     action_repair: 'Napraw plik',
-    action_repair_words: 'napraw uszkodzon zepsut odzyska uratuj otwiera',
+    action_repair_words: 'napraw uszkodzon zepsut odzyska uratuj ratuj otwiera przerwan',
     action_check: 'Sprawdź, zanim wyślesz',
     action_check_words: 'wyśl wysył mail ukryt metadane autor gps lokalizacj komentarz śledzon zmian wyczyść prywatn',
     action_ask: 'Zapytaj o dokument',
@@ -267,6 +273,9 @@ I18n.extend('pl', {
     action_signature_words: 'podpis kartk przezroczyst png atrament skan'
 });
 I18n.extend('de', {
+    action_order: 'Schritt für Schritt erledigen',
+    action_bibliography: 'Literaturverzeichnis',
+    action_bibliography_words: 'literatur quelle zitat zitier bibliograf apa mla ieee bibtex',
     find_actions: 'Was du tun kannst',
     find_mine: 'Favoriten und zuletzt benutzt',
     start_pin: 'Favorit',
@@ -308,7 +317,7 @@ I18n.extend('de', {
     action_letters: 'Was tun mit einem Schreiben',
     action_letters_words: 'schreiben brief amt behörde gericht frist mahnung bescheid einspruch widerspruch kündigung',
     action_repair: 'Datei reparieren',
-    action_repair_words: 'reparier beschädigt kaputt retten öffnen',
+    action_repair_words: 'reparier beschädigt kaputt retten öffnen abgebrochen',
     action_check: 'Vor dem Senden prüfen',
     action_check_words: 'senden schicken mail versteckt metadaten autor gps standort kommentar änderung säubern privat',
     action_ask: 'Fragen zum Dokument',
@@ -401,6 +410,9 @@ I18n.extend('de', {
     action_signature_words: 'unterschrift papier durchsichtig transparent png tinte'
 });
 I18n.extend('es', {
+    action_order: 'Hacerlo paso a paso',
+    action_bibliography: 'Bibliografía',
+    action_bibliography_words: 'bibliograf referenc cita citar fuente apa mla ieee bibtex',
     find_actions: 'Qué puedes hacer',
     find_mine: 'Favoritas y recientes',
     start_pin: 'Favorita',
@@ -442,7 +454,7 @@ I18n.extend('es', {
     action_letters: 'Qué hacer con una carta',
     action_letters_words: 'carta oficial juzgado tribunal plazo requerimiento multa recurso resolución',
     action_repair: 'Reparar un archivo',
-    action_repair_words: 'repar dañad roto recuper rescat abrir',
+    action_repair_words: 'repar dañad roto recuper rescat abrir interrumpid',
     action_check: 'Revisar antes de enviar',
     action_check_words: 'enviar mandar correo oculto metadatos autor gps ubicación comentario cambio limpiar privado',
     action_ask: 'Preguntar sobre un documento',

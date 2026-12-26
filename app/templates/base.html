@@ -7,6 +7,7 @@
     <title{% block title_i18n %}{% endblock %}>{% block title %}OmniConv{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <link rel="expect" href="#pageReady" blocking="render">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
@@ -15,6 +16,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="OmniConv">
     <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+    <script src="{{ url_for('static', filename='js/motion.js') }}"></script>
     <style nonce="{{ script_nonce() }}">html.i18n-pending body { visibility: hidden; }</style>
     <script nonce="{{ script_nonce() }}">
         (function() {
@@ -23,7 +25,15 @@
             try { theme = localStorage.getItem('theme-preference'); } catch (e) {}
             if (theme !== 'dark' && theme !== 'light') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
             root.setAttribute('data-theme', theme);
-            document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#000000' : '#ffffff';
+            try {
+                var colours = JSON.parse(localStorage.getItem('colour-preference'));
+                if (colours && colours.css) {
+                    var sheet = new CSSStyleSheet();
+                    sheet.replaceSync(colours.css);
+                    document.adoptedStyleSheets = [sheet];
+                }
+            } catch (e) {}
+            document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--bg-primary').trim();
             var lang = null;
             try { lang = localStorage.getItem('lang'); } catch (e) {}
             if (!lang) lang = (navigator.language || 'en').slice(0, 2).toLowerCase();
@@ -213,6 +223,7 @@
     <script src="{{ url_for('static', filename='js/jobs.js') }}"></script>
     <script src="{{ url_for('static', filename='js/ocr-options.js') }}"></script>
     <script src="{{ url_for('static', filename='js/size-slider.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/palette.js') }}"></script>
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
     <script src="{{ url_for('static', filename='js/shelf.js') }}"></script>
     <script src="{{ url_for('static', filename='js/actions-strings.js') }}"></script>
@@ -222,5 +233,6 @@
     <script src="{{ url_for('static', filename='js/install.js') }}"></script>
     <script src="{{ url_for('static', filename='js/extension-access.js') }}"></script>
     {% block scripts %}{% endblock %}
+    <span id="pageReady" hidden></span>
 </body>
 </html>

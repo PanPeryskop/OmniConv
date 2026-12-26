@@ -14,7 +14,8 @@ const READERS = {
     needs_ocr: { path: "/ocr", phase: "ocr", json: { options: { ocr_engine: "rapid" } } },
     needs_speech: { path: "/speech", phase: "speech", json: {} }
 };
-const PLAYER_CHECKS = [0, 2500];
+const PLAYER_CHECKS = [0, 2500, 8000];
+const CALL_PAGE = /^https:\/\/(meet\.google\.com\/[a-z]{3}-|teams\.(microsoft\.com|live\.com|cloud\.microsoft)\/)/;
 const PHASES = { loading: "askPhase_loading", search: "askPhase_search", answer: "askPhase_answer" };
 
 const state = { items: [], turns: [], job: null, pinned: false, draft: "", listen: null };
@@ -94,10 +95,12 @@ function render() {
     renderSend();
 }
 
+const isCall = found => Boolean(found && found.call) || Boolean(current && CALL_PAGE.test(current.url));
+
 function renderFilm() {
-    const shown = Boolean(player && current && !state.listen && !busy() && ["page", "video"].includes(current.kind) && included(current));
+    const shown = Boolean((player || isCall(player)) && current && !state.listen && !busy() && ["page", "video"].includes(current.kind) && included(current));
     $("useFilm").hidden = !shown;
-    if (shown) $("useFilmLabel").textContent = OC.t(player.address ? "lisUseFile" : "lisStart");
+    if (shown) $("useFilmLabel").textContent = OC.t(isCall(player) ? "callOffer" : player.address ? "lisUseFile" : "lisStart");
 }
 
 async function checkPlayer() {
@@ -126,12 +129,20 @@ async function useFilm() {
     const item = current;
     if (!item || busy() || state.listen) return;
     const found = await PLAYER.find(item.tabId);
+    if (isCall(found)) return found && found.call ? listening.ask(item, found) : UI.toast(OC.t("callJoin"), "error");
     if (!found) return UI.toast(OC.t("lisNoFilm"), "error");
     if (found.address) swapItem(item, SOURCES.fromPlayer(item, found.address));
     else await listening.start(item, found);
 }
 
+async function openNote({ library, note, problem, model }) {
+    const failed = problem ? { problem, model: model || "" } : {};
+    const query = new URLSearchParams({ library, tab: note ? "note" : "talk", ...failed });
+    await browser.tabs.create({ url: await OC.appUrl(`/chat?${query}`), windowId });
+}
+
 function useHeard(item) {
+    if (item.library) openNote(item);
     const old = state.items.find(other => SOURCES.sameAddress(other.url, item.url) && other.kind !== "selection");
     if (busy()) return UI.toast(OC.t("lisSavedInApp"));
     swapItem(old || item, item);
@@ -414,6 +425,7 @@ async function tabOf(item) {
 async function openQuote(quote) {
     const item = itemOf(quote);
     if (!item) return UI.toast(OC.t("askNoPlace"), "error");
+    if (item.library) return openNote(item);
     const tab = await tabOf(item);
     const address = (item.page || item.url).split("#")[0];
     if (tab) await browser.tabs.update(tab.id, { active: true });

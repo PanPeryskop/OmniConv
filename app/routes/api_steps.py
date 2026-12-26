@@ -25,6 +25,7 @@ steps_bp = Blueprint('steps', __name__)
 steps_bp.register_error_handler(CodedError, handle_anki_error)
 
 MAX_FILES = 200
+TRIAL_FILES = 2
 MODEL_PACKS = {**SOUND_PACKS, 'ocr': page_models}
 UI_LANGUAGES = ('en', 'pl', 'de', 'es')
 
@@ -85,6 +86,8 @@ def run_steps():
         raise CodedError('err_no_file', 'Add a file first')
     engine.expected_types(steps, extensions_of(files))
     check_needs(steps)
+    if data.get('trial') is True and len(files) > TRIAL_FILES:
+        steps[0]['trial'] = TRIAL_FILES
     title = text_field(data, 'recipe', recipe_service.MAX_TITLE)
     label = f'recipe:{title}' if title else steps[0]['id'] if len(steps) == 1 else f'many:{len(steps)}'
     job_id = step_jobs.launch(client_id(), steps, files, ui_language(data), label=label, tonight=data.get('tonight') is True)
@@ -99,7 +102,7 @@ def plan_steps():
         raise CodedError('err_plan_empty', 'Write what you want to do')
     abilities.require(['model'])
     planner = Planner()
-    return start_job('plan', planner, lambda _job: planner.plan(wish, extensions_of(files)))
+    return start_job('plan', planner, lambda _job: planner.plan(wish, extensions_of(files), [name for _path, name in files]))
 
 
 @steps_bp.route('/recipes', methods=['POST'])

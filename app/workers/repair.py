@@ -15,8 +15,16 @@ def main():
     from app.utils.exceptions import CodedError
     logging.disable(logging.CRITICAL)
     task = json.loads(sys.stdin.readline())
+    told = [0]
+
+    def report(share):
+        if share >= told[0] + 0.01:
+            told[0] = share
+            send('progress', share=share)
+        return False
+
     try:
-        extension, notes, changed = repair(task['source'], task['target'], task['extension'], task['title'])
+        extension, notes, changed = repair(task['source'], task['target'], task['extension'], task['title'], samples=task.get('samples', ()), report=report)
         send('repaired', extension=extension, notes=notes, changed=changed)
     except CodedError as error:
         send('failed', code=error.code, details=error.details)

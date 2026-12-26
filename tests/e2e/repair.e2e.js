@@ -16,6 +16,8 @@ for name, data in {
     'dane.xlsx': broken.cut(broken.xlsx(), 0.8), 'paczka.zip': broken.cut(broken.archive(), 0.5), 'foto.jpg': broken.cut(broken.picture(1), 0.5),
 }.items():
     (folder / name).write_bytes(data)
+good = broken.recording(folder / 'dobry.mp4')
+(folder / 'przerwany.mp4').write_bytes(broken.interrupted(good))
 `;
 
 async function main() {
@@ -79,6 +81,26 @@ async function main() {
         await page.click('#stepsStart');
         const note = await result();
         check(/dane\.xlsx: .*Odzyskane wiersze: 1001\./.test(note) && /umowa\.docx: /.test(note), 'every file has its own report');
+
+        await page.goto(app.url);
+        await page.setInputFiles('#fileInput', file('przerwany.mp4'));
+        await page.waitForSelector('#convertBtn', { state: 'visible' });
+        await page.click('[data-format="mp3"]');
+        await page.click('#convertBtn');
+        await page.waitForSelector('#errorRepair:not(.hidden)', { timeout: 60000 });
+        await page.click('#errorRepair');
+        await page.waitForSelector('#stepsError:not(.hidden)', { timeout: 60000 });
+        check(/tego samego telefonu/.test(await page.textContent('#stepsErrorText')), 'an interrupted film asks for a good one');
+        await shot('film-sample');
+        await page.click('#stepsBack');
+        await page.setInputFiles('#stepsInput', file('dobry.mp4'));
+        await page.waitForSelector('#stepsStart:not([disabled])');
+        await page.click('#stepsStart');
+        const film = await result();
+        check(/złożono od nowa. Długość: 0:0[45]/.test(film) && /za wzór/.test(film), `the film is put together again (${film})`);
+        check(/przerwany_naprawiony\.mp4/.test(await page.textContent('#stepsResultNames')) && !/dobry/.test(await page.textContent('#stepsResultNames')), 'only the mended film is given back');
+        await shot('film-result');
+
         await page.setViewportSize({ width: 390, height: 800 });
         await shot('phone-result');
         const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

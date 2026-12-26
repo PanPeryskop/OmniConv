@@ -38,9 +38,13 @@ def shortage_code(error):
     return next((code for code, pattern in REASONS_IN_TEXT if pattern.search(str(error))), None)
 
 
+def says_more(code):
+    return isinstance(code, str) and code not in GENERAL_CODES
+
+
 def error_code_of(error, fallback):
     own = getattr(error, 'code', None)
-    if isinstance(own, str) and own not in GENERAL_CODES:
+    if says_more(own):
         return own
     seen, cause = set(), error
     while cause is not None and id(cause) not in seen:
@@ -48,6 +52,8 @@ def error_code_of(error, fallback):
         found = shortage_code(cause)
         if found:
             return found
+        if says_more(getattr(cause, 'code', None)):
+            return cause.code
         cause = cause.__cause__ or (None if cause.__suppress_context__ else cause.__context__)
     return own if isinstance(own, str) else fallback
 

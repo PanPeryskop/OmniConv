@@ -244,7 +244,7 @@
     async function finish(id, title) {
         busy('live-finishing');
         try {
-            const { job_id: job } = await OmniApi.post(`${url(id)}/finish`, { title });
+            const { job_id: job } = await OmniApi.post(`${url(id)}/finish`, { title, about: $('liveAbout').value, ui_language: i18n.currentLang });
             state.job = job;
             const result = await OmniApi.follow(job, data => {
                 $('liveBar').style.width = `${data.progress}%`;

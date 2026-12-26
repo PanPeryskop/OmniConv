@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from 'partials/done.html' import done_mark %}
 
 {% block title %}Fill in a form - OmniConv{% endblock %}
 {% block title_i18n %} data-i18n="forms_page_title"{% endblock %}
@@ -38,6 +39,7 @@
         </div>
     </template>
     <div class="panel result-panel hidden" id="formsDone">
+        {{ done_mark() }}
         <h3 class="result-heading" data-i18n="forms_done">The answers are ready to check</h3>
         <p class="result-note is-plain" id="formsCount"></p>
         <div class="result-actions">

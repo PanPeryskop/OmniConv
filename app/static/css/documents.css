@@ -23,7 +23,7 @@
 .data-table td.is-number, .data-table th.is-number { text-align: right; font-variant-numeric: tabular-nums; }
 .data-table .is-number button, .data-table .is-number span { max-width: none; white-space: nowrap; }
 .data-table .is-empty span { color: var(--text-muted); }
-.data-table .is-unsure { background: rgba(255, 190, 0, 0.14); }
+.data-table .is-unsure { background: color-mix(in srgb, var(--mark-found) 14%, transparent); }
 .data-table .is-unsure button::after, .data-table .is-unsure span::after { content: ' ?'; font-weight: 700; }
 
 .compare-hint { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--text-secondary); white-space: pre-line; overflow-wrap: anywhere; }
@@ -46,10 +46,10 @@
 .compare-doubt { color: var(--color-warning); }
 .compare-crops { order: 5; flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .compare-crop { grid-column: 1; min-width: 0; }
-.compare-crop.is-right { grid-column: 2; --mark: #24a148; }
-.compare-crop.is-left { --mark: #da3633; }
+.compare-crop.is-right { grid-column: 2; --mark: var(--mark-added); }
+.compare-crop.is-left { --mark: var(--mark-removed); }
 .compare-crop small { display: block; margin-bottom: 2px; font-size: var(--text-xs); color: var(--text-tertiary); }
-.compare-crop > span { position: relative; display: block; overflow: hidden; background: #fff; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
+.compare-crop > span { position: relative; display: block; overflow: hidden; background: var(--paper); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
 .compare-crop img { display: block; width: 100%; height: 100%; }
 .compare-crop i { position: absolute; background: color-mix(in srgb, var(--mark) 28%, transparent); }
 .compare-list button:hover { background: var(--surface-glass-hover); }
@@ -60,13 +60,13 @@
 .compare-kind::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--mark); }
 .compare-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .compare-text small { font-size: inherit; color: var(--text-tertiary); }
-.compare-text ins { text-decoration: none; background: rgba(36, 161, 72, 0.18); border-radius: 3px; }
-.compare-text del { background: rgba(218, 54, 51, 0.16); border-radius: 3px; }
+.compare-text ins { text-decoration: none; background: color-mix(in srgb, var(--mark-added) 18%, transparent); border-radius: 3px; }
+.compare-text del { background: color-mix(in srgb, var(--mark-removed) 16%, transparent); border-radius: 3px; }
 .compare-page-number { flex: none; font-size: var(--text-xs); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
-.is-added, .is-picture_added { --mark: #24a148; }
-.is-removed, .is-picture_removed { --mark: #da3633; }
-.is-changed { --mark: #d29922; }
-.is-moved, .is-numbering, .is-spacing { --mark: #3b82f6; }
+.is-added, .is-picture_added { --mark: var(--mark-added); }
+.is-removed, .is-picture_removed { --mark: var(--mark-removed); }
+.is-changed { --mark: var(--mark-changed); }
+.is-moved, .is-numbering, .is-spacing { --mark: var(--mark-moved); }
 .compare-bar { scroll-margin-top: 80px; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); margin-bottom: var(--space-2); }
 .compare-steps { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .is-same .compare-steps { display: none; }
@@ -79,7 +79,7 @@
 .compare-view figcaption { margin-bottom: var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); color: var(--text-secondary); }
 .compare-pages { position: relative; height: calc(100vh - 160px); min-height: 360px; overflow-y: auto; padding: var(--space-2); background: var(--surface-glass-active); border-radius: var(--radius-md); }
 .compare-pages:focus-visible { outline: 2px solid var(--accent-primary); }
-.compare-page { position: relative; margin: 0 auto var(--space-2); background: #fff; }
+.compare-page { position: relative; margin: 0 auto var(--space-2); background: var(--paper); }
 .compare-page img { display: block; width: 100%; height: 100%; }
 .compare-page i { position: absolute; background: color-mix(in srgb, var(--mark) 26%, transparent); cursor: pointer; }
 .compare-page i.is-current { outline: 2px solid var(--mark); outline-offset: 2px; background: color-mix(in srgb, var(--mark) 40%, transparent); }

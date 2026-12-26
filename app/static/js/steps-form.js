@@ -2,7 +2,7 @@ const OmniSteps = (() => {
     let loading = null;
     let uid = 0;
     let glossaries = [];
-    const NAMED = ['language', 'target', 'pause', 'form', 'look', 'voice', 'speed', 'level', 'type', 'output'];
+    const NAMED = ['language', 'target', 'pause', 'form', 'look', 'voice', 'speed', 'level', 'type', 'output', 'kind', 'way', 'order'];
 
     const load = (fresh = false) => {
         if (!loading || fresh) {

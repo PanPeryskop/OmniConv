@@ -2,6 +2,8 @@ import re
 
 import olefile
 
+from ..formats import INPUTS
+
 ZEROS = 1024 * 1024
 START = 64 * 1024
 PICTURES = (
@@ -13,6 +15,7 @@ WEB = re.compile(rb'^\s*(?:<\?xml[^>]*>\s*)?(?:<!--.*?-->\s*)?<(?:!doctype\s+htm
 PDF_BODY = re.compile(rb'\d+\s+\d+\s+obj\b')
 IMAGES = ('jpg', 'png', 'gif', 'tiff', 'webp', 'bmp', 'heic', 'avif')
 TEXTS = ('txt', 'md', 'markdown', 'csv', 'srt')
+MEDIA = tuple(INPUTS['video'] + INPUTS['audio'])
 
 
 def picture_kind(head):
@@ -65,6 +68,8 @@ def kind_of(path, source, claimed):
         return 'web', 0
     if claimed in TEXTS and head.count(b'\0') < len(head) * 0.6:
         return 'text', 0
+    if claimed in MEDIA:
+        return 'media', 0
     if source.find(b'PK\x03\x04') >= 0 or source.find(b'PK\x01\x02') >= 0:
         return 'zip', 0
     if claimed == 'pdf' and PDF_BODY.search(source) or b'%PDF-' in head:

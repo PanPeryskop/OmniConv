@@ -1,9 +1,11 @@
 import functools
 import inspect
+import os
 import threading
 import traceback
 
 pdf_lock = threading.RLock()
+before_open = {'ask': None}
 GUARDED = (
     'Annot', 'Archive', 'DisplayList', 'Document', 'DocumentWriter', 'Font', 'Link', 'Outline', 'Page', 'Pixmap',
     'Shape', 'Story', 'TextPage', 'TextWriter', 'TOOLS', 'Widget',
@@ -43,6 +45,16 @@ def release_after_failure(work):
     return opened
 
 
+def asked_first(work):
+    @functools.wraps(work)
+    def opened(self, filename=None, *args, **kwargs):
+        if before_open['ask'] and isinstance(filename, (str, os.PathLike)) and not args and not kwargs.get('stream'):
+            before_open['ask'](os.fspath(filename))
+        return work(self, filename, *args, **kwargs)
+    opened.guarded = True
+    return opened
+
+
 def install():
     import pymupdf
     if hasattr(pymupdf, 'omniconv_lock'):
@@ -54,4 +66,5 @@ def install():
             replacement = guarded_member(member)
             if replacement is not None:
                 setattr(owner, key, replacement)
+    pymupdf.Document.__init__ = asked_first(pymupdf.Document.__init__)
     pymupdf.omniconv_lock = pdf_lock

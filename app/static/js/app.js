@@ -2,35 +2,71 @@ const systemDark = matchMedia('(prefers-color-scheme: dark)');
 
 const OmniTheme = (() => {
     const KEY = 'theme-preference';
-    const COLORS = { dark: '#000000', light: '#ffffff' };
+    const COLOUR_KEY = 'colour-preference';
+    const MODES = ['dark', 'light'];
+    const root = document.documentElement;
+    const sheet = new CSSStyleSheet();
+    let mode = read(KEY);
+    let colour = saved();
 
-    function chosen() {
+    function read(key) {
         try {
-            const value = localStorage.getItem(KEY);
-            return value in COLORS ? value : 'system';
+            return localStorage.getItem(key);
         } catch (e) {
-            return 'system';
+            return null;
         }
     }
 
+    function write(key, value) {
+        try {
+            if (value) localStorage.setItem(key, value);
+            else localStorage.removeItem(key);
+        } catch (e) {}
+    }
+
+    function saved() {
+        try {
+            const { name } = JSON.parse(read(COLOUR_KEY));
+            return OmniPalette.known(name) ? name : 'graphite';
+        } catch (e) {
+            return 'graphite';
+        }
+    }
+
+    const chosen = () => (MODES.includes(mode) ? mode : 'system');
+    const shown = () => (chosen() === 'system' ? (systemDark.matches ? 'dark' : 'light') : mode);
+
     function apply() {
-        const theme = chosen() === 'system' ? (systemDark.matches ? 'dark' : 'light') : chosen();
-        document.documentElement.setAttribute('data-theme', theme);
-        document.querySelector('meta[name="theme-color"]').content = COLORS[theme];
+        sheet.replaceSync(OmniPalette.css(colour));
+        document.adoptedStyleSheets = [sheet];
+        root.setAttribute('data-theme', shown());
+        document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--bg-primary').trim();
         document.dispatchEvent(new CustomEvent('themechange'));
     }
 
-    function choose(value) {
-        try {
-            if (value in COLORS) localStorage.setItem(KEY, value);
-            else localStorage.removeItem(KEY);
-        } catch (e) {}
-        apply();
+    function choose(value, source) {
+        mode = MODES.includes(value) ? value : null;
+        write(KEY, mode);
+        OmniMotion.spread(source, apply);
     }
 
+    function paint(value, source) {
+        if (!OmniPalette.known(value)) return;
+        colour = value;
+        const css = OmniPalette.css(value);
+        write(COLOUR_KEY, css && JSON.stringify({ name: value, css }));
+        OmniMotion.spread(source, apply);
+    }
+
+    addEventListener('storage', event => {
+        if (![KEY, COLOUR_KEY, null].includes(event.key)) return;
+        mode = read(KEY);
+        colour = saved();
+        apply();
+    });
     systemDark.addEventListener('change', apply);
     apply();
-    return { chosen, choose, toggle: () => choose(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark') };
+    return { chosen, choose, paint, colour: () => colour, toggle: source => choose(shown() === 'dark' ? 'light' : 'dark', source) };
 })();
 
 ['omni_history', 'omniconv_history'].forEach(key => { try { localStorage.removeItem(key); } catch (e) {} });
@@ -49,7 +85,7 @@ function toggleNav(force) {
     document.getElementById('hamburgerBtn').setAttribute('aria-expanded', open);
 }
 
-document.getElementById('themeToggle')?.addEventListener('click', OmniTheme.toggle);
+document.getElementById('themeToggle')?.addEventListener('click', event => OmniTheme.toggle(event.currentTarget));
 document.getElementById('hamburgerBtn')?.addEventListener('click', () => toggleNav());
 document.getElementById('navBackdrop')?.addEventListener('click', () => toggleNav(false));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleNav(false); });

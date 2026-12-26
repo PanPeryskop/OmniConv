@@ -910,5 +910,62 @@
   },
   "actOpenDeck": {
     "message": "Abrir el mazo"
+  },
+  "callOffer": {
+    "message": "Grabar la llamada"
+  },
+  "callTitle": {
+    "message": "Grabar la llamada y escribir una nota"
+  },
+  "callConsent": {
+    "message": "Di a todos que estás grabando. En muchos países necesitas su consentimiento. El sonido se queda en tu ordenador."
+  },
+  "callVoice": {
+    "message": "Grabar también mi micrófono"
+  },
+  "callVoiceHint": {
+    "message": "El micrófono se graba también cuando te silencias en la llamada. Puedes apagarlo aquí en cualquier momento."
+  },
+  "callStart": {
+    "message": "Empezar a grabar"
+  },
+  "callCancel": {
+    "message": "Cancelar"
+  },
+  "callOn": {
+    "message": "Grabando · $1"
+  },
+  "callHeard": {
+    "message": "Grabado $1"
+  },
+  "callWriting": {
+    "message": "Escribiendo la nota · $1%"
+  },
+  "callDone": {
+    "message": "Terminar y escribir la nota"
+  },
+  "callResume": {
+    "message": "Seguir grabando"
+  },
+  "callVoiceOff": {
+    "message": "Apagar mi micrófono"
+  },
+  "callVoiceOn": {
+    "message": "Encender mi micrófono"
+  },
+  "callStopped": {
+    "message": "La grabación se ha detenido. Lo grabado está a salvo."
+  },
+  "callNoVoice": {
+    "message": "Tu micrófono no se graba porque el navegador no lo ha permitido. Los demás sí se graban."
+  },
+  "callQuiet": {
+    "message": "Ahora no se oye a nadie."
+  },
+  "callGone": {
+    "message": "En esta página no hay ninguna llamada que grabar."
+  },
+  "callJoin": {
+    "message": "Primero únete a la llamada. Cuando haya alguien más, podrás grabar."
   }
 }

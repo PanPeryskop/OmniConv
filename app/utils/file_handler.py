@@ -67,6 +67,12 @@ def validate_file(filename: str, allowed_extensions: set) -> bool:
     return ext in allowed_extensions
 
 
+def after_save(path):
+    from ..services.pdf_guard import pdf_guard
+    if get_file_extension(path) == 'pdf':
+        pdf_guard.expect(path)
+
+
 def save_uploaded_file(file, upload_folder: Path) -> Tuple[str, str, str]:
     file_id = generate_file_id()
     original_filename = clean_filename(file.filename)
@@ -76,6 +82,7 @@ def save_uploaded_file(file, upload_folder: Path) -> Tuple[str, str, str]:
     saved_path = upload_folder / saved_filename
 
     file.save(str(saved_path))
+    after_save(str(saved_path))
 
     return file_id, str(saved_path), original_filename
 

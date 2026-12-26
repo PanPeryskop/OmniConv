@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import os
 import shutil
 import tempfile
@@ -7,13 +8,16 @@ import threading
 from dataclasses import dataclass, field
 from functools import partial
 
-from ...utils.exceptions import CodedError
+from ...utils.exceptions import CodedError, error_code_of
 from ...utils.file_handler import clean_filename, get_file_extension
 from ..worker import WorkerStopped, run_worker
 from .units import flush
 
+logger = logging.getLogger(__name__)
+
 MAX_STEPS = 12
 MAX_TEXT = 300
+FATAL = ('err_cancelled', 'err_anki_llm_offline', 'err_disk_full', 'err_memory', 'err_graphics_memory', 'err_ffmpeg_missing', 'err_speech_model_missing')
 SUFFIXES = {
     'silence': {'en': 'no_silence', 'pl': 'bez_ciszy', 'de': 'ohne_Pausen', 'es': 'sin_silencios'},
     'clean': {'en': 'clean_voice', 'pl': 'czysty_glos', 'de': 'klare_Stimme', 'es': 'voz_limpia'},
@@ -104,6 +108,8 @@ class Context:
         self.scope = 'all'
         self.job_id = None
         self.info = {}
+        self.company = []
+        self.trial = 0
 
     def cancel(self):
         self.cancelled = True
@@ -283,11 +289,14 @@ def unique_names(items):
 
 
 def run_steps(steps, items, context):
-    current, results, changed = list(items), [], False
+    current, results, changed, tried = list(items), [], False, None
     for number, chosen in enumerate(steps):
         step = STEPS[chosen['id']]
         with context.part(number / len(steps), 1 / len(steps)):
             context.report(0, f'step_{step.id}')
+            if context.trial and step.id != 'choose' and tried is None:
+                current = current[:context.trial]
+                tried = len(current)
             taken = [item for item in current if item.extension in step.accepts]
             if not taken:
                 raise CodedError('err_steps_order', 'A step cannot use the files it gets', step=step.id, number=number + 1, files=', '.join(sorted({item.extension for item in current})).upper() or '-')
@@ -300,6 +309,8 @@ def run_steps(steps, items, context):
             changed = True
             current = made if len(taken) == len(current) else [item for item in current if item not in taken] + made
     context.check()
+    if context.trial:
+        context.note('note_trial', min(context.trial, len(current)) if tried is None else tried, total=len(items))
     context.on_progress(100, None)
     return unique_names((current if changed else []) + results)
 
@@ -308,12 +319,25 @@ def produce(step, taken, options, context, number=0):
     if step.together:
         context.check()
         return step.run(taken, options, context)
-    made = []
+    made, first, context.company = [], None, taken
     for index, item in enumerate(taken):
         context.check()
         context.scope = f'{number}/{index}'
         with context.part(index / len(taken), 1 / len(taken)):
-            made += step.run(item, options, context)
+            try:
+                made += step.run(item, options, context)
+            except StepsStopped:
+                raise
+            except Exception as error:
+                code = error_code_of(error, 'err_steps_failed')
+                if len(taken) == 1 or context.cancelled or code in FATAL:
+                    raise
+                if not getattr(error, 'code', None):
+                    logger.exception('One of many files could not be made')
+                first = first or error
+                context.note('note_file_skipped', file=item.name, reason=code, details=getattr(error, 'details', {}))
+    if first and not made:
+        raise first
     return made
 
 

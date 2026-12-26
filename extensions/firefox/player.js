@@ -8,11 +8,12 @@ const PLAYER = (() => {
     async function find(tabId) {
         const results = await call(tabId, "find").catch(() => call(tabId, "find", [], {})).catch(() => []);
         const found = results.filter(item => item.result).map(item => ({ ...item.result, frameId: item.frameId || 0 }));
-        found.sort((a, b) => Number(b.playing) - Number(a.playing) || b.size - a.size);
+        found.sort((a, b) => Number(b.call) - Number(a.call) || Number(b.playing) - Number(a.playing) || b.size - a.size);
         if (!found.length) return null;
-        const { frameId, address } = found[0];
+        const { frameId, address, call: isCall } = found[0];
+        if (isCall) return { frameId, address: null, call: true };
         const isFile = OC.isWebUrl(address) && OC.isRecording(OC.extOf(OC.filenameFromUrl(address)));
-        return { frameId, address: isFile ? address : null };
+        return { frameId, address: isFile ? address : null, call: false };
     }
 
     async function seek(tabId, seconds) {
@@ -20,7 +21,9 @@ const PLAYER = (() => {
         return Boolean(player) && (await call(tabId, "seek", [seconds], { frameIds: [player.frameId] }))[0].result === true;
     }
 
-    async function listen(tabId, frameId, onMessage, onEnd) {
+    const voice = (tabId, frameId, on) => call(tabId, "voice", [on], { frameIds: [frameId] });
+
+    async function listen(tabId, frameId, onMessage, onEnd, method = "listen", rest = []) {
         const channel = `omniconv-sound:${OC.uid()}`;
         let line = null;
         const take = port => {
@@ -36,7 +39,7 @@ const PLAYER = (() => {
         };
         browser.runtime.onConnect.addListener(take);
         try {
-            const [{ result, error }] = await call(tabId, "listen", [channel], { frameIds: [frameId] });
+            const [{ result, error }] = await call(tabId, method, [channel, ...rest], { frameIds: [frameId] });
             if (!result) throw error || new Error("No player");
         } catch (error) {
             close();
@@ -45,5 +48,5 @@ const PLAYER = (() => {
         return close;
     }
 
-    return { find, seek, listen };
+    return { find, seek, listen, voice };
 })();

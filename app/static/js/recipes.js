@@ -10,6 +10,7 @@
 
     let opened = null;
     const runner = OmniStepsRun.create({
+        trial: true,
         ready: new Promise(resolve => { opened = resolve; }),
         accepts: () => {
             const first = state.catalogue.byId[state.chosen[0]?.id];
@@ -195,8 +196,15 @@
         return Toast.error(error.message);
     }
     fillStepList();
-    const wanted = new URLSearchParams(location.search).get('recipe');
+    const query = new URLSearchParams(location.search);
+    const [wanted, wish] = [query.get('recipe'), query.get('wish')];
     const first = state.catalogue.recipes.find(item => item.id === wanted);
     use(first ? first.steps : [], first ? { id: first.id, title: first.title } : {});
     opened();
+    if (!wish) return;
+    query.delete('wish');
+    history.replaceState(null, '', `${location.pathname}${query.size ? `?${query}` : ''}`);
+    $('recipeWish').value = wish.slice(0, $('recipeWish').maxLength);
+    await runner.handed;
+    plan();
 })();

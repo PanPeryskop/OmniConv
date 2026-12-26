@@ -125,7 +125,7 @@
 .pa-msg { display: flex; flex-direction: column; margin: 0 0 14px; animation: pa-in 0.22s ease; }
 .pa-msg.user { align-items: flex-end; }
 .pa-bubble { max-width: 100%; line-height: 1.5; overflow-wrap: anywhere; }
-.pa-msg.user .pa-bubble { max-width: 86%; padding: 8px 12px; border-radius: 16px 16px 4px 16px; background: var(--text-primary); color: var(--bg-primary); white-space: pre-wrap; }
+.pa-msg.user .pa-bubble { max-width: 86%; padding: 8px 12px; border-radius: 16px 16px 4px 16px; background: var(--accent-primary); color: var(--bg-primary); white-space: pre-wrap; }
 .pa-tag { margin-top: 4px; font-size: 11px; color: var(--text-tertiary); }
 .pa-md p, .pa-md ul, .pa-md ol { margin: 0 0 6px; }
 .pa-md > :last-child { margin-bottom: 0; }
@@ -171,7 +171,7 @@
 .pa-tool-name { color: var(--text-primary); font-weight: 500; white-space: nowrap; }
 .pa-tool-sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pa-tool-count { color: var(--text-primary); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.pa-tool-bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--text-primary); opacity: 0.55; transition: width 0.3s ease; }
+.pa-tool-bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent-primary); opacity: 0.55; transition: width 0.3s ease; }
 .pa-tool.running { border-color: var(--border-strong); background: var(--surface-glass-active); }
 .pa-tool.done .pa-tool-mark { color: var(--color-success); animation: pa-pop 0.32s ease; }
 .pa-tool.error { border-color: var(--color-error); background: var(--color-error-glow); }
@@ -259,7 +259,7 @@
 .pa-btn:hover { background: var(--surface-glass-hover); }
 .pa-btn.ghost { border-color: transparent; color: var(--text-secondary); }
 .pa-btn.ghost:hover { color: var(--text-primary); }
-.pa-btn.primary { border-color: transparent; background: var(--text-primary); color: var(--bg-primary); }
+.pa-btn.primary { border-color: transparent; background: var(--accent-primary); color: var(--bg-primary); }
 .pa-btn.primary:hover { opacity: 0.85; }
 .pa-btn:active { transform: scale(0.97); }
 .pa-btn:focus-visible, .pa-suggestion:focus-visible, .pa-send:focus-visible, .pa-jump:focus-visible, .pa-link:focus-visible, .pa-log:focus-visible { outline: 2px solid var(--border-accent); outline-offset: 2px; }
@@ -354,7 +354,7 @@
     justify-content: center;
     border: 0;
     border-radius: 50%;
-    background: var(--text-primary);
+    background: var(--accent-primary);
     color: var(--bg-primary);
     cursor: pointer;
     transition: opacity 0.15s ease, background-color 0.15s ease;

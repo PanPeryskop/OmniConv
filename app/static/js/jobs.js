@@ -2,6 +2,7 @@ const OmniJobs = (() => {
     const languageName = code => new Intl.DisplayNames([i18n.currentLang], { type: 'language' }).of(code);
 
     function sentence({ code, ...vars }) {
+        if (vars.reason) vars.reason = t(vars.reason in translations.en ? vars.reason : 'err_generic', vars.details || {});
         return t(code, vars.heard ? { ...vars, chosen: languageName(vars.chosen), heard: languageName(vars.heard) } : vars);
     }
 

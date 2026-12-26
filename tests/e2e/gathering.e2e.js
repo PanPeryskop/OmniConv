@@ -40,9 +40,13 @@ const RULES = [
     { match: 'Sentence: Bilet', steps: [text({ first_about: 'x', second_about: 'y', first_value: '40 zł', second_value: '25 zł', verdict: 'other_scope' })] },
     { match: '^<first>\\s*File: Regulamin.*30 dni.*<second>', steps: [text({ first_about: 'x', second_about: 'x', first_value: '30 dni', second_value: '14 dni', verdict: 'conflict' })] },
     { match: '^<first>\\s*File: Umowa.*14 dni.*<second>', steps: [text({ how_both_could_be_true: '', both_can_be_true: false })] },
+    { match: '^<document>.*Próba losowa', steps: [text({ kind: 'article', authors: [{ given: 'Anna', family: 'Kowalska' }, { given: 'Jan', family: 'Nowak' }], editors: [], title: 'Próba losowa w badaniach', container: 'Przegląd Badań', publisher: 'PWN', place: '', edition: '', year: '2021', volume: '12', issue: '3', pages: '45-58' })] },
+    { match: '^<document>.*Zapiski', steps: [text({ kind: 'other', authors: [], editors: [], title: '', container: '', publisher: '', place: '', edition: '', year: '', volume: '', issue: '', pages: '' })] },
     { match: '1\\. Entropia', steps: [text({ items: [{ number: 1, weight: 3, label: '', short: 'Entropia to miara nieuporządkowania układu.' }, { number: 2, weight: 2, label: '', short: '' }, { number: 3, weight: 3, label: '', short: '' }] })] },
     { match: '<material>\\s*\\d+\\. ', steps: [text({ items: [] })] },
 ];
+
+const PAPER = 'Przegląd Badań, tom 12, nr 3, 2021, s. 45-58\nDOI: 10.1234/pb.2021.45\n\nPróba losowa w badaniach\n\nAnna Kowalska, Jan Nowak\n\nStreszczenie. Artykuł opisuje dobór osób.';
 
 function physics() {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'physics-'));
@@ -216,6 +220,40 @@ async function gaps(page, url, name, library) {
     await page.click('.anki-dialog [data-close]');
 }
 
+async function references(page, url, name, library) {
+    await page.goto(`${url}/chat?library=${library}&tab=gather&gather=refs`);
+    if (name === 'desktop') {
+        await page.waitForSelector('#gatherStart:not([disabled])');
+        await page.click('#gatherStart');
+    }
+    const rows = page.locator('.refs-entry');
+    await rows.first().waitFor();
+    const said = () => page.innerText('[data-refs-list]');
+    if (name === 'desktop') {
+        const text = await said();
+        check(await rows.count() === 2 && text.includes('Kowalska, A. i Nowak, J. (2021). Próba losowa w badaniach. Przegląd Badań, 12(3), 45–58. https://doi.org/10.1234/pb.2021.45'), `${name}: the entry has everything from the file (${text.slice(0, 160)})`);
+        check(/Wpisz tytuł/.test(await rows.nth(1).innerText()) && await rows.nth(1).locator('[data-refs-pick]').isDisabled(), `${name}: a file without a title waits for it`);
+        await rows.nth(1).locator('summary').click();
+        await page.shot('references-form');
+        await rows.nth(1).locator('[name="title"]').fill('Zapiski z badań');
+        await rows.nth(1).locator('[name="authors"]').fill('Zając, Ewa; Lis, Jan');
+        await rows.nth(1).locator('[name="year"]').fill('2020');
+        await rows.nth(1).locator('button[type="submit"]').click();
+        await page.waitForFunction(() => /Na liście: 2 z 2/.test(document.querySelector('[data-refs-count]').textContent));
+        check((await said()).includes('Zając, E. i Lis, J. (2020). Zapiski z badań.'), `${name}: an entry can be completed`);
+        await page.selectOption('[data-cite="style"]', 'ieee');
+        await page.waitForFunction(() => document.querySelector('[data-refs-list]').textContent.includes('[1]'));
+        const numbered = await said();
+        check(numbered.includes('[2] A. Kowalska i J. Nowak, “Próba losowa w badaniach,” Przegląd Badań, t. 12, nr 3, s. 45–58, 2021'), `${name}: the style can be changed (${numbered.slice(0, 160)})`);
+        const [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-print="bib"]')]);
+        check(file.suggestedFilename().endsWith('.bib') && /@article\{kowalska2021proba/.test(fs.readFileSync(await file.path(), 'utf8')), `${name}: BibTeX is saved`);
+        await page.click('[data-refs-copy]');
+        await page.waitForSelector('.toast');
+    } else check(/\[1\] E\. Zając/.test(await said()), `${name}: corrections and the style stay`);
+    check(await page.fits(), `${name}: the bibliography fits the screen`);
+    await page.shot('references');
+}
+
 (async () => {
     const lm = await startFakeLm({ port: Number(process.env.FAKE_LM_PORT || 6152), rules: RULES });
     const app = await startApp({ port: Number(process.env.E2E_PORT || 5152), env: lm.env });
@@ -238,6 +276,9 @@ async function gaps(page, url, name, library) {
         await checks(mobile, app.url, 'phone');
         await topicPage(mobile, app.url, 'phone', thesis);
         await gaps(mobile, app.url, 'phone', heat);
+        const papers = await collection(desktop, app.url, 'Artykuły', [['pb.txt', 'text/plain', Buffer.from(PAPER)], ['luźne.txt', 'text/plain', Buffer.from('Zapiski bez strony tytułowej.')]]);
+        await references(desktop, app.url, 'desktop', papers);
+        await references(mobile, app.url, 'phone', papers);
         for (const page of [desktop, mobile]) check(!page.problems.length, page.problems.join('; ') || 'no errors');
     } finally {
         await browser.close();

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from 'partials/done.html' import done_mark %}
 
 {% block title %}Web Video Downloader - OmniConv{% endblock %}
 {% block title_i18n %} data-i18n="yt_page_title"{% endblock %}
@@ -83,9 +84,7 @@
     </div>
 
     <div class="panel yt-section hidden animate-scale" id="resultSection">
-        <svg viewBox="0 0 24 24" class="yt-outcome is-done">
-            <path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-        </svg>
+        {{ done_mark() }}
         <h3 id="resultTitle" data-i18n="yt_complete">Download Complete!</h3>
         <p id="resultFilename" class="yt-detail"></p>
         <div class="yt-missing hidden" id="missingFilms" role="status">

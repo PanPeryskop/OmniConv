@@ -7,11 +7,15 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 from ..utils.exceptions import ConversionError
 from ..utils.processes import NO_WINDOW, start_child, stop_tree
+from .memory_gate import SMALL_RAM, GateStopped, memory_gate
 
 logger = logging.getLogger(__name__)
+
+HELPER_RAM = SMALL_RAM
 
 
 class WorkerStopped(Exception):
@@ -34,7 +38,16 @@ def close_pipes(process):
             pipe.close()
 
 
-def run_worker(script, task, stopped=lambda: False, on_event=lambda _event: None):
+def run_worker(script, task, stopped=lambda: False, on_event=lambda _event: None, ram=HELPER_RAM, limit=None):
+    try:
+        with memory_gate.room(ram, stopped=stopped):
+            until = None if limit is None else time.monotonic() + limit
+            return talk(script, task, lambda: stopped() or bool(until and time.monotonic() > until), on_event)
+    except GateStopped as error:
+        raise WorkerStopped() from error
+
+
+def talk(script, task, stopped, on_event):
     found = {}
     with tempfile.TemporaryFile() as errors:
         process = start_child(

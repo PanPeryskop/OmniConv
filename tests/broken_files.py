@@ -3,9 +3,11 @@ import gzip
 import io
 import random
 import re
+import subprocess
 import tarfile
 import zipfile
 
+import av
 import numpy
 import openpyxl
 import pymupdf
@@ -13,6 +15,8 @@ from docx import Document
 from docx.shared import Cm
 from PIL import Image
 from pptx import Presentation
+
+from app.services.ffmpeg import ffmpeg_path
 
 WORDS = 'zażółć gęślą jaźń umowa najmu lokal czynsz strona termin zapłaty między pokój książka źródło wynik łączna kwota świadczenie które będą również'.split()
 PAGES, LINES = 10, 30
@@ -304,3 +308,23 @@ def found_epub(data, folder):
 def found_zip(data):
     with zipfile.ZipFile(io.BytesIO(data)) as made:
         return (sum(1 for name in made.namelist() if not name.startswith('_incomplete') and made.read(name)),)
+
+
+def recording(path, *, picture=True, sound=True, size='320x240', seconds=6, order=0, codec='libx264'):
+    inputs, codecs = [], []
+    if picture:
+        inputs += ['-f', 'lavfi', '-i', f'testsrc2=s={size}:r=30:d={seconds}']
+        codecs += ['-c:v', codec, '-preset', 'ultrafast', '-g', '30', '-pix_fmt', 'yuv420p', *(['-bf', str(order)] if codec == 'libx264' else ['-x265-params', 'log-level=none'])]
+    if sound:
+        inputs += ['-f', 'lavfi', '-i', f"aevalsrc='0.3*sin(2*PI*(300+200*sin(t))*t)':s=48000:d={seconds}"]
+        codecs += ['-c:a', 'aac', '-ac', '2']
+    subprocess.run([ffmpeg_path(), '-v', 'error', '-y', *inputs, *codecs, str(path)], check=True, stdin=subprocess.DEVNULL)
+    return path
+
+
+def interrupted(path, share=0.8):
+    with av.open(str(path)) as film:
+        streams = [*film.streams.video, *film.streams.audio]
+        packets = [(float((packet.dts or 0) * packet.time_base), packet.stream.type, bytes(packet)) for packet in film.demux(streams) if packet.size]
+    body = b''.join(data for second in range(-1, 60) for kind in ('video', 'audio') for at, own, data in packets if own == kind and second <= at < second + 1)
+    return b'\0\0\0\x18ftypmp42\0\0\0\0mp42isom\0\0\0\x08wide\0\0\0\0mdat' + body[:int(len(body) * share)]

@@ -9,8 +9,8 @@ from .notes import Notes
 
 OFFICE_FOLDERS = {'docx': 'word/', 'xlsx': 'xl/', 'pptx': 'ppt/'}
 ARCHIVES = ('zip', 'tar', 'tgz', 'gz')
-REPAIRABLE = ('pdf', 'docx', 'xlsx', 'pptx', 'epub', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tiff', 'tif', *sniff.TEXTS, *ARCHIVES, 'doc', 'ppt')
-MEDIA = re.compile(r'(?:word|xl|ppt)/media/[^/]+')
+REPAIRABLE = ('pdf', 'docx', 'xlsx', 'pptx', 'epub', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tiff', 'tif', *sniff.TEXTS, *ARCHIVES, 'doc', 'ppt', *sniff.MEDIA)
+PICTURES = re.compile(r'(?:word|xl|ppt)/media/[^/]+')
 
 
 def copy(path, target):
@@ -77,7 +77,7 @@ def repair_zip(path, source, claimed, stem, target, notes, budget):
             if work(parts, target, found, **more) and opens(kind, target):
                 notes += found
                 return kind, True
-        pictures = [name for name in parts.parts if MEDIA.fullmatch(name)]
+        pictures = [name for name in parts.parts if PICTURES.fullmatch(name)]
         if not pictures:
             raise CodedError('err_repair_nothing', 'Nothing could be recovered')
         parts.parts = {name: parts.parts[name] for name in pictures}
@@ -121,16 +121,20 @@ def repair_text(source, claimed, target, notes):
     return True
 
 
-def repair(path, target, claimed, stem='file', budget=None):
+def repair(path, target, claimed, stem='file', budget=None, samples=(), report=lambda _share: False):
     size = os.path.getsize(path)
     if not size:
         raise CodedError('err_file_empty', 'The file is empty')
-    if size > limits.MAX_FILE:
+    if size > limits.MAX_FILE and claimed not in sniff.MEDIA:
         raise CodedError('err_repair_too_large', 'The file is too large')
     budget, notes = budget or limits.Budget(), Notes()
     with open(path, 'rb') as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as source:
         kind, place = sniff.kind_of(path, source, claimed)
-        made, changed = work_on(path, source, kind, place, claimed, stem, target, notes, budget)
+        if kind == 'media':
+            from .film import repair_film
+            made, changed = repair_film(path, claimed, target, notes, samples, report)
+        else:
+            made, changed = work_on(path, source, kind, place, claimed, stem, target, notes, budget)
     if not changed:
         copy(path, target)
         if not notes:

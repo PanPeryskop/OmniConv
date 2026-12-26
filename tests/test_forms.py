@@ -42,7 +42,7 @@ class FormCase(StepsCase):
     def waited(self, job_id, client=None):
         end = time.time() + 60
         while time.time() < end:
-            job = (client or self.client).get(f'/api/anki/jobs/{job_id}').get_json()['data']
+            job = (client or self.client).get(f'/api/{"status" if conversion_jobs.get(job_id, {}).get("file_type") == "steps" else "anki/jobs"}/{job_id}').get_json()['data']
             if job['status'] != 'processing':
                 return job
             time.sleep(0.02)
@@ -52,7 +52,7 @@ class FormCase(StepsCase):
         file_id = self.upload(options.pop('name', 'zeznanie.pdf'), Path(path).read_bytes())
         job = self.waited(self.call('post', '/api/forms/fill', file_id=file_id, **{'profile': 'me', 'ui_language': 'pl', **options})['job_id'])
         self.assertEqual(job['status'], 'completed', job)
-        return job['result']['review_id']
+        return job['reviews'][0]['id']
 
     def items(self, review_id):
         return self.call('get', f'/api/reviews/{review_id}')['items']
@@ -307,7 +307,7 @@ class PrivacyTest(FormCase):
             file_id = phone.post('/api/upload', data={'file': (handle, 'form.pdf')}, content_type='multipart/form-data').get_json()['data']['file_id']
         self.assertEqual(phone.post('/api/forms/fill', json={'file_id': file_id, 'profile': 'me'}).get_json()['error']['code'], 'err_access_local_only')
         job = self.waited(phone.post('/api/forms/fill', json={'file_id': file_id}).get_json()['data']['job_id'], phone)
-        body = phone.get(f'/api/reviews/{job["result"]["review_id"]}').data
+        body = phone.get(f'/api/reviews/{job["reviews"][0]["id"]}').data
         self.assert_clean(body, 'phone')
         self.assertEqual(len(profiles.load()), 2)
 

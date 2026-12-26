@@ -682,6 +682,9 @@ button.action:hover { background: var(--hover); }
 .listen p { margin: 0; font-size: 12px; line-height: 1.5; }
 .listen-text { color: var(--muted); max-height: 72px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
 .listen-text:empty { display: none; }
+.listen-more { display: flex; gap: 8px; }
+.listen-more:not(:has(> :not([hidden]))) { display: none; }
+.call-voice { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
 
 .other-tab {
     display: flex;

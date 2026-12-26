@@ -8,8 +8,8 @@ CANCEL_CHECK_SECONDS = 0.5
 
 
 class JobSlots:
-    def __init__(self, limit):
-        self.limit = limit
+    def __init__(self, limit, has_room=lambda: True):
+        self.limit, self.has_room = limit, has_room
         self.running = 0
         self.queue = deque()
         self.changed = threading.Condition()
@@ -21,7 +21,7 @@ class JobSlots:
             try:
                 while not is_cancelled():
                     position = self.queue.index(ticket) + 1
-                    if position == 1 and self.running < self.limit:
+                    if position == 1 and self.running < self.limit and (not self.running or self.has_room()):
                         self.running += 1
                         return True
                     if position != shown:
@@ -47,5 +47,11 @@ class JobSlots:
             self.leave()
 
 
-heavy_slots = JobSlots(HEAVY_JOBS)
+def enough_memory():
+    from ..services import machine
+    total, free = machine.memory()
+    return not total or free >= machine.LOW_MEMORY
+
+
+heavy_slots = JobSlots(HEAVY_JOBS, enough_memory)
 light_slots = JobSlots(LIGHT_JOBS)

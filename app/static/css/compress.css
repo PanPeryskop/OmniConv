@@ -41,8 +41,8 @@
 }
 
 .mode-option.active {
-    border-color: var(--text-primary);
-    background: var(--text-primary);
+    border-color: var(--accent-primary);
+    background: var(--accent-primary);
     color: var(--bg-primary);
 }
 .mode-option.active .mode-desc { color: inherit; }

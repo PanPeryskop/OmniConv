@@ -7,7 +7,7 @@
 .photo-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-4) 0 var(--space-3); }
 .photo-tools { display: flex; padding: 3px; background: var(--bg-tertiary); border: 1px solid var(--border-default); border-radius: var(--radius-md); }
 .photo-tools button { min-height: 44px; padding: 0 var(--space-3); font: inherit; font-size: var(--text-sm); font-weight: 500; color: var(--text-secondary); background: none; border: 0; border-radius: 9px; cursor: pointer; }
-.photo-tools button.active { color: var(--bg-primary); background: var(--text-primary); }
+.photo-tools button.active { color: var(--bg-primary); background: var(--accent-primary); }
 .photo-tools button:focus-visible, .photo-zoom button:focus-visible, .photo-stage canvas:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .photo-size, .photo-compare { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; font-size: var(--text-sm); color: var(--text-secondary); }
 .photo-size input { width: 150px; }

@@ -910,5 +910,62 @@
   },
   "actOpenDeck": {
     "message": "Open the deck"
+  },
+  "callOffer": {
+    "message": "Record this call"
+  },
+  "callTitle": {
+    "message": "Record this call and write a note"
+  },
+  "callConsent": {
+    "message": "Tell everyone that you are recording. In many countries you need their consent. The sound stays on your computer."
+  },
+  "callVoice": {
+    "message": "Record my microphone too"
+  },
+  "callVoiceHint": {
+    "message": "Your microphone is recorded also when you mute yourself in the call. You can turn it off here at any time."
+  },
+  "callStart": {
+    "message": "Start recording"
+  },
+  "callCancel": {
+    "message": "Cancel"
+  },
+  "callOn": {
+    "message": "Recording · $1"
+  },
+  "callHeard": {
+    "message": "Recorded $1"
+  },
+  "callWriting": {
+    "message": "Writing the note · $1%"
+  },
+  "callDone": {
+    "message": "Finish and write a note"
+  },
+  "callResume": {
+    "message": "Keep recording"
+  },
+  "callVoiceOff": {
+    "message": "Turn my microphone off"
+  },
+  "callVoiceOn": {
+    "message": "Turn my microphone on"
+  },
+  "callStopped": {
+    "message": "The recording has stopped. What was recorded is safe."
+  },
+  "callNoVoice": {
+    "message": "Your microphone is not recorded, the browser did not allow it. The others are recorded."
+  },
+  "callQuiet": {
+    "message": "Nobody can be heard right now."
+  },
+  "callGone": {
+    "message": "There is no call to record on this page."
+  },
+  "callJoin": {
+    "message": "Join the call first. When somebody else is there, you can record."
   }
 }

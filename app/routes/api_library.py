@@ -13,6 +13,7 @@ from ..utils.client import client_id
 from ..utils.file_handler import generate_file_id
 from .api_anki import MAX_LIBRARY_FILES, generation_sources, handle_anki_error, ids_of, keep_text, owned_source, public_source, require_model, safe_name, start_job
 from .api_common import api_response, conversion_jobs, json_body, text_field, touch_file, unique_output_base
+from .api_lecture import writer_for
 
 library_bp = Blueprint('library', __name__)
 library_bp.register_error_handler(CodedError, handle_anki_error)
@@ -126,7 +127,8 @@ def write_note(library_id):
     owned_library(library_id)
     sources = generation_sources({'file_ids': json_body().get('file_ids') or library.file_ids(library_id)})
     require_model()
-    writer = lecture_note.LectureNote()
+    about = 'meeting' if any(source.get('about') == 'meeting' for source in sources) else 'lecture'
+    writer = writer_for(about, json_body().get('ui_language'))
 
     def write(job):
         writer.on_progress = lambda **values: job.update(values)

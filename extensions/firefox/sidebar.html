@@ -24,6 +24,17 @@
         <div class="tab-list" id="tabList" hidden></div>
     </section>
 
+    <section class="listen" id="callAsk" hidden>
+        <p class="listen-state" data-i18n="callTitle"></p>
+        <p data-i18n="callConsent"></p>
+        <label class="call-voice"><input type="checkbox" id="callVoice" checked><span data-i18n="callVoice"></span></label>
+        <p class="listen-hint" data-i18n="callVoiceHint"></p>
+        <div class="listen-head">
+            <button class="pill solid" id="callStart" type="button" data-i18n="callStart"></button>
+            <button class="link" id="callCancel" type="button" data-i18n="callCancel"></button>
+        </div>
+    </section>
+
     <section class="listen" id="listen" hidden>
         <div class="listen-head">
             <span class="pulse" id="listenPulse"></span>
@@ -33,6 +44,10 @@
         </div>
         <p class="listen-text" id="listenText"></p>
         <p class="listen-hint" id="listenHint" hidden></p>
+        <div class="listen-more">
+            <button class="pill" id="listenVoice" type="button" hidden></button>
+            <button class="pill" id="listenResume" type="button" data-i18n="callResume" hidden></button>
+        </div>
     </section>
 
     <button class="other-tab" id="otherTab" type="button" hidden>

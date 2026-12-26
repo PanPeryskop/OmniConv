@@ -6,6 +6,7 @@ from flask import jsonify, current_app, has_request_context, request
 
 from ..services.formats import describe_file
 from ..services.job_registry import registry
+from ..services.pdf_guard import pdf_guard
 from ..utils.client import client_id
 from ..utils.exceptions import public_message
 
@@ -85,7 +86,7 @@ def touch_file(file_id):
     path = job.get('input_path')
     if path and os.path.exists(path):
         try:
-            os.utime(path, None)
+            pdf_guard.refresh(path)
         except OSError:
             pass
 

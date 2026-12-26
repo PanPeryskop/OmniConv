@@ -1,10 +1,12 @@
 import json
 import os
+from functools import partial
 
 from ...utils.exceptions import CodedError
 from .. import anki_export, lecture_note, markdown_doc
 from ..anki_cards import CardGenerator
 from ..anki_source import SUPPORTED_FORMATS
+from ..meeting_note import MeetingNote
 from .core import Step, StepsStopped, choice, register
 from .documents import read_material
 
@@ -31,7 +33,8 @@ def sources_of(items, context, width):
 
 def write_note(items, options, context):
     sources = sources_of(items, context, 0.3)
-    writer = context.hold(lecture_note.LectureNote(lambda **values: context.report(0.3 + 0.65 * values.get('progress', 0) / 100) if 'progress' in values else None))
+    maker = partial(MeetingNote, language=context.language) if options['about'] == 'meeting' else lecture_note.LectureNote
+    writer = context.hold(maker(lambda **values: context.report(0.3 + 0.65 * values.get('progress', 0) / 100) if 'progress' in values else None))
     note = with_model(lambda: writer.write(sources))
     made = context.product(items[0], options['format'], 'note')
     body = lecture_note.as_markdown(note, context.language)
@@ -68,7 +71,7 @@ def write_cards(items, options, context):
 
 
 register(
-    Step('note', 'study', SUPPORTED_FORMATS, write_note, 'Writes a clear study note from the material: summary, sections, key terms. Keeps the material for the next steps.', {'format': choice('docx', 'pdf', 'md')}, together=True, aside=True,
+    Step('note', 'study', SUPPORTED_FORMATS, write_note, 'Writes a clear note from the material. "about" lecture: summary, sections, key terms; "about" meeting: decisions, tasks with people and time limits, open questions. Keeps the material for the next steps.', {'format': choice('docx', 'pdf', 'md'), 'about': choice('lecture', 'meeting')}, together=True, aside=True,
          needs=lambda _options: ('model',), gives=lambda _extension, options: options['format']),
     Step('cards', 'study', SUPPORTED_FORMATS, write_cards, 'Makes flashcards for Anki (apkg file) from the material. Keeps the material for the next steps.', {'count': choice(*LENGTHS), 'type': choice('basic', 'cloze')}, together=True, aside=True,
          needs=lambda _options: ('model',), gives=lambda _extension, _options: 'apkg'),

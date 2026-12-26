@@ -910,5 +910,62 @@
   },
   "actOpenDeck": {
     "message": "Otwórz talię"
+  },
+  "callOffer": {
+    "message": "Nagraj rozmowę"
+  },
+  "callTitle": {
+    "message": "Nagranie rozmowy i notatka"
+  },
+  "callConsent": {
+    "message": "Powiedz wszystkim, że nagrywasz. W wielu krajach potrzebna jest ich zgoda. Dźwięk zostaje na Twoim komputerze."
+  },
+  "callVoice": {
+    "message": "Nagraj też mój mikrofon"
+  },
+  "callVoiceHint": {
+    "message": "Mikrofon nagrywa się także wtedy, gdy wyciszysz się w rozmowie. W każdej chwili wyłączysz go tutaj."
+  },
+  "callStart": {
+    "message": "Zacznij nagrywać"
+  },
+  "callCancel": {
+    "message": "Anuluj"
+  },
+  "callOn": {
+    "message": "Nagrywam · $1"
+  },
+  "callHeard": {
+    "message": "Nagrano $1"
+  },
+  "callWriting": {
+    "message": "Piszę notatkę · $1%"
+  },
+  "callDone": {
+    "message": "Zakończ i zrób notatkę"
+  },
+  "callResume": {
+    "message": "Nagrywaj dalej"
+  },
+  "callVoiceOff": {
+    "message": "Wyłącz mój mikrofon"
+  },
+  "callVoiceOn": {
+    "message": "Włącz mój mikrofon"
+  },
+  "callStopped": {
+    "message": "Nagrywanie się zatrzymało. To, co już nagrane, jest bezpieczne."
+  },
+  "callNoVoice": {
+    "message": "Twój mikrofon się nie nagrywa, bo przeglądarka na to nie pozwoliła. Pozostałe osoby się nagrywają."
+  },
+  "callQuiet": {
+    "message": "Teraz nikogo nie słychać."
+  },
+  "callGone": {
+    "message": "Na tej stronie nie ma rozmowy do nagrania."
+  },
+  "callJoin": {
+    "message": "Najpierw dołącz do rozmowy. Gdy ktoś w niej będzie, możesz nagrywać."
   }
 }

@@ -1,9 +1,9 @@
 from ..library import library
-from . import checks, gaps, pages, sheet, sheet_print, topic
+from . import checks, gaps, pages, references, sheet, sheet_print, topic
 from .drafts import drafts
 from .writer import Gatherer
 
-KINDS = ('sheet', 'check', 'topic', 'gaps')
+KINDS = ('sheet', 'check', 'topic', 'gaps', 'refs')
 WITH_ALL = ('check', 'topic')
 WORKING, STOPPED, DONE = 'working', 'stopped', 'done'
 
@@ -37,7 +37,11 @@ def make_gaps(writer, owner, _library_id, request, with_model, known):
     return {**gaps.make(writer, material, request['notes'], with_model, known), **material.about()}
 
 
-MAKERS = {'sheet': make_sheet, 'check': make_check, 'topic': make_topic, 'gaps': make_gaps}
+def make_refs(writer, owner, _library_id, request, with_model, known):
+    return references.make(writer, owner, request['files'], with_model, known)
+
+
+MAKERS = {'sheet': make_sheet, 'check': make_check, 'topic': make_topic, 'gaps': make_gaps, 'refs': make_refs}
 
 
 def running(body, jobs):
@@ -76,6 +80,8 @@ def carry_out(study_id, owner, library_id, kind, with_model, job, writer):
 
 
 def forgotten(kind, body, held):
+    if kind == 'refs' and 'entries' in body:
+        return references.without_files(body, held)
     if kind == 'gaps' and 'facts' in body:
         body = gaps.without_files(body, held)
     if kind in ('check', 'gaps') and 'pairs' in body:

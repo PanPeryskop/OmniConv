@@ -9,6 +9,7 @@ from ..services.ffmpeg import FFmpegError
 from ..services.lecture_note import LectureNote, checked_marks
 from ..services.library import library
 from ..services.llm import LLMService
+from ..services.meeting_note import MeetingNote
 from ..utils.client import client_id
 from ..utils.exceptions import CodedError, ConversionError
 from ..utils.file_handler import generate_file_id
@@ -24,9 +25,13 @@ LONGEST = 7 * 86400
 preparing = threading.Lock()
 
 
+def writer_for(about, ui_language):
+    return MeetingNote(language=ui_language) if about == 'meeting' else LectureNote()
+
+
 class LectureWorker:
-    def __init__(self, writes=True):
-        self.service, self.writer, self.reader = speech.SpeechService(), LectureNote(), None
+    def __init__(self, writes=True, about='lecture', ui_language='en'):
+        self.service, self.writer, self.reader = speech.SpeechService(), writer_for(about, ui_language), None
         self.status, self.model = LLMService().chosen_status(LLMService.anki_model, max_age=2) if writes else (None, LLMService.anki_model())
         self.share = LISTENING_SHARE if self.status == 'ok' else 100
 
@@ -99,7 +104,8 @@ def write_lecture_note():
     data, owner = json_body(), client_id()
     language = data.get('language') if known(data.get('language'), speech.LANGUAGES) else 'auto'
     marks = data.get('marks') if isinstance(data.get('marks'), dict) else {}
-    sources, worker, folder = opened_sources(data.get('file_ids'), marks), LectureWorker(), str(current_app.config['UPLOAD_FOLDER'])
+    about = 'meeting' if data.get('about') == 'meeting' else 'lecture'
+    sources, worker, folder = opened_sources(data.get('file_ids'), marks), LectureWorker(about=about, ui_language=data.get('ui_language')), str(current_app.config['UPLOAD_FOLDER'])
     waiting = sorted((source for source in sources.values() if anki_source.status_of(source['anki']) in ('needs_ocr', 'needs_speech')), key=lambda source: source['anki']['kind'] == 'speech')
     app = current_app._get_current_object()
 
@@ -137,6 +143,8 @@ def write_lecture_note():
         if not ready:
             raise next(iter(failed.values()))
         with app.app_context():
+            for source in ready.values():
+                source['anki'] = {**source['anki'], 'about': about}
             result = {**worker.keep(job, owner, title_of(ready), ready), 'skipped': [source['original_filename'] for source in waiting if id(source) in failed]}
             if job.get('cancel_requested'):
                 library.delete(result['library_id'], owner)

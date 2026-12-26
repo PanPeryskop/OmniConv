@@ -45,11 +45,15 @@
         uploadPath: () => '/api/forms/upload',
         job: {
             view: 'formsDone',
-            run: (fileIds, onStart, onProgress) => {
+            run: async (fileIds, onStart, onProgress) => {
                 const file = form().id;
-                return OmniApi.task('/api/forms/fill', { file_id: file, source_ids: fileIds.filter(id => id !== file), profile: state.profile || '', flat: state.flat }, {
-                    onStart, onProgress: data => onProgress({ ...data, phase: data.phase && `forms_${data.phase}` })
-                });
+                const { job_id: jobId } = await OmniApi.post('/api/forms/fill', { file_id: file, source_ids: fileIds.filter(id => id !== file), profile: state.profile || '', flat: state.flat, ui_language: i18n.currentLang });
+                onStart(jobId);
+                OmniJobs.refresh();
+                const done = await OmniApi.waitForJob(jobId, (progress, queued, data) => onProgress({ progress, queued, phase: data?.phase?.startsWith('forms_') && data.phase }));
+                const id = done.reviews[0].id;
+                const { items } = await OmniApi.request(`/api/reviews/${encodeURIComponent(id)}`);
+                return { review_id: id, fields: items.length, filled: items.filter(item => item.value).length };
             },
             show: result => {
                 i18n.set($('formsCount'), 'forms_count', { count: result.fields, filled: result.filled });

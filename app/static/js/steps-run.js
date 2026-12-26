@@ -2,11 +2,12 @@ const OmniStepsRun = (() => {
     const $ = id => document.getElementById(id);
     const VIEWS = { source: 'stepsSource', setup: 'stepsSetup', progress: 'stepsProgress', waiting: 'stepsWaiting', result: 'stepsResult', error: 'stepsError' };
     const LOOK_MS = 200;
+    const TRIAL_FILES = 2;
     const REMOVE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
-    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null, onTake = () => true, ready = null, job = null, own = () => null, uploadPath = () => undefined }) {
+    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null, onTake = () => true, ready = null, job = null, trial = false, own = () => null, uploadPath = () => undefined }) {
         const views = { ...VIEWS, ...(job ? { result: job.view } : {}) };
-        const state = { files: [], view: 'source', uploading: 0, jobId: null, download: null, nightAt: null };
+        const state = { files: [], view: 'source', uploading: 0, jobId: null, download: null, nightAt: null, tried: false };
         const looked = { key: '', timer: null };
 
         function show(view) {
@@ -48,6 +49,8 @@ const OmniStepsRun = (() => {
             const ready = state.files.length > 0 && state.files.every(file => file.id && supported(file.name)) && steps().length > 0;
             $('stepsStart').disabled = !ready;
             $('stepsTonight').disabled = !ready;
+            $('stepsTry').disabled = !ready;
+            $('stepsTry').classList.toggle('hidden', !trial || state.files.length <= TRIAL_FILES + 1);
             lookAhead();
         }
 
@@ -148,6 +151,7 @@ const OmniStepsRun = (() => {
         async function attempt(action) {
             $('stepsStart').disabled = true;
             $('stepsTonight').disabled = true;
+            $('stepsTry').disabled = true;
             try {
                 await action();
             } catch (error) {
@@ -165,7 +169,7 @@ const OmniStepsRun = (() => {
             }
         }
 
-        function run(tonight = false) {
+        function run(tonight = false, few = false) {
             if (state.jobId || $('stepsStart').disabled) return;
             const chosen = steps();
             const fileIds = state.files.map(file => file.id);
@@ -174,12 +178,13 @@ const OmniStepsRun = (() => {
                 if (job) return runJob(fileIds);
                 if (work) return runOwn(work, fileIds, chosen[0].options);
                 if (!await prepare(chosen, fileIds)) return show('setup');
-                const started = await OmniApi.post('/api/steps/run', { steps: chosen, file_ids: fileIds, recipe: recipe(), tonight, ui_language: i18n.currentLang });
+                const started = await OmniApi.post('/api/steps/run', { steps: chosen, file_ids: fileIds, recipe: recipe(), tonight, trial: few, ui_language: i18n.currentLang });
                 OmniJobs.refresh();
                 if (tonight && started.starts_at * 1000 > Date.now() + 60000) {
                     i18n.set($('stepsWaitingText'), 'steps_waiting_text', { time: OmniSteps.time(started.starts_at) });
                     return show('waiting');
                 }
+                state.tried = few;
                 await watch(started.job_id);
             });
         }
@@ -234,9 +239,14 @@ const OmniStepsRun = (() => {
             $('stepsResultNote').textContent = notes;
             $('stepsResultNote').classList.toggle('hidden', !notes);
             $('stepsDownload').href = `/api/jobs/${encodeURIComponent(result.job_id)}/download`;
+            $('stepsAll').classList.toggle('hidden', !state.tried);
+            $('stepsDownload').classList.toggle('btn-primary', !state.tried);
+            $('stepsDownload').classList.toggle('btn-secondary', state.tried);
+            if (state.tried) i18n.set($('stepsAll'), 'steps_all', { count: state.files.length });
             OmniJobs.showReviews($('stepsReviews'), result.reviews);
             show('result');
-            focusNext($('stepsDownload'));
+            focusNext($(state.tried ? 'stepsAll' : 'stepsDownload'));
+            state.tried = false;
             OmniJobs.showNextSteps($('stepsNext'), result.job_id);
         }
 
@@ -257,6 +267,8 @@ const OmniStepsRun = (() => {
         OmniShelf.hold(() => (state.view === 'setup' ? state.files.filter(file => file.id) : []));
         $('stepsAdd').addEventListener('click', () => $('stepsInput').click());
         $('stepsStart').addEventListener('click', () => run());
+        $('stepsTry').addEventListener('click', () => run(false, true));
+        $('stepsAll').addEventListener('click', () => run());
         $('stepsCancel').addEventListener('click', () => {
             const id = state.jobId || state.download;
             if (id) OmniApi.cancel(id);
@@ -265,17 +277,16 @@ const OmniStepsRun = (() => {
         document.querySelectorAll('[data-steps-reset]').forEach(button => button.addEventListener('click', reset));
         if (!job) OmniSteps.offerNight($('stepsTonight'), () => run(true));
         const startNow = new URLSearchParams(location.search).has('start');
-        OmniJobs.takeHandoffs().then(async files => {
+        const handed = OmniJobs.takeHandoffs().then(async files => {
             if (!files.length) return;
             await OmniSteps.load();
-            setTimeout(() => {
-                files.forEach(accept);
-                if (startNow) run();
-            });
+            await new Promise(resolve => setTimeout(resolve));
+            files.forEach(accept);
+            if (startNow) run();
         }).catch(error => Toast.error(error.message));
         show('source');
 
-        return { show, refresh, follow, resume: (work, id) => attempt(() => followOwn(work, id)), add, accept, reset, update, files: () => state.files, view: () => state.view };
+        return { handed, show, refresh, follow, resume: (work, id) => attempt(() => followOwn(work, id)), add, accept, reset, update, files: () => state.files, view: () => state.view };
     }
 
     return { create };

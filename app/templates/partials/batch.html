@@ -1,3 +1,4 @@
+{% from 'partials/done.html' import done_mark %}
 <div id="batchArea" class="hidden" data-mode="{{ mode }}">
     <div class="panel conversion-status hidden" id="batchProgress">
         <div class="batch-progress-head">
@@ -12,12 +13,7 @@
     </div>
 
     <div class="panel result-panel hidden" id="batchComplete">
-        <div class="result-icon" id="batchResultIcon">
-            <svg viewBox="0 0 88 88" stroke="currentColor">
-                <circle cx="44" cy="44" r="38"/>
-                <path d="M28 44l11 11 21-21" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-        </div>
+        {{ done_mark(' id="batchResultIcon"') }}
         <h2 class="result-heading" id="batchHeading" data-i18n="all_done">All Done!</h2>
         <p class="result-filename" id="batchCompleteText"></p>
         <a class="btn btn-primary" id="downloadAllBtn" href="#" download>

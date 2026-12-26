@@ -3,6 +3,7 @@ const LISTEN = ({ state, save, render, follow, finished }) => {
     const BYTES = 32000;
     const TICK_MS = 1000;
     const QUIET_MS = 6000;
+    const CALL_QUIET_MS = 20000;
     const MAX_FAILURES = 30;
     const MAX_PIECE = 960000;
     const MAX_LINES = 3;
@@ -20,6 +21,7 @@ const LISTEN = ({ state, save, render, follow, finished }) => {
     let silent = false;
     let starting = false;
     let confirmTimer = null;
+    let asked = null;
 
     const path = rest => `/api/live/${encodeURIComponent(state.listen.id)}${rest}`;
     const isOn = () => Boolean(close);
@@ -30,19 +32,23 @@ const LISTEN = ({ state, save, render, follow, finished }) => {
 
     function hint() {
         if (state.listen.error) return state.listen.error;
-        if (!isOn()) return state.listen.job ? "" : OC.t("lisStopped");
-        if (Date.now() - heardAt < QUIET_MS) return "";
+        const { call, job, noVoice } = state.listen;
+        if (!isOn()) return job ? "" : OC.t(call ? "callStopped" : "lisStopped");
+        if (call && noVoice) return OC.t("callNoVoice");
+        if (Date.now() - heardAt < (call ? CALL_QUIET_MS : QUIET_MS)) return "";
+        if (call) return OC.t("callQuiet");
         return OC.t(silent ? "lisSilent" : "lisWaiting");
     }
 
     function stateLine() {
-        const { job, progress, seconds } = state.listen;
-        if (job) return OC.t("lisSaving", [String(Math.round(progress || 0))]);
-        return OC.t(isOn() ? "lisOn" : "lisHeard", [OC.formatDuration(seconds) || "0:00"]);
+        const { call, job, progress, seconds, note } = state.listen;
+        if (job) return OC.t(note ? "callWriting" : "lisSaving", [String(Math.round(progress || 0))]);
+        return OC.t(isOn() ? (call ? "callOn" : "lisOn") : call ? "callHeard" : "lisHeard", [OC.formatDuration(seconds) || "0:00"]);
     }
 
     function paint() {
         const { listen } = state;
+        $("callAsk").hidden = !asked || Boolean(listen);
         $("listen").hidden = !listen;
         if (!listen) return;
         const text = hint();
@@ -53,17 +59,33 @@ const LISTEN = ({ state, save, render, follow, finished }) => {
         $("listenHint").hidden = !text;
         $("listenDone").hidden = Boolean(listen.job);
         $("listenDone").disabled = !listen.seconds;
+        $("listenDone").textContent = OC.t(listen.call ? "callDone" : "lisDone");
+        $("listenResume").hidden = !listen.call || isOn() || Boolean(listen.job);
+        $("listenVoice").hidden = !listen.call || !isOn();
+        $("listenVoice").textContent = OC.t(listen.voice ? "callVoiceOff" : "callVoiceOn");
+        $("listenVoice").setAttribute("aria-pressed", String(Boolean(listen.voice)));
     }
 
     function hear(message) {
         if (message.ended) return finish();
         if (!state.listen || state.listen.job) return;
+        if (message.over) return;
+        if (message.noVoice) {
+            Object.assign(state.listen, { voice: false, noVoice: true });
+            return paint();
+        }
         const bytes = Uint8Array.from(atob(message.sound), char => char.charCodeAt(0));
-        const { anchors } = state.listen;
+        const { anchors, call, mine } = state.listen;
         const begin = state.listen.seconds;
+        if (call && message.mine) {
+            const end = begin + bytes.length / BYTES;
+            const before = mine[mine.length - 1];
+            if (before && begin - before[1] < 0.01) before[1] = end;
+            else mine.push([begin, end]);
+        }
         const at = message.at - bytes.length / BYTES * message.rate;
         const last = anchors[anchors.length - 1];
-        if (!last || last[2] !== message.rate || Math.abs(videoTime(anchors, begin) - at) > JUMP) anchors.push([begin, at, message.rate]);
+        if (!call && (!last || last[2] !== message.rate || Math.abs(videoTime(anchors, begin) - at) > JUMP)) anchors.push([begin, at, message.rate]);
         state.listen.seconds = begin + bytes.length / BYTES;
         silent = !message.loud;
         if (message.loud) heardAt = Date.now();
@@ -111,7 +133,66 @@ const LISTEN = ({ state, save, render, follow, finished }) => {
         render();
     }
 
-    async function start(item, player) {
+    function open(player) {
+        const { call, tabId, voice } = state.listen;
+        return PLAYER.listen(tabId, player.frameId, hear, () => stop(), call ? "call" : "listen", call ? [voice] : []);
+    }
+
+    function ask(item, player) {
+        if (state.listen || starting) return;
+        asked = { item, player };
+        $("callVoice").checked = true;
+        paint();
+        $("callStart").focus();
+    }
+
+    function leave() {
+        asked = null;
+        paint();
+        render();
+    }
+
+    async function startCall() {
+        const { item, player } = asked;
+        const voice = $("callVoice").checked;
+        asked = null;
+        await start(item, player, { call: true, voice, mine: [] });
+    }
+
+    async function resume() {
+        const { listen } = state;
+        if (starting || isOn() || !listen || listen.job) return;
+        starting = true;
+        try {
+            const player = await PLAYER.find(listen.tabId);
+            if (!player || !player.call) return UI.toast(OC.t("callGone"), "error");
+            waiting = [];
+            Object.assign(listen, { seconds: listen.sent / BYTES, frameId: player.frameId, error: null });
+            heardAt = Date.now();
+            failures = 0;
+            close = await open(player);
+            timer = setInterval(tick, TICK_MS);
+        } catch {
+            UI.toast(OC.t("callGone"), "error");
+        } finally {
+            starting = false;
+        }
+        paint();
+        render();
+    }
+
+    async function switchVoice() {
+        const { listen } = state;
+        const on = !listen.voice;
+        Object.assign(listen, { voice: on, noVoice: false });
+        paint();
+        const done = await PLAYER.voice(listen.tabId, listen.frameId, on).catch(() => null);
+        if (!done && state.listen === listen) Object.assign(listen, { voice: false, noVoice: on });
+        paint();
+        save();
+    }
+
+    async function start(item, player, call = {}) {
         if (state.listen || starting) return;
         starting = true;
         waiting = [];
@@ -122,13 +203,13 @@ const LISTEN = ({ state, save, render, follow, finished }) => {
         heardAt = Date.now();
         try {
             const { id } = (await OC.api("/api/live", { method: "POST", json: {} })).data;
-            state.listen = { id, title: item.title, url: item.url, tabId: item.tabId, anchors: [], sent: 0, seconds: 0, job: null, error: null };
-            close = await PLAYER.listen(item.tabId, player.frameId, hear, () => stop());
+            state.listen = { id, title: item.title, url: item.url, tabId: item.tabId, anchors: [], sent: 0, seconds: 0, job: null, error: null, frameId: player.frameId, ...call };
+            close = await open(player);
             timer = setInterval(tick, TICK_MS);
         } catch (error) {
             if (state.listen) OC.api(path(""), { method: "DELETE" }).catch(() => {});
             state.listen = null;
-            UI.toast(error instanceof OC.ApiError ? error.message : OC.t("lisBlocked"), "error");
+            UI.toast(error instanceof OC.ApiError ? error.message : OC.t(call.call ? "callGone" : "lisBlocked"), "error");
         } finally {
             starting = false;
         }
@@ -136,6 +217,8 @@ const LISTEN = ({ state, save, render, follow, finished }) => {
         render();
         save();
     }
+
+    const callTitle = ({ title }) => `${title.slice(0, 80)} ${new Date().toLocaleDateString("sv")}`;
 
     async function finish() {
         const { listen } = state;
@@ -146,7 +229,7 @@ const LISTEN = ({ state, save, render, follow, finished }) => {
         try {
             while (sending) await new Promise(done => setTimeout(done, 100));
             await flush();
-            listen.job = (await OC.api(path("/finish"), { method: "POST", json: { title: listen.title, note: false }, timeout: 60000 })).data.job_id;
+            listen.job = (await OC.api(path("/finish"), { method: "POST", json: listen.call ? { title: callTitle(listen), about: "meeting", mine: listen.mine, ui_language: OC.language() } : { title: listen.title, note: false }, timeout: 60000 })).data.job_id;
             save();
             await wait();
         } catch (error) {
@@ -158,13 +241,14 @@ const LISTEN = ({ state, save, render, follow, finished }) => {
         const { listen } = state;
         const result = await follow(listen.job, data => {
             listen.progress = data.progress;
+            listen.note = data.phase === "live_note";
             paint();
         });
         const source = (await OC.api(`/api/anki/sources/${encodeURIComponent(result.file_id)}?cues=1`)).data;
         state.listen = null;
         cues = [];
         draft = "";
-        finished({ kind: "recording", heard: true, tabId: listen.tabId, url: listen.url, title: listen.title, anchors: listen.anchors, file_id: source.file_id, chars: source.chars, pages: null, status: source.status, cues: source.cues || null });
+        finished({ kind: "recording", heard: true, ...(listen.call ? { library: result.library_id, note: result.note_id, problem: result.problem, model: result.model } : {}), tabId: listen.tabId, url: listen.url, title: listen.title, anchors: listen.call ? null : listen.anchors, file_id: source.file_id, chars: source.chars, pages: null, status: source.status, cues: source.cues || null });
         paint();
     }
 
@@ -208,8 +292,12 @@ const LISTEN = ({ state, save, render, follow, finished }) => {
     function bind() {
         $("listenDone").addEventListener("click", finish);
         $("listenDrop").addEventListener("click", drop);
+        $("listenResume").addEventListener("click", resume);
+        $("listenVoice").addEventListener("click", switchVoice);
+        $("callStart").addEventListener("click", startCall);
+        $("callCancel").addEventListener("click", leave);
         askAgain();
     }
 
-    return { start, restore, bind, videoTime, isStarting: () => starting };
+    return { start, ask, restore, bind, videoTime, isStarting: () => starting };
 };

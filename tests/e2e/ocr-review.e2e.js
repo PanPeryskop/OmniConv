@@ -51,7 +51,7 @@ async function main() {
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/ocr-result.png` });
         await page.click('#resultReviews a');
         await page.waitForSelector('.review-sheet i');
-        check(/Strona 1/.test(await page.innerText('.review-item.is-current')) && /cyfr/.test(await page.innerText('.review-item.is-current .review-reason')), 'the place has its page and reason');
+        check(/Strona 1/.test(await page.innerText('.review-item.is-current:not(.is-leaving)')) && /cyfr/.test(await page.innerText('.review-item.is-current:not(.is-leaving) .review-reason')), 'the place has its page and reason');
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/ocr-review.png` });
 
         await page.setViewportSize({ width: 390, height: 800 });
@@ -60,9 +60,9 @@ async function main() {
         await page.waitForFunction(() => document.querySelector('.review-snippet')?.naturalWidth > 0);
         check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the list fits on a phone, with the cut out line');
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/ocr-review-phone.png` });
-        await page.click('.review-item.is-current [data-action="edit"]');
+        await page.click('.review-item.is-current:not(.is-leaving) [data-action="edit"]');
         await page.fill('.review-input', 'NIP: 525-000-91-57');
-        await page.click('.review-item.is-current [data-action="save"]');
+        await page.click('.review-item.is-current:not(.is-leaving) [data-action="save"]');
         await page.waitForFunction(() => !document.querySelector('.review-item.is-unsure.is-open'));
         check(/Zapisz poprawiony plik/.test(await page.innerText('#reviewApply')), 'the button says what it saves');
         const fixed = await saved('#reviewApply', READ);

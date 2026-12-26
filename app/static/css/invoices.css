@@ -25,6 +25,7 @@
 .invoice-card p { margin: 0 0 var(--space-3); font-size: var(--text-sm); line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
 .invoice-card p:last-child { margin-bottom: 0; }
 .invoice-problems { margin: 0; padding: 0; list-style: none; }
+.invoice-problems:empty { display: none; }
 .invoice-problems li { font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; }
 .invoice-problems li + li { margin-top: var(--space-3); }
 .invoice-problems .invoice-level { display: block; }

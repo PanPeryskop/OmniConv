@@ -22,7 +22,7 @@ from ..services.scheduler import drop_old_indexes
 from ..services.llm import LLMService
 from ..services.search_models import search_models
 from ..utils.client import client_id
-from ..utils.file_handler import generate_file_id, get_file_extension
+from ..utils.file_handler import after_save, generate_file_id, get_file_extension
 from ..utils.local import is_local_request, local_only
 from ..utils.slots import heavy_slots
 from .api_common import api_response, conversion_jobs, json_body, known, output_name, text_field, touch_file, unique_output_base
@@ -112,6 +112,7 @@ def source_from_upload(upload):
     kind = anki_source.source_kind(filename)
     path = os.path.join(str(current_app.config['UPLOAD_FOLDER']), f'{generate_file_id()}.{get_file_extension(filename)}')
     upload.save(path)
+    after_save(path)
     try:
         return add_source(path, filename, kind)
     except Exception:

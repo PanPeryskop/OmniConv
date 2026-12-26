@@ -6,7 +6,8 @@ from PIL import Image
 from ...utils.exceptions import CodedError
 from ...utils.file_handler import get_file_extension
 from .. import machine
-from ..worker import run_worker
+from ..memory_gate import GateStopped, memory_gate
+from ..worker import WorkerStopped, run_worker
 from . import background, erase, ink
 from .pictures import Photo, read_gray, save, smaller, work_size
 
@@ -16,10 +17,15 @@ MEMORY_MB = {'find': 2600, 'erase': 1200}
 
 
 def run(task, stopped=lambda: False, on_share=lambda _share: None):
-    needed, (_total, free) = MEMORY_MB.get(task['work'], 0), machine.memory()
-    if free and free < needed:
-        raise CodedError('err_photo_memory', 'There is not enough free memory', needed=round(needed / 1024, 1), free=round(free / 1024, 1))
-    found = run_worker(WORKER, task, stopped, lambda event: event.get('event') == 'progress' and on_share(event['share']))
+    needed = MEMORY_MB.get(task['work'], 0)
+    try:
+        with memory_gate.room(needed, stopped=stopped):
+            free = machine.memory()[1]
+            if free and free < needed:
+                raise CodedError('err_photo_memory', 'There is not enough free memory', needed=round(needed / 1024, 1), free=round(free / 1024, 1))
+            found = run_worker(WORKER, task, stopped, lambda event: event.get('event') == 'progress' and on_share(event['share']), ram=0)
+    except GateStopped as error:
+        raise WorkerStopped() from error
     if 'code' in found:
         raise CodedError(found['code'], **found['details'])
     return found['result']

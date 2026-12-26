@@ -27,7 +27,8 @@
             if (current !== 'live') return true;
             choose('lecture');
             if (current !== 'lecture') return false;
-            useLanguage(document.getElementById('liveLanguage').value);
+            useOption('language', document.getElementById('liveLanguage').value);
+            useOption('about', document.getElementById('liveAbout').value);
             OmniLecture.openMarks();
             return true;
         },
@@ -44,10 +45,10 @@
         OmniCleanPreview.update(wanted ? { file: file.id, name: file.name, strength: forms.clean.values().strength } : null);
     }
 
-    function useLanguage(language) {
-        const field = forms.lecture.box.querySelector('[data-option="language"] select');
-        if (language === 'auto') return;
-        field.value = language;
+    function useOption(name, value) {
+        const field = forms.lecture.box.querySelector(`[data-option="${name}"] select`);
+        if (value === 'auto') return;
+        field.value = value;
         field.dispatchEvent(new Event('change'));
     }
 

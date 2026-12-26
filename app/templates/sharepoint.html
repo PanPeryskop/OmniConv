@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from 'partials/done.html' import done_mark %}
 
 {% block title %}SharePoint Downloader - OmniConv{% endblock %}
 {% block title_i18n %} data-i18n="sp_page_title"{% endblock %}
@@ -90,7 +91,7 @@
     </div>
 
     <div class="panel hidden animate-scale sp-center" id="resultSection">
-        <svg viewBox="0 0 24 24" class="sp-big-icon sp-ok"><path d="M20 6L9 17l-5-5"/></svg>
+        {{ done_mark() }}
         <h3 data-i18n="sp_complete">Download complete</h3>
         <p class="sp-muted" id="resultFilename"></p>
         <div class="yt-result-actions">
