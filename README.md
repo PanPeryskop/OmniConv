@@ -124,13 +124,13 @@ You see the expected size before you start. A PDF can also be made smaller witho
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/compress-dark.webp">
-    <img src="docs/images/compress-light.webp" width="620" alt="A video is dropped, the Small level is picked and the file goes from 3.9 MB to under 1 MB">
+    <img src="docs/images/compress-light.webp" width="620" alt="A video is dropped, the Small level is picked and the file goes from 7.1 MB to 1.7 MB">
   </picture>
 </p>
 
 ### Edit a PDF, or let the assistant do it
 
-Click any text on the page and type. Highlight, comment, sign and fill in forms. Redaction removes the text under it from the file, so nobody can copy it. White-out can do the same and asks about it when you save. Pages can be dragged to a new place, rotated, copied and removed.
+Click any text on the page and type. Highlight, comment, sign and fill in forms. **Remove for good** takes the text under it out of the file, so nobody can copy it. **Cover** can do the same and asks about it when you save. Pages can be dragged to a new place, rotated, copied and removed.
 
 <p align="center">
   <picture>
@@ -195,7 +195,32 @@ Click a time in the note and the recording starts there, with the words that wer
 
 Pick a language and get the same kind of file back: Word, PowerPoint, Excel, PDF, EPUB, Markdown, a web page or subtitles, with headings, tables, links and formulas in place. A photo or a scan becomes an editable, translated Word file, a PDF or the same picture in another language. OmniConv compares every number, date and marked word with the original and gives you a list of places to check. You can keep your own glossary.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/document-dark.webp">
+    <img src="docs/images/document-light.webp" alt="A photo of a page in German is dropped, Translation is chosen, and an editable Word file in English appears next to the photo">
+  </picture>
+</p>
+
 ### Paperwork
+
+Drop a form and the files that hold the answers. You see where every answer comes from, and only what you approve is written.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/form-dark.webp">
+    <img src="docs/images/form-light.webp" alt="A membership form and an insurance policy are dropped, the answers are shown with their place in the policy, and the filled form is saved">
+  </picture>
+</p>
+
+Two versions of a contract? Changed amounts, dates, terms and names come first, each with one plain sentence.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/changes-dark.webp">
+    <img src="docs/images/changes-light.webp" alt="Two versions of a rental agreement are dropped, four important changes are listed and then shown on both pages">
+  </picture>
+</p>
 
 | | |
 |:--|:--|
@@ -220,7 +245,25 @@ From the same files you can also make:
 - **a list worth checking**: sentences from different files that do not agree, side by side
 - **a list of gaps**: what the lecture says and your own notes do not
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/gaps-dark.webp">
+    <img src="docs/images/gaps-light.webp" alt="Notes and a lecture are dropped, the missing facts are listed, and a click opens the page with the sentence highlighted">
+  </picture>
+</p>
+
 You can also ask one question to all files at once.
+
+### Photos
+
+Remove the background, erase a thing that you mark with a brush, or lift a signature from paper. The original stays as it was.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/photo-dark.webp">
+    <img src="docs/images/photo-light.webp" width="620" alt="A photo of a horse is dropped, the background disappears, and a slider shows the picture before and after">
+  </picture>
+</p>
 
 ### More tools
 
@@ -229,7 +272,6 @@ You can also ask one question to all files at once.
 | **Search everything** | <kbd>Ctrl</kbd> + <kbd>K</kbd> finds a word or an idea in files, recordings, notes, cards and conversations, and opens the exact page or minute |
 | **Recordings** | Turn an audio file into a note or text, cut out silence, reduce noise in speech, tell speakers apart, make a PDF from the slides in a video, translate subtitles, record a lecture with live text |
 | **Paper** | Turn photos into a clean scan, flatten a bent page, read handwriting together with formulas |
-| **Photos** | Remove the background or a thing that you mark with a brush, or lift a signature from paper |
 | **Listen** | Make an MP3 with chapters from a document, read by a voice on your computer |
 | **Table from files** | Name the columns, drop thirty invoices and get an Excel file. Every value shows where it came from |
 | **Personal data** | Find ID numbers, addresses, phones and accounts in a PDF and remove them for good |
