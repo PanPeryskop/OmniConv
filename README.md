@@ -81,7 +81,7 @@
   <tr>
     <td width="48" align="center"><img src="docs/images/icons/mic.svg" width="24" height="24" alt=""></td>
     <td nowrap><b>Speech to text</b></td>
-    <td>Transcripts, subtitles and lecture notes from recordings and videos</td>
+    <td>Transcripts, subtitles and lecture notes from recordings, videos and online calls</td>
   </tr>
   <tr>
     <td width="48" align="center"><img src="docs/images/icons/scan.svg" width="24" height="24" alt=""></td>
@@ -91,7 +91,7 @@
   <tr>
     <td width="48" align="center"><img src="docs/images/icons/pages.svg" width="24" height="24" alt=""></td>
     <td nowrap><b>Paperwork</b></td>
-    <td>Translate documents, fill in forms, read letters and invoices, compare versions, repair damaged files</td>
+    <td>Translate documents, fill in forms, read letters and invoices, compare versions, repair damaged files and films</td>
   </tr>
   <tr>
     <td width="48" align="center"><img src="docs/images/icons/download.svg" width="24" height="24" alt=""></td>
@@ -100,7 +100,7 @@
   </tr>
 </table>
 
-The interface is in English, Polish, German and Spanish. The theme follows your system, or you can pick dark or light.
+The interface is in English, Polish, German and Spanish. It follows the dark or light mode of your system, and you can [pick a colour](#make-it-yours).
 
 ### Convert one file or twenty
 
@@ -116,6 +116,19 @@ A file without an extension, or with one that OmniConv does not know, is recogni
 </p>
 
 If a new format cannot hold everything from the old file, such as subtitles, extra sound tracks or more pages, the result tells you what was left out. With an NVIDIA card you can encode MP4, MOV and MKV videos on the card.
+
+### Say it once for all files
+
+Drop a pile of files and write what should happen to them, for example "choose the invoices, number them and merge into one PDF". You see the steps before anything starts, and you can change them. Try them on two files first, then run the rest.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/order-dark.webp">
+    <img src="docs/images/order-light.webp" alt="Six scans are dropped, one sentence asks to choose the invoices, number and merge them, the steps appear and one PDF comes out">
+  </picture>
+</p>
+
+A file that cannot be read does not stop the others. The result says which files were left out and why. This needs a language model.
 
 ### Make files smaller
 
@@ -191,6 +204,12 @@ Click a time in the note and the recording starts there, with the words that wer
   </picture>
 </p>
 
+### Notes from an online call
+
+In Google Meet or Microsoft Teams in the browser, open the [extension](#browser-extension) and click **Record this call**. When the call ends you get a note with the decisions, the tasks and the open questions. Every point links to the moment when it was said.
+
+The sound of the call and your microphone stay on your computer. Nobody joins the call as a bot, so tell everyone that you are recording. In many countries you need their consent.
+
 ### Translate a whole document
 
 Pick a language and get the same kind of file back: Word, PowerPoint, Excel, PDF, EPUB, Markdown, a web page or subtitles, with headings, tables, links and formulas in place. A photo or a scan becomes an editable, translated Word file, a PDF or the same picture in another language. OmniConv compares every number, date and marked word with the original and gives you a list of places to check. You can keep your own glossary.
@@ -224,13 +243,14 @@ Two versions of a contract? Changed amounts, dates, terms and names come first, 
 
 | | |
 |:--|:--|
-| **Fill in a form** | Drop a form (PDF, Word, a scan or a photo) and files that hold the answers. Every answer shows where it comes from. A field without a source stays empty |
+| **Fill in a form** | Drop a form (PDF, Word, a scan or a photo) and files that hold the answers. Every answer shows where it comes from. A field without a source stays empty. If the work is interrupted, it goes on from the last answer |
 | **What to do with a letter** | Who writes, what they want and until when, with a quote for every fact. The last day is counted by code from the law. You get a calendar file and a draft reply |
 | **Read invoices** | Invoices from KSeF, PDF files, scans and photos: a readable view, checks of tax numbers and sums, a warning about another account than before, a QR code for the transfer, one Excel file |
 | **Compare two documents** | Any two files, also a scan with a Word file. Changed amounts, dates, terms and names come first |
 | **Split a pile of scans** | One long scan becomes separate files with names and dates. Every page is counted |
 | **Check before you send** | Shows hidden comments, authors, locations, hidden sheets and text under black boxes, and makes a clean copy |
 | **Repair a file** | Opens damaged PDF, Office, EPUB, ZIP and image files again and says what was lost |
+| **Rescue a film** | A recording that was cut off when the battery died can open again. If it has no table of contents, add one good film from the same phone or camera. You see how many minutes came back and where the picture is damaged |
 
 OmniConv never changes your original file. It is not legal or tax advice, so read the result before you use it.
 
@@ -254,6 +274,17 @@ From the same files you can also make:
 
 You can also ask one question to all files at once.
 
+### A bibliography from your files
+
+Drop the articles and books you used. OmniConv takes the authors, title, year, journal and DOI from the files and writes the list in the style you need: APA, ISO 690, MLA or IEEE. Copy it, or save it as Word, BibTeX or RIS. What it cannot find stays empty for you to fill in.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/refs-dark.webp">
+    <img src="docs/images/refs-light.webp" alt="Three articles are dropped, their entries appear with authors, years and journals, and the style changes from APA to IEEE">
+  </picture>
+</p>
+
 ### Photos
 
 Remove the background, erase a thing that you mark with a brush, or lift a signature from paper. The original stays as it was.
@@ -262,6 +293,17 @@ Remove the background, erase a thing that you mark with a brush, or lift a signa
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/photo-dark.webp">
     <img src="docs/images/photo-light.webp" width="620" alt="A photo of a horse is dropped, the background disappears, and a slider shows the picture before and after">
+  </picture>
+</p>
+
+### Make it yours
+
+Pick one of six colours in **Settings**, or choose your own. OmniConv works out the shades for the dark and the light mode and keeps the text easy to read. Pages of your documents stay white.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/colours-dark.webp">
+    <img src="docs/images/colours-light.webp" width="620" alt="The colour of the app changes from graphite to blue, green, plum and clay, then from dark to light">
   </picture>
 </p>
 
@@ -277,6 +319,12 @@ Remove the background, erase a thing that you mark with a brush, or lift a signa
 | **Personal data** | Find ID numbers, addresses, phones and accounts in a PDF and remove them for good |
 | **Recipes** | Save a few steps as one button, or write what you want and let the model plan the steps. Heavy jobs can wait for the night |
 | **Without opening the app** | A watched folder, the Windows right-click menu, and **Share** on an Android phone |
+
+### Made to keep working
+
+- **Big jobs wait for their turn.** Reading scans, speech and the language model share one memory guard. When memory is short, the next job waits instead of failing.
+- **A broken PDF cannot close the app.** Every new PDF is first opened in a separate process with a time and memory limit. If it fails there, you get a message and an offer to repair the file.
+- **Originals are never changed.** Every result is a new file.
 
 ## Install
 
@@ -377,7 +425,7 @@ To use your own domain, put OmniConv behind a reverse proxy with HTTPS and add t
 
 Ask about the page, PDF or video you have open. A click on a quote jumps to the sentence on the page or to the moment in the video. You can also download media, convert a linked file, save an article as PDF, DOCX, EPUB or Markdown, and collect files from a page.
 
-Select a sentence and it becomes a flashcard with a link back to the page. If a video has no subtitles, click **Listen to the video** in the side panel: OmniConv writes down what it hears, then you can ask about it.
+Select a sentence and it becomes a flashcard with a link back to the page. If a video has no subtitles, click **Listen to the video** in the side panel: OmniConv writes down what it hears, then you can ask about it. In a Google Meet or Teams call the same panel can [record the call](#notes-from-an-online-call).
 
 <p align="center">
   <picture>
@@ -512,7 +560,7 @@ run.py                 entry point with the tray icon
 Install Inno Setup 6 with `winget install JRSoftware.InnoSetup`, then run:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Version 7.0.0
+powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Version 7.1.0
 ```
 
 The result is in `installer\dist`.
