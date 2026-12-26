@@ -1,4 +1,5 @@
 I18n.extend('en', {
+    action_order: 'Do it in steps',
     action_bibliography: 'Bibliography',
     action_bibliography_words: 'bibliography references citation cite apa mla ieee bibtex sources',
     find_actions: 'What you can do',
@@ -135,6 +136,7 @@ I18n.extend('en', {
     action_signature_words: 'signature paper transparent png ink scan'
 });
 I18n.extend('pl', {
+    action_order: 'Zrób to po kolei',
     action_bibliography: 'Bibliografia',
     action_bibliography_words: 'bibliograf przypis cytow cytat źródł zrodl apa mla ieee bibtex iso 690',
     find_actions: 'Co możesz zrobić',
@@ -271,6 +273,7 @@ I18n.extend('pl', {
     action_signature_words: 'podpis kartk przezroczyst png atrament skan'
 });
 I18n.extend('de', {
+    action_order: 'Schritt für Schritt erledigen',
     action_bibliography: 'Literaturverzeichnis',
     action_bibliography_words: 'literatur quelle zitat zitier bibliograf apa mla ieee bibtex',
     find_actions: 'Was du tun kannst',
@@ -407,6 +410,7 @@ I18n.extend('de', {
     action_signature_words: 'unterschrift papier durchsichtig transparent png tinte'
 });
 I18n.extend('es', {
+    action_order: 'Hacerlo paso a paso',
     action_bibliography: 'Bibliografía',
     action_bibliography_words: 'bibliograf referenc cita citar fuente apa mla ieee bibtex',
     find_actions: 'Qué puedes hacer',

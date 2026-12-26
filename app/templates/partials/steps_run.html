@@ -21,6 +21,7 @@
     <div class="steps-needs hidden" id="stepsNeeds" role="status" tabindex="-1"></div>
     <div class="steps-actions">
         <button type="button" class="btn btn-primary" id="stepsStart" disabled><span data-i18n="steps_start">Start</span></button>
+        <button type="button" class="btn btn-secondary hidden" id="stepsTry" data-i18n="steps_try">Try on 2 files first</button>
         <button type="button" class="btn btn-ghost hidden" id="stepsTonight" disabled><span></span></button>
     </div>
 </div>
@@ -53,6 +54,7 @@
     <p class="result-filename" id="stepsResultNames"></p>
     <p class="result-note is-plain hidden" id="stepsResultNote"></p>
     <div class="result-actions">
+        <button type="button" class="btn btn-primary hidden" id="stepsAll"></button>
         <a class="btn btn-primary" id="stepsDownload" href="#" download><span data-i18n="download">Download File</span></a>
         <button type="button" class="btn btn-ghost" data-steps-reset data-i18n="next_file">Next file</button>
     </div>

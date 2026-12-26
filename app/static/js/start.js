@@ -2,6 +2,8 @@ const OmniStart = (() => {
     const $ = id => document.getElementById(id);
     const MOST = 4;
     const WAIT = 100;
+    const LONG = 4;
+    const ORDER = { id: 'order', url: '/recipes', takes: [], needs: ['model'] };
     const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"/></svg>';
     const GROUPS = [
         ['nav_convert', ['/', '/compress', '/photo', '/recipes']], ['pdf_btn', ['/pdf', '/scan', '/listen', '/compare', '/table', '/forms', '/invoices', '/repair', '/check', '/letters', '/pile']],
@@ -27,6 +29,16 @@ const OmniStart = (() => {
         } catch (error) {
             return false;
         }
+    }
+
+    const count = text => text.split(/\s+/).filter(Boolean).length;
+    const order = text => ({ ...ORDER, url: `/recipes?${new URLSearchParams({ wish: text })}` });
+
+    function best(actions) {
+        const text = words();
+        if (!text || isLink(text)) return actions.slice(0, MOST);
+        if (count(text) >= LONG) return [order(text), ...actions.slice(0, MOST - 1)];
+        return actions.length || count(text) < 2 ? actions.slice(0, MOST) : [order(text)];
     }
 
     function possible(files) {
@@ -119,8 +131,8 @@ const OmniStart = (() => {
     function render() {
         const actions = chosen();
         i18n.set($('startTitle'), state.files.length ? 'start_other' : 'start_wish');
-        $('startBest').replaceChildren(...(state.all && !words() ? [] : actions.slice(0, MOST).map(card)));
-        $('startNone').classList.toggle('hidden', !words() || actions.length > 0);
+        $('startBest').replaceChildren(...(state.all && !words() ? [] : best(actions).map(card)));
+        $('startNone').classList.toggle('hidden', !words() || best(actions).length > 0);
         i18n.set($('startAllLabel'), state.all ? 'start_less' : 'start_all');
         $('startAll').setAttribute('aria-expanded', state.all);
         $('startEvery').classList.toggle('hidden', !state.all);
@@ -132,7 +144,7 @@ const OmniStart = (() => {
         if (names(files) !== names(state.files)) {
             state.possible = possible(files);
             state.all = false;
-            $('startWish').value = '';
+            if (count(words()) < LONG) $('startWish').value = '';
         }
         Object.assign(state, { files, send });
         $('startBox').classList.toggle('hidden', hidden);

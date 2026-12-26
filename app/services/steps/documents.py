@@ -1,4 +1,5 @@
 import os
+import re
 import time
 from pathlib import Path
 
@@ -84,10 +85,12 @@ def compress_with(item, megabytes, settings, context):
     return [Item(path, f'{made.stem}.{extension}', item.base)]
 
 
-def merge(items, _options, context):
+def merge(items, options, context):
     from ..pdf_tools import PdfTools
     if len(items) < 2:
         return items
+    if options['order'] == 'name':
+        items = sorted(items, key=lambda item: [int(part) if part.isdigit() else part for part in re.split(r'(\d+)', item.name.casefold())])
     tools = context.hold(PdfTools(lambda percent: context.report(percent / 100)))
     made = context.product(items[0], 'pdf', 'merged')
     return [Item(tools.run('merge', [item.path for item in items], os.path.splitext(made.path)[0], {'names': [item.name for item in items]}), made.name, items[0].base)]
@@ -245,7 +248,7 @@ register(
     Step('repair', 'file', REPAIRABLE, repair, 'Repairs a damaged file: saves as much as possible from a file, film or recording that does not open. The original stays unchanged.', gives=lambda extension, _options: 'zip' if extension in ARCHIVES else extension),
     Step('convert', 'file', CONVERTIBLE, convert, 'Changes the file format (Word is docx, Excel is xlsx).', {'format': choice(*FORMATS, kind='format', default='pdf')},
          gives=lambda extension, options: extension if extension == options['format'] else ('zip' if options['format'] == 'images' else options['format']) if options['format'] in outputs_for(f'x.{extension}') else None),
-    Step('merge', 'file', ('pdf',), merge, 'Joins several PDF files into one.', together=True, gives=same_or('pdf')),
+    Step('merge', 'file', ('pdf',), merge, 'Joins several PDF files into one, in the given order or by name.', {'order': choice('given', 'name')}, together=True, gives=same_or('pdf')),
     Step('convert_fully', 'file', CONVERTIBLE, convert_fully, '', {'format': {'type': 'choice', 'values': list(dict.fromkeys(name for names in OUTPUTS.values() for name in names)), 'default': 'pdf'}, 'settings': {'type': 'settings'}},
          gives=lambda _extension, options: 'zip' if options['format'] == 'images' else split_target(options['format'])[1], hidden=True),
     Step('compress_fully', 'file', CONVERTIBLE, compress_fully, '', {'settings': {'type': 'settings'}}, gives=compressed_type, hidden=True),
