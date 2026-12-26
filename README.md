@@ -470,7 +470,7 @@ run.py                 entry point with the tray icon
 Install Inno Setup 6 with `winget install JRSoftware.InnoSetup`, then run:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Version 6.0.2
+powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Version 7.0.0
 ```
 
 The result is in `installer\dist`.
