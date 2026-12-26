@@ -104,6 +104,7 @@ class Context:
         self.scope = 'all'
         self.job_id = None
         self.info = {}
+        self.company = []
 
     def cancel(self):
         self.cancelled = True
@@ -308,7 +309,7 @@ def produce(step, taken, options, context, number=0):
     if step.together:
         context.check()
         return step.run(taken, options, context)
-    made = []
+    made, context.company = [], taken
     for index, item in enumerate(taken):
         context.check()
         context.scope = f'{number}/{index}'

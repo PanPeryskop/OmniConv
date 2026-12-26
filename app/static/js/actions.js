@@ -15,7 +15,7 @@ const OmniActions = (() => {
         { id: 'forms', url: '/forms', takes: ['pdf', 'word', 'image'], needs: ['forms'], several: true },
         { id: 'invoices', url: '/invoices', takes: ['xml', 'pdf', 'image'], several: true },
         { id: 'letters', url: '/letters', takes: ['image', 'pdf', 'word'], several: true, formats: ['pdf', 'docx', 'bmp', 'jpeg', 'jpg', 'png', 'tif', 'tiff', 'webp'] },
-        { id: 'repair', url: '/repair', takes: [...DOCUMENTS, 'sheet', 'image'], several: true },
+        { id: 'repair', url: '/repair', takes: [...DOCUMENTS, 'sheet', 'image', ...MEDIA], several: true },
         { id: 'check', url: '/check', takes: ['pdf', 'word', 'slides', 'sheet', 'image'], several: true, formats: ['pdf', 'docx', 'xlsx', 'pptx', 'jpg', 'jpeg', 'png', 'webp', 'tiff', 'tif', 'heic', 'heif', 'gif'] },
         { id: 'ask', url: '/chat', takes: [...READABLE, 'image', ...MEDIA], needs: ['model'], several: true },
         { id: 'cheat_sheet', url: '/chat?tab=gather&gather=sheet', takes: [...READABLE, 'image', ...MEDIA], several: true },
