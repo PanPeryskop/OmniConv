@@ -8,7 +8,6 @@ const OmniMotion = (() => {
 
     function follow(transition) {
         running = transition;
-        transition.ready.catch(() => null);
         transition.finished.catch(() => null).then(() => {
             if (running !== transition) return;
             running = null;
@@ -72,6 +71,9 @@ const OmniMotion = (() => {
     }
 
     addEventListener('pagereveal', event => { if (event.viewTransition) follow(event.viewTransition); });
+    addEventListener('unhandledrejection', event => {
+        if (event.reason instanceof DOMException && /^Transition was (aborted|skipped)/.test(event.reason.message)) event.preventDefault();
+    });
     document.addEventListener('click', passOn, true);
     return { spread, redraw };
 })();
