@@ -1,3 +1,4 @@
+import re
 from types import SimpleNamespace
 
 from ...utils.exceptions import CodedError
@@ -17,6 +18,9 @@ MAX_FACTS = 150
 SAME_SHARE = 0.75
 PLAIN_SHARE, PLAIN_STEMS = 0.2, 3
 DOUBT_SHARE = 0.8
+WHOLE_SHARE = 0.8
+SCATTERED_RE = re.compile(r'\b[^\W\d_] [^\W_]\b')
+MOST_SCATTERED = 2
 KINDS = {'definition': 3, 'formula': 3, 'condition': 3, 'number': 3, 'rule': 2, 'example': 0, 'organization': None}
 STATES = ('written', 'partly', 'missing', 'conflict', 'unsure')
 TEXT, NUMBER = {'type': 'string'}, {'type': 'integer'}
@@ -81,13 +85,22 @@ def fact_from(sentences, number, text, kind, points):
     }
 
 
+def broken(found, kind):
+    text = found['text']
+    if 'pieces' in found or 'picture' in found:
+        return False
+    if len(text) < SHORTEST and not sheet.RELATION.search(text) or text.endswith(':') or len(SCATTERED_RE.findall(text)) > MOST_SCATTERED:
+        return True
+    return kind == 'formula' and not sheet.RELATION.search(text) and len(content_stems(text)) < PLAIN_STEMS
+
+
 def checked(sentences, block, raw):
     if not 1 <= raw['number'] <= len(block) or KINDS[raw['kind']] is None:
         return None
     number = block[raw['number'] - 1]
     found = sentences[number]
     whole, text = found['text'], clean(raw['sentence'])
-    if sheet.CONTACT_RE.search(whole):
+    if sheet.CONTACT_RE.search(whole) or broken(found, raw['kind']):
         return None
     around = ' '.join([found['place']['file'], found['place']['chapter'], *(near['text'] for near in beside(sentences, number, 3))])
     faithful = 'pieces' not in found and 'picture' not in found and SHORTEST <= len(text) <= LONGEST and says_only(text, whole, around)
@@ -305,7 +318,7 @@ def make(writer, material, note_ids, with_model, known=None):
     for fact, state in zip(asked, found):
         fact['status'] = state['status']
         if state['status'] in ('written', 'partly'):
-            fact.update(note=note_of(notes, state), lacking=state['lacking'])
+            fact.update(note=note_of(notes, state), lacking=state['lacking'] if len(state['lacking']) < WHOLE_SHARE * len(fact['text']) else '')
     ticked = {squeezed(fact['whole']) for fact in known['facts'] if fact.get('done')} if known else set()
     facts = [{**{key: value for key, value in fact.items() if key not in ('order', 'score')}, 'id': number, 'done': squeezed(fact['whole']) in ticked} for number, fact in enumerate(facts)]
     return {'facts': facts, 'counts': counted(facts), 'pairs': pairs, 'notes': [file_id for file_id in note_ids if any(file['file_id'] == file_id for file in material.files)],

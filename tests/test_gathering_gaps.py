@@ -86,6 +86,15 @@ class NotesTest(unittest.TestCase):
         self.assertEqual(notes.absent_value('Grupa liczy 75 osób.'), '75')
 
 
+class PiecesTest(unittest.TestCase):
+    def test_pieces_of_sentences_and_scattered_formulas_are_left_out(self):
+        for text, kind in (('index Gini.', 'rule'), ('Trzy podstawowe kryteria oceny podziału to:', 'rule'), ('P (( x 1 , . . . , x n ) | C i ) = n Y P ( x j | C i ) .', 'formula'), ('(xi −yi)2, gdzie x, y ∈Rn', 'formula')):
+            self.assertTrue(gaps.broken({'text': text}, kind), text)
+        for text, kind in (('E = mc²', 'formula'), ('F = m · a', 'formula'), (ENTROPY, 'rule'), ('Pole koła to iloczyn liczby pi i kwadratu promienia.', 'formula'), ('Witamina C i D 3 wspierają odporność.', 'rule')):
+            self.assertFalse(gaps.broken({'text': text}, kind), text)
+        self.assertFalse(gaps.broken({'text': 'x 1 + x 2 + x 3', 'picture': 'p'}, 'formula'))
+
+
 class GapsTest(LibraryCase):
     def setUp(self):
         super().setUp()

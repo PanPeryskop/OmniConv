@@ -237,7 +237,7 @@ const LibraryGathering = tools => {
     function gapHtml(fact) {
         const partly = fact.status === 'partly' ? `
                 <p class="gather-noted">${escapeHtml(t('gather_gaps_noted'))} <q>${shapeHtml(fact.note)}</q></p>
-                <p class="gather-lacking">${escapeHtml(t('gather_gaps_lacking'))} <strong>${escapeHtml(fact.lacking)}</strong></p>` : '';
+                ${fact.lacking ? `<p class="gather-lacking">${escapeHtml(t('gather_gaps_lacking'))} <strong>${escapeHtml(fact.lacking)}</strong></p>` : ''}` : '';
         return `
             <li class="gather-gap ${fact.done ? 'is-done' : ''}">
                 <p>${shapeHtml(fact)}</p>${partly}

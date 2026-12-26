@@ -74,7 +74,7 @@ def gaps_text(body, title, labels):
     lines += ['\n'.join(f'- {said(fact)}' for fact in left['missing'])] if left['missing'] else [] if left['partly'] or body['pairs'] or body['unwritten'] else [labels['complete']]
     if left['partly']:
         lines += [f'## {labels["partly"]}']
-        lines += ['\n'.join(f'- {said(fact)} {labels["noted"]}: {escaped(shown(fact["note"]))} {labels["lacking"]}: {escaped(fact["lacking"])}' for fact in left['partly'])]
+        lines += ['\n'.join(f'- {said(fact)} {labels["noted"]}: {escaped(shown(fact["note"]))}' + (f' {labels["lacking"]}: {escaped(fact["lacking"])}' if fact['lacking'] else '') for fact in left['partly'])]
     if body['pairs']:
         lines += [f'## {labels["against"]}']
         lines += [f'- {" ↔ ".join(f"{escaped(shown(side))} *({where(side["place"], labels)})*" for side in pair["sides"])}' for pair in body['pairs']]
