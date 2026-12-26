@@ -86,7 +86,12 @@
   <tr>
     <td width="48" align="center"><img src="docs/images/icons/scan.svg" width="24" height="24" alt=""></td>
     <td nowrap><b>OCR</b></td>
-    <td>Scans and photos as Word files with headings, lists, tables and pictures, or as a PDF you can search</td>
+    <td>Scans and photos as Word files with headings, lists, tables, pictures and formulas, or as a PDF you can search. Unsure places are shown next to the scan</td>
+  </tr>
+  <tr>
+    <td width="48" align="center"><img src="docs/images/icons/pages.svg" width="24" height="24" alt=""></td>
+    <td nowrap><b>Paperwork</b></td>
+    <td>Translate documents, fill in forms, read letters and invoices, compare versions, repair damaged files</td>
   </tr>
   <tr>
     <td width="48" align="center"><img src="docs/images/icons/download.svg" width="24" height="24" alt=""></td>
@@ -186,9 +191,36 @@ Click a time in the note and the recording starts there, with the words that wer
   </picture>
 </p>
 
+### Translate a whole document
+
+Pick a language and get the same kind of file back: Word, PowerPoint, Excel, PDF, EPUB, Markdown, a web page or subtitles, with headings, tables, links and formulas in place. A photo or a scan becomes an editable, translated Word file, a PDF or the same picture in another language. OmniConv compares every number, date and marked word with the original and gives you a list of places to check. You can keep your own glossary.
+
+### Paperwork
+
+| | |
+|:--|:--|
+| **Fill in a form** | Drop a form (PDF, Word, a scan or a photo) and files that hold the answers. Every answer shows where it comes from. A field without a source stays empty |
+| **What to do with a letter** | Who writes, what they want and until when, with a quote for every fact. The last day is counted by code from the law. You get a calendar file and a draft reply |
+| **Read invoices** | Invoices from KSeF, PDF files, scans and photos: a readable view, checks of tax numbers and sums, a warning about another account than before, a QR code for the transfer, one Excel file |
+| **Compare two documents** | Any two files, also a scan with a Word file. Changed amounts, dates, terms and names come first |
+| **Split a pile of scans** | One long scan becomes separate files with names and dates. Every page is counted |
+| **Check before you send** | Shows hidden comments, authors, locations, hidden sheets and text under black boxes, and makes a clean copy |
+| **Repair a file** | Opens damaged PDF, Office, EPUB, ZIP and image files again and says what was lost |
+
+OmniConv never changes your original file. It is not legal or tax advice, so read the result before you use it.
+
 ### Get ready for a test
 
 Open a set of files in the library. OmniConv makes a practice test from them, checks your answers and shows the page behind each one. You can also explain a topic in your own words and see what is wrong or missing, add old tests to find topics that keep coming back, and open a map of the main ideas. What went badly becomes flashcards for Anki.
+
+From the same files you can also make:
+
+- **a cheat sheet**: formulas, definitions and important numbers on one printed page
+- **a page about one topic**: everything that your files say about it, with a link at every sentence
+- **a list worth checking**: sentences from different files that do not agree, side by side
+- **a list of gaps**: what the lecture says and your own notes do not
+
+You can also ask one question to all files at once.
 
 ### More tools
 
@@ -196,9 +228,9 @@ Open a set of files in the library. OmniConv makes a practice test from them, ch
 |:--|:--|
 | **Search everything** | <kbd>Ctrl</kbd> + <kbd>K</kbd> finds a word or an idea in files, recordings, notes, cards and conversations, and opens the exact page or minute |
 | **Recordings** | Turn an audio file into a note or text, cut out silence, reduce noise in speech, tell speakers apart, make a PDF from the slides in a video, translate subtitles, record a lecture with live text |
-| **Paper** | Turn photos into a clean scan, read handwriting together with formulas |
+| **Paper** | Turn photos into a clean scan, flatten a bent page, read handwriting together with formulas |
+| **Photos** | Remove the background or a thing that you mark with a brush, or lift a signature from paper |
 | **Listen** | Make an MP3 with chapters from a document, read by a voice on your computer |
-| **Compare** | See what changed between two PDFs, side by side |
 | **Table from files** | Name the columns, drop thirty invoices and get an Excel file. Every value shows where it came from |
 | **Personal data** | Find ID numbers, addresses, phones and accounts in a PDF and remove them for good |
 | **Recipes** | Save a few steps as one button, or write what you want and let the model plan the steps. Heavy jobs can wait for the night |
