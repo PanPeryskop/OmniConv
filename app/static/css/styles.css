@@ -1917,7 +1917,7 @@ button.cselect-trigger.is-open .cselect-chevron { transform: rotate(180deg); }
 .start-star[aria-pressed="true"] svg { fill: currentColor; }
 #startAll { margin-top: var(--space-3); }
 @media (max-width: 560px) { .start-options, #startEvery .start-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.palette { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
+.palette { display: flex; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
 .palette-swatch { position: relative; display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
 .palette-swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 .palette-dot { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--dot, transparent); box-shadow: inset 0 0 0 1px var(--border-default); transition: box-shadow var(--duration-fast); }
@@ -1927,5 +1927,5 @@ button.cselect-trigger.is-open .cselect-chevron { transform: rotate(180deg); }
 .palette-dot svg { width: 14px; height: 14px; fill: none; stroke: var(--dot-ink, currentColor); stroke-width: 2; stroke-linecap: round; }
 @media (max-width: 480px) {
     .settings-row:has(> .palette) { flex-direction: column; align-items: stretch; gap: var(--space-2); padding: var(--space-4) 0; }
-    .palette { justify-content: space-between; margin: 0 -8px; }
+    .palette { flex-shrink: 1; justify-content: space-between; margin: 0 -8px; }
 }
