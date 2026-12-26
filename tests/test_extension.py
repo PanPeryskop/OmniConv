@@ -10,6 +10,7 @@ from pathlib import Path
 from app.services.anki_source import SUPPORTED_FORMATS
 from app.services.formats import outputs_for
 from app.services.video_downloader import ERROR_RULES
+from app.version import VERSION
 from scripts import build_extension
 
 FOLDER = Path(__file__).resolve().parents[1] / 'extensions' / 'firefox'
@@ -64,6 +65,9 @@ class ExtensionCodeTest(unittest.TestCase):
             'http://127.0.0.1:5000': True, 'http://localhost:5000': True, 'https://conv.example': True,
             'http://192.168.1.5:5000': False, 'http://127.0.0.1.evil.com': False,
         })
+
+    def test_the_version_is_the_same_as_in_the_program(self):
+        self.assertEqual(json.loads((FOLDER / 'manifest.json').read_text(encoding='utf-8'))['version'], VERSION)
 
     def test_cookies_need_a_separate_consent(self):
         manifest = json.loads((FOLDER / 'manifest.json').read_text(encoding='utf-8'))
