@@ -1,9 +1,6 @@
 const OmniFind = (() => {
-    const PAGES = [
-        ['nav_convert', '/'], ['compress_btn', '/compress'], ['nav_recordings', '/recordings'], ['nav_recipes', '/recipes'], ['nav_photo', '/photo'], ['youtube_btn', '/youtube'], ['sharepoint_btn', '/sharepoint'],
-        ['pdf_btn', '/pdf'], ['nav_scan', '/scan'], ['nav_listen', '/listen'], ['nav_compare', '/compare'], ['nav_table', '/table'], ['nav_repair', '/repair'], ['nav_forms', '/forms'], ['nav_invoices', '/invoices'], ['nav_check', '/check'], ['nav_letters', '/letters'], ['nav_pile', '/pile'], ['nav_library', '/chat'], ['anki_btn', '/anki'],
-        ['jobs_title', '/jobs'], ['stats_btn', '/dashboard'], ['settings_btn', '/settings']
-    ];
+    const GROUPS = JSON.parse(document.currentScript.dataset.pages);
+    const PAGES = [...GROUPS.flatMap(([, pages]) => pages), ['settings_btn', '/settings']];
     const ICONS = {
         file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
         note: '<path d="M4 4h16v12l-4 4H4z"/><path d="M8 9h8M8 13h5"/>',
@@ -209,5 +206,5 @@ const OmniFind = (() => {
     });
     document.getElementById('findOpen')?.addEventListener('click', open);
 
-    return { open };
+    return { open, groups: GROUPS };
 })();

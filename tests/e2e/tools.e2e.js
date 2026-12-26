@@ -102,7 +102,7 @@ async function main() {
         await page.goto(`${app.url}/jobs`);
         await page.waitForSelector('.job-row');
         await shot('jobs');
-        check(/Przepis · Kartka do wysłania/.test(await page.textContent('[data-jobs-list]')), 'the job has the name of the recipe');
+        check(/Zestaw kroków · Kartka do wysłania/.test(await page.textContent('[data-jobs-list]')), 'the job has the name of the workflow');
         await page.goto(`${app.url}/recipes`);
         await page.click('#recipesMine .mode-option');
         await page.click('.recipe-step [data-action="down"]');

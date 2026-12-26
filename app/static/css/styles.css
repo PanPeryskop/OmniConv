@@ -421,7 +421,11 @@ body {
 .has-work .hero-section { padding-bottom: 0; }
 .has-work .hero-heading { font-size: var(--text-lg); letter-spacing: -0.01em; }
 .hero-action { margin-top: var(--space-5); }
-.has-work .hero-description { display: none; }
+.has-work .hero-description,
+.has-work .hero-link { display: none; }
+.hero-link { margin: var(--space-2) auto 0; font-size: var(--text-sm); }
+.hero-link a { color: var(--text-secondary); text-underline-offset: 3px; }
+.hero-link a:hover { color: var(--text-primary); }
 
 .converter-area { max-width: var(--content-width); margin: 0 auto; }
 

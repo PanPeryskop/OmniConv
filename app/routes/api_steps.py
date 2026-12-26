@@ -110,7 +110,7 @@ def save_recipe():
     data = json_body()
     title = text_field(data, 'title', recipe_service.MAX_TITLE)
     if not title:
-        raise CodedError('err_recipe_title', 'Give the recipe a name')
+        raise CodedError('err_recipe_title', 'Give the workflow a name')
     recipe_id = recipes.save(client_id(), title, engine.checked_steps(data.get('steps')), data.get('id') if isinstance(data.get('id'), str) else None)
     return api_response(data={'id': recipe_id, 'recipes': recipes.list(client_id())})
 
