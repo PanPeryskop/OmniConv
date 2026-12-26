@@ -40,17 +40,16 @@ async function withoutModel(context) {
     });
 }
 
-async function waitFor(url, timeout = 30000) {
+async function waitFor(url, child, timeout = 90000) {
     const until = Date.now() + timeout;
-    while (Date.now() < until) {
+    while (Date.now() < until && child.exitCode === null) {
         try {
-            const res = await fetch(url);
+            const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
             if (res.ok) return;
-        } catch (err) {
-            await new Promise(r => setTimeout(r, 250));
-        }
+        } catch {}
+        await new Promise(r => setTimeout(r, 250));
     }
-    throw new Error(`Timed out waiting for ${url}`);
+    throw new Error(`${child.exitCode === null ? 'Timed out waiting for' : 'The program stopped before it opened'} ${url}\n${child.logs()}`);
 }
 
 function launch(args, env) {
@@ -65,7 +64,7 @@ function launch(args, env) {
 async function startApp({ port = Number(process.env.E2E_PORT || 5099), env = {} } = {}) {
     const child = launch([path.join('tests', 'e2e', 'serve.py'), String(port)], { LMSTUDIO_API_URL: 'http://127.0.0.1:9/api/v1/chat', ...env });
     const url = `http://127.0.0.1:${port}`;
-    await waitFor(`${url}/pdf`);
+    await waitFor(`${url}/pdf`, child);
     return { url, child, stop: () => child.kill() };
 }
 
@@ -73,7 +72,7 @@ async function startFakeLm({ rules = [], port = Number(process.env.FAKE_LM_PORT 
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fake-lm-')), 'rules.json');
     fs.writeFileSync(file, JSON.stringify(rules));
     const child = launch([path.join('tests', 'fakes', 'fake_lm.py'), String(port)], { FAKE_LM_RULES: file });
-    await waitFor(`http://127.0.0.1:${port}/api/v1/models`);
+    await waitFor(`http://127.0.0.1:${port}/api/v1/models`, child);
     const env = { LMSTUDIO_API_URL: `http://127.0.0.1:${port}/api/v1/chat` };
     return { child, port, env, rulesFile: file, setRules: next => fs.writeFileSync(file, JSON.stringify(next)), stop: () => child.kill() };
 }
