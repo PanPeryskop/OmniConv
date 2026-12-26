@@ -77,6 +77,11 @@ async function firefox(app, site) {
         await fx.control.run(async url => { await fetch(`${url}/api/jobs`, { credentials: 'include' }); }, app.url);
         await allowExtension(app, ORIGIN);
         const page = await fx.open(`${site}/rozmowa`);
+        if (!await page.run(() => Promise.race([new AudioContext().resume().then(() => true), new Promise(done => setTimeout(done, 5000, false))]))) {
+            check(process.env.CI, 'firefox: only a CI computer may have no sound card');
+            console.log('  skipped - firefox: no sound card here, Chrome checks the call');
+            return;
+        }
         const panel = await fx.open(`${fx.base}/sidebar.html`);
         await panel.size(360, 760);
         await page.activate();

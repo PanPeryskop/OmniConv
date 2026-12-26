@@ -14,6 +14,6 @@ for test in tests/e2e/${1:-*}.e2e.js; do
     number=$((number + 1))
     [ $((number % parts)) -eq $((part % parts)) ] || continue
     echo "== $test"
-    node "$test" || status=1
+    timeout 300 node "$test" || { echo "FAILED $test"; status=1; }
 done
 exit $status

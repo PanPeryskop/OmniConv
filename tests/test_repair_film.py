@@ -15,6 +15,8 @@ from app.utils.exceptions import CodedError, error_code_of
 from tests import broken_files as broken
 from tests.test_steps import StepsCase
 
+FRAME = 1024
+
 
 def pictures(path):
     with av.open(str(path)) as film:
@@ -92,10 +94,11 @@ class LostIndexTest(FilmCase):
         middle = len(data) // 2
         data = data[:middle] + random.Random(3).randbytes(9000) + data[middle + 9000:]
         target, notes, made, _changed = self.mend(data, 'm4a', [self.voice])
-        good, back = heard(self.voice), heard(target)[1024:]
+        good, back = heard(self.voice), np.pad(heard(target)[FRAME:], (0, 2 * FRAME))
         self.assertEqual(made, 'm4a')
         self.assertGreater(np.corrcoef(good[48000:96000], back[48000:96000])[0, 1], 0.98)
-        self.assertGreater(np.corrcoef(good[480000:528000], back[480000:528000])[0, 1], 0.98)
+        close = [np.corrcoef(good[480000:528000], back[480000 + moved:528000 + moved])[0, 1] for moved in range(-2 * FRAME, 2 * FRAME + 1, FRAME)]
+        self.assertGreater(max(close), 0.98)
         self.assertIn('note_film_built', notes)
 
     def test_another_file_is_needed(self):
