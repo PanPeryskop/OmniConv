@@ -3,6 +3,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const KEEPALIVE_MS = 8 * 60 * 1000;
     const POLL_MS = 400;
     const NEAR_BOTTOM = 160;
+    const DEEPEST = 3;
     const MAX_MISSES = 5;
     const MISS_MS = 1500;
     const EXAMPLES = ['chat_example_summary', 'chat_example_terms', 'chat_example_numbers'];
@@ -96,23 +97,33 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function richText(text) {
         const parts = [];
+        const indents = [];
+        const levelOf = line => {
+            const indent = /^\s*/.exec(line)[0].replace(/\t/g, '    ').length;
+            while (indents.length > 1 && indent < indents.at(-1)) indents.pop();
+            if (!indents.length || indent > indents.at(-1) + 1) indents.push(indent);
+            return Math.min(indents.length - 1, DEEPEST);
+        };
         const listItems = kind => {
             if (parts.at(-1)?.kind !== kind) parts.push({ kind, items: [] });
             return parts.at(-1).items;
         };
         AnkiMath.withMathjax(text).split('\n').forEach(line => {
-            const nested = /^(\s{2,}|\t)/.test(line);
             const bullet = /^\s*[-*•]\s+(.+)$/.exec(line);
             const numbered = /^\s*(\d+)[.)]\s+(.+)$/.exec(line);
             const heading = /^\s*#{1,6}\s+(.+)$/.exec(line);
-            if (bullet && !(nested && parts.at(-1)?.kind === 'ol')) listItems('ul').push({ text: bullet[1], nested });
-            else if (bullet) parts.at(-1).items.push({ text: bullet[1], nested });
-            else if (numbered) listItems('ol').push({ text: numbered[2], nested, number: Number(numbered[1]) });
-            else if (line.trim()) parts.push({ kind: heading ? 'h3' : 'p', items: [{ text: heading ? heading[1] : line.trim() }] });
+            const level = bullet || numbered ? levelOf(line) : 0;
+            if (bullet && !(level && parts.at(-1)?.kind === 'ol')) listItems('ul').push({ text: bullet[1], level });
+            else if (bullet) parts.at(-1).items.push({ text: bullet[1], level });
+            else if (numbered) listItems('ol').push({ text: numbered[2], level, number: Number(numbered[1]) });
+            else if (line.trim()) {
+                indents.length = 0;
+                parts.push({ kind: heading ? 'h3' : 'p', items: [{ text: heading ? heading[1] : line.trim() }] });
+            }
         });
         const itemHtml = (item, index, items) => {
-            if (item.nested) return `<li class="is-nested">${inline(item.text)}</li>`;
-            const counted = items.slice(0, index).filter(other => !other.nested).length;
+            if (item.level) return `<li class="is-nested" data-level="${item.level}">${inline(item.text)}</li>`;
+            const counted = items.slice(0, index).filter(other => !other.level).length;
             return `<li${items[0].number ? ` value="${items[0].number + counted}"` : ''}>${inline(item.text)}</li>`;
         };
         return parts.map(({ kind, items }) => {

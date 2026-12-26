@@ -27,6 +27,8 @@
 .chat-answer ul, .chat-answer ol { padding-left: var(--space-6); }
 .chat-answer li + li { margin-top: var(--space-1); }
 .chat-answer li.is-nested { margin-left: var(--space-6); list-style: circle; }
+.chat-answer li[data-level="2"] { margin-left: calc(var(--space-6) * 2); list-style: square; }
+.chat-answer li[data-level="3"] { margin-left: calc(var(--space-6) * 3); }
 .chat-answer ol li.is-nested { counter-increment: list-item 0; }
 .chat-answer h3 { font-size: var(--text-base); font-weight: 600; }
 .chat-state { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-sm); color: var(--text-tertiary); }

@@ -2,6 +2,7 @@ import json
 import time
 import uuid
 
+from .broken_math import mended
 from .saved_files import SavedStore
 
 SCHEMA = """
@@ -129,7 +130,7 @@ class LibraryStore(SavedStore):
         if not found:
             rows = self.read('SELECT * FROM library_talks WHERE id = ? AND library_id = ?', talk_id, all_of(owner))
             found = {**rows[0], 'library_id': ALL} if rows else None
-        return found and {**found, 'turns': json.loads(found['turns'])}
+        return found and {**found, 'turns': [{**turn, 'answer': mended(turn.get('answer', ''))} for turn in json.loads(found['turns'])]}
 
     def forget_answers(self):
         held = {}
@@ -169,7 +170,7 @@ class LibraryStore(SavedStore):
 
     def note(self, note_id, owner):
         found = self.child('library_notes', note_id, owner)
-        return found and {**found, 'body': json.loads(found['body'])}
+        return found and {**found, 'body': mended(json.loads(found['body']))}
 
     def studies(self, library_id):
         rows = self.read('SELECT id, kind, title, body, created_at, updated_at FROM library_studies WHERE library_id = ? ORDER BY updated_at DESC', library_id)
