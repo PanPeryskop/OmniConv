@@ -175,7 +175,7 @@ def answer(field, given, source, passages, numbers, alike=()):
     key = field.keys[0] if len(field.keys) == 1 or field.either else ''
     if field.either:
         key = next((name for name in field.keys if name in UNIQUE and fits(name, value)), '')
-    written = shown(field, key, value) if key else for_field(field, value, kind)
+    written = shown(field, key, value) if key else for_field(field, value, kind, quote)
     reason = ''
     if key and not fits(key, value):
         reason = 'wrong_number'

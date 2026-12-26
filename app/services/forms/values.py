@@ -45,9 +45,12 @@ def shown(field, key, value):
     return value
 
 
-def for_field(field, value, kind='text'):
+def for_field(field, value, kind='text', quote=''):
     if kind == 'number' and re.fullmatch(r'-?\d+(?:\.\d+)?', value) and not field.cells:
         whole, _, part = value.partition('.')
+        in_source = part and re.search(rf'(?<![\d.,]){re.escape(whole)}[.,]{part}0*(?![\d.,]*\d)', quote)
+        if in_source:
+            return in_source[0]
         return f'{whole},{part.ljust(2, "0")}' if part else whole
     if kind == 'date':
         return shown(field, 'date', value)

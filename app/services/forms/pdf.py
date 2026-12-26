@@ -23,7 +23,7 @@ FONT = pymupdf.Font('helv')
 LARGEST, SMALLEST = 11, 5
 LINE = 1.25
 SIDE = 2
-MULTILINE_FROM = 30
+MULTILINE_FROM, TALL = 30, 45
 LOWEST_CELL = 9
 MAX_PAGES = 100
 MAX_FIELDS = 3000
@@ -198,6 +198,12 @@ def size_for(text, rect, multiline, largest=LARGEST):
     return None
 
 
+def needs_lines(text, rect):
+    if rect.height < MULTILINE_FROM:
+        return False
+    return rect.height >= TALL or '\n' in text or FONT.text_length(text, LARGEST) > rect.width - 2 * SIDE - 1
+
+
 def pieces_of(field, text):
     if not field.parts or field.kind == 'radio':
         return [({'rect': field.rect, 'name': field.name, 'cells': field.cells}, text)]
@@ -215,7 +221,7 @@ def new_widget(page, part, field, text, number):
         widget.field_type, widget.field_value = pymupdf.PDF_WIDGET_TYPE_CHECKBOX, True
     else:
         widget.field_type, widget.text_font, widget.text_color = pymupdf.PDF_WIDGET_TYPE_TEXT, 'Helv', (0, 0, 0)
-        set_text(widget, text, part['cells'], widget.rect.height >= MULTILINE_FROM)
+        set_text(widget, text, part['cells'], needs_lines(text, widget.rect))
     page.add_widget(widget)
 
 

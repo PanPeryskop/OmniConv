@@ -16,7 +16,7 @@ from app.routes.api_common import conversion_jobs
 from app.services import ownership
 from app.services.database import database
 from app.services.finder import finder
-from app.services.forms import checks, fill, meaning, values
+from app.services.forms import checks, fill, meaning, pdf, values
 from app.services.forms.fields import Field
 from app.services.forms.profile import all_details, checked_profile, problems, profiles
 from app.services.reviews import reviews
@@ -112,6 +112,20 @@ class MeaningTest(unittest.TestCase):
         )
         for field, key, value, written in cases:
             self.assertEqual(values.written(field, values.shown(field, key, value)), written, (field.cells, key))
+
+    def test_a_number_is_written_as_in_the_source(self):
+        field = Field('f1', 'text', label='Length')
+        for value, quote, expected in (
+            ('7.4', 'Length: 7.4 m', '7.4'), ('7.4', 'Długość 7,4 m', '7,4'), ('120.5', 'Kwota: 120,50 zł', '120,50'), ('120.50', 'Total 120.50', '120.50'),
+            ('1234.5', '1 234,5 zł', '1234,50'), ('7.4', 'wersja 17.42 i 7.4.1', '7,40'), ('38', '38 m', '38'),
+        ):
+            with self.subTest(quote):
+                self.assertEqual(values.for_field(field, value, 'number', quote), expected)
+
+    def test_one_line_answers_stand_in_the_middle_of_their_box(self):
+        for text, height, expected in (('Nora Fielding', 31, False), ('Nora Fielding', 60, True), ('Nora\nFielding', 31, True), ('Nora Fielding ' * 12, 31, True), ('Nora Fielding ' * 12, 20, False)):
+            with self.subTest((len(text), height)):
+                self.assertEqual(pdf.needs_lines(text, pymupdf.Rect(0, 0, 200, height)), expected)
 
     def test_details_are_completed_only_from_numbers_that_are_right(self):
         person = checked_profile(ME)
