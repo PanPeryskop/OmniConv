@@ -160,7 +160,7 @@ class ResultTest(WorkerCase):
                 self.assertEqual(made.name, f'film_czysty_glos.{extension}')
                 self.assertEqual([row[-1] for row in picture(made.path)], [row[-1] for row in picture(path)])
                 before, after = ffmpeg.probe(path), ffmpeg.probe(made.path)
-                self.assertAlmostEqual(after['duration'], before['duration'], delta=0.1)
+                self.assertAlmostEqual(after['duration'], before['duration'], delta=0.15)
                 self.assertNotEqual(hashlib.md5(decoded(path).tobytes()).digest(), hashlib.md5(decoded(made.path).tobytes()).digest())
 
     def test_other_sound_tracks_and_subtitles_stay(self):

@@ -128,14 +128,19 @@ class FakeModel:
         self.env.start()
         for name in ('LLM_MODEL', 'LLM_ANKI_MODEL'):
             os.environ.pop(name, None)
-        LLMService._models_cache['checked'] = False
+        self.forget_models()
         return self
 
     def __exit__(self, *args):
         self.env.stop()
         self.server.shutdown()
         self.server.server_close()
-        LLMService._models_cache['checked'] = False
+        self.forget_models()
+
+    @staticmethod
+    def forget_models():
+        with LLMService._models_lock:
+            LLMService._models_cache.update(checked=False, at=LLMService._models_cache['at'] - 1)
 
 
 class AppCase(unittest.TestCase):
