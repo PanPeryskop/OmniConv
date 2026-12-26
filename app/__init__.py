@@ -53,6 +53,10 @@ def create_app(config_class=Config):
 
     cleanup_folder(app.config['UPLOAD_FOLDER'])
 
+    from .services.pdf_guard import pdf_guard
+    pdf_guard.init_app(app)
+    pdf_lock.before_open['ask'] = pdf_guard.ensure
+
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
     os.makedirs(app.config['OUTPUT_FOLDER'], exist_ok=True)
 

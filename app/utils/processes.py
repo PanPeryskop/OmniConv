@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 EXTENDED_LIMITS = 9
 KILL_ON_CLOSE = 0x2000
+PROCESS_MEMORY = 0x100
 
 
 class BasicLimits(ctypes.Structure):
@@ -36,16 +37,32 @@ def windows_calls():
     return kernel
 
 
-@functools.lru_cache(maxsize=1)
-def children_group():
+def limited_group(flags, memory=0):
     kernel = windows_calls()
     group = kernel.CreateJobObjectW(None, None)
-    limits = ExtendedLimits()
-    limits.basic.flags = KILL_ON_CLOSE
+    limits = ExtendedLimits(process_memory=memory)
+    limits.basic.flags = flags
     if not group or not kernel.SetInformationJobObject(group, EXTENDED_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits)):
         logger.warning('Helper programs may outlive a crash: %s', ctypes.WinError(ctypes.get_last_error()))
         return None
     return group
+
+
+@functools.lru_cache(maxsize=1)
+def children_group():
+    return limited_group(KILL_ON_CLOSE)
+
+
+@functools.lru_cache(maxsize=4)
+def memory_group(size):
+    return limited_group(PROCESS_MEMORY, size)
+
+
+def limit_memory(process, size):
+    if os.name == 'nt':
+        group = memory_group(size)
+        if group:
+            windows_calls().AssignProcessToJobObject(group, int(process._handle))
 
 
 def start_child(command, **options):
