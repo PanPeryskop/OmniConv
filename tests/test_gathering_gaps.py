@@ -58,6 +58,9 @@ class NotesTest(unittest.TestCase):
         self.assertEqual(notes.copy_of('U = R · I'), 1)
 
     def test_nothing_from_the_notes_is_lost(self):
+        shortcuts = ['adiabat. → Q = 0', 'k. alternat. = to, co tracę', 'x empfindl. geg. Ausreißer, Med. robust', 'S rośnie w ukł. izol. (nigdy nie spada)']
+        self.assertEqual([line['text'] for line in lines('n', shortcuts, True)], shortcuts)
+        self.assertEqual(len(lines('n', ['Popyt maleje wraz z ceną. Podaż rośnie wraz z ceną.'], True)), 2)
         long = ' '.join(f'hasło{number}' for number in range(200))
         self.assertEqual([line['text'] for line in lines('n', ['pH 7', long], True)][0], 'pH 7')
         self.assertEqual(' '.join(line['text'] for line in lines('n', [long], True)), long)
