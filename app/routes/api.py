@@ -1,8 +1,10 @@
 from flask import Blueprint, current_app
 from werkzeug.exceptions import RequestEntityTooLarge
 from .api_common import api_response
+from .api_abilities import abilities_bp
 from .api_anki import anki_bp
 from .api_chat import chat_bp
+from .api_gathering import gathering_bp
 from .api_library import library_bp
 from .api_convert import convert_bp
 from .api_compress import compress_bp
@@ -11,11 +13,20 @@ from .api_pdf_agent import pdf_agent_bp
 from .api_pdf_tasks import pdf_tasks_bp
 from .api_jobs import jobs_bp
 from .api_documents import documents_bp
+from .api_check import check_bp
+from .api_compare import compare_bp
+from .api_forms import forms_bp
+from .api_invoices import invoices_bp
+from .api_letters import letters_bp
 from .api_lecture import lecture_bp
 from .api_live import live_bp
 from .api_local import local_bp
+from .api_photo import photo_bp
+from .api_pile import pile_bp
+from .api_reviews import reviews_bp
 from .api_steps import steps_bp
 from .api_study import study_bp
+from .api_translate import translate_bp
 
 api_bp = Blueprint('api', __name__)
 
@@ -30,10 +41,21 @@ api_bp.register_blueprint(chat_bp)
 api_bp.register_blueprint(library_bp)
 api_bp.register_blueprint(steps_bp)
 api_bp.register_blueprint(study_bp)
+api_bp.register_blueprint(gathering_bp)
 api_bp.register_blueprint(lecture_bp)
 api_bp.register_blueprint(live_bp)
 api_bp.register_blueprint(local_bp)
 api_bp.register_blueprint(documents_bp)
+api_bp.register_blueprint(forms_bp)
+api_bp.register_blueprint(invoices_bp)
+api_bp.register_blueprint(letters_bp)
+api_bp.register_blueprint(check_bp)
+api_bp.register_blueprint(compare_bp)
+api_bp.register_blueprint(abilities_bp)
+api_bp.register_blueprint(reviews_bp)
+api_bp.register_blueprint(photo_bp)
+api_bp.register_blueprint(pile_bp)
+api_bp.register_blueprint(translate_bp)
 
 @api_bp.errorhandler(RequestEntityTooLarge)
 def handle_file_too_large(e):

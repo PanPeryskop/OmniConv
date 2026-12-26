@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block title %}Split a pile of scans - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="pile_page_title"{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/anki.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/compress.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pile.css') }}">
+{% if not pile_id %}
+<section class="hero-section">
+    <h1 class="hero-heading" data-i18n="pile_title">Split a pile of scans</h1>
+    <p class="hero-description" data-i18n="pile_desc">Scan all your papers at once. You get separate PDF files with sensible names, without blank pages and the right way up.</p>
+</section>
+
+<section class="converter-area anki-area" id="toolsArea" data-formats="{{ formats|join(',') }}">
+    {% set drop = 'pile_drop' %}
+    {% include 'partials/steps_run.html' %}
+    <div class="hidden" id="pileOpening"></div>
+</section>
+{% else %}
+<section class="pile anki-area" id="pile" data-pile="{{ pile_id }}">
+    <header class="pile-top">
+        <h1 class="pile-title" id="pileTitle" data-i18n="pile_title">Split a pile of scans</h1>
+        <p class="pile-sums" id="pileSums"></p>
+        <p class="pile-note hidden" id="pileNotes"></p>
+        <p class="pile-note is-bad hidden" id="pileProblem" role="alert"></p>
+        <div class="pile-offer hidden" id="pileOffer">
+            <p id="pileOfferText"></p>
+            <div class="pile-buttons">
+                <button type="button" class="btn btn-primary btn-small" id="pileOfferUse" data-i18n="pile_offer_use">Put in order</button>
+                <button type="button" class="btn btn-ghost btn-small" id="pileOfferSkip" data-i18n="pile_offer_skip">Leave as it is</button>
+            </div>
+        </div>
+    </header>
+    <div class="pile-tools">
+        <button type="button" class="btn btn-ghost btn-small" id="pileUndo" disabled data-i18n="pile_undo">Undo</button>
+        <button type="button" class="btn btn-ghost btn-small" id="pileNext" data-i18n="pile_next_unsure">Next unsure place</button>
+    </div>
+    <div id="pileGroups"></div>
+    <section class="panel pile-trash hidden" id="pileTrash">
+        <h2 data-i18n="pile_trash">Trash</h2>
+        <p class="option-hint" data-i18n="pile_trash_hint">Blank pages and what you throw away. They will not be in the files.</p>
+        <button type="button" class="btn btn-ghost btn-small" id="pileTrashAll" data-i18n="pile_trash_all">Bring all back</button>
+        <ol class="pile-pages" id="pileTrashPages"></ol>
+    </section>
+    <section class="panel pile-finish">
+        <label class="pile-layer"><input type="checkbox" id="pileLayer" checked><span><strong data-i18n="pile_layer">Add searchable text</strong><small data-i18n="pile_layer_hint">You will be able to search and copy the text. The picture of the page stays the same.</small></span></label>
+        <button type="button" class="btn btn-primary" id="pileSave" data-i18n="pile_save">Save the files</button>
+        <div class="hidden" id="pileWorking">
+            <div class="progress-track large"><div class="progress-bar" id="pileBar"></div></div>
+            <button type="button" class="btn btn-ghost" id="pileCancel" data-i18n="cancel">Cancel</button>
+        </div>
+        <p class="pile-note is-bad hidden" id="pileFailed" role="alert"></p>
+        <div class="hidden" id="pileReady">
+            <h2 class="result-heading" id="pileReadyTitle" tabindex="-1"></h2>
+            <p class="result-note is-plain" id="pileReadySum"></p>
+            <ul class="pile-names" id="pileNames"></ul>
+            <div class="result-actions"><a class="btn btn-primary" id="pileDownload" href="#" download data-i18n="pile_download">Download</a></div>
+            <div class="next-steps hidden" id="pileNextSteps"></div>
+        </div>
+    </section>
+    <a class="btn btn-ghost pile-other" href="/pile" data-i18n="pile_other">Split another pile</a>
+    <p class="sr-only" id="pileStatus" aria-live="polite"></p>
+</section>
+<dialog class="pile-view" id="pileView" aria-labelledby="pileViewName">
+    <header>
+        <strong id="pileViewName"></strong>
+        <button type="button" class="btn btn-ghost btn-small" data-view="close" data-i18n="pile_close">Close</button>
+    </header>
+    <div class="pile-view-sheet"><img id="pileViewImage" alt=""></div>
+    <p class="pile-why" id="pileViewWhy"></p>
+    <div class="pile-buttons">
+        <button type="button" class="btn btn-ghost btn-small" data-view="previous" data-i18n="pile_previous">Previous page</button>
+        <button type="button" class="btn btn-ghost btn-small" data-view="next" data-i18n="pile_next">Next page</button>
+        <button type="button" class="btn btn-ghost btn-small" data-view="turn" data-i18n="pile_turn">Turn</button>
+        <button type="button" class="btn btn-ghost btn-small" data-view="earlier" data-i18n="pile_earlier">Move earlier</button>
+        <button type="button" class="btn btn-ghost btn-small" data-view="later" data-i18n="pile_later">Move later</button>
+        <button type="button" class="btn btn-ghost btn-small" data-view="trash" id="pileViewTrash"></button>
+    </div>
+</dialog>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/pile-strings.js') }}"></script>
+{% if pile_id %}
+<script src="{{ url_for('static', filename='js/pile-state.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pile.js') }}"></script>
+{% else %}
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
+<script src="{{ url_for('static', filename='js/abilities.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-run.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pile-start.js') }}"></script>
+{% endif %}
+{% endblock %}

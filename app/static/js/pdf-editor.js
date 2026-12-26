@@ -3,6 +3,7 @@ const PdfEditor = (() => {
     const INK = ['#111111', '#e11d48', '#f97316', '#16a34a', '#2563eb', '#7c3aed'];
     const MARKS = ['#ffd400', '#86efac', '#7dd3fc', '#f9a8d4', '#fca5a5'];
     const WIDTHS = [1, 2.5, 5];
+    const OPACITIES = [1, 0.75, 0.5, 0.25];
     const MARKUP_KINDS = ['highlight', 'underline', 'strikeout'];
     const SHAPES = ['rect', 'ellipse', 'line', 'arrow'];
     const ALIGNS = ['left', 'center', 'right', 'justify'];
@@ -74,8 +75,8 @@ const PdfEditor = (() => {
         return window.matchMedia('(max-width: 760px)').matches;
     }
 
-    function postJson(url, body) {
-        return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    function postJson(url, body, signal) {
+        return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
             .then(async res => ({ status: res.status, body: await res.json().catch(() => ({})) }))
             .catch(() => ({ status: 0, body: { error: { code: 'err_connection' } } }));
     }
@@ -134,12 +135,7 @@ const PdfEditor = (() => {
                 els.sheet.querySelectorAll('.pe-sig-font').forEach(el => { el.textContent = s.sign.name || t('pe_sig_name'); });
             }
         });
-        els.sheet.addEventListener('keydown', e => {
-            if (e.key === 'Enter' && e.target.matches('[data-find="query"]')) {
-                e.preventDefault();
-                runSearch();
-            }
-        });
+        bindInput();
         els.thumbs.addEventListener('click', onThumbClick);
         if (window.Sortable) {
             Sortable.create(els.thumbs, {
@@ -177,17 +173,17 @@ const PdfEditor = (() => {
         document.addEventListener('languagechange', () => s && (renderContext(), updateStatus(), renderBanner(), renderSheet(), renderThumbs()));
     }
 
-    async function open(file, { onSave, ops } = {}) {
+    async function open(file, { onSave, ops, first } = {}) {
         init();
         s = {
             fileId: file.file_id, ops: Array.isArray(ops) ? ops.slice() : [], redo: [], zoom: 1, tool: 'edit', pages: [], selection: null, editor: null,
             drag: null, gesture: null, reselect: null, imageTarget: null, note: null, fonts: {}, onSave,
             banner: null, dismissed: new WeakSet(), digest: null, draftTimer: 0, keepalive: 0, restoring: false,
             group: 0, nudge: null, clipboard: null, pasteCount: 0, current: 0, suppressClick: false, sheet: null,
-            find: { query: '', whole: false, kinds: new Set(), matches: null, off: new Set(), truncated: false, busy: false, version: 0 }, loadError: null,
+            find: freshFind(), restyled: null, paint: 'stroke', loadError: null,
             scans: new Set(), scansDismissed: new Set(), translateScope: 'document', ai: { status: null, busy: false, result: null, language: defaultLanguage() },
             translation: null, place: null, sign: { tab: 'draw', color: INK[0], font: 0, name: '', image: null, keep: true, pad: null },
-            opts: { ink: INK[1], mark: MARKS[0], width: WIDTHS[1], markup: 'highlight', shape: 'rect', textColor: INK[0], textSize: 12 }
+            opts: { ink: INK[1], mark: MARKS[0], width: WIDTHS[1], markup: 'highlight', shape: 'rect', textColor: INK[0], textSize: 12, fill: null, opacity: 1 }
         };
         els.title.textContent = file.filename;
         togglePanel(false);
@@ -209,6 +205,8 @@ const PdfEditor = (() => {
             s.keepalive = setInterval(keepAlive, KEEPALIVE_MS);
             if (s.ops.length) storeDraft();
             else offerDraft();
+            if (first === 'sign') setTool('sign');
+            if (first === 'translate') toggleSheet('translate');
         } catch (err) {
             Toast.error(err.message);
             close(true);
@@ -244,6 +242,7 @@ const PdfEditor = (() => {
             clearTimeout(s.draftTimer);
         }
         finishText(false);
+        forgetRequests();
         clearTimeout(s.zoomTimer);
         clearInterval(s.keepalive);
         hideBanner();
@@ -258,8 +257,8 @@ const PdfEditor = (() => {
     }
 
     const {
-        applyStructure, buildPages, contentPages, layoutPages, onScroll, onThumbClick, onWidgetChange, pageLayout,
-        renderThumbs, reOcr, scanCandidate, setZoom, togglePanel, touch
+        applyStructure, buildPages, contentPages, forgetRequests, goTo, layoutPages, onScroll, onThumbClick, onWidgetChange,
+        pageLayout, renderThumbs, reOcr, scanCandidate, setZoom, showPageNumber, togglePanel, touch
     } = PdfEditorPages({
         clamp, compact, emit, errorText, icon, offerFit, offerOcr, pageOf, pct, postJson, pushOp, renderDigital,
         renderFocus,
@@ -283,9 +282,9 @@ const PdfEditor = (() => {
         });
     }
 
-    function offerFit(op) {
+    function offerFit(op, hit) {
         showBanner({
-            key: 'pe_overflow', op,
+            key: hit ? `pe_hits_${hit}` : 'pe_overflow', op,
             actions: [{ key: 'pe_fit', primary: true, run: () => { op.fit = true; touch(op.page); storeDraft(); } }],
             dismiss: () => s.dismissed.add(op)
         });
@@ -320,15 +319,8 @@ const PdfEditor = (() => {
         else banner.actions[Number(action)]?.run();
     }
 
-    function forgetMatches(ops) {
-        const f = s.find;
-        if (!ops.some(op => MOVES_TEXT.includes(op.type))) return;
-        f.version++;
-        if (!f.matches) return;
-        f.query = els.sheet.querySelector('[data-find="query"]')?.value ?? f.query;
-        f.matches = null;
-        s.pages.forEach(renderHits);
-        renderSheet();
+    function textMoved(ops) {
+        if (ops.some(op => MOVES_TEXT.includes(op.type))) forgetMatches();
     }
 
     function pushOps(ops) {
@@ -339,7 +331,7 @@ const PdfEditor = (() => {
             s.ops.push(op);
         });
         s.redo = [];
-        forgetMatches(ops);
+        textMoved(ops);
         if (ops.some(op => op.type === 'page')) applyStructure();
         contentPages(ops).forEach(touch);
         updateHistory();
@@ -363,7 +355,7 @@ const PdfEditor = (() => {
         const group = takeGroup(s.ops);
         if (!group.length) return;
         s.redo.push(group);
-        forgetMatches(group);
+        textMoved(group);
         clearSelection();
         if (group.some(op => op.type === 'page')) applyStructure();
         contentPages(group).forEach(touch);
@@ -376,7 +368,7 @@ const PdfEditor = (() => {
         const group = s.redo.pop();
         if (!group) return;
         s.ops.push(...group);
-        forgetMatches(group);
+        textMoved(group);
         clearSelection();
         if (group.some(op => op.type === 'page')) applyStructure();
         contentPages(group).forEach(touch);
@@ -402,8 +394,8 @@ const PdfEditor = (() => {
         else i18n.set(els.status, 'pe_no_changes');
     }
 
-    const { onKeyDown, onTouchEnd, onTouchMove, onTouchStart, onWheel, updateKeyboard } = PdfEditorInput({
-        closeNote, closeSheet, redo, setTool, setZoom, undo,
+    const { bindInput, keysSheet, onKeyDown, onTouchEnd, onTouchMove, onTouchStart, onWheel, updateKeyboard } = PdfEditorInput({
+        closeNote, closeSheet, compact, goTo, insertImage, pageOf, redo, save, setTool, setZoom, showPageNumber, toPt, toggleSheet, undo,
         get cancelDrag() { return cancelDrag; },
         get clearSelection() { return clearSelection; },
         get copySelection() { return copySelection; },
@@ -412,9 +404,12 @@ const PdfEditor = (() => {
         get els() { return els; },
         get finishText() { return finishText; },
         get nudge() { return nudge; },
+        get onFindKey() { return onFindKey; },
+        get openFind() { return openFind; },
         get paste() { return paste; },
         get s() { return s; },
-        get selectAll() { return selectAll; }
+        get selectAll() { return selectAll; },
+        get sheetHead() { return sheetHead; }
     });
 
     function pageOf(el) {
@@ -447,8 +442,29 @@ const PdfEditor = (() => {
         return `<div class="pe-swatches">${colors.map(c => `<button type="button" class="pe-swatch ${c === current ? 'active' : ''}" data-act="${act}" data-value="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('')}</div>`;
     }
 
-    function widths(current) {
-        return `<div class="pe-swatches">${WIDTHS.map(w => `<button type="button" class="pe-width ${w === current ? 'active' : ''}" data-act="width" data-value="${w}" aria-label="${w}"><span style="height:${Math.max(1.5, w * 1.2)}px"></span></button>`).join('')}</div>`;
+    function widths(current, act = 'width') {
+        return `<div class="pe-swatches">${WIDTHS.map(w => `<button type="button" class="pe-width ${w === current ? 'active' : ''}" data-act="${act}" data-value="${w}" aria-label="${escapeHtml(t('pe_line_width', { width: w }))}"><span style="height:${Math.max(1.5, w * 1.2)}px"></span></button>`).join('')}</div>`;
+    }
+
+    function styleBar({ color, fill, width, opacity }, palette, prefix = '') {
+        const act = name => prefix + name;
+        const filling = fill !== undefined && s.paint === 'fill';
+        const targets = fill === undefined ? '' : ['stroke', 'fill'].map(value => chip('paint', label(`pe_paint_${value}`), { value, active: s.paint === value })).join('');
+        const none = filling ? `<button type="button" class="pe-swatch none ${fill ? '' : 'active'}" data-act="${act('fill')}" data-value="" aria-label="${escapeHtml(t('pe_no_fill'))}" title="${escapeHtml(t('pe_no_fill'))}"></button>` : '';
+        const colors = swatches(act(filling ? 'fill' : 'ink'), palette, filling ? fill : color).replace('<div class="pe-swatches">', `<div class="pe-swatches">${none}`);
+        const steps = OPACITIES.includes(opacity) ? OPACITIES : [...OPACITIES, opacity].sort((a, b) => b - a);
+        const select = `<select class="pe-select" data-act="${act('opacity')}" aria-label="${escapeHtml(t('pe_opacity'))}" title="${escapeHtml(t('pe_opacity'))}">
+            ${steps.map(value => `<option value="${value}" ${value === opacity ? 'selected' : ''}>${Math.round(value * 100)}%</option>`).join('')}</select>`;
+        return targets + colors + (width === undefined ? '' : widths(width, act('width'))) + select;
+    }
+
+    function selectionStyle(list) {
+        const first = list[0];
+        return styleBar({
+            color: first.color, opacity: first.opacity,
+            width: list.every(data => data.width !== undefined) ? first.width : undefined,
+            fill: list.every(data => data.fill !== undefined) ? first.fill : undefined
+        }, list.every(data => data.width === undefined) ? MARKS : INK, 'style-');
     }
 
     function hint(key) {
@@ -479,7 +495,10 @@ const PdfEditor = (() => {
             `;
         } else if (s.selection) {
             const { page, items } = s.selection;
-            const actions = `${chip('duplicate', icon('duplicate'), { title: 'pe_duplicate' })}${chip('delete-object', icon('trash') + label('pe_delete'))}`;
+            const styled = styleTarget();
+            const style = styled ? selectionStyle(styled) : '';
+            const common = `${chip('duplicate', icon('duplicate'), { title: 'pe_duplicate' })}${chip('delete-object', icon('trash') + label('pe_delete'))}`;
+            const actions = compact() ? common + style : style + common;
             if (items.length > 1) {
                 html = `<span class="pe-count">${escapeHtml(t('pe_selected', { count: items.length }))}</span>${actions}`;
             } else if (items[0].kind === 'image') {
@@ -492,9 +511,10 @@ const PdfEditor = (() => {
         } else if (s.tool === 'markup') {
             html = MARKUP_KINDS.map(k => chip('markup', label(`pe_markup_${k}`), { value: k, active: o.markup === k })).join('') + swatches('mark', MARKS, o.mark);
         } else if (s.tool === 'draw') {
-            html = swatches('ink', INK, o.ink) + widths(o.width);
+            html = styleBar({ color: o.ink, width: o.width, opacity: o.opacity }, INK);
         } else if (s.tool === 'shape') {
-            html = SHAPES.map(k => chip('shape', label(`pe_shape_${k}`), { value: k, active: o.shape === k })).join('') + swatches('ink', INK, o.ink) + widths(o.width);
+            html = SHAPES.map(k => chip('shape', label(`pe_shape_${k}`), { value: k, active: o.shape === k })).join('')
+                + styleBar({ color: o.ink, width: o.width, opacity: o.opacity, fill: ['rect', 'ellipse'].includes(o.shape) ? o.fill : undefined }, INK);
         } else if (s.tool === 'sign') {
             const active = key => s.place?.key === key;
             const saved = PdfSign.list().map(item => chip('place', `<img src="${escapeHtml(item.url)}" alt="">`, { value: `sig:${item.id}`, active: active(`sig:${item.id}`) })).join('');
@@ -512,6 +532,10 @@ const PdfEditor = (() => {
             html = hint('pe_hint_text') + swatches('text-color', INK, o.textColor);
         } else {
             html = hint(`pe_hint_${s.tool}`);
+            if (s.tool === 'edit') {
+                html += chip('open-replace', icon('search'), { title: 'pe_find_replace', active: s.sheet === 'find' })
+                    + (compact() ? '' : chip('open-keys', '<b aria-hidden="true">?</b>', { title: 'pe_keys', active: s.sheet === 'keys' }));
+            }
         }
         els.context.innerHTML = html;
         els.context.classList.toggle('hidden', !html.trim());
@@ -522,6 +546,10 @@ const PdfEditor = (() => {
         if (e.target.dataset.act === 'family' && s.editor) {
             s.editor.box.dataset.family = e.target.value;
             s.editor.box.focus();
+        } else if (e.target.dataset.act === 'opacity') {
+            s.opts.opacity = Number(e.target.value);
+        } else if (e.target.dataset.act === 'style-opacity') {
+            restyle({ opacity: Number(e.target.value) });
         }
     }
 
@@ -537,6 +565,11 @@ const PdfEditor = (() => {
             case 'mark': o.mark = value; break;
             case 'ink': o.ink = value; break;
             case 'width': o.width = Number(value); break;
+            case 'fill': o.fill = value || null; break;
+            case 'paint': s.paint = value; break;
+            case 'style-ink': restyle({ color: value }); return;
+            case 'style-width': restyle({ width: Number(value) }); return;
+            case 'style-fill': restyle({ fill: value || null }); return;
             case 'text-color': o.textColor = value; o.textColorPicked = true; break;
             case 'bold': formatBox(() => document.execCommand('bold')); return;
             case 'italic': formatBox(() => document.execCommand('italic')); return;
@@ -562,7 +595,12 @@ const PdfEditor = (() => {
                 return;
             }
             case 'duplicate': duplicateSelection(); return;
-            case 'open-find': toggleSheet('find'); return;
+            case 'open-find':
+                if (s.sheet !== 'find') s.find.mode = 'redact';
+                toggleSheet('find');
+                return;
+            case 'open-replace': s.sheet === 'find' ? closeSheet() : openFind('replace'); return;
+            case 'open-keys': toggleSheet('keys'); return;
             case 'new-signature': toggleSheet('sign'); return;
             case 'place': choosePlacement(value); break;
             case 'open-sanitize': toggleSheet('sanitize'); return;
@@ -599,6 +637,7 @@ const PdfEditor = (() => {
         els.root.classList.remove('sheet-open');
         if (wasFind) {
             s.find.matches = null;
+            s.find.done = null;
             s.pages.forEach(renderHits);
         }
         renderContext();
@@ -609,19 +648,27 @@ const PdfEditor = (() => {
         els.sheet.classList.remove('hidden');
         els.backdrop.classList.remove('hidden');
         els.root.classList.add('sheet-open');
-        const views = { find: findSheet, sanitize: sanitizeSheet, sign: signSheet, ai: aiSheet, translate: translateSheet, certificate: certificateSheet, cover: coverSheet, menu: menuSheet };
+        const views = { find: findSheet, sanitize: sanitizeSheet, sign: signSheet, ai: aiSheet, translate: translateSheet, certificate: certificateSheet, cover: coverSheet, menu: menuSheet, keys: keysSheet };
         els.sheet.innerHTML = views[s.sheet]();
         if (s.sheet === 'sign' && s.sign.tab === 'draw') s.sign.pad = PdfSign.pad(els.sheet.querySelector('.pe-sigpad'), () => s.sign.color);
     }
 
+    const find = PdfEditorFind({
+        PATTERN_KINDS, RESULTS_SHOWN, chip, closeSheet, coreTask, errorText, goTo, icon, pct, postJson, pushOps, renderSheet, toggleSheet,
+        get els() { return els; },
+        get finishText() { return finishText; },
+        get pageNumber() { return pageNumber; },
+        get s() { return s; },
+        get sheetHead() { return sheetHead; }
+    });
+    const { findSheet, forgetMatches, freshFind, onFindKey, openFind, renderHits } = find;
+
     const {
-        aiSheet, checkAi, choosePlacement, defaultLanguage, findSheet, menuSheet, onSheetChange, onSheetClick,
-        onSheetGrab, pageNumber, placeItem, renderHits, runSearch, sanitizeSheet, sheetHead, signSheet,
-        translateSheet
+        aiSheet, checkAi, choosePlacement, defaultLanguage, menuSheet, onSheetChange, onSheetClick,
+        onSheetGrab, pageNumber, placeItem, sanitizeSheet, sheetHead, signSheet, translateSheet
     } = PdfEditorSheets({
-        AI_MODES, INK, LANGUAGES, PATTERN_KINDS, RESULTS_SHOWN, SANITIZE_DEFAULTS, SANITIZE_KEYS, chip,
-        clamp, closeSheet, compact, coreTask, decideCovers, errorText, icon, menuItems,
-        pct, postJson, pushOp, pushOps, reOcr, renderContext, renderSheet, round,
+        AI_MODES, INK, LANGUAGES, SANITIZE_DEFAULTS, SANITIZE_KEYS, chip,
+        clamp, closeSheet, compact, coreTask, decideCovers, errorText, find, icon, menuItems, postJson, pushOp, pushOps, reOcr, renderContext, renderSheet, round,
         sanitizeOp, scanCandidate, setTool, signAndSave, swatches, togglePanel, toggleSheet, uploadImage,
         get els() { return els; },
         get s() { return s; },
@@ -633,8 +680,8 @@ const PdfEditor = (() => {
 
     const {
         clearSelection, copySelection, deleteSelection, duplicateSelection, itemData, itemMovable, itemRect, moveOp,
-        nudge, paste, ready, sameRect, select, selectAll, shiftRect, showGuides,
-        snapMove, snapTargets
+        nudge, paste, ready, restyle, sameRect, select, selectAll, shiftRect, showGuides,
+        snapMove, snapTargets, styleTarget
     } = PdfEditorSelection({
         NUDGE_MERGE_MS, SNAP_PX, pct, pushOps, renderContext, round, touch, updateHistory,
         get s() { return s; }
@@ -709,16 +756,30 @@ const PdfEditor = (() => {
                 clearSelection();
                 pushOp({ type: 'image', page: page.i, xref: image.xref, remove: image.bbox, rect, file_id: fileId });
             } else {
-                const { page, at } = target;
-                const width = Math.min(page.w * 0.4, size[0] * 0.75);
-                const height = width * size[1] / size[0];
-                const x0 = clamp(at[0] - width / 2, 0, page.w - width);
-                const y0 = clamp(at[1] - height / 2, 0, page.h - height);
-                const rect = [x0, y0, x0 + width, y0 + height].map(round);
-                s.reselect = { page: page.i, items: [{ kind: 'image', rect }] };
-                pushOp({ type: 'image', page: page.i, rect, file_id: fileId });
-                setTool('edit');
+                addImage(fileId, size, target);
             }
+        } catch (err) {
+            Toast.error(err.message || t('err_upload_failed'));
+        }
+    }
+
+    function addImage(fileId, size, { page, at }) {
+        const scale = Math.min(1, page.h * 0.8 / (Math.min(page.w * 0.4, size[0] * 0.75) * size[1] / size[0]));
+        const width = Math.min(page.w * 0.4, size[0] * 0.75) * scale;
+        const height = width * size[1] / size[0];
+        const x0 = clamp(at[0] - width / 2, 0, page.w - width);
+        const y0 = clamp(at[1] - height / 2, 0, page.h - height);
+        const rect = [x0, y0, x0 + width, y0 + height].map(round);
+        setTool('edit');
+        s.reselect = { page: page.i, items: [{ kind: 'image', rect }] };
+        pushOp({ type: 'image', page: page.i, rect, file_id: fileId });
+    }
+
+    async function insertImage(file, page, at) {
+        const session = s;
+        try {
+            const [fileId, size] = await Promise.all([uploadImage(file), imageSize(file)]);
+            if (s === session && s.pages[page.i] === page) addImage(fileId, size, { page, at });
         } catch (err) {
             Toast.error(err.message || t('err_upload_failed'));
         }
@@ -808,8 +869,7 @@ const PdfEditor = (() => {
         s.focus = { pageId, rects: rects || [], tone };
         if (previous !== undefined && previous !== pageId) renderFocus(s.pages[previous]);
         renderFocus(page);
-        const first = page.layer.querySelector('.pe-focus');
-        (first || page.el).scrollIntoView({ behavior: compact() ? 'auto' : 'smooth', block: 'center' });
+        goTo(page, { block: 'center', rect: s.focus.rects[0] });
     }
 
     function clearFocus() {

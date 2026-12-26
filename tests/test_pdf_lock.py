@@ -1,5 +1,8 @@
+import os
+import tempfile
 import threading
 import unittest
+from unittest import mock
 
 import pymupdf
 
@@ -26,6 +29,21 @@ class PdfLockTest(unittest.TestCase):
             self.assertFalse(read.wait(0.2))
         self.assertTrue(read.wait(2))
         thread.join()
+
+    def test_damaged_file_can_be_removed_while_its_error_is_handled(self):
+        handle, path = tempfile.mkstemp('.pdf')
+        with os.fdopen(handle, 'wb') as file:
+            file.write(b'not really a file')
+        try:
+            pymupdf.open(path)
+        except pymupdf.FileDataError:
+            os.remove(path)
+        self.assertFalse(os.path.exists(path))
+
+    def test_a_font_can_be_closed_after_python_cleared_the_module(self):
+        font = pymupdf.Font('helv')
+        with mock.patch.object(pdf_lock, 'pdf_lock', None):
+            font.__del__()
 
     def test_installs_once(self):
         before = pymupdf.Page.get_text

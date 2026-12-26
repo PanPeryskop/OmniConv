@@ -10,6 +10,7 @@ from markdown_it import MarkdownIt
 
 from ..utils.language import guess_language
 from ..utils.xml_lock import one_at_a_time
+from .repair.text_encoding import decode
 
 FORMULA = re.compile(r'\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$|\$(?=[^\s$])[^$\n]*?[^\s$\\]\$(?!\d)|\$[^\s$]\$(?!\d)', re.S)
 CSS = (
@@ -26,17 +27,13 @@ BLOCKS = {'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'pre', 'tr', 'blockquot
 
 
 IMAGE_SOURCE = re.compile(r'<img[^>]*? src="([^"]*)"')
+EMBEDDED_IMAGE = re.compile(r'(data:image/(?:gif|png|jpeg|webp);base64,)([A-Za-z0-9+/=]{200,})', re.I)
 
 
 def read_markdown(path: str) -> str:
     with open(path, 'rb') as handle:
         data = handle.read()
-    for encoding in ('utf-8-sig', 'cp1250'):
-        try:
-            return data.decode(encoding)
-        except UnicodeDecodeError:
-            continue
-    return data.decode('utf-8', 'replace')
+    return decode(data)[0]
 
 
 def _formula(state, silent):
@@ -79,7 +76,14 @@ def as_png(data: bytes) -> bytes:
 
 
 def render(text: str) -> str:
-    return PARSER.render(text)
+    pictures, mark = [], f'picture{uuid.uuid4().hex}n'
+
+    def shortened(match):
+        pictures.append(match[2])
+        return f'{match[1]}{mark}{len(pictures) - 1}e'
+
+    body = PARSER.render(EMBEDDED_IMAGE.sub(shortened, text))
+    return re.sub(rf'{mark}(\d+)e', lambda match: pictures[int(match[1])], body) if pictures else body
 
 
 def html_page(text: str, title: str) -> str:
@@ -99,26 +103,36 @@ class _TextWriter(HTMLParser):
         self.parts = []
         self.preformatted = 0
 
+    def _separate(self, text):
+        if self.parts and not self.preformatted:
+            self.parts[-1] = self.parts[-1].rstrip(' ')
+        self.parts.append(text)
+
     def handle_starttag(self, tag, attrs):
         if tag == 'li':
-            self.parts.append('\n- ')
-        elif tag == 'p' and next((part for part in reversed(self.parts) if part), '') == '\n- ':
+            self._separate('\n- ')
+        elif tag == 'p' and self.parts and self.parts[-1] == '\n- ':
             return
         elif tag == 'br':
-            self.parts.append('\n')
+            self._separate('\n')
         elif tag in ('td', 'th'):
-            self.parts.append('\t')
+            self._separate('\t')
         elif tag in BLOCKS:
-            self.parts.append('\n')
+            self._separate('\n')
         self.preformatted += tag == 'pre'
 
     def handle_endtag(self, tag):
         if tag in BLOCKS - {'li', 'tr'}:
-            self.parts.append('\n')
+            self._separate('\n')
         self.preformatted -= tag == 'pre'
 
     def handle_data(self, data):
-        self.parts.append(data if self.preformatted else re.sub(r'\s+', ' ', data) if data.strip() else '')
+        if not self.preformatted:
+            data = re.sub(r'\s+', ' ', data)
+            if not self.parts or self.parts[-1].endswith((' ', '\n', '\t')):
+                data = data.lstrip(' ')
+        if data:
+            self.parts.append(data)
 
 
 class _OutlineReader(HTMLParser):
@@ -143,7 +157,7 @@ class _OutlineReader(HTMLParser):
     def handle_data(self, data):
         if self.headings and len(self.headings[-1]) == 2:
             self.headings[-1][1] += data
-        if self.lines and data.strip():
+        if self.lines:
             self.lines[-1].append((data, self.bold > 0))
 
 
@@ -152,7 +166,7 @@ def outline(text: str) -> dict:
     reader = _OutlineReader()
     reader.feed(body)
     headings = [(level, ' '.join(title.split())) for level, title, *_ in reader.headings if title.strip()]
-    return {'text': as_text(body), 'headings': headings, 'lines': [line for line in reader.lines if line]}
+    return {'text': as_text(body), 'headings': headings, 'lines': [line for line in reader.lines if any(text.strip() for text, _ in line)]}
 
 
 def write_epub(text: str, output_path: str, title: str) -> None:
@@ -202,6 +216,15 @@ def as_text(body: str) -> str:
     return re.sub(r'\n{3,}', '\n\n', '\n'.join(lines)).strip() + '\n'
 
 
+def list_numbering(document, style, start):
+    from docx.oxml.ns import qn
+    numbering = document.part.numbering_part.element
+    base = numbering.num_having_numId(document.styles[style].element.pPr.numPr.numId.val).abstractNumId.val
+    number = numbering.add_num(base)
+    number.add_lvlOverride(ilvl=0).add_startOverride(start)
+    return number.get(qn('w:numId'))
+
+
 class _DocxWriter(HTMLParser):
     def __init__(self, document):
         super().__init__()
@@ -223,16 +246,7 @@ class _DocxWriter(HTMLParser):
     def _start_list(self, tag, start):
         depth = min(3, len(self.lists) + 1)
         style = ('List Number' if tag == 'ol' else 'List Bullet') + (f' {depth}' if depth > 1 else '')
-        self.lists.append((style, self._numbering(style, int(start) if str(start).isdigit() else 1) if tag == 'ol' else None))
-
-    def _numbering(self, style, start):
-        from docx.oxml.ns import qn
-        numbering = self.document.part.numbering_part.element
-        properties = self.document.styles[style].element.pPr
-        base = numbering.num_having_numId(properties.numPr.numId.val).abstractNumId.val
-        number = numbering.add_num(base)
-        number.add_lvlOverride(ilvl=0).add_startOverride(start)
-        return number.get(qn('w:numId'))
+        self.lists.append((style, list_numbering(self.document, style, int(start) if str(start).isdigit() else 1) if tag == 'ol' else None))
 
     def _start_item(self):
         style, number = self.lists[-1] if self.lists else ('List Bullet', None)
@@ -292,6 +306,8 @@ class _DocxWriter(HTMLParser):
             self.rows.append([])
         elif tag in ('td', 'th') and self.rows:
             self.rows[-1].append('')
+        elif tag == 'br' and self.rows is not None:
+            self.handle_data('\n')
         elif tag == 'br' and self.paragraph is not None:
             self.paragraph.add_run().add_break()
         elif tag == 'a':
@@ -314,8 +330,11 @@ class _DocxWriter(HTMLParser):
         elif tag == 'blockquote':
             self.quoted -= 1
         elif tag == 'a':
-            if self.link and self.link.startswith(('http://', 'https://')) and self.paragraph is not None:
-                self._write(f' ({self.link})')
+            if self.link and self.link.startswith(('http://', 'https://')):
+                if self.rows is not None:
+                    self.handle_data(f' ({self.link})')
+                elif self.paragraph is not None:
+                    self._write(f' ({self.link})')
             self.link = None
         elif tag == 'table' and self.rows is not None:
             self._write_table()

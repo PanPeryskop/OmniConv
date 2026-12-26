@@ -6,7 +6,7 @@
     const MAX_PIECE = 960000;
     const QUIET_SECONDS = 15;
     const QUIET_LEVEL = 0.004;
-    const state = { id: null, waiting: [], sent: 0, recorded: 0, marks: [], cues: 0, paused: false, ending: false, sending: null, silent: 0, behind: false, job: null, close: null, timers: [], heard: 'loading' };
+    const state = { id: null, waiting: [], sent: 0, recorded: 0, marks: [], cues: 0, paused: false, ending: false, sending: null, silent: 0, behind: false, job: null, close: null, unplugged: false, timers: [], heard: 'loading' };
 
     const url = (id = state.id) => `/api/live/${encodeURIComponent(id)}`;
     const seconds = () => state.recorded / 2 / RATE;
@@ -68,10 +68,10 @@
     }
 
     function paint() {
-        const key = state.behind ? 'live_behind' : state.paused ? 'live_paused' : state.silent > QUIET_SECONDS ? 'live_quiet'
+        const key = state.unplugged ? 'live_unplugged' : state.behind ? 'live_behind' : state.paused ? 'live_paused' : state.silent > QUIET_SECONDS ? 'live_quiet'
             : state.heard === 'loading' ? 'live_loading' : state.heard === 'off' ? 'live_no_text' : state.cues ? null : 'live_listening';
         $('liveState').classList.toggle('hidden', !key);
-        $('liveState').classList.toggle('is-warning', ['live_behind', 'live_quiet', 'live_no_text'].includes(key));
+        $('liveState').classList.toggle('is-warning', ['live_unplugged', 'live_behind', 'live_quiet', 'live_no_text'].includes(key));
         if (key) i18n.set($('liveState'), key);
     }
 
@@ -125,11 +125,14 @@
             throw new AppError({ key: error.name === 'NotFoundError' ? 'err_live_no_microphone' : 'err_live_microphone' });
         }
         const context = new AudioContext();
+        const close = () => {
+            stream.getTracks().forEach(track => track.stop());
+            return context.close();
+        };
         try {
             await context.audioWorklet.addModule($('livePanel').dataset.worklet);
         } catch (error) {
-            stream.getTracks().forEach(track => track.stop());
-            context.close();
+            close();
             throw error;
         }
         const node = new AudioWorkletNode(context, 'speech-sound', { numberOfOutputs: 0 });
@@ -140,12 +143,41 @@
         const stayAwake = async () => { if (!document.hidden) lock = await navigator.wakeLock?.request('screen').catch(() => null); };
         stayAwake();
         document.addEventListener('visibilitychange', stayAwake);
-        return () => {
+        const release = () => {
             document.removeEventListener('visibilitychange', stayAwake);
             lock?.release();
-            stream.getTracks().forEach(track => track.stop());
-            return context.close();
+            return close();
         };
+        const [track] = stream.getAudioTracks();
+        release.gone = () => track.readyState === 'ended';
+        track.addEventListener('ended', () => checkMicrophone(), { once: true });
+        return release;
+    }
+
+    function checkMicrophone() {
+        if (state.ending || !state.close?.gone?.()) return;
+        state.close();
+        state.close = () => null;
+        state.unplugged = true;
+        pause(true);
+        Toast.error(t('live_unplugged'));
+    }
+
+    async function resume() {
+        const id = state.id;
+        $('livePause').disabled = true;
+        try {
+            const close = await microphone();
+            if (state.id !== id || state.ending) return close();
+            state.close = close;
+            state.unplugged = false;
+            pause(false);
+            checkMicrophone();
+        } catch (error) {
+            Toast.error(error.message);
+        } finally {
+            $('livePause').disabled = false;
+        }
     }
 
     async function start() {
@@ -154,7 +186,7 @@
             if (!await OmniSpeech.ready(progress => i18n.set($('liveIdleState'), 'steps_model', { progress }))) return;
             const close = await microphone();
             try {
-                Object.assign(state, { id: null, waiting: [], sent: 0, recorded: 0, marks: [], cues: 0, paused: false, ending: false, silent: 0, behind: false, heard: 'loading' });
+                Object.assign(state, { id: null, waiting: [], sent: 0, recorded: 0, marks: [], cues: 0, paused: false, ending: false, silent: 0, behind: false, unplugged: false, heard: 'loading' });
                 state.id = (await OmniApi.post('/api/live', { language: $('liveLanguage').value })).id;
             } catch (error) {
                 close();
@@ -171,6 +203,7 @@
             document.body.classList.add('has-work');
             paint();
             $('liveMark').focus();
+            checkMicrophone();
         } catch (error) {
             Toast.error(OmniSteps.known(error.code) ? t(error.code) : error.message);
         } finally {
@@ -197,7 +230,8 @@
         $('liveEnd').disabled = false;
         if (state.waiting.length) {
             state.ending = false;
-            return Toast.error(t('live_behind'));
+            Toast.error(t('live_behind'));
+            return checkMicrophone();
         }
         state.timers.forEach(clearInterval);
         await state.close?.();
@@ -250,7 +284,7 @@
         if (files.length) document.dispatchEvent(new CustomEvent('recordings', { detail: { files } }));
     });
     $('liveMark').addEventListener('click', mark);
-    $('livePause').addEventListener('click', () => pause());
+    $('livePause').addEventListener('click', () => (state.unplugged ? resume() : pause()));
     $('liveEnd').addEventListener('click', end);
     $('liveStop').addEventListener('click', () => { if (state.job) OmniApi.cancel(state.job); });
     $('liveMarks').addEventListener('click', event => {

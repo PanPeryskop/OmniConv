@@ -12,11 +12,17 @@
     const hint = document.querySelector('#stepsProgress .job-bg-hint a');
     const own = () => (current === 'lecture' ? OmniLecture.work : null);
 
+    let opened = null;
     const runner = OmniStepsRun.create({
+        ready: new Promise(resolve => { opened = resolve; }),
         accepts: () => (catalogue.byId[current] ? catalogue.byId[current].accepts : []),
         steps: () => (forms[current] ? [{ id: current, options: forms[current].values() }] : []),
         own,
-        onFiles: files => { if (tools.includes('lecture')) OmniLecture.files(files); },
+        uploadPath: () => (current === 'repair' ? '/api/repair/upload' : undefined),
+        onFiles: files => {
+            if (tools.includes('lecture')) OmniLecture.files(files);
+            showPreview(files);
+        },
         onTake: () => {
             if (current !== 'live') return true;
             choose('lecture');
@@ -27,8 +33,16 @@
         },
         onView: view => {
             choice.classList.toggle('hidden', !['source', 'setup'].includes(view) || tools.length < 2);
+            if (forms.clean) showPreview();
         }
     });
+
+    function showPreview(files = runner.files()) {
+        if (!window.OmniCleanPreview) return;
+        const file = files.find(({ id }) => id);
+        const wanted = current === 'clean' && file && !['progress', 'waiting', 'result'].includes(runner.view());
+        OmniCleanPreview.update(wanted ? { file: file.id, name: file.name, strength: forms.clean.values().strength } : null);
+    }
 
     function useLanguage(language) {
         const field = forms.lecture.box.querySelector('[data-option="language"] select');
@@ -55,15 +69,20 @@
         i18n.set(hint, lecture ? 'lecture_bg_link' : 'jobs_bg_hint_link');
         hint.href = lecture ? '/chat' : '/jobs';
         document.getElementById('stepsSetup').classList.toggle('is-own', lecture);
-        forms[id] = forms[id] || OmniSteps.form(step, {}, () => runner.update());
+        forms[id] = forms[id] || OmniSteps.form(step, {}, () => {
+            runner.update();
+            showPreview();
+        });
         options.replaceChildren(forms[id].box);
         runner.refresh();
+        showPreview();
     }
 
     try {
         catalogue = await OmniSteps.load();
         if (tools.includes('lecture')) catalogue.byId.lecture = OmniLecture.step(catalogue);
     } catch (error) {
+        opened(false);
         return Toast.error(error.message);
     }
     choice.innerHTML = tools.map(id => `
@@ -79,5 +98,6 @@
     const wanted = query.get('tool');
     const running = tools.includes('lecture') && !query.has('file') && [null, 'lecture'].includes(wanted) ? await OmniLecture.unfinished() : null;
     choose(tools.includes(wanted) ? wanted : tools[0]);
+    opened();
     if (running && runner.view() === 'source') runner.resume(OmniLecture.work, running);
 })();

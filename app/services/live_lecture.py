@@ -11,10 +11,12 @@ import threading
 import time
 from pathlib import Path
 
+from ..utils.client import LOCAL_OWNER
 from ..utils.exceptions import CodedError
 from ..utils.graphics import graphics_memory
-from ..utils.processes import NO_WINDOW, stop_tree
+from ..utils.processes import NO_WINDOW, start_child, stop_tree
 from . import ffmpeg
+from .database import database
 from .library import new_id
 from .saved_files import SavedStore
 from .speech import SAMPLE_RATE, SpeechCancelled, invented, speech_models
@@ -22,6 +24,7 @@ from .worker import close_pipes, read_lines
 
 logger = logging.getLogger(__name__)
 
+RECORDING_SECONDS = 15
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS live_lectures (
     id TEXT PRIMARY KEY,
@@ -78,7 +81,7 @@ class Listener:
 
     def work(self):
         with tempfile.TemporaryFile() as errors:
-            process = subprocess.Popen(
+            process = start_child(
                 [sys.executable, str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True, encoding='utf-8',
                 creationflags=NO_WINDOW, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
             )
@@ -203,6 +206,18 @@ class LiveLectures(SavedStore):
             listener.touched = time.time()
         return size + len(fresh)
 
+    def being_recorded(self):
+        if not self.folder or not os.path.isdir(self.folder):
+            return 0
+        with os.scandir(self.folder) as entries:
+            return sum(entry.name.endswith('.raw') and entry.stat().st_size > 0 and time.time() - os.path.getmtime(entry.path) < RECORDING_SECONDS for entry in entries)
+
+    def stop_listening(self):
+        with self.lock:
+            listeners = list(self.listeners.values())
+        for listener in listeners:
+            listener.ended.set()
+
     def set_marks(self, lecture_id, marks):
         self.write('UPDATE live_lectures SET marks = ? WHERE id = ?', json.dumps(marks), lecture_id)
 
@@ -231,8 +246,12 @@ class LiveLectures(SavedStore):
         known = {f'{row["id"]}.raw' for row in self.read('SELECT id FROM live_lectures')}
         for name in os.listdir(self.folder):
             if name.endswith('.raw') and name not in known:
+                path = os.path.join(self.folder, name)
+                if database.replaced:
+                    self.write('INSERT INTO live_lectures (id, owner, language, marks, created_at) VALUES (?, ?, ?, ?, ?)', name[:-4], LOCAL_OWNER, 'auto', '[]', os.path.getmtime(path))
+                    continue
                 with contextlib.suppress(OSError):
-                    os.remove(os.path.join(self.folder, name))
+                    os.remove(path)
 
     def delete_all(self, owner):
         found = self.read('SELECT id FROM live_lectures WHERE owner = ?', owner)

@@ -16,7 +16,9 @@
     <ul class="steps-files" id="stepsFiles"></ul>
     <button type="button" class="btn btn-ghost btn-sm" id="stepsAdd" data-i18n="steps_add">Add files</button>
     <div id="stepsOptions"></div>
+    {% if tools is defined and 'clean' in tools %}{% include 'partials/clean_preview.html' %}{% endif %}
     {% if recordings is defined %}{% include 'partials/lecture_marks.html' %}{% endif %}
+    <div class="steps-needs hidden" id="stepsNeeds" role="status" tabindex="-1"></div>
     <div class="steps-actions">
         <button type="button" class="btn btn-primary" id="stepsStart" disabled><span data-i18n="steps_start">Start</span></button>
         <button type="button" class="btn btn-ghost hidden" id="stepsTonight" disabled><span></span></button>
@@ -54,6 +56,7 @@
         <a class="btn btn-primary" id="stepsDownload" href="#" download><span data-i18n="download">Download File</span></a>
         <button type="button" class="btn btn-ghost" data-steps-reset data-i18n="next_file">Next file</button>
     </div>
+    <div class="next-steps hidden" id="stepsReviews"></div>
     <div class="next-steps hidden" id="stepsNext"></div>
 </div>
 

@@ -1,3 +1,4 @@
+import bz2
 import gzip
 import lzma
 import os
@@ -8,14 +9,18 @@ import zlib
 from pathlib import PurePosixPath
 from typing import Any, Dict, List, Tuple
 
+from ..utils.exceptions import shortage_code
 from ..utils.file_handler import get_file_extension, get_file_type
 from ..utils.remote import check_free_space
+from .formats import TRANSLATE_ONLY
 
 MAX_FILES = 500
+ONLY_TRANSLATED = {extension for names in TRANSLATE_ONLY.values() for extension in names}
 MAX_TOTAL_BYTES = 4 * 1024 ** 3
 MAX_RATIO = 200
 RATIO_FREE_BYTES = 64 * 1024 ** 2
 CHUNK = 1024 * 1024
+PACKED = ((b'\x1f\x8b', '.gz', gzip.open), (b'BZh', '.bz2', bz2.open), (b'\xfd7zXZ', '.xz', lzma.open))
 
 
 class ArchiveError(Exception):
@@ -80,9 +85,9 @@ def _tar_members(path: str):
                 yield member.name, member.size, lambda member=member: archive.extractfile(member)
 
 
-def _gzip_members(path: str, original_name: str):
-    name = original_name[:-3] if original_name.lower().endswith('.gz') else original_name
-    yield name, 0, lambda: gzip.open(path, 'rb')
+def _packed_member(path: str, original_name: str, extension: str, unpack):
+    name = original_name[:-len(extension)] if original_name.lower().endswith(extension) else original_name
+    yield name, 0, lambda: unpack(path, 'rb')
 
 
 def _members(path: str, original_name: str):
@@ -91,9 +96,13 @@ def _members(path: str, original_name: str):
     if tarfile.is_tarfile(path):
         return _tar_members(path)
     with open(path, 'rb') as handle:
-        if handle.read(2) == b'\x1f\x8b':
-            return _gzip_members(path, original_name)
-    raise ArchiveError('err_archive_unsupported', 'Only ZIP, TAR, TGZ and GZ archives are supported')
+        start = handle.read(5)
+    for mark, extension, unpack in PACKED:
+        if start.startswith(mark):
+            return _packed_member(path, original_name, extension, unpack)
+    if start[:4] == b'PK\x03\x04':
+        raise ArchiveError('err_archive_damaged', 'The archive is damaged')
+    raise ArchiveError('err_archive_unsupported', 'Only ZIP, TAR, GZ, BZ2 and XZ archives are supported')
 
 
 def extract_archive(path: str, original_name: str, folder: str) -> Tuple[List[Dict[str, Any]], List[str]]:
@@ -104,7 +113,7 @@ def extract_archive(path: str, original_name: str, folder: str) -> Tuple[List[Di
         check_free_space(folder)
         for member, passed_over, opener in _members(path, original_name):
             name = _base_name(member)
-            if not _wanted(member) or not get_file_type(name):
+            if not _wanted(member) or not get_file_type(name) or get_file_extension(name) in ONLY_TRANSLATED:
                 budget.add(passed_over, skipped=True)
                 skipped += [name] if _wanted(member) else []
                 continue
@@ -116,7 +125,8 @@ def extract_archive(path: str, original_name: str, folder: str) -> Tuple[List[Di
         for item in files:
             if os.path.exists(item['path']):
                 os.remove(item['path'])
-        if isinstance(error, (zipfile.BadZipFile, tarfile.TarError, gzip.BadGzipFile, zlib.error, lzma.LZMAError, EOFError, NotImplementedError)):
+        unreadable = isinstance(error, OSError) and error.errno is None and not shortage_code(error)
+        if unreadable or isinstance(error, (zipfile.BadZipFile, tarfile.TarError, zlib.error, lzma.LZMAError, EOFError, NotImplementedError)):
             raise ArchiveError('err_archive_damaged', 'The archive is damaged') from error
         raise
     return files, skipped

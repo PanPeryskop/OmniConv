@@ -61,7 +61,8 @@ def ready_recipes():
 
 
 PLANNED = [step for step in engine.STEPS.values() if not step.hidden]
-OPTION_NAMES = sorted({name for step in PLANNED for name in step.options})
+PLAIN_OPTIONS = {step.id: {name: rule for name, rule in step.options.items() if rule.get('kind') != 'glossary'} for step in PLANNED}
+OPTION_NAMES = sorted({name for options in PLAIN_OPTIONS.values() for name in options})
 PLAN_SCHEMA, PLAN_FORMAT = schema('plan', {
     'steps': {'type': 'array', 'items': {
         'type': 'object', 'additionalProperties': False, 'required': ['id', 'options'],
@@ -86,7 +87,7 @@ PLAN_PROMPT = (
 def tool_lines():
     lines = []
     for step in PLANNED:
-        options = '; '.join(f'{name}: {"true/false" if rule["type"] == "switch" else "text" if rule["type"] == "text" else "/".join(rule["values"])}' for name, rule in step.options.items())
+        options = '; '.join(f'{name}: {"true/false" if rule["type"] == "switch" else "text" if rule["type"] == "text" else "/".join(rule["values"])}' for name, rule in PLAIN_OPTIONS[step.id].items())
         lines.append(f'- {step.id}{" (side)" if step.aside else ""}: {step.about} Input: {", ".join(step.accepts)}.{f" Options: {options}." if options else ""}')
     return '\n'.join(lines)
 

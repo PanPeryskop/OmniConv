@@ -34,6 +34,7 @@ class SavedStore:
         self.path = None
         self.folder = None
         self.lock = threading.RLock()
+        self.on_removed = lambda: None
 
     def init_app(self, app):
         data = str(app.config['DATA_FOLDER'])
@@ -82,9 +83,12 @@ class SavedStore:
                 job = sources(file_id)
                 if job:
                     self.store_file(parent_id, file_id, job, stored.get(file_id))
-            for file_id in set(stored) - set(used):
+            removed = set(stored) - set(used)
+            for file_id in removed:
                 self.write(f'DELETE FROM {self.files_table} WHERE {self.key} = ? AND file_id = ?', parent_id, file_id)
                 self.remove_files(stored[file_id])
+        if removed:
+            self.on_removed()
 
     def store_file(self, parent_id, file_id, job, old=None):
         mark = (self.files_table, parent_id)
@@ -141,6 +145,7 @@ class SavedStore:
                 previews.release(path)
             self.delete_rows(parent_id)
             shutil.rmtree(os.path.join(self.folder, parent_id), ignore_errors=True)
+        self.on_removed()
         return True
 
     def delete_rows(self, parent_id):

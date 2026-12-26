@@ -2,7 +2,7 @@ import re
 import threading
 from collections import OrderedDict
 
-import fitz
+import pymupdf
 import pymupdf.mupdf as mupdf
 import uharfbuzz as hb
 
@@ -71,7 +71,7 @@ def advance(glyphs, size, spacing=0.0):
 
 
 def append(writer, pos, font, size, glyphs, spacing=0.0):
-    point = fitz.Point(pos) * writer.ictm
+    point = pymupdf.Point(pos) * writer.ictm
     rtl = any(is_rtl(g[1]) for g in glyphs)
     level, direction = (1, mupdf.FZ_BIDI_RTL) if rtl else (0, mupdf.FZ_BIDI_LTR)
     x = point.x

@@ -1,0 +1,40 @@
+{
+  "ram_total": 15480,
+  "ram_free": 6000,
+  "disk_free": 200000,
+  "cards": [
+    {
+      "name": "NVIDIA GeForce RTX 3090",
+      "vendor": "nvidia",
+      "memory": 24576
+    },
+    {
+      "name": "AMD Radeon Graphics",
+      "vendor": "amd",
+      "memory": 512
+    }
+  ],
+  "cuda_free": 20000,
+  "office": [
+    "word",
+    "powerpoint"
+  ],
+  "ghostscript": false,
+  "video_encoder": true,
+  "ocr_graphics": true,
+  "packs": [
+    "speech",
+    "speakers",
+    "voice",
+    "search"
+  ],
+  "lm_state": "online",
+  "lm_models": [
+    "google/gemma-4-26b-a4b-qat",
+    "qwen/qwen3-vl-8b"
+  ],
+  "lm_sight": [
+    "google/gemma-4-26b-a4b-qat",
+    "qwen/qwen3-vl-8b"
+  ]
+}

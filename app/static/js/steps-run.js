@@ -1,11 +1,13 @@
 const OmniStepsRun = (() => {
     const $ = id => document.getElementById(id);
     const VIEWS = { source: 'stepsSource', setup: 'stepsSetup', progress: 'stepsProgress', waiting: 'stepsWaiting', result: 'stepsResult', error: 'stepsError' };
+    const LOOK_MS = 200;
     const REMOVE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
-    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null, onTake = () => true, job = null, own = () => null }) {
+    function create({ accepts, steps, recipe = () => '', onFiles = () => null, onView = () => null, onTake = () => true, ready = null, job = null, own = () => null, uploadPath = () => undefined }) {
         const views = { ...VIEWS, ...(job ? { result: job.view } : {}) };
         const state = { files: [], view: 'source', uploading: 0, jobId: null, download: null, nightAt: null };
+        const looked = { key: '', timer: null };
 
         function show(view) {
             state.view = view;
@@ -46,6 +48,22 @@ const OmniStepsRun = (() => {
             const ready = state.files.length > 0 && state.files.every(file => file.id && supported(file.name)) && steps().length > 0;
             $('stepsStart').disabled = !ready;
             $('stepsTonight').disabled = !ready;
+            lookAhead();
+        }
+
+        const stoppers = needs => (needs.some(({ blocks }) => blocks) ? needs.filter(({ ready }) => !ready) : []);
+
+        function lookAhead(again = false) {
+            const chosen = job || own() ? [] : steps();
+            const key = JSON.stringify(chosen);
+            if (state.view !== 'setup' || (key === looked.key && !again)) return;
+            looked.key = key;
+            clearTimeout(looked.timer);
+            looked.timer = setTimeout(async () => {
+                const found = chosen.length ? await OmniApi.post('/api/steps/check', { steps: chosen }).catch(() => null) : { needs: [] };
+                if (!found) looked.key = '';
+                if (found && looked.key === key) OmniAbilities.notice($('stepsNeeds'), stoppers(found.needs), () => lookAhead(true));
+            }, LOOK_MS);
         }
 
         function drop(file) {
@@ -57,6 +75,7 @@ const OmniStepsRun = (() => {
         }
 
         async function add(list) {
+            if (await ready === false) return;
             if (['progress'].includes(state.view)) return Toast.info(t('intake_busy'));
             if (!onTake()) return;
             const wanted = [...list].filter(file => {
@@ -71,19 +90,22 @@ const OmniStepsRun = (() => {
             show('setup');
             renderFiles();
             onFiles(state.files);
+            const lost = [];
             for (const entry of entries) {
                 if (entry.upload.signal.aborted) continue;
                 try {
-                    const data = await OmniApi.upload(entry.source, { signal: entry.upload.signal, onProgress: value => { entry.progress = value; renderFiles(); } });
+                    const data = await OmniApi.upload(entry.source, { path: uploadPath(), signal: entry.upload.signal, onProgress: value => { entry.progress = value; renderFiles(); } });
                     entry.id = data.file_id;
                     onFiles(state.files);
                 } catch (error) {
-                    if (!(error instanceof JobCancelled)) Toast.error(`${entry.name}: ${error.message}`);
+                    if (OmniApi.lost(error)) lost.push(entry.source);
+                    else if (!(error instanceof JobCancelled)) Toast.error(`${entry.name}: ${error.message}`);
                     drop(entry);
                 }
                 delete entry.source;
                 renderFiles();
             }
+            if (lost.length) Toast.retry(t('err_upload_failed'), () => add(lost));
         }
 
         function accept(data) {
@@ -96,7 +118,13 @@ const OmniStepsRun = (() => {
 
         async function prepare(chosen, fileIds) {
             const { needs } = await OmniApi.post('/api/steps/check', { steps: chosen, file_ids: fileIds });
-            return download(needs.filter(({ name, ready }) => !ready && !['model', 'sight'].includes(name)).map(({ name }) => name));
+            const missing = stoppers(needs);
+            OmniAbilities.notice($('stepsNeeds'), missing, () => lookAhead(true));
+            if (missing.length) {
+                setTimeout(() => $('stepsNeeds').focus());
+                return false;
+            }
+            return download(needs.filter(({ ready }) => !ready).map(({ name }) => name));
         }
 
         async function download(names) {
@@ -152,12 +180,18 @@ const OmniStepsRun = (() => {
                     i18n.set($('stepsWaitingText'), 'steps_waiting_text', { time: OmniSteps.time(started.starts_at) });
                     return show('waiting');
                 }
-                state.jobId = started.job_id;
-                show('progress');
-                progress(0);
-                finish(await OmniApi.waitForJob(started.job_id, (value, queued, data) => progress(value, queued || (data?.phase && { key: data.phase }))));
+                await watch(started.job_id);
             });
         }
+
+        async function watch(id) {
+            state.jobId = id;
+            show('progress');
+            progress(0);
+            finish(await OmniApi.waitForJob(id, (value, queued, data) => progress(value, queued || (data?.phase && { key: data.phase }))));
+        }
+
+        const follow = start => attempt(async () => watch((await start()).job_id));
 
         async function runOwn(work, fileIds, options) {
             if (!await download(work.needs(state.files))) return show('setup');
@@ -200,6 +234,7 @@ const OmniStepsRun = (() => {
             $('stepsResultNote').textContent = notes;
             $('stepsResultNote').classList.toggle('hidden', !notes);
             $('stepsDownload').href = `/api/jobs/${encodeURIComponent(result.job_id)}/download`;
+            OmniJobs.showReviews($('stepsReviews'), result.reviews);
             show('result');
             focusNext($('stepsDownload'));
             OmniJobs.showNextSteps($('stepsNext'), result.job_id);
@@ -219,6 +254,7 @@ const OmniStepsRun = (() => {
 
         OmniIntake.init({ zone: $('stepsSource'), input: $('stepsInput'), onFiles: add });
         OmniApi.keep(() => state.files.map(file => file.id));
+        OmniShelf.hold(() => (state.view === 'setup' ? state.files.filter(file => file.id) : []));
         $('stepsAdd').addEventListener('click', () => $('stepsInput').click());
         $('stepsStart').addEventListener('click', () => run());
         $('stepsCancel').addEventListener('click', () => {
@@ -228,14 +264,18 @@ const OmniStepsRun = (() => {
         $('stepsBack').addEventListener('click', back);
         document.querySelectorAll('[data-steps-reset]').forEach(button => button.addEventListener('click', reset));
         if (!job) OmniSteps.offerNight($('stepsTonight'), () => run(true));
+        const startNow = new URLSearchParams(location.search).has('start');
         OmniJobs.takeHandoffs().then(async files => {
             if (!files.length) return;
             await OmniSteps.load();
-            setTimeout(() => files.forEach(accept));
+            setTimeout(() => {
+                files.forEach(accept);
+                if (startNow) run();
+            });
         }).catch(error => Toast.error(error.message));
         show('source');
 
-        return { show, refresh, resume: (work, id) => attempt(() => followOwn(work, id)), add, accept, reset, update, files: () => state.files, view: () => state.view };
+        return { show, refresh, follow, resume: (work, id) => attempt(() => followOwn(work, id)), add, accept, reset, update, files: () => state.files, view: () => state.view };
     }
 
     return { create };

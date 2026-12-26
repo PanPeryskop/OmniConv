@@ -1,0 +1,16 @@
+{
+  "ram_total": 7600,
+  "ram_free": 2500,
+  "disk_free": 60000,
+  "cards": [
+    {
+      "name": "Intel UHD Graphics",
+      "vendor": "intel",
+      "memory": 128
+    }
+  ],
+  "lm_state": "missing",
+  "lm_models": [],
+  "lm_sight": [],
+  "packs": []
+}

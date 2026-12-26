@@ -1,3 +1,4 @@
+import json
 import io
 import os
 import re
@@ -12,11 +13,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
+import openpyxl
 from docx import Document
 from PIL import Image
 from pptx import Presentation
 
-from app.services import formats, markdown_doc, office
+from app.services import anki_bold, formats, markdown_doc, office
 from app.services.ffmpeg import NO_WINDOW, ffmpeg_path, probe
 from tests.test_anki import AppCase
 
@@ -28,7 +30,7 @@ VIDEO_ARGS = {
     'mts': ['-c:v', 'libx264', '-c:a', 'ac3', '-f', 'mpegts'],
     'flv': ['-c:v', 'libx264', '-c:a', 'aac'],
 }
-NO_ENCODER = {'ape', 'doc', 'ppt'}
+NO_ENCODER = {'ape', 'doc', 'ppt', 'xls', 'ods', 'odp', 'odt'}
 MARKDOWN = '# Tytuł\n\nZażółć **gęślą** jaźń.\n\n- raz\n- dwa\n\n| A | B |\n|---|---|\n| 1 | 2 |\n'
 
 
@@ -48,6 +50,10 @@ def make_video(path, extension):
 
 
 def make_image(path, extension):
+    if extension == 'psd':
+        from tests.test_drawings import layered
+        layered(Path(path))
+        return
     from pillow_heif import register_heif_opener
     register_heif_opener()
     image = Image.new('RGB', (80, 40), (200, 30, 30))
@@ -56,17 +62,17 @@ def make_image(path, extension):
 
 
 def make_pdf(path, extension=None):
-    import fitz
+    import pymupdf
     picture = io.BytesIO()
     Image.new('RGB', (30, 30), (0, 90, 200)).save(picture, 'PNG')
-    with fitz.open() as doc:
+    with pymupdf.open() as doc:
         page = doc.new_page()
         page.insert_text((72, 72), 'Hello table')
         for row in range(3):
             for column in range(2):
-                page.draw_rect(fitz.Rect(72 + column * 100, 100 + row * 20, 172 + column * 100, 120 + row * 20))
+                page.draw_rect(pymupdf.Rect(72 + column * 100, 100 + row * 20, 172 + column * 100, 120 + row * 20))
                 page.insert_text((76 + column * 100, 114 + row * 20), '=1+1' if (row, column) == (1, 1) else f'c{row}{column}')
-        page.insert_image(fitz.Rect(72, 200, 102, 230), stream=picture.getvalue())
+        page.insert_image(pymupdf.Rect(72, 200, 102, 230), stream=picture.getvalue())
         doc.save(path)
 
 
@@ -91,7 +97,43 @@ def make_book(path, extension=None):
     markdown_doc.write_epub(MARKDOWN, str(path), 'Tytuł')
 
 
+def make_sheet(path, extension=None):
+    if extension != 'xlsx':
+        Path(path).write_text('Imię;Kwota\nŻółć;1,5\n'.replace(';', '\t' if extension == 'tsv' else ';'), encoding='utf-8')
+        return
+    book = openpyxl.Workbook()
+    book.active.append(['Zażółć', 1.5])
+    book.save(path)
+
+
+def make_page(path, _extension=None):
+    Path(path).write_text('<html><head><title>Strona</title></head><body><h1>Zażółć</h1><p>Tekst strony.</p></body></html>', encoding='utf-8')
+
+
+def make_text(path, _extension=None):
+    Path(path).write_text('Zażółć gęślą jaźń.\n', encoding='cp1250')
+
+
+def make_open(path, _extension=None):
+    Path(path).write_bytes(rb'{\rtf1\ansi\ansicpg1250 Za\'bf\'f3\'b3\'e6\par}')
+
+
+def make_notebook(path, _extension=None):
+    cells = [{'cell_type': 'markdown', 'source': '# Zażółć'}, {'cell_type': 'code', 'source': 'print(1)', 'outputs': [{'output_type': 'stream', 'text': '1'}]}]
+    Path(path).write_text(json.dumps({'nbformat': 4, 'metadata': {}, 'cells': cells}), encoding='utf-8')
+
+
+def make_drawing(path, _extension=None):
+    Path(path).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><rect width="9" height="9"/></svg>', encoding='utf-8')
+
+
 MAKERS = {
+    'drawing': make_drawing,
+    'notebook': make_notebook,
+    'text': make_text,
+    'open': make_open,
+    'page': make_page,
+    'sheet': make_sheet,
     'word': make_word, 'slides': make_slides, 'ebook': make_book,
     'audio': make_audio, 'video': make_video, 'image': make_image, 'pdf': make_pdf, 'markdown': make_markdown,
 }
@@ -169,9 +211,9 @@ class OfferedConversionsTest(ConversionCase):
             self.run_pairs(pairs)
 
     def test_every_offered_output_works(self):
-        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md'), ('word', 'docx'), ('slides', 'pptx'), ('ebook', 'epub')):
+        for group, source in (('audio', 'flac'), ('video', 'mp4'), ('image', 'png'), ('pdf', 'pdf'), ('markdown', 'md'), ('word', 'docx'), ('slides', 'pptx'), ('ebook', 'epub'), ('sheet', 'xlsx'), ('page', 'html'), ('text', 'txt'), ('open', 'rtf'), ('notebook', 'ipynb'), ('drawing', 'svg')):
             uploaded = self.upload(self.prepare(group, [source])[0][1])
-            targets = [target for target in uploaded['output_formats'] if not formats.split_target(target)[0]]
+            targets = [target for target in uploaded['output_formats'] if not formats.split_target(target)[0] and target != formats.TRANSLATE]
             self.assertEqual(set(targets) | set(formats.OUTPUTS[group]), set(formats.OUTPUTS[group]))
             self.run_pairs([(source, uploaded['file_id'], target) for target in targets])
 
@@ -258,9 +300,9 @@ class ConversionDetailsTest(ConversionCase):
         data = self.result(job)
         self.assertTrue(data.startswith(b'\xef\xbb\xbf'))
         self.assertIn(b"'=1+1", data)
-        import fitz
+        import pymupdf
         plain = self.samples / 'plain.pdf'
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             doc.new_page().insert_text((72, 72), 'no tables')
             doc.save(plain)
         status = self.wait(self.convert(self.upload(plain)['file_id'], 'csv'))
@@ -307,14 +349,14 @@ class ConversionDetailsTest(ConversionCase):
         self.assertEqual(status['status'], 'failed')
 
     def test_one_broken_image_does_not_stop_the_others(self):
-        import fitz
+        import pymupdf
         path = self.samples / 'images.pdf'
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             page = doc.new_page()
             for index, colour in enumerate(((255, 0, 0), (0, 255, 0))):
-                picture = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 20, 20))
+                picture = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 20, 20))
                 picture.set_rect(picture.irect, colour)
-                page.insert_image(fitz.Rect(10, 10 + 100 * index, 60, 60 + 100 * index), pixmap=picture)
+                page.insert_image(pymupdf.Rect(10, 10 + 100 * index, 60, 60 + 100 * index), pixmap=picture)
             xref = page.get_images()[0][0]
             doc.update_stream(xref, b'rubbish', compress=False)
             doc.xref_set_key(xref, 'Filter', '/JPXDecode')
@@ -344,6 +386,104 @@ class ConversionDetailsTest(ConversionCase):
         self.assertNotEqual(numbers['x'], numbers['z'])
         self.assertIn('dalej', [paragraph.text for paragraph in document.paragraphs])
 
+    def test_spaces_between_formatted_words_stay(self):
+        source = self.samples / 'spaces.docx'
+        document = Document()
+        paragraph = document.add_paragraph()
+        for text, bold in (('Jan', True), (' ', False), ('Kowalski', False), (' ma ', False), ('10', True), (' ', False), ('zł', False)):
+            run = paragraph.add_run(text)
+            run.bold, run.italic = bold, text == 'Kowalski'
+        document.save(source)
+        job = self.convert(self.upload(source)['file_id'], 'txt')
+        self.assertEqual(self.wait(job)['status'], 'completed')
+        self.assertEqual(self.result(job).decode().strip(), 'Jan Kowalski ma 10 zł')
+        self.assertEqual(markdown_doc.plain_text('| a | **b** *c* |\n|--|--|\n| 1 | 2 |\n'), 'a\tb c\n1\t2\n')
+        self.assertEqual(markdown_doc.plain_text('- **a** *b*\n- c\n\n**x**\n*y*  \nz\n\n```\nkod  x\n  y\n```\n'), '- a b\n- c\n\nx y\nz\n\nkod  x\n  y\n')
+        self.assertEqual(markdown_doc.as_text('<ul> <li> <p>a</p> </li> <li><b>b</b> <i>c</i> </li> </ul> <p> x <b>y</b> </p>'), '- a\n\n- b c\n\nx y\n')
+        self.assertEqual(anki_bold.phrases(markdown_doc.outline('Pisze **Jan** **Kowalski** dzisiaj')['lines'])[0]['text'], 'Jan Kowalski')
+
+    def test_a_web_page_named_pdf_is_named_in_the_editor_and_tools(self):
+        fake = self.samples / 'invoice.pdf'
+        fake.write_text('<!DOCTYPE html><html><body><h1>Log in</h1></body></html>', encoding='utf-8')
+        file_id = self.upload(fake)['file_id']
+        for path in ('/api/pdf/info', '/api/pdf/edit/pages', '/api/pdf/edit/page'):
+            with self.subTest(path=path):
+                response = self.client.post(path, json={'file_id': file_id})
+                self.assertEqual((response.status_code, response.get_json()['error']['code']), (400, 'err_pdf_not_pdf'))
+        response = self.client.post('/api/pdf/process', json={'file_id': file_id, 'tool': 'compress'})
+        self.assertEqual(response.get_json()['error']['code'], 'err_pdf_not_pdf')
+        self.assertEqual(self.wait(self.convert(file_id, 'txt'))['error_code'], 'err_pdf_not_pdf')
+
+    def picture_pdf(self, name, image, options=None, **saving):
+        import pymupdf
+        source = self.samples / name
+        image.save(source, **saving)
+        job = self.convert(self.upload(source)['file_id'], 'pdf', options)
+        self.assertEqual(self.wait(job)['status'], 'completed')
+        pages = []
+        with pymupdf.open('pdf', self.result(job)) as doc:
+            for page in doc:
+                info = page.get_image_info(xrefs=True)[0]
+                shot = page.get_pixmap(dpi=72)
+                pages.append({
+                    'size': tuple(round(side) for side in page.rect[2:]), 'box': pymupdf.Rect(info['bbox']), 'pixels': (info['width'], info['height']),
+                    'color': lambda x, y, shot=shot: shot.pixel(x, y), 'stream': doc.xref_stream_raw(info['xref']), 'kind': doc.xref_get_key(info['xref'], 'Filter')[1],
+                })
+        return source, pages
+
+    def test_a_photo_becomes_an_a4_page_with_every_pixel(self):
+        photo = Image.effect_noise((1600, 1200), 40).convert('RGB')
+        photo.paste((220, 0, 0), (0, 0, 800, 600))
+        exif = Image.Exif()
+        exif[0x0112], exif[0x010F] = 6, 'Secret camera'
+        source, pages = self.picture_pdf('photo.jpg', photo, exif=exif, quality=90)
+        self.assertEqual((pages[0]['size'], pages[0]['pixels']), ((595, 842), (1600, 1200)))
+        self.assertNotIn(b'Secret camera', pages[0]['stream'])
+        self.assertEqual(list(Image.open(io.BytesIO(pages[0]['stream'])).getdata()), list(Image.open(source).getdata()))
+        self.assertGreater(pages[0]['color'](500, 200)[0], 200)
+        self.assertLess(pages[0]['color'](500, 200)[1], 40)
+        self.assertTrue(pages[0]['box'].x0 >= -1 and pages[0]['box'].y1 <= 843)
+
+    def test_other_pictures_fit_their_page(self):
+        clear = Image.new('RGBA', (1000, 500), (0, 0, 200, 255))
+        clear.paste((0, 0, 0, 0), (500, 0, 1000, 500))
+        _, pages = self.picture_pdf('clear.png', clear)
+        self.assertEqual((pages[0]['size'], pages[0]['kind']), ((842, 595), '/FlateDecode'))
+        self.assertEqual(pages[0]['color'](600, 297), (255, 255, 255))
+        self.assertEqual(pages[0]['color'](200, 297), (0, 0, 200))
+        _, pages = self.picture_pdf('icon.png', Image.new('RGB', (96, 96), (0, 90, 0)))
+        self.assertAlmostEqual(pages[0]['box'].width, 72, delta=0.1)
+        _, pages = self.picture_pdf('long.png', Image.new('RGB', (300, 3000), (0, 90, 0)))
+        self.assertEqual(pages[0]['size'], (595, 5950))
+        scans = [Image.new('RGB', size, (0, 90, 0)) for size in ((620, 877), (877, 620))]
+        _, pages = self.picture_pdf('scans.tiff', scans[0], save_all=True, append_images=scans[1:])
+        self.assertEqual([page['size'] for page in pages], [(595, 842), (842, 595)])
+        _, pages = self.picture_pdf('smaller.jpg', Image.new('RGB', (1600, 1200), (0, 90, 0)), {'max_dimension': 800})
+        self.assertEqual(pages[0]['pixels'], (800, 600))
+
+    def test_big_embedded_pictures_do_not_slow_the_text_down(self):
+        data = 'A+/b' * 100 + '=='
+        text = (
+            f'# T ![x](data:image/png;base64,{data})\n\n| a | ![y](data:image/jpeg;base64,{data} "t\\"t") |\n|--|--|\n| b | `data:image/png;base64,{data}` |\n\n'
+            f'<data:image/png;base64,{data}> ![s](data:image/svg+xml;base64,{data}) ![r][q]\n\n[q]: data:image/png;base64,{data}\n'
+        )
+        self.assertEqual(markdown_doc.render(text), markdown_doc.PARSER.render(text))
+        seen = []
+        with mock.patch.object(markdown_doc, 'PARSER') as parser:
+            parser.render.side_effect = lambda given: seen.append(len(given)) or given
+            whole = f'![x](data:image/png;base64,{data * 5000})'
+            self.assertEqual(markdown_doc.render(whole), whole)
+        self.assertLess(seen[0], 200)
+
+    def test_links_and_line_breaks_stay_in_their_table_cell(self):
+        path = self.samples / 'cells.docx'
+        markdown_doc.write_docx('Before [here](https://example.com/a).\n\n| A | [B](https://example.com/b) |\n|---|---|\n| [**x** y](https://example.com/x) z | one<br>two [m](mailto:a@b.pl) |\n\nAfter\n', str(path))
+        document = Document(str(path))
+        self.assertEqual([paragraph.text for paragraph in document.paragraphs], ['Before here (https://example.com/a).', 'After'])
+        self.assertEqual([[cell.text for cell in row.cells] for row in document.tables[0].rows], [
+            ['A', 'B (https://example.com/b)'], ['x y (https://example.com/x) z', 'one\ntwo m'],
+        ])
+
     def test_big_wide_table_is_tried_on_a_few_rows_and_stops_on_request(self):
         from app.services import story_pdf
         cells = lambda number: ''.join(f'<td>{"dlugiewyrazybezprzerwy" * (number == 150)}{number}</td>' for _ in range(14))
@@ -359,7 +499,7 @@ class ConversionDetailsTest(ConversionCase):
         self.assertFalse((self.samples / 'stopped.pdf').exists())
 
     def test_markdown_pdf_keeps_all_text(self):
-        import fitz
+        import pymupdf
         from app.services.document import DocumentConverter
         words = lambda count: [f's{number}' for number in range(count)]
         table = lambda cells, value: f"|{'|'.join(cells)}|\n|{'---|' * len(cells)}\n|{'|'.join([value] * len(cells))}|\n"
@@ -377,9 +517,9 @@ class ConversionDetailsTest(ConversionCase):
                 source.write_text(text, encoding='utf-8')
                 DocumentConverter().convert(str(source), str(target), 'pdf')
                 shown = ''
-                with fitz.open(target) as doc:
+                with pymupdf.open(target) as doc:
                     for page in doc:
-                        shown += ''.join(word[4] + ' ' for word in page.get_text('words') if fitz.Rect(word[:4]) in page.rect + (50, 50, -50, -50))
+                        shown += ''.join(word[4] + ' ' for word in page.get_text('words') if pymupdf.Rect(word[:4]) in page.rect + (50, 50, -50, -50))
                 found = set(re.findall(r's\d+', shown.replace('\u200b', '')))
                 self.assertEqual(set(re.findall(r's\d+', text)) - found, set())
                 if name == 'address':

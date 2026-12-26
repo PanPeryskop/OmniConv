@@ -12,19 +12,24 @@ import zipfile
 from pathlib import Path
 
 from ..utils.exceptions import ConversionError
-from ..utils.processes import stop_tree
-from .office_links import UnsafeDocument, clean_package, clean_streams, clean_slides
+from ..utils.processes import start_child, stop_tree
+from .office_links import UnsafeDocument, check_old_sheets, clean_package, clean_slides, clean_streams
 from .office_session import OfficeSession
+from .open_docs import odf, rtf_tokens
 
 logger = logging.getLogger(__name__)
 
-WORD_FORMATS = ('docx', 'doc')
-SLIDE_FORMATS = ('pptx', 'ppt')
-OFFICE_FORMATS = WORD_FORMATS + SLIDE_FORMATS
-MODERN = {'doc': 'docx', 'ppt': 'pptx'}
-SAVE_CODES = {'docx': 16, 'pptx': 24, ('word', 'pdf'): 17, ('powerpoint', 'pdf'): 32}
-PROGRAM_IDS = {'word': 'Word.Application', 'powerpoint': 'PowerPoint.Application'}
+WORD_FORMATS = ('docx', 'doc', 'odt', 'rtf')
+SLIDE_FORMATS = ('pptx', 'ppt', 'odp')
+SHEET_FORMATS = ('xlsx', 'xls', 'ods')
+OFFICE_FORMATS = WORD_FORMATS + SLIDE_FORMATS + SHEET_FORMATS
+OLD = {'doc': 'docx', 'ppt': 'pptx', 'xls': 'xlsx'}
+OPEN = {'odt': 'docx', 'odp': 'pptx', 'ods': 'xlsx'}
+MODERN = {**OLD, **OPEN, 'rtf': 'docx'}
+SAVE_CODES = {'docx': 16, 'pptx': 24, 'xlsx': 51, ('word', 'pdf'): 17, ('powerpoint', 'pdf'): 32, ('excel', 'pdf'): 0}
+PROGRAM_IDS = {'word': 'Word.Application', 'powerpoint': 'PowerPoint.Application', 'excel': 'Excel.Application'}
 OLE_HEADER = b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'
+RTF_HEADER = b'{\\rt'
 MAX_UNPACKED = 2 * 1024 ** 3
 MAX_TEXT_PART = 100 * 1024 ** 2
 MAX_TEXT = 300 * 1024 ** 2
@@ -50,7 +55,7 @@ def extension(path):
 
 
 def app_for(ext):
-    return 'word' if ext in WORD_FORMATS else 'powerpoint'
+    return 'word' if ext in WORD_FORMATS else 'excel' if ext in SHEET_FORMATS else 'powerpoint'
 
 
 def has_program(name):
@@ -88,12 +93,20 @@ def check_package(path):
     ext = extension(path)
     with open(path, 'rb') as handle:
         head = handle.read(8)
-    if ext in MODERN:
+    if ext in OLD:
         if head != OLE_HEADER:
+            raise OfficeError('The file is damaged', code='err_office_damaged')
+        return
+    if ext == 'rtf':
+        if not head.lstrip().startswith(RTF_HEADER):
             raise OfficeError('The file is damaged', code='err_office_damaged')
         return
     if head == OLE_HEADER:
         raise OfficeError('The file is password protected', code='err_office_password')
+    check_size_of(path)
+
+
+def check_size_of(path):
     try:
         with zipfile.ZipFile(path) as package:
             check_size(package)
@@ -104,9 +117,13 @@ def check_package(path):
 def offline_copy(path, folder):
     copy = os.path.join(folder, f'source.{extension(path)}')
     try:
-        if extension(path) in MODERN:
+        if extension(path) == 'rtf':
+            Path(copy).write_bytes(rtf_tokens.cleaned(Path(path).read_bytes()))
+        elif extension(path) in OPEN:
+            odf.clean_open(path, copy)
+        elif extension(path) in OLD:
             shutil.copyfile(path, copy)
-            (clean_streams if extension(path) == 'doc' else clean_slides)(copy)
+            {'doc': clean_streams, 'ppt': clean_slides, 'xls': check_old_sheets}[extension(path)](copy)
         else:
             clean_package(path, copy)
     except PermissionError as error:
@@ -139,7 +156,7 @@ class OfficeRunner:
                 if engine == 'libreoffice':
                     finished = self.run_libreoffice(source, draft, wanted, folder, stopped)
                 else:
-                    finished = self.run_office(engine, source, draft, SAVE_CODES.get(wanted) or SAVE_CODES[engine, wanted], stopped)
+                    finished = self.run_office(engine, source, draft, SAVE_CODES[wanted] if wanted in SAVE_CODES else SAVE_CODES[engine, wanted], stopped)
             finally:
                 self.lock.release()
                 if self.session:
@@ -212,7 +229,7 @@ class OfficeRunner:
     def watch(command, folder, stopped):
         log = os.path.join(folder, 'log.txt')
         with open(log, 'wb') as output:
-            process = subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+            process = start_child(command, stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
             finished, until = True, time.monotonic() + TIMEOUT
             try:
                 while process.poll() is None:

@@ -34,7 +34,7 @@ async function main() {
         await page.goto(`${app.url}/recordings`);
         await page.waitForSelector('#toolChoice .mode-option');
         await shot('recordings');
-        check(await page.locator('#toolChoice .mode-option').count() === 6, 'six tools for recordings');
+        check(await page.locator('#toolChoice .mode-option').count() === 7, 'seven tools for recordings');
         check((await page.getAttribute('#stepsInput', 'accept')).includes('.mp3'), 'a recording can be chosen');
         await page.click('[data-tool="live"]');
         check(await page.isVisible('#liveStart') && await page.isHidden('#stepsSource'), 'a lecture can be recorded');
@@ -49,6 +49,24 @@ async function main() {
         await page.click('[data-option="people"] .settings-check');
         check(await page.isVisible('[data-option="names"]'), 'names can be given');
         await shot('recordings-setup');
+
+        const asked = await (await browser.newContext({ locale: 'pl-PL', viewport: { width: 390, height: 844 } })).newPage();
+        const downloads = [];
+        await asked.route('**/api/unbend/model', route => { downloads.push(route.request().url()); return route.abort(); });
+        await asked.goto(`${app.url}/scan?tool=scan`);
+        await asked.setInputFiles('#stepsInput', [{ name: 'kartka.png', mimeType: 'image/png', buffer: await picture(asked, 'Umowa') }]);
+        await asked.waitForSelector('#stepsStart:not([disabled])');
+        check(!await asked.isChecked('[data-option="unbend"] input'), 'flattening bent pages is off until asked');
+        await asked.click('[data-option="unbend"] .settings-check');
+        await asked.click('#stepsStart');
+        await asked.waitForSelector('.ask-dialog[open]');
+        check(/PaddlePaddle/.test(await asked.textContent('.ask-message')), 'flattening asks before the model is downloaded');
+        if (SHOTS) await asked.screenshot({ path: `${SHOTS}/scan-unbend.png` });
+        await asked.click('.ask-dialog [data-answer="no"]');
+        await asked.waitForSelector('#stepsSetup:not(.hidden)');
+        check(downloads.length === 0, 'nothing is downloaded without consent');
+        if (SHOTS) await asked.screenshot({ path: `${SHOTS}/scan-unbend-setup.png`, fullPage: true });
+        await asked.close();
 
         await page.goto(`${app.url}/scan?tool=scan`);
         const paper = await picture(page, 'Umowa najmu lokalu');

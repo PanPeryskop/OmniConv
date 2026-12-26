@@ -1,7 +1,19 @@
 const OmniJobs = (() => {
-    function notes(found = []) {
-        return found.map(({ code, count }) => t(code, { count })).join(' ');
+    const languageName = code => new Intl.DisplayNames([i18n.currentLang], { type: 'language' }).of(code);
+
+    function sentence({ code, ...vars }) {
+        return t(code, vars.heard ? { ...vars, chosen: languageName(vars.chosen), heard: languageName(vars.heard) } : vars);
     }
+
+    function notes(found = []) {
+        const files = [...new Set(found.map(note => note.file || ''))];
+        return files.map(file => {
+            const text = found.filter(note => (note.file || '') === file).map(sentence).join(' ');
+            return file && files.length > 1 ? `${file}: ${text}` : text;
+        }).join('\n');
+    }
+
+    const unread = (found = []) => found.some(({ code }) => code === 'note_pages_no_text');
 
     const ACTIVE_POLL_MS = 1500;
     const BADGE_POLL_MS = 8000;
@@ -65,7 +77,7 @@ const OmniJobs = (() => {
 
     function announce(before) {
         if (!document.hidden || !alerts.enabled()) return;
-        state.jobs.filter(job => before.has(job.id) && ['completed', 'failed'].includes(job.status)).forEach(job => alerts.show(job).catch(() => null));
+        state.jobs.filter(job => before.has(job.id) && ['completed', 'failed', 'interrupted'].includes(job.status)).forEach(job => alerts.show(job).catch(() => null));
     }
 
     async function load() {
@@ -162,9 +174,11 @@ const OmniJobs = (() => {
         box.classList.add('hidden');
         box.dataset.job = jobId;
         await load().catch(() => null);
-        const links = openLinks(state.jobs.find(job => job.id === jobId) || {});
-        if (box.dataset.job !== jobId || !links) return;
-        box.innerHTML = `<span data-i18n="jobs_open_in">${escapeHtml(t('jobs_open_in'))}</span>${links}`;
+        const job = state.jobs.find(({ id }) => id === jobId);
+        if (job) OmniActions.finished(job);
+        if (box.dataset.job !== jobId || !job?.open_in?.length) return;
+        const links = OmniActions.after(job).map(action => `<a href="${escapeHtml(OmniActions.link(action, { job: jobId }))}" data-action="${action.id}" data-i18n="action_${action.id}">${escapeHtml(OmniActions.name(action))}</a>`).join('');
+        box.innerHTML = `<span data-i18n="action_then">${escapeHtml(t('action_then'))}</span>${links || openLinks(job)}`;
         box.classList.remove('hidden');
     }
 
@@ -195,6 +209,8 @@ const OmniJobs = (() => {
         if (v.startsWith('ocr-')) return `${v.slice(4).toUpperCase()} (OCR)`;
         if (v === 'pdf_ocr') return 'PDF (OCR)';
         if (v === 'images') return t('jobs_format_images');
+        if (v === 'form') return t('nav_forms');
+        if (v === 'pile') return t('nav_pile');
         return v.toUpperCase();
     }
 
@@ -211,6 +227,13 @@ const OmniJobs = (() => {
         return [job.src, playlist ? t('jobs_playlist') : null, quality].filter(Boolean).join(' · ');
     }
 
+    function interruptedText(job) {
+        const { done = 0, total = null, size = 0 } = job.kept || {};
+        const reason = job.error_code && job.error_code !== 'err_job_interrupted' ? t(job.error_code) : null;
+        const progress = total ? t('jobs_interrupted_at', { done, total }) : done ? t('jobs_interrupted_parts', { count: done }) : t('jobs_interrupted');
+        return [progress, reason, size && t('jobs_takes', { size: formatBytes(size) }), job.expires_at && t('jobs_expires', { time: relative(job.expires_at) })].filter(Boolean).join(' · ');
+    }
+
     function statusText(job) {
         if (job.status === 'running') {
             if (job.starts_at) return t('steps_starts', { time: OmniSteps.time(job.starts_at) });
@@ -218,10 +241,15 @@ const OmniJobs = (() => {
         }
         if (job.status === 'completed') {
             if (job.dst === 'cards') return t(job.deck_id ? 'jobs_deck_ready' : 'jobs_deck_gone');
+            const left = (job.reviews || []).reduce((sum, review) => sum + review.unsure, 0);
+            if (left) return t('review_to_check', { count: left });
+            if (job.reviews?.length && job.dst === 'pile') return t('pile_ready');
+            if (job.reviews?.length && !job.file_available) return t('review_checked');
             if (!job.file_available) return t('jobs_file_missing');
             return [job.output_size && formatBytes(job.output_size), job.expires_at && t('jobs_expires', { time: relative(job.expires_at) })].filter(Boolean).join(' · ');
         }
         if (job.status === 'cancelled') return t('jobs_status_cancelled');
+        if (job.status === 'interrupted') return interruptedText(job);
         const fallback = job.error || t('jobs_status_failed');
         return job.error_code && job.error_code.startsWith('err_') ? t(job.error_code, fallback) : fallback;
     }
@@ -230,8 +258,27 @@ const OmniJobs = (() => {
         return `<a class="job-action" href="${href}" title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${svg(ACTION_ICONS[icon])}</a>`;
     }
 
+    function reviewLinks(reviews = []) {
+        return reviews.map(review => {
+            const text = reviews.length > 1 ? review.title : t(review.unsure ? 'review_open' : 'review_look');
+            return `<a class="job-action primary job-resume" href="/review/${encodeURIComponent(review.id)}">${escapeHtml(text)}</a>`;
+        });
+    }
+
+    function showReviews(box, reviews = []) {
+        box.classList.toggle('hidden', !reviews.length);
+        box.replaceChildren(...reviews.map(review => {
+            const link = document.createElement('a');
+            link.href = `/review/${encodeURIComponent(review.id)}`;
+            const text = document.createElement('span');
+            i18n.set(text, review.unsure ? 'review_to_check' : 'review_look', { count: review.unsure });
+            link.append(...(reviews.length > 1 ? [`${review.title}: `] : []), text);
+            return link;
+        }));
+    }
+
     function actions(job) {
-        const out = [];
+        const out = reviewLinks(job.reviews);
         const links = openLinks(job);
         if (links) {
             out.push(`<details class="job-open" data-open-id="${escapeHtml(job.id)}" ${openMenu === job.id ? 'open' : ''}><summary class="job-action">${escapeHtml(t('jobs_open_in'))}</summary><div class="job-open-menu">${links}</div></details>`);
@@ -247,6 +294,7 @@ const OmniJobs = (() => {
         if (job.status === 'running') {
             out.push(`<button type="button" class="job-action" data-action="cancel" data-id="${escapeHtml(job.id)}" title="${escapeHtml(t('jobs_cancel'))}" aria-label="${escapeHtml(t('jobs_cancel'))}">${svg(ACTION_ICONS.cancel)}</button>`);
         }
+        if (job.kept) out.push(`<button type="button" class="job-action primary job-resume" data-action="resume" data-id="${escapeHtml(job.id)}">${escapeHtml(t('jobs_resume'))}</button>`);
         if (job.status !== 'running') {
             out.push(`<button type="button" class="job-action" data-action="remove" data-id="${escapeHtml(job.id)}" title="${escapeHtml(t('jobs_remove'))}" aria-label="${escapeHtml(t('jobs_remove'))}">${svg(ACTION_ICONS.remove)}</button>`);
         }
@@ -315,8 +363,8 @@ const OmniJobs = (() => {
                 if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
             });
             empty.classList.toggle('hidden', jobs.length > 0);
-            clearButton.classList.toggle('hidden', !jobs.some(job => job.status !== 'running'));
-            clearAllButton.classList.toggle('hidden', !running().length);
+            clearButton.classList.toggle('hidden', !jobs.some(job => !['running', 'interrupted'].includes(job.status)));
+            clearAllButton.classList.toggle('hidden', !jobs.some(job => ['running', 'interrupted'].includes(job.status)));
             zip.classList.toggle('hidden', ready().length < 2);
             const hours = Math.round(state.retentionHours);
             note.textContent = t(hours ? 'jobs_note' : 'jobs_note_forever', { hours });
@@ -325,8 +373,17 @@ const OmniJobs = (() => {
         list.addEventListener('click', async (e) => {
             const button = e.target.closest('button[data-action]');
             if (!button) return;
+            const { id, action } = button.dataset;
+            const kept = state.jobs.find(job => job.id === id)?.kept;
+            if (action === 'remove' && kept?.done && !await OmniDialog.confirm(t('jobs_remove_interrupted', { count: kept.done }), { action: 'jobs_remove', danger: true })) return;
             button.disabled = true;
-            const body = await remove(button.dataset.id);
+            if (action === 'resume') {
+                await OmniApi.post(`/api/jobs/${encodeURIComponent(id)}/resume`).catch(error => Toast.error(error.message));
+                await refresh();
+                button.disabled = false;
+                return;
+            }
+            const body = await remove(id);
             if (body && body.success === false) Toast.error(t(body.error?.code || 'jobs_status_failed', body.error?.message));
         });
         list.addEventListener('toggle', e => {
@@ -359,5 +416,5 @@ const OmniJobs = (() => {
         refresh();
     });
 
-    return { alerts, notes, refresh, subscribe, remove, zipUrl, showNextSteps, takeHandoff, takeHandoffs };
+    return { alerts, notes, unread, refresh, subscribe, remove, zipUrl, showNextSteps, showReviews, takeHandoff, takeHandoffs };
 })();

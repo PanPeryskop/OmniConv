@@ -1,6 +1,8 @@
 import re
 
-import fitz
+import pymupdf
+
+from .pdf_extras import embedded_files, forget_files
 
 HIDDEN_TITLE = '\u2588\u2588\u2588'
 SHORT_PHRASE = 6
@@ -19,7 +21,7 @@ class HiddenText:
     def add(self, page, rects):
         words = page.get_text('words')
         for rect in rects:
-            text = ' '.join(word[4] for word in words if fitz.Rect(word[:4]).intersects(rect))
+            text = ' '.join(word[4] for word in words if pymupdf.Rect(word[:4]).intersects(rect))
             if words_of(text):
                 self.phrases.append(words_of(text))
 
@@ -48,7 +50,7 @@ def clear_metadata(doc):
 
 
 def attachments(doc):
-    return doc.embfile_count() + sum(annot.type[1] == 'FileAttachment' for page in doc for annot in page.annots())
+    return len(embedded_files(doc)) + sum(annot.type[1] == 'FileAttachment' for page in doc for annot in page.annots())
 
 
 def hide_bookmarks(doc, hidden):
@@ -77,6 +79,7 @@ def forget_hidden(doc, hidden):
     cleaned = {'metadata': int(described), 'attachments': attachments(doc), 'bookmarks': hide_bookmarks(doc, hidden)}
     hide_tag_texts(doc, hidden)
     clear_metadata(doc)
+    forget_files(doc)
     doc.scrub(
         attached_files=True, embedded_files=True, metadata=True, xml_metadata=True, thumbnails=True, clean_pages=False,
         hidden_text=False, javascript=False, redactions=False, remove_links=False, reset_fields=False, reset_responses=False,

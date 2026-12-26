@@ -6,6 +6,9 @@ from .image import flatten, open_upright
 WORK = 720
 MIN_AREA = 0.18
 LONG_SIDE = 3500
+LONG_SHAPE = 1.9
+STRIPS = 20
+BENT, STRONGLY_BENT, STRAIGHTER = 0.08, 1.2, 0.75
 A4 = 297 / 210
 
 
@@ -96,7 +99,8 @@ def straightened(picture, corners):
         height = width * A4
     elif 1.2 < 1 / max(ratio, 0.01) < 1.65:
         width = height * A4
-    shrink = min(1.0, LONG_SIDE / max(width, height))
+    limit = LONG_SIDE if max(width, height) < min(width, height) * LONG_SHAPE else LONG_SIDE / A4 * max(width, height) / min(width, height)
+    shrink = min(1.0, limit / max(width, height))
     width, height = int(width * shrink), int(height * shrink)
     target = numpy.array([[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]], dtype=numpy.float32)
     return cv2.warpPerspective(picture, cv2.getPerspectiveTransform(corners.astype(numpy.float32), target), (width, height), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
@@ -124,11 +128,30 @@ def black_and_white(picture):
     return cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, size, 14)
 
 
-def lean(picture):
-    gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
+def ink_of(picture):
+    gray = picture if picture.ndim == 2 else cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
     scale = 1000 / max(gray.shape)
     small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-    ink = cv2.threshold(small, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
+    return cv2.threshold(small, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
+
+
+def waviness(picture):
+    ink = ink_of(picture)
+    used = numpy.flatnonzero(ink.any(axis=0))
+    if len(used) < STRIPS * 4:
+        return 0.0
+    rows = [cv2.GaussianBlur(strip.sum(axis=1).astype(numpy.float32)[:, None], (1, 7), 0.01, sigmaY=1.5)[:, 0] for strip in numpy.array_split(ink[:, used[0]:used[-1] + 1], STRIPS, axis=1)]
+    rows = [row - row.mean() for row in rows]
+    moves, weights = [], []
+    for one, two in zip(rows, rows[1:]):
+        likeness = [float((one[8:-8] * numpy.roll(two, move)[8:-8]).sum()) for move in range(-6, 7)]
+        moves.append(abs(int(numpy.argmax(likeness)) - 6))
+        weights.append(max(0.0, *likeness) ** 0.5 + 1e-6)
+    return float(numpy.average(moves, weights=weights))
+
+
+def lean(picture):
+    ink = ink_of(picture)
     if not 0.002 < (ink > 0).mean() < 0.35:
         return 0.0
     height, width = ink.shape
@@ -153,30 +176,74 @@ def desk_edge(strips):
     return dirty[-1] + 1 if dirty else 0
 
 
-def trimmed(picture):
+def desk_margins(picture):
     height, width = picture.shape[:2]
     step, count = max(2, round(min(height, width) * 0.003)), 12
     top = desk_edge([picture[at * step:(at + 1) * step] for at in range(count)])
     bottom = desk_edge([picture[height - (at + 1) * step:height - at * step] for at in range(count)])
     left = desk_edge([picture[:, at * step:(at + 1) * step] for at in range(count)])
     right = desk_edge([picture[:, width - (at + 1) * step:width - at * step] for at in range(count)])
-    return picture[top * step:height - bottom * step, left * step:width - right * step]
+    return top * step, height - bottom * step, left * step, width - right * step
 
 
-def scan(path, look='color'):
+def shift(across, down):
+    return numpy.array([[1, 0, across], [0, 1, down], [0, 0, 1]], dtype=numpy.float64)
+
+
+def flattened(picture, corners):
+    page = straightened(picture, corners)
+    height, width = page.shape[:2]
+    target = numpy.array([[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]], dtype=numpy.float32)
+    return page, cv2.getPerspectiveTransform(target, corners.astype(numpy.float32))
+
+
+def levelled(picture, matrix):
+    angle = lean(picture)
+    if abs(angle) < 0.2:
+        return picture, matrix
+    height, width = picture.shape[:2]
+    back = numpy.vstack([cv2.getRotationMatrix2D((width / 2, height / 2), -angle, 1), [0, 0, 1]])
+    return turned(picture, angle), matrix @ back
+
+
+def cleaned(picture, corners):
+    page, matrix = flattened(picture, corners)
+    clean = without_shadows(page)
+    top, bottom, left, right = desk_margins(clean)
+    return levelled(clean[top:bottom, left:right], matrix @ shift(left, top))
+
+
+def tidy(page, found):
+    clean = without_shadows(page)
+    if found:
+        top, bottom, left, right = desk_margins(clean)
+        clean = clean[top:bottom, left:right]
+    return levelled(clean, shift(0, 0))[0]
+
+
+def unbent_versions(page, found, unbender):
+    clean = tidy(page, found)
+    before = waviness(clean)
+    if before < BENT:
+        return [clean]
+    once = unbender.flat(page)
+    flat = [tidy(version, found) for version in (once, unbender.flat(once))]
+    return [clean, *(version for version in flat if waviness(version) < before * STRAIGHTER)]
+
+
+def in_look(picture, look):
+    if look == 'gray':
+        return cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
+    return black_and_white(picture) if look == 'bw' else picture
+
+
+def scan(path, look='color', unbender=None):
     picture = load(path)
     corners = find_corners(picture)
-    page = straightened(picture, corners) if corners is not None else straightened(picture, ordered([[0, 0], [picture.shape[1] - 1, 0], [picture.shape[1] - 1, picture.shape[0] - 1], [0, picture.shape[0] - 1]]))
-    clean = without_shadows(page)
-    clean = trimmed(clean) if corners is not None else clean
-    angle = lean(clean)
-    if abs(angle) >= 0.2:
-        clean = turned(clean, angle)
-    if look == 'gray':
-        clean = cv2.cvtColor(clean, cv2.COLOR_BGR2GRAY)
-    elif look == 'bw':
-        clean = black_and_white(clean)
-    return clean, corners is not None
+    found = corners is not None
+    page = straightened(picture, corners if found else ordered([[0, 0], [picture.shape[1] - 1, 0], [picture.shape[1] - 1, picture.shape[0] - 1], [0, picture.shape[0] - 1]]))
+    versions = [in_look(version, look) for version in (unbent_versions(page, found, unbender) if unbender else [tidy(page, found)])]
+    return unbender.most_readable(versions, waviness(versions[0]) >= STRONGLY_BENT) if len(versions) > 1 else versions[0], found
 
 
 def save(picture, path, look='color'):

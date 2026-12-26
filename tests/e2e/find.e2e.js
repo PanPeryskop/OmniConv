@@ -6,7 +6,7 @@ const path = require('path');
 const { answerDialogs, startApp, check, PYTHON } = require('./helpers');
 
 const SHOTS = process.env.E2E_SHOTS;
-const MAKE = "import sys, fitz\ndoc = fitz.open()\nfor text in ('Wstep do wykladu', 'Entropia to miara nieporzadku w ukladzie', 'Znowu o entropii i cieple'):\n    doc.new_page().insert_text((60, 90), text)\ndoc.save(sys.argv[1])";
+const MAKE = "import sys, pymupdf\ndoc = pymupdf.open()\nfor text in ('Wstep do wykladu', 'Entropia to miara nieporzadku w ukladzie', 'Znowu o entropii i cieple'):\n    doc.new_page().insert_text((60, 90), text)\ndoc.save(sys.argv[1])";
 
 async function main() {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'find-'));
@@ -39,7 +39,7 @@ async function main() {
 
         await page.keyboard.press('Control+k');
         await page.waitForSelector('.find-dialog[open]');
-        check(await page.locator('.find-option').count() === 16, 'an empty search shows where to go');
+        check(await page.locator('.find-option').count() === 23, 'an empty search shows where to go');
         await shot('find-empty');
         await page.keyboard.press('Escape');
         check(await page.locator('.find-dialog[open]').count() === 0, 'Escape closes the search');

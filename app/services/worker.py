@@ -9,7 +9,7 @@ import tempfile
 import threading
 
 from ..utils.exceptions import ConversionError
-from ..utils.processes import NO_WINDOW, stop_tree
+from ..utils.processes import NO_WINDOW, start_child, stop_tree
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ def close_pipes(process):
 def run_worker(script, task, stopped=lambda: False, on_event=lambda _event: None):
     found = {}
     with tempfile.TemporaryFile() as errors:
-        process = subprocess.Popen(
+        process = start_child(
             [sys.executable, str(script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
             text=True, encoding='utf-8', creationflags=NO_WINDOW, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
         )

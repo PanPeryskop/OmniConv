@@ -5,6 +5,7 @@ import sys
 
 from flask import Blueprint, abort, current_app, redirect, render_template, request, send_file
 
+from ..services import model_plan
 from ..services.job_registry import registry
 from ..services.ownership import adopt_all, other_data
 from ..services.settings import RETENTION_CHOICES, START_PAGES, new_access_code, settings
@@ -114,6 +115,7 @@ def settings_state():
         'port': server_port(),
         'retention_hours': current_app.config['RESULT_RETENTION_HOURS'],
         'start_page': settings.get('start_page', '/'),
+        'machine_level': settings.get('machine_level', 'auto'),
         'retention_choices': list(RETENTION_CHOICES),
         'results_folder': str(current_app.config['OUTPUT_FOLDER']) if is_local_request() else None,
         'extensions': extensions.state() if is_local_request() else None,
@@ -150,6 +152,11 @@ def update_settings():
         if data['start_page'] not in START_PAGES:
             return api_response(error={'type': 'InvalidRequestError', 'message': 'Unknown start page'}, success=False), 400
         settings.update(start_page=data['start_page'])
+        return api_response(data=settings_state())
+    if 'machine_level' in data:
+        if data['machine_level'] not in model_plan.LEVEL_CHOICES:
+            return api_response(error={'type': 'InvalidRequestError', 'message': 'Unknown level'}, success=False), 400
+        settings.update(machine_level=data['machine_level'])
         return api_response(data=settings_state())
     hours = data.get('retention_hours')
     if isinstance(hours, bool) or hours not in RETENTION_CHOICES:

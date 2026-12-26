@@ -9,11 +9,12 @@ from ..utils.xml_lock import one_at_a_time
 from . import anki_bold, markdown_doc, office, office_text, pdf_chapters
 from .formats import INPUTS
 from .ocr import IMAGE_EXTENSIONS, OCRService
+from .repair.text_encoding import decode
 
 IMAGE_FORMATS = tuple(sorted(ext.lstrip('.') for ext in IMAGE_EXTENSIONS))
 SUPPORTED_FORMATS = ('pdf', 'docx', 'pptx', 'epub', 'txt', 'md', 'markdown', 'doc', 'ppt') + IMAGE_FORMATS
 PAGED_KINDS = ('pdf', 'pptx')
-KIND_OF = {'markdown': 'md', **office.MODERN}
+KIND_OF = {'markdown': 'md', **office.OLD}
 MEDIA_FORMATS = tuple(INPUTS['audio'] + INPUTS['video'])
 SUPPORTED_FORMATS += MEDIA_FORMATS
 OCR_KINDS = ('pdf', 'image')
@@ -60,10 +61,10 @@ def as_segments(pages):
 
 
 def pdf_lines(page, flags):
-    import fitz
-    for block in page.get_text('dict', flags=flags & ~fitz.TEXT_PRESERVE_IMAGES)['blocks']:
+    import pymupdf
+    for block in page.get_text('dict', flags=flags & ~pymupdf.TEXT_PRESERVE_IMAGES)['blocks']:
         for line in block.get('lines', ()):
-            yield [(span['text'], bool(span['flags'] & fitz.TEXT_FONT_BOLD)) for span in line['spans']]
+            yield [(span['text'], bool(span['flags'] & pymupdf.TEXT_FONT_BOLD)) for span in line['spans']]
 
 
 def add_bold(material):
@@ -161,20 +162,20 @@ def page_needs_ocr(page, text):
         return False
     if not count:
         return bool(page.get_bboxlog())
-    import fitz
+    import pymupdf
     area = page.rect.get_area()
-    cover = sum((fitz.Rect(info['bbox']) & page.rect).get_area() for info in page.get_image_info())
+    cover = sum((pymupdf.Rect(info['bbox']) & page.rect).get_area() for info in page.get_image_info())
     return bool(area) and cover >= area * SCAN_COVER
 
 
 def has_graphics(page):
-    import fitz
+    import pymupdf
     area = page.rect.get_area()
     if not area:
         return False
     kinds = {}
     for kind, box in page.get_bboxlog():
-        kinds.setdefault('image' if 'image' in kind else 'path' if 'path' in kind else 'other', []).append(fitz.Rect(box) & page.rect)
+        kinds.setdefault('image' if 'image' in kind else 'path' if 'path' in kind else 'other', []).append(pymupdf.Rect(box) & page.rect)
     if sum(box.get_area() for box in kinds.get('image', [])) >= area * GRAPHIC_COVER:
         return True
     shapes = [box for box in kinds.get('path', []) if not box.is_empty and box.width > MIN_SHAPE and box.height > MIN_SHAPE and box.get_area() < area * SCAN_COVER]
@@ -182,16 +183,16 @@ def has_graphics(page):
 
 
 def read_pdf(path):
-    import fitz
+    import pymupdf
     try:
-        doc = fitz.open(path)
+        doc = pymupdf.open(path)
     except Exception as e:
         raise CodedError('err_anki_damaged', 'The PDF could not be opened') from e
     with doc:
         if doc.needs_pass:
             raise CodedError('err_pdf_password', 'PDF is password protected')
         pages, missing, visual, bold = [], [], [], {}
-        flags = (fitz.TEXTFLAGS_TEXT | fitz.TEXT_DEHYPHENATE) & ~fitz.TEXT_PRESERVE_LIGATURES
+        flags = (pymupdf.TEXTFLAGS_TEXT | pymupdf.TEXT_DEHYPHENATE) & ~pymupdf.TEXT_PRESERVE_LIGATURES
         headings = [{'page': page, 'title': clean_text(title), 'top': depth == 1} for depth, title, page in doc.get_toc(simple=True)]
         for page in doc:
             text = clean_text(page.get_text(flags=flags))
@@ -232,10 +233,7 @@ def read_text(path):
         return data.decode('utf-16', 'replace')
     if b'\x00' in data:
         raise CodedError('err_anki_damaged', 'This is not a text file')
-    try:
-        return data.decode('utf-8-sig')
-    except UnicodeDecodeError:
-        return data.decode('cp1250', 'replace')
+    return decode(data)[0]
 
 
 def read_txt(path):
@@ -350,7 +348,7 @@ def open_source(path, kind):
             material = slides_as_pages(path, pdf)
             if material:
                 return pdf, material
-        if office.extension(path) in office.MODERN:
+        if office.extension(path) in office.OLD:
             with tempfile.TemporaryDirectory(prefix='omniconv_office_') as folder:
                 return path, extract(office.modern_copy(path, folder), kind)
         return path, extract(path, kind)

@@ -7,12 +7,14 @@ import secrets
 import zipfile
 from typing import Optional, Callable, Dict, Any, List
 
-import fitz
+import pymupdf
 
 from ..utils.doc_cache import previews
 from . import pdf_text
 from .image import eight_bit, open_picture
 from .pdf_editor import apply_ops
+from .pdf_extras import Extras, keep_files, keep_labels, keep_language
+from .pdf_health import fill_gaps, lost_pages
 from .pdf_privacy import clear_metadata
 from .pdf_sign import SignError, sign_pdf
 
@@ -69,8 +71,8 @@ def moved_outline(outline, positions):
     return entries
 
 
-def pages_copy(doc, indices):
-    part = fitz.open()
+def pages_copy(doc, indices, extras):
+    part = pymupdf.open()
     for start, end in page_runs(indices):
         part.insert_pdf(doc, from_page=start, to_page=end)
     positions = {}
@@ -80,6 +82,8 @@ def pages_copy(doc, indices):
     if outline:
         part.set_toc(outline)
     part.set_metadata({key: value for key, value in (doc.metadata or {}).items() if key in KEPT_METADATA and value})
+    keep_language(part, [extras])
+    keep_labels(part, [extras], [(0, index) for index in indices])
     return part
 
 
@@ -160,30 +164,62 @@ class PdfTools:
             self.progress_callback(min(100, max(0, int(progress))))
 
     @staticmethod
-    def open(path: str, password: Optional[str] = None) -> fitz.Document:
+    def _opened(path: str) -> pymupdf.Document:
         try:
-            doc = fitz.open(path)
+            doc = pymupdf.open(path)
         except Exception:
             raise PdfToolError('err_pdf_damaged', "The PDF could not be opened")
+        if not doc.is_pdf:
+            doc.close()
+            raise PdfToolError('err_pdf_not_pdf', "This file is not a PDF")
+        if not doc.needs_pass:
+            PdfTools._require_pages(doc)
+        return doc
+
+    @staticmethod
+    def _require_pages(doc: pymupdf.Document):
+        try:
+            pages = doc.page_count
+        except Exception:
+            pages = 0
+        if not pages:
+            doc.close()
+            raise PdfToolError('err_pdf_damaged', "The PDF has no readable pages")
+
+    def _source(self, path: str) -> pymupdf.Document:
+        doc = self.open(path)
+        self._note_damage(doc)
+        return doc
+
+    def _note_damage(self, doc: pymupdf.Document):
+        lost = lost_pages(doc)
+        if lost:
+            fill_gaps(doc)
+        known = next((note for note in self.notes if note['code'] == 'note_pdf_damaged'), None)
+        if known:
+            known['count'] += lost
+        else:
+            self.note('note_pdf_damaged', lost)
+
+    @staticmethod
+    def open(path: str, password: Optional[str] = None) -> pymupdf.Document:
+        doc = PdfTools._opened(path)
         if doc.needs_pass:
             if not password or not doc.authenticate(password):
                 doc.close()
                 if password:
                     raise PdfToolError('err_pdf_wrong_password', "Wrong password")
                 raise PdfToolError('err_pdf_password', "PDF is password protected")
+            PdfTools._require_pages(doc)
         return doc
 
     @staticmethod
-    def save(doc: fitz.Document, out_path: str, **kwargs):
-        doc.save(out_path, garbage=3, deflate=True, use_objstms=1, **kwargs)
+    def save(doc: pymupdf.Document, out_path: str, thorough: bool = False, **kwargs):
+        doc.save(out_path, garbage=3 if thorough else 2, deflate=True, use_objstms=1, **kwargs)
 
     @staticmethod
     def info(path: str) -> Dict[str, Any]:
-        try:
-            doc = fitz.open(path)
-        except Exception:
-            raise PdfToolError('err_pdf_damaged', "The PDF could not be opened")
-        with doc:
+        with PdfTools._opened(path) as doc:
             info = {
                 'pages': doc.page_count,
                 'encrypted': bool(doc.needs_pass),
@@ -193,10 +229,11 @@ class PdfTools:
             if doc.needs_pass:
                 return info
             meta = doc.metadata or {}
-            needed = fitz.PDF_PERM_PRINT | fitz.PDF_PERM_COPY | fitz.PDF_PERM_MODIFY
+            needed = pymupdf.PDF_PERM_PRINT | pymupdf.PDF_PERM_COPY | pymupdf.PDF_PERM_MODIFY
             info['restricted'] = bool(meta.get('encryption')) or (doc.permissions & needed) != needed
             info['metadata'] = {key: meta.get(key) or '' for key in ('title', 'author', 'subject', 'keywords')}
             info['has_forms'] = bool(doc.is_form_pdf)
+            info['lost_pages'] = lost_pages(doc)
             try:
                 info['signed'] = doc.get_sigflags() > 0
             except Exception:
@@ -219,7 +256,7 @@ class PdfTools:
                 raise PdfToolError('err_pdf_ranges', "Page out of range")
             page = doc[index]
             zoom = max(0.05, min(4.0, width / max(1.0, page.rect.width)))
-            pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
             return pix.tobytes(output='jpeg', jpg_quality=82)
 
     def run(self, tool: str, input_paths: List[str], out_base: str, options: Dict[str, Any]) -> str:
@@ -242,19 +279,20 @@ class PdfTools:
         pages = options.get('pages') or []
         if not pages:
             raise PdfToolError('err_pdf_no_pages', "At least one page must remain")
-        docs = [self.open(p) for p in paths]
+        docs = [self._source(p) for p in paths]
         try:
             main = docs[0]
             counts = [doc.page_count for doc in docs]
             chosen = [None if item.get('blank') else self._page_of(item, counts) for item in pages]
             outlines = [doc.get_toc(simple=True) for doc in docs]
+            extras = [Extras(doc) for doc in docs]
             offsets = [0]
             for doc in docs[1:]:
                 offsets.append(main.page_count)
                 main.insert_pdf(doc)
                 self.report_progress(5 + len(offsets) / len(docs) * 30)
             order = []
-            last_rect = main[0].rect if main.page_count else fitz.paper_rect('a4')
+            last_rect = main[0].rect if main.page_count else pymupdf.paper_rect('a4')
             for item, place in zip(pages, chosen):
                 if place is None:
                     main.new_page(width=last_rect.width, height=last_rect.height)
@@ -263,8 +301,12 @@ class PdfTools:
                 order.append(offsets[place[0]] + place[1])
                 last_rect = main[order[-1]].rect
                 if int(item.get('rotate', 0)) % 180:
-                    last_rect = fitz.Rect(0, 0, last_rect.height, last_rect.width)
+                    last_rect = pymupdf.Rect(0, 0, last_rect.height, last_rect.width)
             main.select(order)
+            for found in extras:
+                keep_files(main, found)
+            keep_language(main, extras)
+            keep_labels(main, extras, chosen)
             for page, item in zip(main, pages):
                 rotate = 0 if item.get('blank') else int(item.get('rotate', 0)) % 360
                 if rotate:
@@ -304,8 +346,8 @@ class PdfTools:
     def tool_split(self, paths, out_base, options):
         mode = options.get('mode', 'every')
         name = os.path.basename(out_base)
-        with self.open(paths[0]) as doc:
-            labels = None
+        with self._source(paths[0]) as doc:
+            labels, extras = None, Extras(doc)
             if mode == 'every':
                 groups = [[i] for i in range(doc.page_count)]
             elif mode == 'every_n':
@@ -337,7 +379,11 @@ class PdfTools:
 
             if len(groups) == 1:
                 out_path = out_base + '.pdf'
-                with pages_copy(doc, groups[0]) as part:
+                with pages_copy(doc, groups[0], extras) as part:
+                    if set(groups[0]) == set(range(doc.page_count)):
+                        keep_files(part, extras)
+                    else:
+                        self.note('note_pdf_attachments_left', len(extras.files))
                     self.save(part, out_path)
                 return out_path
 
@@ -345,33 +391,42 @@ class PdfTools:
             used = set()
             with zipfile.ZipFile(out_path, 'w', zipfile.ZIP_DEFLATED) as zf:
                 for n, group in enumerate(groups, start=1):
-                    with pages_copy(doc, group) as part:
+                    with pages_copy(doc, group, extras) as part:
                         label = labels[n - 1] if labels else (f"{group[0] + 1}" if len(group) == 1 else f"{group[0] + 1}-{group[-1] + 1}")
                         filename = f"{name}_{n:02d}_{label}.pdf" if labels else f"{name}_{label}.pdf"
                         while filename in used:
                             filename = filename.replace('.pdf', '_.pdf')
                         used.add(filename)
-                        zf.writestr(filename, part.tobytes(garbage=3, deflate=True))
+                        zf.writestr(filename, part.tobytes(garbage=2, deflate=True, use_objstms=1))
                     self.report_progress(5 + n / len(groups) * 90)
+                for filename, data in extras.contents():
+                    zf.writestr(f'attachments/{filename}', data)
+                self.note('note_pdf_attachments_zip', len(extras.files))
         return out_path
 
     def tool_merge(self, paths, out_base, options):
         names = options.get('names') or []
         if len(paths) < 2:
             raise PdfToolError('err_pdf_merge_count', "At least two PDFs are needed")
-        with fitz.open() as merged:
-            toc = []
+        with pymupdf.open() as merged:
+            toc, extras, places = [], [], []
             for n, path in enumerate(paths):
-                with self.open(path) as doc:
+                with self._source(path) as doc:
                     start = merged.page_count
                     merged.insert_pdf(doc)
                     title = names[n] if n < len(names) and names[n] else os.path.basename(path)
                     toc += bookmarks_for(doc, os.path.splitext(title)[0], start)
+                    extras.append(Extras(doc))
+                    places += [(n, index) for index in range(doc.page_count)]
+                    keep_files(merged, extras[-1])
+                    extras[-1].files, extras[-1].related = [], []
                 self.report_progress(5 + (n + 1) / len(paths) * 85)
             try:
                 merged.set_toc(toc)
             except (RuntimeError, ValueError):
                 merged.set_toc([entry for entry in toc if entry[0] == 1])
+            keep_language(merged, extras)
+            keep_labels(merged, extras, places)
             out_path = out_base + '.pdf'
             self.save(merged, out_path)
         return out_path
@@ -397,6 +452,7 @@ class PdfTools:
         if not done:
             raise PdfToolError('err_cancelled', "Cancelled")
         self.info_result = compressor.info
+        self.notes += compressor.notes
         return out_path
 
     def tool_protect(self, paths, out_base, options):
@@ -409,46 +465,43 @@ class PdfTools:
         allow_edit = options.get('allow_edit', True) is not False
         if not require_open and allow_print and allow_copy and allow_edit:
             raise PdfToolError('err_pdf_protect_nothing', "Nothing to protect")
-        permissions = fitz.PDF_PERM_ACCESSIBILITY
+        permissions = pymupdf.PDF_PERM_ACCESSIBILITY
         if allow_print:
-            permissions |= fitz.PDF_PERM_PRINT | fitz.PDF_PERM_PRINT_HQ
+            permissions |= pymupdf.PDF_PERM_PRINT | pymupdf.PDF_PERM_PRINT_HQ
         if allow_copy:
-            permissions |= fitz.PDF_PERM_COPY
+            permissions |= pymupdf.PDF_PERM_COPY
         if allow_edit:
-            permissions |= fitz.PDF_PERM_MODIFY | fitz.PDF_PERM_ANNOTATE | fitz.PDF_PERM_FORM | fitz.PDF_PERM_ASSEMBLE
-        with self.open(paths[0]) as doc:
+            permissions |= pymupdf.PDF_PERM_MODIFY | pymupdf.PDF_PERM_ANNOTATE | pymupdf.PDF_PERM_FORM | pymupdf.PDF_PERM_ASSEMBLE
+        with self._source(paths[0]) as doc:
             out_path = out_base + '.pdf'
-            doc.save(out_path, garbage=3, deflate=True,
-                     encryption=fitz.PDF_ENCRYPT_AES_256,
-                     owner_pw=secrets.token_urlsafe(24) if require_open else password, user_pw=password if require_open else '',
-                     permissions=permissions)
+            self.save(doc, out_path, encryption=pymupdf.PDF_ENCRYPT_AES_256,
+                      owner_pw=secrets.token_urlsafe(24) if require_open else password, user_pw=password if require_open else '',
+                      permissions=permissions)
         return out_path
 
     def tool_unlock(self, paths, out_base, options):
         password = options.get('password') or ''
-        try:
-            doc = fitz.open(paths[0])
-        except Exception:
-            raise PdfToolError('err_pdf_damaged', "The PDF could not be opened")
-        with doc:
+        with self._opened(paths[0]) as doc:
             if doc.needs_pass and not doc.authenticate(password):
                 raise PdfToolError('err_pdf_wrong_password', "Wrong password")
+            self._require_pages(doc)
+            self._note_damage(doc)
             out_path = out_base + '.pdf'
-            doc.save(out_path, garbage=3, deflate=True, encryption=fitz.PDF_ENCRYPT_NONE)
+            self.save(doc, out_path, encryption=pymupdf.PDF_ENCRYPT_NONE)
         return out_path
 
     @staticmethod
-    def _visual_to_page(page: fitz.Page, point: fitz.Point) -> fitz.Point:
+    def _visual_to_page(page: pymupdf.Page, point: pymupdf.Point) -> pymupdf.Point:
         return point * page.derotation_matrix
 
     @staticmethod
-    def _load_watermark_image(path: str, opacity: float) -> fitz.Pixmap:
+    def _load_watermark_image(path: str, opacity: float) -> pymupdf.Pixmap:
         try:
-            pix = fitz.Pixmap(path)
+            pix = pymupdf.Pixmap(path)
         except Exception:
             raise PdfToolError('err_pdf_watermark_image', "The watermark image could not be read")
         if pix.colorspace and pix.colorspace.n not in (1, 3):
-            pix = fitz.Pixmap(fitz.csRGB, pix)
+            pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
         longest = max(pix.width, pix.height)
         if longest > 1600:
             shrink = 0
@@ -456,7 +509,7 @@ class PdfTools:
                 shrink += 1
             pix.shrink(shrink)
         if not pix.alpha:
-            pix = fitz.Pixmap(pix, 1)
+            pix = pymupdf.Pixmap(pix, 1)
         alpha = pix.samples_mv[pix.n - 1::pix.n]
         pix.set_alpha(bytes(int(a * opacity) for a in alpha))
         return pix
@@ -477,10 +530,10 @@ class PdfTools:
         diagonal = bool(options.get('diagonal', True)) and position == 'center'
         overlay = not bool(options.get('behind'))
         color = WATERMARK_COLORS.get(options.get('color'), WATERMARK_COLORS['gray'])
-        font = fitz.Font('helv')
+        font = pymupdf.Font('helv')
         image = self._load_watermark_image(image_path, opacity) if kind == 'image' else None
 
-        with self.open(paths[0]) as doc:
+        with self._source(paths[0]) as doc:
             targets = selected_pages(options.get('pages'), doc.page_count)
             for n, index in enumerate(targets):
                 page = doc[index]
@@ -495,7 +548,7 @@ class PdfTools:
                         y0 = visual.height * 0.95 - height
                     else:
                         y0 = (visual.height - height) / 2
-                    target = fitz.Rect(x0, y0, x0 + width, y0 + height) * page.derotation_matrix
+                    target = pymupdf.Rect(x0, y0, x0 + width, y0 + height) * page.derotation_matrix
                     page.insert_image(target, pixmap=image, overlay=overlay, rotate=page.rotation)
                 else:
                     fontsize = max(8.0, min(visual.width, visual.height) * size_ratio)
@@ -510,12 +563,12 @@ class PdfTools:
                         center_y = visual.height * 0.94 - fontsize * 0.5
                     else:
                         center_y = visual.height / 2
-                    pivot = self._visual_to_page(page, fitz.Point(visual.width / 2, center_y))
-                    origin = fitz.Point(pivot.x - text_width / 2, pivot.y + fontsize * 0.35)
-                    writer = fitz.TextWriter(page.rect)
+                    pivot = self._visual_to_page(page, pymupdf.Point(visual.width / 2, center_y))
+                    origin = pymupdf.Point(pivot.x - text_width / 2, pivot.y + fontsize * 0.35)
+                    writer = pymupdf.TextWriter(page.rect)
                     writer.append(origin, text, font=font, fontsize=fontsize)
                     angle = ((45 if diagonal else 0) + page.rotation) % 360
-                    morph = (pivot, fitz.Matrix(angle)) if angle else None
+                    morph = (pivot, pymupdf.Matrix(angle)) if angle else None
                     pdf_text.write(writer, page, font, color=color, opacity=opacity, morph=morph, overlay=overlay)
                 self.report_progress(5 + (n + 1) / len(targets) * 90)
             out_path = out_base + '.pdf'
@@ -533,8 +586,8 @@ class PdfTools:
         digits = min(12, max(0, int(options.get('digits', 0) or 0)))
         fontsize = min(36.0, max(6.0, float(options.get('font_size', 11))))
         margin = MARGINS.get(options.get('margin'), MARGINS['normal'])
-        font = fitz.Font('helv')
-        with self.open(paths[0]) as doc:
+        font = pymupdf.Font('helv')
+        with self._source(paths[0]) as doc:
             spec = options.get('pages')
             if not spec and options.get('skip_first') and doc.page_count > 1:
                 spec = '2-'
@@ -557,10 +610,10 @@ class PdfTools:
                     x = visual.width - margin - width
                 else:
                     x = (visual.width - width) / 2
-                origin = self._visual_to_page(page, fitz.Point(x, y))
-                writer = fitz.TextWriter(page.rect)
+                origin = self._visual_to_page(page, pymupdf.Point(x, y))
+                writer = pymupdf.TextWriter(page.rect)
                 writer.append(origin, label, font=font, fontsize=fontsize)
-                morph = (origin, fitz.Matrix(page.rotation)) if page.rotation else None
+                morph = (origin, pymupdf.Matrix(page.rotation)) if page.rotation else None
                 pdf_text.write(writer, page, font, color=(0.2, 0.2, 0.2), morph=morph)
                 self.report_progress(5 + (n + 1) / len(targets) * 90)
             out_path = out_base + '.pdf'
@@ -570,7 +623,7 @@ class PdfTools:
     def tool_edit(self, paths, out_base, options):
         out_path = out_base + '.pdf'
         certificate = options.get('certificate')
-        with self.open(paths[0]) as doc:
+        with self._source(paths[0]) as doc:
             self.report_progress(20)
             info = apply_ops(doc, options.get('ops') or [], lambda done, total: self.report_progress(20 + done / total * 50))
             for code, count in info['cleaned'].items():
@@ -582,7 +635,7 @@ class PdfTools:
                 except Exception:
                     logger.debug('Font subsetting failed', exc_info=True)
             self.report_progress(85)
-            self.save(doc, out_path)
+            self.save(doc, out_path, thorough=True)
             self.report_progress(90 if certificate else 95)
         if certificate and not info['signature']:
             os.remove(out_path)
@@ -603,7 +656,7 @@ class PdfTools:
         return out_path
 
     def tool_metadata(self, paths, out_base, options):
-        with self.open(paths[0]) as doc:
+        with self._source(paths[0]) as doc:
             if options.get('strip'):
                 clear_metadata(doc)
             else:
@@ -614,7 +667,7 @@ class PdfTools:
                 doc.set_metadata(meta)
                 doc.del_xml_metadata()
             out_path = out_base + '.pdf'
-            self.save(doc, out_path)
+            self.save(doc, out_path, thorough=True)
         return out_path
 
     def tool_extract_images(self, paths, out_base, options):
@@ -622,7 +675,7 @@ class PdfTools:
         out_path = out_base + '.zip'
         count = 0
         seen = set()
-        with self.open(paths[0]) as doc, zipfile.ZipFile(out_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+        with self._source(paths[0]) as doc, zipfile.ZipFile(out_path, 'w', zipfile.ZIP_DEFLATED) as zf:
             for n, page in enumerate(doc):
                 for img in page.get_images(full=True):
                     xref = img[0]
@@ -649,7 +702,7 @@ class PdfTools:
         dpi = min(300, max(50, int(options.get('dpi', 150))))
         fmt = 'jpg' if options.get('format') == 'jpg' else 'png'
         name = os.path.basename(out_base)
-        with self.open(paths[0]) as doc:
+        with self._source(paths[0]) as doc:
             targets = selected_pages(options.get('pages'), doc.page_count)
 
             def render(page):

@@ -11,7 +11,7 @@
         batch: []
     };
     const LEVELS = { small: 0.25, medium: 0.5, large: 0.75 };
-    const state = { file: null, jobId: null, upload: null, mode: 'balanced', level: 'medium', view: 'source' };
+    const state = { file: null, again: null, jobId: null, upload: null, mode: 'balanced', level: 'medium', view: 'source' };
     const modes = [...document.querySelectorAll('[data-mode].mode-option')];
     const levels = [...document.querySelectorAll('[data-level]')];
     const slider = SizeSlider.create($('sizeControl'));
@@ -40,6 +40,7 @@
 
     async function selectFile(file) {
         if (!$('fileInput').accept.split(',').includes(`.${OmniFormats.extension(file.name)}`)) return fail(new AppError({ key: 'unsupported_compress' }));
+        show('source');
         state.upload = new AbortController();
         $('uploadZone').classList.add('uploading');
         uploadProgress(0);
@@ -48,7 +49,7 @@
             accept(data, file.name);
         } catch (error) {
             if (error instanceof JobCancelled) reset();
-            else fail(error);
+            else fail(error, () => selectFile(file));
         } finally {
             state.upload = null;
             $('uploadZone').classList.remove('uploading');
@@ -191,8 +192,9 @@
         OmniStats.record({ jobId: result.job_id, kind: 'compression', from: extension, to: OmniFormats.extension(result.filename) || extension, inputSize: before, outputSize: after });
     }
 
-    function fail(error) {
-        const canRetry = Boolean(state.file) && error.key !== 'err_file_missing';
+    function fail(error, again = null) {
+        state.again = OmniApi.lost(error) ? again : null;
+        const canRetry = Boolean(state.again) || Boolean(state.file) && error.key !== 'err_file_missing';
         error.show($('errorText'));
         $('tryAgain').classList.toggle('hidden', !canRetry);
         $('errorAnother').classList.toggle('btn-primary', !canRetry);
@@ -208,6 +210,7 @@
     OmniIntake.init({ zone: $('uploadZone'), input: $('fileInput'), onFiles: takeFiles });
     OmniBatch.onClose(reset);
     OmniApi.keep(() => [state.file?.file_id]);
+    OmniShelf.hold(() => (state.file && ['setup', 'error'].includes(state.view) ? [{ id: state.file.file_id, name: state.file.name }] : []));
     $('addMoreFiles').addEventListener('click', () => $('fileInput').click());
     levels.forEach(button => button.addEventListener('click', () => setLevel(button.dataset.level)));
     modes.forEach(button => button.addEventListener('click', () => setMode(button.dataset.mode)));
@@ -225,6 +228,7 @@
         OmniApi.cancel(state.jobId);
     });
     ['removeFile', 'compressAnother', 'errorAnother'].forEach(id => $(id).addEventListener('click', reset));
-    ['tryAgain', 'otherSettings'].forEach(id => $(id).addEventListener('click', () => show('setup')));
+    $('tryAgain').addEventListener('click', () => (state.again ? state.again() : show('setup')));
+    $('otherSettings').addEventListener('click', () => show('setup'));
     OmniJobs.takeHandoff().then(data => { if (data) accept(data, data.filename); }).catch(fail);
 })();

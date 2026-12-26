@@ -1,14 +1,15 @@
+import logging
 import os
 import shutil
 import tempfile
 
-import fitz
+import pymupdf
 from flask import Blueprint, current_app
 
-from ..services import anki_source, file_table, pdf_compare, personal_data
-from ..services.formats import outputs_for
+from ..services import anki_source, file_table, personal_data, table_review
 from ..services.job_registry import registry
 from ..services.llm import LLMService
+from ..services.reviews import reviews
 from ..services.steps.core import Context, Item, StepsStopped
 from ..services.steps.documents import convert_with, read_material, readable_pdf
 from ..utils.client import client_id
@@ -17,6 +18,8 @@ from ..utils.file_handler import generate_file_id
 from ..utils.slots import heavy_slots
 from .api_anki import STATUS_ERRORS, handle_anki_error, keep_source, safe_name, start_job
 from .api_common import api_response, conversion_jobs, json_body, register_result_file, text_field, touch_file, unique_output_base
+
+logger = logging.getLogger(__name__)
 
 documents_bp = Blueprint('documents', __name__)
 documents_bp.register_error_handler(CodedError, handle_anki_error)
@@ -33,18 +36,32 @@ def owned_file(file_id):
     return {'id': file_id, 'path': job['input_path'], 'name': job['original_filename'], 'owner': client_id()}
 
 
+def keep_table(owner, files, columns, rows, sources, language):
+    title = files[0]['name'] if len(files) == 1 else f'{files[0]["name"]} +{len(files) - 1}'
+    job_id = generate_file_id()
+    registry.start(job_id, owner, 'steps', title, src=os.path.splitext(files[0]['name'])[1].lstrip('.').lower(), dst='table')
+    try:
+        review_id = table_review.keep(owner, title, columns, rows, sources, language, job_id)
+    except Exception:
+        logger.exception('The table could not be kept for later')
+        registry.fail(job_id, error_code='err_table_failed')
+        registry.delete(job_id, owner)
+        return None
+    registry.complete(job_id, None, output_size=reviews.size(review_id))
+    return review_id
+
+
 def model_status():
-    model = LLMService.anki_model()
-    return LLMService().model_status(model, max_age=2), model
+    return LLMService().chosen_status(LLMService.anki_model, max_age=2)
 
 
 def scanned(path):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         if doc.needs_pass:
             raise CodedError('err_pdf_password', 'The PDF is protected with a password')
         for page in doc:
             area = abs(page.rect.width * page.rect.height) or 1
-            if not page.get_text().strip() and any(fitz.Rect(info['bbox']).get_area() / area > COVERED for info in page.get_image_info()):
+            if not page.get_text().strip() and any(pymupdf.Rect(info['bbox']).get_area() / area > COVERED for info in page.get_image_info()):
                 return True
     return False
 
@@ -82,28 +99,6 @@ def run_in_context(context, work):
     return run
 
 
-@documents_bp.route('/compare', methods=['POST'])
-def compare_files():
-    data = json_body()
-    files = [owned_file(data.get(side)) for side in ('left', 'right')]
-    for file in files:
-        if not file['name'].lower().endswith('.pdf') and 'pdf' not in outputs_for(file['name']):
-            raise CodedError('err_compare_type', 'This file cannot be compared', name=file['name'])
-    context = Context('', text_field(data, 'ui_language', 8) or 'en')
-
-    def work(job, uploads):
-        ready = []
-        for number, file in enumerate(files):
-            with context.part(number * 0.4, 0.4):
-                ready.append(as_readable_pdf(file, context, uploads))
-        result = pdf_compare.compare(ready[0][1], ready[1][1], lambda share: context.report(0.8 + share * 0.2), context.check)
-        for side, (file_id, _path), file in zip(('left', 'right'), ready, files, strict=True):
-            result[side].update(file_id=file_id, name=file['name'])
-        return result
-
-    return start_job('compare', context, run_in_context(context, work), slots=heavy_slots, file_ids=[file['id'] for file in files])
-
-
 @documents_bp.route('/table', methods=['POST'])
 def make_table():
     data = json_body()
@@ -119,7 +114,7 @@ def make_table():
     status, model = model_status()
     if status != 'ok':
         raise CodedError(STATUS_ERRORS.get(status, 'err_anki_llm_offline'), 'The language model is not available', model=model)
-    many = data.get('many') is True
+    many, whole = data.get('many') is True, data.get('whole') is True
     context = Context('', text_field(data, 'ui_language', 8) or 'en')
     table = context.hold(file_table.FileTable())
 
@@ -141,15 +136,18 @@ def make_table():
         context.check()
         job['phase'] = 'filling'
         done = lambda count: context.report(0.5 + 0.5 * count / len(sources))
-        found = dict(zip((number for number, _source in sources), table.build([source for _number, source in sources], columns, many, done), strict=True))
-        rows, failed = [], []
+        found = dict(zip((number for number, _source in sources), table.build([source for _number, source in sources], columns, many, done, whole), strict=True))
+        rows, failed, partial = [], [], []
         for number, file in enumerate(files):
             problem = problems.get(number) or found[number]['problem']
             if problem:
                 failed.append({'file': file['name'], 'code': problem})
                 continue
             rows += [{'file': file['name'], 'cells': cells} for cells in found[number]['rows']]
-        return {'columns': columns, 'rows': rows, 'failed': failed}
+            if found[number]['lost'] or found[number]['read']:
+                partial.append({'file': file['name'], **{key: found[number].get(key) for key in ('lost', 'read', 'total', 'unit')}})
+        review_id = keep_table(files[0]['owner'], files, columns, rows, [source for _number, source in sources], context.language) if rows else None
+        return {'columns': columns, 'rows': rows, 'failed': failed, 'partial': partial, 'review_id': review_id}
 
     return start_job('table', context, run_in_context(context, work), slots=heavy_slots, file_ids=[file['id'] for file in files])
 

@@ -1,5 +1,7 @@
+import bz2
 import gzip
 import io
+import lzma
 import os
 import tarfile
 import tempfile
@@ -50,6 +52,11 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, code)
         self.assertEqual(os.listdir(self.target), [])
 
+    def test_subtitles_next_to_other_files_are_passed_over(self):
+        path = self.zip_file([('film.srt', b'1'), ('strona.html', b'<p>a</p>'), ('a.md', b'# a')])
+        files, skipped = extract_archive(path, 'files.zip', self.target)
+        self.assertEqual(([item['name'] for item in files], skipped), (['strona.html', 'a.md'], ['film.srt']))
+
     def test_members_cannot_leave_the_folder(self):
         members = [('../../evil.png', b'a'), ('C:\\Windows\\evil.jpg', b'b'), ('/abs/evil.mp3', b'c')]
         for path in (self.zip_file(members), self.tar_file(members, 'w:gz', 'files.tar.gz')):
@@ -96,6 +103,24 @@ class ArchiveTest(unittest.TestCase):
             self.assert_code('err_archive_too_large', self.zip_file([('a.png', b'123456'), ('b.png', b'123456')]))
         with mock.patch.object(archive, 'MAX_FILES', 2):
             self.assert_code('err_archive_too_large', self.zip_file([(f'{i}.png', b'1') for i in range(3)]))
+
+    def test_bz2_and_xz_archives_are_unpacked(self):
+        for mode, name in (('w:bz2', 'files.tar.bz2'), ('w:xz', 'files.txz')):
+            files, _skipped = self.unpack(self.tar_file([('a/note.md', b'# a')], mode, name))
+            self.assertEqual([item['name'] for item in files], ['note.md'])
+        for data, name in ((bz2.compress(b'# a'), 'note.md.bz2'), (lzma.compress(b'# a'), 'note.md.xz')):
+            files, _skipped = self.unpack(self.save(name, data))
+            self.assertEqual((files[0]['name'], Path(files[0]['path']).read_bytes()), ('note.md', b'# a'))
+
+    def test_a_damaged_bz2_file_is_named_damaged(self):
+        data = bytearray(bz2.compress(os.urandom(4000)))
+        data[200:300] = bytes(100)
+        self.assert_code('err_archive_damaged', self.save('note.md.bz2', bytes(data)))
+
+    def test_a_full_disk_is_not_a_damaged_archive(self):
+        path = self.zip_file([('a.md', b'# a')])
+        with mock.patch.object(archive, 'check_free_space', side_effect=OSError('Not enough free disk space')), self.assertRaises(OSError):
+            self.unpack(path)
 
     def test_damaged_and_unknown_archives(self):
         data = gzip.compress(os.urandom(4000))

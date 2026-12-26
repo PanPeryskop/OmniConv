@@ -1,6 +1,6 @@
 import io
 
-import fitz
+import pymupdf
 from fontTools.cffLib import CFFFontSet
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.ttLib import TTFont, newTable
@@ -109,7 +109,7 @@ def ensure_tables(ttf, family, mapping, order, upm, ascent, descent):
 
 
 def sfnt_web_font(buffer, family):
-    font = fitz.Font(fontbuffer=buffer)
+    font = pymupdf.Font(fontbuffer=buffer)
     ttf = TTFont(io.BytesIO(buffer))
     order = ttf.getGlyphOrder()
     inked = cff_inked(ttf['CFF '].cff[ttf['CFF '].cff.fontNames[0]]) if 'CFF ' in ttf else glyf_inked(ttf)
@@ -126,7 +126,7 @@ def sfnt_web_font(buffer, family):
 
 
 def cff_web_font(buffer, family):
-    font = fitz.Font(fontbuffer=buffer)
+    font = pymupdf.Font(fontbuffer=buffer)
     cff = CFFFontSet()
     cff.decompile(io.BytesIO(buffer), None)
     top = cff[cff.fontNames[0]]

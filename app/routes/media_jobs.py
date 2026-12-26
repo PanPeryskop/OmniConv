@@ -119,7 +119,7 @@ class MediaJobs:
             if not acquired:
                 raise DownloadCancelledError()
             self.update(job_id, status='downloading', progress=0, status_text=None)
-            path = fetch(lambda: self.is_cancelled(job_id), self.progress_hook(job_id))
+            path, about = fetch(lambda: self.is_cancelled(job_id), self.progress_hook(job_id))
             if self.is_cancelled(job_id):
                 remove_quietly(path)
                 raise DownloadCancelledError()
@@ -127,7 +127,7 @@ class MediaJobs:
             with self.lock:
                 named = not self.jobs.get(job_id, {}).get('title_from_url')
             registry.complete(job_id, path, title=None if named else os.path.splitext(name)[0])
-            self.update(job_id, status='completed', progress=100, path=path, filename=name, status_text=None)
+            self.update(job_id, status='completed', progress=100, path=path, filename=name, status_text=None, about=about)
         except DownloadCancelledError:
             self.update(job_id, status='cancelled', category='cancelled')
             registry.fail(job_id, error_code='err_cancelled', cancelled=True)
@@ -153,7 +153,7 @@ class MediaJobs:
             return failure('Job not found', 404)
         answer = {key: job[key] for key in STATUS_FIELDS if job.get(key) is not None}
         if job['status'] == 'completed':
-            answer['filename'] = job.get('filename')
+            answer.update(job.get('about') or {}, filename=job.get('filename'))
         elif job['status'] == 'error':
             answer.update({key: job.get(key) for key in ('error', 'category', 'retry_possible')})
         return answered(**answer)

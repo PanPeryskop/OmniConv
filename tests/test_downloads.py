@@ -1,3 +1,4 @@
+import io
 import os
 import subprocess
 import threading
@@ -8,16 +9,32 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
+from spotdl.utils.config import DEFAULT_CONFIG
+
 from app.services.ffmpeg import ffmpeg_path
 from app.services.job_registry import registry
 from app.services.scheduler import scheduled_cleanup
-from app.services.video_downloader import VideoDownloaderService
+from app.services.video_downloader import GuardedYoutubeDL, VideoDownloaderService
 from tests import other_browser
 from tests.test_anki import AppCase
 
 
 class MediaSite(BaseHTTPRequestHandler):
     video = b''
+    asked = {}
+
+    playlist = ('clip', 'gone', 'sound', 'broken')
+
+    def send_playlist(self):
+        address = f'http://{self.headers["Host"]}'
+        items = ''.join(f'<item><title>Film {name}</title><link>{address}/{name}.mp4</link></item>' for name in self.playlist)
+        body = f'<?xml version="1.0"?><rss version="2.0"><channel><title>Lectures</title><link>{address}</link>{items}</channel></rss>'.encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/rss+xml')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        if self.command != 'HEAD':
+            self.wfile.write(body)
 
     def send_media(self, body):
         self.send_response(200)
@@ -38,6 +55,13 @@ class MediaSite(BaseHTTPRequestHandler):
         status = {'/gone.mp4': 404, '/busy.mp4': 429, '/locked.mp4': 401}.get(self.path)
         if status:
             self.send_error(status)
+            return
+        if self.path == '/list.xml':
+            self.send_playlist()
+            return
+        self.asked[self.path] = self.asked.get(self.path, 0) + 1
+        if self.path == '/broken.mp4' and self.asked[self.path] > 1:
+            self.send_error(403)
             return
         try:
             self.send_media(self.video)
@@ -148,6 +172,31 @@ class DownloadTest(AppCase):
         for path in ('status', 'download-file'):
             self.assertEqual(stranger.get(f'/api/youtube/{path}/{job_id}').status_code, 404)
         self.assertEqual(stranger.post(f'/api/youtube/cancel/{job_id}').status_code, 404)
+
+    def test_a_playlist_names_the_films_that_are_missing(self):
+        job_id = self.start('list.xml', is_playlist=True)
+        state = self.wait(job_id)
+        self.assertEqual(state['status'], 'completed', state)
+        self.assertEqual((state.get('wanted'), state.get('missing')), (4, [{'number': 2, 'title': 'Film gone'}, {'number': 4, 'title': 'Film broken'}]))
+        response = self.client.get(f'/api/youtube/download-file/{job_id}')
+        self.addCleanup(response.close)
+        with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
+            self.assertEqual([name[:3] for name in archive.namelist()], ['001', '003'])
+
+    def test_a_full_playlist_says_nothing_about_missing_films(self):
+        with mock.patch.object(MediaSite, 'playlist', ('clip', 'sound')):
+            state = self.wait(self.start('list.xml', is_playlist=True))
+        self.assertEqual((state['status'], 'missing' in state), ('completed', False), state)
+
+    def test_node_can_read_the_players_of_films(self):
+        opts = VideoDownloaderService(str(self.folder / 'outputs'))._get_base_opts()
+        with GuardedYoutubeDL(opts, lambda: None) as ydl:
+            self.assertEqual(set(ydl.params['js_runtimes']), {'deno', 'node'})
+
+    def test_spotify_shows_the_real_quality(self):
+        shown = VideoDownloaderService(str(self.folder / 'outputs')).get_video_info('https://open.spotify.com/track/abc')['formats'][0]
+        self.assertIn(DEFAULT_CONFIG['bitrate'].replace('k', ' kbps'), shown['resolution'])
+        self.assertNotIn('320', str(shown))
 
     def test_playlist_zip_has_every_file(self):
         service = VideoDownloaderService(str(self.folder / 'outputs'))

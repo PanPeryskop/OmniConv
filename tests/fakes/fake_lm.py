@@ -5,6 +5,10 @@ import sys
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from translator import is_translation, reply
 
 MODEL = 'google/gemma-4-26b-a4b-qat'
 CAPABILITIES = {'vision': True, 'trained_for_tool_use': True, 'reasoning': {'allowed_options': ['off', 'on'], 'default': 'on'}}
@@ -50,6 +54,8 @@ def scripted_step(messages):
 
 def native_reply(payload):
     text = payload.get('input', '')
+    if isinstance(text, list):
+        return 'OK.'
     system = payload.get('system_prompt', '')
     if 'prepare a glossary' in system:
         return 'Edytor PDF => PDF editor\nFormularz => Form\n- Katowice => Katowice'
@@ -94,7 +100,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json({'error': 'not found'}, 404)
 
     def completions(self, payload):
-        step = scripted_step(payload.get('messages', []))
+        messages = payload.get('messages', [])
+        system = next((message['content'] for message in messages if message.get('role') == 'system'), '')
+        step = {'text': reply(system, last_user(messages))} if isinstance(system, str) and is_translation(system) else scripted_step(messages)
         time.sleep(step.get('delay', 0))
         calls = [{'id': f'call_{uuid.uuid4().hex[:8]}', 'type': 'function',
                   'function': {'name': c['name'], 'arguments': json.dumps(c.get('args', {}), ensure_ascii=False)}}

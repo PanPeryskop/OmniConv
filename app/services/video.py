@@ -51,6 +51,19 @@ def number(options: Dict[str, Any], key: str, low: float, high: float) -> Option
     return value
 
 
+def kept_subtitles(tracks: List[Dict[str, Any]], output_format: str) -> List[Dict[str, Any]]:
+    if output_format not in SUBTITLE_CODECS:
+        return []
+    return [track for track in tracks if output_format == 'mkv' or track['codec'] not in PICTURE_SUBTITLES]
+
+
+def subtitle_codecs(tracks: List[Dict[str, Any]], output_format: str) -> List[str]:
+    args = []
+    for place, track in enumerate(tracks):
+        args += [f'-c:s:{place}', 'srt' if output_format == 'mkv' and track['codec'] == 'mov_text' else SUBTITLE_CODECS[output_format]]
+    return args
+
+
 class VideoConverter(BaseConverter):
     def convert(self, input_path: str, output_path: str, output_format: str,
                 options: Optional[Dict[str, Any]] = None) -> Optional[str]:
@@ -112,7 +125,7 @@ class VideoConverter(BaseConverter):
         copied = {track['index'] for track in info['audios'] if untouched and track['codec'] in COPY_AUDIO[output_format]}
         graphics = preset == GRAPHICS and output_format in GRAPHICS_FORMATS and ffmpeg.has_graphics_encoder()
         speed = 'fast' if preset in ('auto', GRAPHICS) else preset
-        subtitles = self._subtitles(info, output_format)
+        subtitles = kept_subtitles(info['subtitles'], output_format)
 
         def build(video_copied, audio_copied, audios, texts, card=False):
             args = ['-fflags', '+genpts', *seek, '-i', input_path, *limit, '-map', '0:V:0']
@@ -127,8 +140,7 @@ class VideoConverter(BaseConverter):
                 args += self._encode_video(output_format, GRAPHICS if card else speed, width, height, fps)
             for place, track in enumerate(audios):
                 args += [f'-c:a:{place}', 'copy'] if track['index'] in audio_copied else self._encode_audio(output_format, place)
-            for place, track in enumerate(texts):
-                args += [f'-c:s:{place}', 'srt' if output_format == 'mkv' and track['codec'] == 'mov_text' else SUBTITLE_CODECS[output_format]]
+            args += subtitle_codecs(texts, output_format)
             if output_format in ('mp4', 'mov'):
                 args += ['-movflags', '+faststart']
             return [*args, '-f', MUXERS[output_format], output_path]
@@ -149,12 +161,6 @@ class VideoConverter(BaseConverter):
             self.note('note_audio_tracks', len(info['audios']) - len(attempt[2]))
             self.note('note_subtitles', len(info['subtitles']) - len(attempt[3]))
             return done
-
-    @staticmethod
-    def _subtitles(info, output_format):
-        if output_format not in SUBTITLE_CODECS:
-            return []
-        return [track for track in info['subtitles'] if output_format == 'mkv' or track['codec'] not in PICTURE_SUBTITLES]
 
     @staticmethod
     def _encode_audio(output_format, place=0) -> List[str]:

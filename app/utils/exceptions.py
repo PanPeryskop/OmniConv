@@ -1,4 +1,6 @@
+import errno
 import re
+import sqlite3
 
 from flask import jsonify, render_template, request
 
@@ -7,6 +9,47 @@ PATH_PREFIX = re.compile(r'(?:[A-Za-z]:[\\/]+|(?<![\w:/.])/)(?:[^\\/:*?"<>|\r\n\
 
 def public_message(error) -> str:
     return PATH_PREFIX.sub('', str(error))[:500]
+
+
+GENERAL_CODES = {
+    'err_sound_failed', 'err_speech_failed', 'err_ocr_failed', 'err_compress_failed', 'err_conversion_failed', 'err_steps_failed',
+    'err_pdf_failed', 'err_pdf_edit',
+}
+DISK_FULL_NUMBERS = (errno.ENOSPC, errno.EDQUOT)
+DISK_FULL_WINDOWS = (39, 112)
+NO_MEMORY_WINDOWS = (8, 14, 1455)
+REASONS_IN_TEXT = (
+    ('err_disk_full', re.compile(r'no space left on device|not enough space on the disk|not enough free disk space|database or disk is full', re.I)),
+    ('err_graphics_memory', re.compile(r'(?:cuda|gpu|nvenc|OpenEncodeSession).{0,80}out of memory|out of memory.{0,80}(?:cuda|gpu)', re.I | re.S)),
+    ('err_memory', re.compile(r'\bMemoryError\b|out of memory|cannot allocate memory|unable to allocate|insufficient memory|\bbad(?: |_)alloc|malloc .{0,40}failed', re.I)),
+)
+
+
+def shortage_code(error):
+    if isinstance(error, OSError):
+        if error.errno in DISK_FULL_NUMBERS or getattr(error, 'winerror', None) in DISK_FULL_WINDOWS:
+            return 'err_disk_full'
+        if error.errno == errno.ENOMEM or getattr(error, 'winerror', None) in NO_MEMORY_WINDOWS:
+            return 'err_memory'
+    if isinstance(error, sqlite3.Error) and getattr(error, 'sqlite_errorcode', None) == sqlite3.SQLITE_FULL:
+        return 'err_disk_full'
+    if isinstance(error, MemoryError):
+        return 'err_memory'
+    return next((code for code, pattern in REASONS_IN_TEXT if pattern.search(str(error))), None)
+
+
+def error_code_of(error, fallback):
+    own = getattr(error, 'code', None)
+    if isinstance(own, str) and own not in GENERAL_CODES:
+        return own
+    seen, cause = set(), error
+    while cause is not None and id(cause) not in seen:
+        seen.add(id(cause))
+        found = shortage_code(cause)
+        if found:
+            return found
+        cause = cause.__cause__ or (None if cause.__suppress_context__ else cause.__context__)
+    return own if isinstance(own, str) else fallback
 
 
 class CodedError(Exception):

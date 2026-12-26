@@ -23,7 +23,7 @@ const { mockAgent, openAgent, sendText, idle } = require('./wp6-mock');
         const notice = await page.textContent('.pa-notice.off');
         check(notice.includes('LM Studio'), 'offline state shows the localized reason');
         check((await page.textContent('.pa-model')).length > 0 && await page.$('.pa-dot.off') !== null, 'model line shows the offline dot');
-        check(await page.$$eval('.pa-suggestion:disabled', els => els.length) === 4, 'suggestions are disabled while offline');
+        check(await page.$$eval('.pa-suggestion:disabled', els => els.length) === 5, 'suggestions are disabled while offline');
         check(await page.$eval('.pa-send', el => el.disabled), 'Send is disabled while offline');
 
         current = { status: 'ok', provider: 'lmstudio', model: 'local-test' };

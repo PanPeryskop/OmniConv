@@ -14,7 +14,7 @@ function makeBook(name, options) {
 }
 
 function zipEntries(file) {
-    return JSON.parse(execFileSync(PYTHON, ['-c', 'import sys, json, zipfile, fitz\nz = zipfile.ZipFile(sys.argv[1])\nprint(json.dumps([[n, fitz.open(stream=z.read(n), filetype="pdf").page_count] for n in sorted(z.namelist())]))', file], { cwd: ROOT }).toString());
+    return JSON.parse(execFileSync(PYTHON, ['-c', 'import sys, json, zipfile, pymupdf\nz = zipfile.ZipFile(sys.argv[1])\nprint(json.dumps([[n, pymupdf.open(stream=z.read(n), filetype="pdf").page_count] for n in sorted(z.namelist())]))', file], { cwd: ROOT }).toString());
 }
 
 async function openSplit(page, url, file, touch = false) {

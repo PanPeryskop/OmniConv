@@ -1,3 +1,4 @@
+import contextlib
 import json
 import logging
 import os
@@ -7,6 +8,7 @@ import time
 from ..utils.client import LOCAL_OWNER
 from ..utils.exceptions import CodedError
 from ..utils.file_handler import get_file_extension
+from . import abilities
 from . import steps as engine
 from .beside import put_beside
 from .library import new_id
@@ -21,7 +23,7 @@ SETTLE_SECONDS = 60
 MAX_FOLDERS = 10
 MAX_AT_ONCE = 3
 STARTED = 'started'
-SINGLE_STEPS = ('searchable', 'scan', 'compress', 'handwriting', 'transcript', 'subtitles', 'listen')
+SINGLE_STEPS = ('searchable', 'scan', 'compress', 'handwriting', 'transcript', 'subtitles', 'listen', 'repair')
 
 
 def steps_of(action):
@@ -53,6 +55,8 @@ class WatchedFolders:
         self.states = {}
         self.running = {}
         self.again = set()
+        self.lost = set()
+        self.started_over = set()
         self.lock = threading.RLock()
         self.generation = 0
 
@@ -61,6 +65,10 @@ class WatchedFolders:
         self.own_folders = [os.path.normcase(os.path.realpath(str(app.config[name]))) for name in ('DATA_FOLDER', 'UPLOAD_FOLDER', 'OUTPUT_FOLDER')]
         self.again = set()
         self.known = self.load()
+        self.lost = {folder['id'] for folder in self.folders()} - set(self.known)
+        self.started_over = set()
+        if self.lost:
+            logger.warning('The list of known files is lost for %s watched folders, so files already there are left alone', len(self.lost))
         self.seen, self.states, self.running = {}, {}, {}
         self.generation += 1
         threading.Thread(target=self.watch, args=(app, self.generation), daemon=True, name='watched-folders').start()
@@ -69,15 +77,24 @@ class WatchedFolders:
         try:
             with open(self.path, encoding='utf-8') as handle:
                 data = json.load(handle)
+        except FileNotFoundError:
+            return {}
         except (OSError, ValueError):
-            return {}
+            data = None
         if not isinstance(data, dict):
+            with contextlib.suppress(OSError):
+                os.replace(self.path, f'{self.path}.broken')
             return {}
+        data = {folder_id: files for folder_id, files in data.items() if self.readable(files)}
         for folder_id, files in data.items():
             for name in [name for name, stamp in files.items() if len(stamp) > 3]:
                 self.again.add((folder_id, name))
                 del files[name]
         return data
+
+    @staticmethod
+    def readable(files):
+        return isinstance(files, dict) and all(isinstance(stamp, list) and len(stamp) > 2 for stamp in files.values())
 
     def save(self):
         draft = f'{self.path}.tmp'
@@ -159,6 +176,10 @@ class WatchedFolders:
             steps = steps_of(folder['action'])
         except CodedError:
             return 'no_action'
+        if folder_id in self.lost:
+            self.accept_present(folder_id, path)
+            self.lost.discard(folder_id)
+            self.started_over.add(folder_id)
         self.busy(folder_id)
         accepted = engine.STEPS[steps[0]['id']].accepts
         with self.lock:
@@ -171,15 +192,16 @@ class WatchedFolders:
             ready = [name for name in fresh if before.get(name) == present[name] and present[name][0] and get_file_extension(name).lower() in accepted]
             if gone:
                 self.save()
+        calm = 'started_over' if folder_id in self.started_over else 'ok'
         if not ready:
-            return 'ok'
+            return calm
         if not self.parts_ready(steps):
             return 'no_model'
         for name in sorted(ready):
             if len(self.busy(folder_id)) >= MAX_AT_ONCE:
                 break
             self.start(folder, steps, name, present[name])
-        return 'ok'
+        return calm
 
     def busy(self, folder_id):
         from ..routes.api_common import conversion_jobs
@@ -200,8 +222,7 @@ class WatchedFolders:
 
     @staticmethod
     def parts_ready(steps):
-        from ..routes.api_steps import model_ready
-        return all(model_ready(name) for name in engine.missing_parts(steps))
+        return abilities.ready(engine.missing_parts(steps))
 
     def start(self, folder, steps, name, stamp):
         source = os.path.join(folder['path'], name)

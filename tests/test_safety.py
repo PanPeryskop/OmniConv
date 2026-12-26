@@ -1,6 +1,5 @@
 import io
 import os
-import struct
 import sys
 import tempfile
 import threading
@@ -40,10 +39,6 @@ def book(path, size, extension='xhtml'):
         archive.writestr(f'a.{extension}', '<html><body><p>' + 'a' * size + '</p></body></html>')
 
 
-def psd(width=8, height=8):
-    return b'8BPS' + struct.pack('>H6xHIIHH', 1, 3, height, width, 8, 3) + b'\0' * 12 + b'\0\0' + bytes(width * height * 3)
-
-
 class FilesTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -52,9 +47,9 @@ class FilesTest(unittest.TestCase):
 
     def test_disguised_image_formats_are_refused(self):
         path = self.folder / 'photo.png'
-        path.write_bytes(psd())
+        Image.new('RGB', (8, 8)).save(path, 'PCX')
         with Image.open(path) as image:
-            self.assertEqual(image.format, 'PSD')
+            self.assertEqual(image.format, 'PCX')
         with self.assertRaises(UnidentifiedImageError):
             open_picture(str(path))
 
@@ -93,10 +88,10 @@ class FilesTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, 'err_document_too_large')
 
     def test_pdf_book_takes_language_and_titles_from_the_document(self):
-        import fitz
+        import pymupdf
         from ebooklib import epub
         source, target = self.folder / 'a.pdf', self.folder / 'Wykład 1.epub'
-        doc = fitz.open()
+        doc = pymupdf.open()
         for _ in range(3):
             doc.new_page().insert_text((72, 72), 'To jest wyklad i nie jest to test, bo tekst jest po polsku oraz ma wiele stron')
         doc.save(source)

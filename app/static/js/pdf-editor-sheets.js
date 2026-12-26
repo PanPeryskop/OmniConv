@@ -1,8 +1,7 @@
 const PdfEditorSheets = host => {
     const {
-        AI_MODES, INK, LANGUAGES, PATTERN_KINDS, RESULTS_SHOWN, SANITIZE_DEFAULTS, SANITIZE_KEYS, chip,
-        clamp, closeSheet, compact, coreTask, decideCovers, errorText, icon, menuItems,
-        pct, postJson, pushOp, pushOps, reOcr, renderContext, renderSheet, round,
+        AI_MODES, INK, LANGUAGES, SANITIZE_DEFAULTS, SANITIZE_KEYS, chip,
+        clamp, closeSheet, compact, coreTask, decideCovers, errorText, find, icon, menuItems, postJson, pushOp, pushOps, reOcr, renderContext, renderSheet, round,
         sanitizeOp, scanCandidate, setTool, signAndSave, swatches, togglePanel, toggleSheet, uploadImage
     } = host;
 
@@ -72,27 +71,33 @@ const PdfEditorSheets = host => {
     async function runAi(mode) {
         const ed = host.s.editor;
         if (!ed || host.s.ai.busy) return;
-        const text = host.serialize(ed).map(run => run.t).join('');
+        const runs = host.serialize(ed);
         const session = host.s;
         host.s.ai.busy = true;
         renderSheet();
         const task = coreTask('ai', null);
-        const { body } = await postJson('/api/pdf/edit/ai', { file_id: host.s.fileId, mode, text, language: languageName(host.s.ai.language, 'en') }).catch(() => ({ body: {} }));
+        const { body } = await postJson('/api/pdf/edit/ai', { file_id: host.s.fileId, mode, runs, language: languageName(host.s.ai.language, 'en') }).catch(() => ({ body: {} }));
         task.end(body.success ? 'done' : 'failed');
         if (host.s !== session) return;
         host.s.ai.busy = false;
-        if (body.success && host.s.editor === ed) host.s.ai.result = body.data.text;
+        if (body.success && host.s.editor === ed) Object.assign(host.s.ai, { result: body.data.text, runs: body.data.runs });
         else if (!body.success) Toast.error(errorText(body, 'err_ai_failed'));
         renderSheet();
     }
 
-    function applyAi() {
+    async function applyAi() {
         const ed = host.s.editor;
         const text = host.els.sheet.querySelector('[data-ai="result"]')?.value ?? host.s.ai.result;
         if (!ed || text === null) return;
-        const run = host.serialize(ed)[0] || {};
-        const style = { ...(ed.block?.lines[0]?.spans[0] || {}), ...run, rise: 0 };
-        ed.box.innerHTML = text.split('\n').map(line => host.spanHtml(style, line)).join('<br>');
+        let runs = host.s.ai.runs || [];
+        if (text !== host.s.ai.result) {
+            const { body } = await postJson('/api/pdf/edit/restyle', { runs, text });
+            if (host.s?.editor !== ed) return;
+            if (!body.success) return Toast.error(errorText(body, 'err_connection'));
+            runs = body.data.runs;
+        }
+        const names = new Map((ed.block?.lines || []).flatMap(line => line.spans).map(span => [span.f, span.n]));
+        ed.box.innerHTML = runs.map(run => run.t.split('\n').map(part => (part ? host.spanHtml({ ...run, n: names.get(run.f) }, part) : '')).join('<br>')).join('');
         closeSheet();
         ed.box.focus({ preventScroll: true });
     }
@@ -114,6 +119,7 @@ const PdfEditorSheets = host => {
         const task = coreTask('translate', pages.length, () => run.stop(), { pages, page });
         const seen = new Map();
         const result = [];
+        const strange = [];
         let failed = false;
         renderSheet();
         for (const id of pages) {
@@ -128,6 +134,7 @@ const PdfEditorSheets = host => {
                 break;
             }
             result.push(...body.data.ops);
+            if (body.data.names?.length) strange.push([id, body.data.names]);
             run.done++;
             task.step(run.done);
             if (host.s.sheet === 'translate') renderSheet();
@@ -141,6 +148,8 @@ const PdfEditorSheets = host => {
             pushOps(ready);
             Toast.success(page ? t('pe_translate_done_page', { page }) : t('pe_translate_done'));
         }
+        const unsure = strange.filter(([id]) => ready.some(op => op.page === id));
+        if (unsure.length) Toast.info(t('pe_translate_names', { names: unsure.map(([id, names]) => `${names.join(', ')} (${pageNumber(id)})`).join(', ') }));
         if (changed.length) Toast.info(t('pe_translate_skipped', { pages: changed.map(pageNumber).join(', ') }));
         if (host.s.sheet === 'translate') closeSheet();
     }
@@ -262,97 +271,12 @@ const PdfEditorSheets = host => {
         return `<div class="pe-grabber" data-grab></div><div class="pe-sheet-head" data-grab><span>${escapeHtml(t(key))}</span><button type="button" class="pe-icon-btn" data-sheet="close" aria-label="${escapeHtml(t('close'))}" title="${escapeHtml(t('close'))}">${icon('close')}</button></div>`;
     }
 
-    function findSheet() {
-        const f = host.s.find;
-        const chips = PATTERN_KINDS.map(kind => chip('find-kind', escapeHtml(t(`pe_pat_${kind}`)), { value: kind, active: f.kinds.has(kind) })).join('');
-        let results = '';
-        if (f.busy) {
-            results = `<p class="pe-muted">${escapeHtml(t('pe_searching'))}</p>`;
-        } else if (f.matches && !f.matches.length) {
-            results = `<p class="pe-muted">${escapeHtml(t('pe_no_matches'))}</p>`;
-        } else if (f.matches) {
-            const chosen = f.matches.length - f.off.size;
-            const pages = new Set(f.matches.map(m => m.page)).size;
-            results = `<div class="pe-sheet-row"><strong>${escapeHtml(t('pe_matches', { count: f.matches.length }))}</strong><span class="pe-muted">${escapeHtml(t('pe_page_count', { count: pages }))}</span></div>
-                <div class="pe-results">${f.matches.slice(0, RESULTS_SHOWN).map((m, i) => `
-                    <div class="pe-result">
-                        <input type="checkbox" data-find="pick" data-index="${i}" ${f.off.has(i) ? '' : 'checked'} aria-label="${escapeHtml(m.text)}">
-                        <span class="pe-result-kind">${escapeHtml(t(`pe_pat_${m.kind}`))}</span>
-                        <span class="pe-result-text" title="${escapeHtml(m.text)}">${escapeHtml(m.text)}</span>
-                        <button type="button" data-find="go" data-index="${i}">${escapeHtml(t('pe_page_short', { page: host.s.order.indexOf(m.page) + 1 }))}</button>
-                    </div>`).join('')}</div>
-                ${f.truncated || f.matches.length > RESULTS_SHOWN ? `<p class="pe-muted">${escapeHtml(t('pe_truncated'))}</p>` : ''}
-                <div class="pe-sheet-row"><button type="button" class="btn btn-primary btn-small" data-find="redact" ${chosen ? '' : 'disabled'}>${escapeHtml(t('pe_redact_selected', { count: chosen }))}</button></div>`;
-        }
-        return `${sheetHead('pe_find_redact')}
-            <div class="pe-sheet-row">
-                <input type="search" data-find="query" value="${escapeHtml(f.query)}" placeholder="${escapeHtml(t('pe_find_placeholder'))}" aria-label="${escapeHtml(t('pe_find_placeholder'))}">
-                <button type="button" class="btn btn-ghost btn-small" data-find="run">${escapeHtml(t('pe_find'))}</button>
-            </div>
-            <div class="pe-sheet-row"><label><input type="checkbox" data-find="whole" ${f.whole ? 'checked' : ''}>${escapeHtml(t('pe_whole_word'))}</label></div>
-            <div class="pe-muted">${escapeHtml(t('pe_patterns'))}</div>
-            <div class="pe-sheet-row">${chips}</div>
-            ${results}`;
-    }
-
     function sanitizeSheet() {
         const current = sanitizeOp()?.options;
         const checked = key => current ? !!current[key] : SANITIZE_DEFAULTS.includes(key);
         return `${sheetHead('pe_sanitize_title')}
             ${SANITIZE_KEYS.map(key => `<label><input type="checkbox" data-clean="${key}" ${checked(key) ? 'checked' : ''}>${escapeHtml(t(`pe_s_${key}`))}</label>`).join('')}
             <div class="pe-sheet-row"><button type="button" class="btn btn-primary btn-small" data-clean-apply>${escapeHtml(t('pe_apply'))}</button></div>`;
-    }
-
-    async function runSearch() {
-        const f = host.s.find;
-        const input = host.els.sheet.querySelector('[data-find="query"]');
-        if (input) f.query = input.value;
-        if (!f.query.trim() && !f.kinds.size) return;
-        const session = host.s;
-        const version = f.version;
-        f.busy = true;
-        renderSheet();
-        const task = coreTask('search', null);
-        const { body } = await postJson('/api/pdf/edit/search', {
-            file_id: host.s.fileId, ops: host.s.ops, query: f.query, patterns: [...f.kinds], whole_word: f.whole
-        }).catch(() => ({ body: {} }));
-        const cancelled = body.error?.code === 'err_cancelled';
-        task.end(body.success ? 'done' : cancelled ? 'cancelled' : 'failed');
-        if (host.s !== session) return;
-        f.busy = false;
-        if (version !== f.version) return runSearch();
-        if (!body.success) {
-            f.matches = null;
-            if (!cancelled) Toast.error(errorText(body, 'err_connection'));
-        } else {
-            f.matches = body.data.matches;
-            f.truncated = body.data.truncated;
-            f.off = new Set();
-        }
-        renderSheet();
-        host.s.pages.forEach(renderHits);
-    }
-
-    function renderHits(page) {
-        if (!page?.layer) return;
-        page.layer.querySelectorAll('.pe-hit').forEach(el => el.remove());
-        const matches = host.s.find.matches || [];
-        const html = matches.flatMap((m, i) => m.page !== page.i ? [] : m.rects.map(rect =>
-            `<div class="pe-hit ${host.s.find.off.has(i) ? 'off' : ''}" data-hit="${i}" style="${pct(page, rect)}"></div>`)).join('');
-        if (html) page.layer.insertAdjacentHTML('beforeend', html);
-    }
-
-    function redactMatches() {
-        const f = host.s.find;
-        const byPage = new Map();
-        f.matches.forEach((m, i) => {
-            if (f.off.has(i)) return;
-            if (!byPage.has(m.page)) byPage.set(m.page, []);
-            byPage.get(m.page).push(...m.rects);
-        });
-        if (!byPage.size) return;
-        pushOps([...byPage].map(([page, rects]) => ({ type: 'redact', page, rects })));
-        closeSheet();
     }
 
     function onSheetGrab(e) {
@@ -429,28 +353,7 @@ const PdfEditorSheets = host => {
             if (SANITIZE_KEYS.some(key => options[key])) Toast.info(t('pe_sanitize_on'));
             return;
         }
-        const kindChip = e.target.closest('[data-act="find-kind"]');
-        if (kindChip) {
-            const kinds = host.s.find.kinds;
-            const kind = kindChip.dataset.value;
-            kinds.has(kind) ? kinds.delete(kind) : kinds.add(kind);
-            host.s.find.query = host.els.sheet.querySelector('[data-find="query"]')?.value || '';
-            kindChip.classList.toggle('active', kinds.has(kind));
-            return;
-        }
-        const action = e.target.closest('[data-find]')?.dataset.find;
-        if (action === 'run') runSearch();
-        else if (action === 'redact') redactMatches();
-        else if (action === 'go') {
-            const match = host.s.find.matches[Number(e.target.closest('[data-index]').dataset.index)];
-            const page = host.s.pages[match.page];
-            page.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            setTimeout(() => page.layer.querySelectorAll(`[data-hit="${host.s.find.matches.indexOf(match)}"]`).forEach(el => {
-                el.classList.remove('flash');
-                void el.offsetWidth;
-                el.classList.add('flash');
-            }), 350);
-        }
+        find.onFindClick(e);
     }
 
     function onSheetChange(e) {
@@ -464,22 +367,11 @@ const PdfEditorSheets = host => {
                 renderSheet();
             }).catch(() => Toast.error(t('err_upload_failed')));
         }
-        const action = e.target.dataset.find;
-        if (action === 'whole') host.s.find.whole = e.target.checked;
-        if (action === 'pick') {
-            const index = Number(e.target.dataset.index);
-            e.target.checked ? host.s.find.off.delete(index) : host.s.find.off.add(index);
-            host.s.pages.forEach(renderHits);
-            const chosen = host.s.find.matches.length - host.s.find.off.size;
-            const button = host.els.sheet.querySelector('[data-find="redact"]');
-            button.textContent = t('pe_redact_selected', { count: chosen });
-            button.disabled = !chosen;
-        }
+        find.onFindChange(e.target);
     }
 
     return {
-        aiSheet, checkAi, choosePlacement, defaultLanguage, findSheet, menuSheet, onSheetChange, onSheetClick,
-        onSheetGrab, pageNumber, placeItem, renderHits, runSearch, sanitizeSheet, sheetHead, signSheet,
-        translateSheet
+        aiSheet, checkAi, choosePlacement, defaultLanguage, menuSheet, onSheetChange, onSheetClick,
+        onSheetGrab, pageNumber, placeItem, sanitizeSheet, sheetHead, signSheet, translateSheet
     };
 };

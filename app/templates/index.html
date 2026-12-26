@@ -24,7 +24,7 @@
             <h2 class="drop-heading" data-i18n="drop_heading">Drop your file here</h2>
             <p class="drop-subtext" data-i18n="drop_subtext">or click to browse files</p>
             <p class="drop-formats" data-i18n="convert_formats">Audio • Video • Images • PDF • Word • PowerPoint • EPUB • ZIP</p>
-            <input type="file" id="fileInput" class="file-picker" multiple accept="{{ accepted_extensions() }},.zip,.tar,.tgz,.gz" aria-label="Choose files" data-i18n-aria="choose_files" />
+            <input type="file" id="fileInput" class="file-picker" multiple accept="{{ accepted_extensions() }},.xml,.zip,.tar,.tgz,.gz,.bz2,.tbz2,.xz,.txz" aria-label="Choose files" data-i18n-aria="choose_files" />
         </div>
         <div class="upload-status" id="uploadProgress">
             <div class="progress-track large">
@@ -106,6 +106,11 @@
             <p class="preset-hint" data-i18n="gif_hint">A GIF has no sound. It can be up to 60 seconds long, and longer ones get very large.</p>
         </div>
 
+        <div class="video-options hidden" id="choiceOptions">
+            <h3 class="section-label" id="choiceLabel"></h3>
+            <div class="preset-selector" id="choiceBox"></div>
+        </div>
+
         <div class="video-options hidden" id="speechOptions">
             <h3 class="section-label" data-i18n="speech_language">Language of the recording</h3>
             <div class="preset-selector">
@@ -122,6 +127,10 @@
                 {% with select_class='preset-dropdown', hint_class='preset-hint' %}{% include 'partials/ocr_rapid_options.html' %}{% endwith %}
                 <label class="check-row"><input type="checkbox" id="useLLM"><span data-i18n="ocr_ai_correction">Fix the text with AI</span></label>
                 <p class="preset-hint" id="ocrCorrectHint"></p>
+                <div class="hidden" id="ocrLayout">
+                    <p class="preset-hint" id="ocrLayoutHint" role="status"></p>
+                    <button type="button" class="btn btn-ghost night-btn hidden" id="ocrLayoutButton"></button>
+                </div>
 
                 <div id="ocrThemeContainer" class="ocr-theme hidden">
                     <select id="ocrThemeSelect" class="preset-dropdown" aria-label="Theme" data-i18n-aria="ocr_theme">
@@ -131,6 +140,8 @@
                 </div>
             </div>
         </div>
+
+        <div class="translate-options hidden" id="translateOptions"></div>
 
         <p class="preset-hint pdf-more hidden" id="pdfMore"><span data-i18n="pdf_more_hint">Need chosen pages or picture quality?</span> <a data-i18n="pdf_more_link">Open it in PDF tools</a></p>
 
@@ -173,9 +184,11 @@
             <span data-i18n="download">Download File</span>
         </a>
         <div class="result-actions">
+            <button type="button" class="btn btn-outline hidden" id="resultOcr" data-i18n="convert_use_ocr">Recognize the text (OCR)</button>
             <button type="button" class="btn btn-ghost" id="otherFormat" data-i18n="other_format">Same file, another format</button>
             <button type="button" class="btn btn-ghost" id="convertAnother" data-i18n="next_file">Next file</button>
         </div>
+        <div class="next-steps hidden" id="resultReviews"></div>
         <div class="next-steps hidden" id="nextSteps"></div>
     </div>
 
@@ -192,13 +205,24 @@
         <p class="hidden" id="errorFormats"><a href="/about" data-i18n="see_formats">See supported formats</a></p>
         <div class="result-actions">
             <button type="button" class="btn btn-primary hidden" id="errorOcr" data-i18n="convert_use_ocr">Recognize the text (OCR)</button>
+            <a class="btn btn-primary hidden" id="errorRepair" href="/repair" data-i18n="repair_try">Try to repair</a>
             <button type="button" class="btn btn-primary" id="tryAgain" data-i18n="try_again">Try Again</button>
             <button type="button" class="btn btn-ghost" id="errorAnother" data-i18n="choose_other_file">Choose another file</button>
         </div>
     </div>
 
     {% with mode='convert' %}{% include 'partials/batch.html' %}{% endwith %}
+
+    <div class="start-box" id="startBox">
+        <label class="start-label" for="startWish" id="startTitle" data-i18n="start_wish">What do you want to do?</label>
+        <input type="text" class="compress-url-input" id="startWish" autocomplete="off" enterkeyhint="go" placeholder="for example: join, password, translate" data-i18n="start_example">
+        <div class="start-options" id="startBest"></div>
+        <p class="option-hint hidden" id="startNone" role="status" data-i18n="start_none">No such action. Look in all actions.</p>
+        <button type="button" class="btn btn-ghost btn-sm" id="startAll" aria-controls="startEvery" aria-expanded="false"><span id="startAllLabel" data-i18n="start_all">All actions</span></button>
+        <div class="hidden" id="startEvery"></div>
+    </div>
 </section>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
 {% endblock %}
 
 {% block scripts %}
@@ -206,5 +230,6 @@
 <script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
 <script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
 <script src="{{ url_for('static', filename='js/batch.js') }}"></script>
+<script src="{{ url_for('static', filename='js/start.js') }}"></script>
 <script src="{{ url_for('static', filename='js/converter.js') }}"></script>
 {% endblock %}

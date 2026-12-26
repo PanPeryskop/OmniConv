@@ -1,9 +1,10 @@
 import re
 
-import fitz
+import pymupdf
 
 MAX_MATCHES = 2000
 AROUND = 40
+LINE_BREAK = r'(?:-\s*\n\s*)?'
 PLAIN_SIGNS = str.maketrans({'\u00a0': ' ', '\u202f': ' ', '\u2009': ' ', '\u2007': ' ', '\u00ad': '-', '\u2010': '-', '\u2011': '-', '\u2013': '-'})
 
 
@@ -92,7 +93,7 @@ PATTERNS = {
 
 def page_chars(page):
     text, boxes = [], []
-    for block in page.get_text('rawdict', flags=fitz.TEXT_PRESERVE_WHITESPACE | fitz.TEXT_MEDIABOX_CLIP)['blocks']:
+    for block in page.get_text('rawdict', flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP)['blocks']:
         if block['type'] != 0:
             continue
         for line in block['lines']:
@@ -112,7 +113,7 @@ def match_rects(boxes, start, end):
     for box in boxes[start:end]:
         if box is None:
             continue
-        rect = fitz.Rect(box)
+        rect = pymupdf.Rect(box)
         last = rects[-1] if rects else None
         if last and abs(last.y0 - rect.y0) < 1 and abs(last.y1 - rect.y1) < 1 and rect.x0 - last.x1 < rect.height:
             rects[-1] = last | rect
@@ -121,17 +122,17 @@ def match_rects(boxes, start, end):
     return [[round(v, 2) for v in r] for r in rects if not r.is_empty]
 
 
-def query_pattern(query, whole_word):
-    escaped = re.escape(query.strip().translate(PLAIN_SIGNS))
-    escaped = re.sub(r'(\\ )+', r'\\s+', escaped)
-    return re.compile(rf'(?<!\w){escaped}(?!\w)' if whole_word else escaped, re.IGNORECASE)
+def query_pattern(query, whole_word, match_case=False, broken=False):
+    words = query.translate(PLAIN_SIGNS).split()
+    escaped = r'\s+'.join((LINE_BREAK if broken else '').join(re.escape(char) for char in word) for word in words)
+    return re.compile(rf'(?<!\w){escaped}(?!\w)' if whole_word else escaped, 0 if match_case else re.IGNORECASE)
 
 
-def search_page(page, query='', kinds=(), whole_word=False, phrases=()):
+def search_page(page, query='', kinds=(), whole_word=False, phrases=(), match_case=False, broken=False):
     text, boxes = page_chars(page)
     searches = []
     if query and query.strip():
-        searches.append(('text', query_pattern(query, whole_word), None))
+        searches.append(('text', query_pattern(query, whole_word, match_case, broken), None))
     searches += [(kind, *PATTERNS[kind]) for kind in PATTERNS if kind in kinds]
     searches += [(kind, query_pattern(phrase, True), None) for kind, phrase in phrases]
     found, taken = [], []

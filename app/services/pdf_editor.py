@@ -5,18 +5,40 @@ import os
 import threading
 from collections import OrderedDict
 
-import fitz
+import pymupdf
 
-from . import pdf_scan
+from . import pdf_collisions, pdf_order, pdf_scan
 from .font_match import FontLibrary
 from .pdf_changes import apply_page_ops, ocr_able, page_images
-from .pdf_page import MOVABLE_ANNOTS, WIDGET_TYPES, bare_name, page_fonts, prepare_page, rect_of, text_blocks
+from .pdf_extras import Extras, forget_files, keep_files, keep_labels, keep_language
+from .pdf_page import COLORED_ANNOTS, FILLED_ANNOTS, MOVABLE_ANNOTS, SHAPE_ANNOTS, WIDGET_TYPES, annot_frame, bare_name, page_fonts, prepare_page, rect_of, text_blocks
 from .pdf_privacy import clear_metadata, forget_hidden
 from .pdf_search import MAX_MATCHES, search_page
 from .pdf_typeset import EditContext
 from .web_fonts import web_font_bytes
 
 PAGE_SIZE_LIMIT = (36, 14400)
+WHOLE_DOCUMENT = ('page', 'sanitize', 'digital_sign')
+
+
+def annot_color(values):
+    values = list(values or [])
+    if len(values) == 1:
+        values *= 3
+    return '#' + ''.join(f'{round(max(0, min(1, v)) * 255):02x}' for v in values) if len(values) == 3 else None
+
+
+def annot_look(annot):
+    kind = annot.type[1]
+    if kind not in COLORED_ANNOTS:
+        return {}
+    look = {'color': annot_color(annot.colors.get('stroke')), 'opacity': round(annot.opacity, 2) if annot.opacity >= 0 else 1}
+    if kind in SHAPE_ANNOTS:
+        width = annot.border.get('width')
+        look['width'] = round(width, 2) if width is not None and width >= 0 else 1
+    if kind in FILLED_ANNOTS:
+        look['fill'] = annot_color(annot.colors.get('fill'))
+    return look
 
 
 def page_layout(page, ctx=None):
@@ -35,7 +57,7 @@ def page_layout(page, ctx=None):
         kind = annot.type[1]
         if kind in ('Popup', 'Link', 'Widget'):
             continue
-        annots.append({'kind': kind, 'rect': [round(v, 2) for v in annot.rect], 'movable': kind in MOVABLE_ANNOTS, 'text': annot.info.get('content', '')})
+        annots.append({'kind': kind, 'rect': [round(v, 2) for v in annot_frame(annot)], 'movable': kind in MOVABLE_ANNOTS, 'text': annot.info.get('content', ''), **annot_look(annot)})
     widgets = []
     for widget in page.widgets():
         kind = WIDGET_TYPES.get(widget.field_type)
@@ -44,15 +66,17 @@ def page_layout(page, ctx=None):
         widgets.append({
             'name': widget.field_name, 'kind': kind, 'rect': [round(v, 2) for v in widget.rect],
             'value': widget.field_value if kind not in ('checkbox', 'radio') else widget.field_value not in (False, 'Off', '', None),
-            'options': widget.choice_values or [], 'multiline': bool(widget.field_flags & fitz.PDF_TX_FIELD_IS_MULTILINE),
-            'readonly': bool(widget.field_flags & fitz.PDF_FIELD_IS_READ_ONLY),
+            'options': widget.choice_values or [], 'multiline': bool(widget.field_flags & pymupdf.PDF_TX_FIELD_IS_MULTILINE),
+            'readonly': bool(widget.field_flags & pymupdf.PDF_FIELD_IS_READ_ONLY),
         })
-    words = [[round(w[0], 1), round(w[1], 1), round(w[2], 1), round(w[3], 1), w[5], w[6]] for w in page.get_text('words', flags=fitz.TEXT_MEDIABOX_CLIP)]
-    blocks = text_blocks(page, fonts, ctx)
-    covered = sum((fitz.Rect(i['bbox']) & page.rect).get_area() for i in images)
+    words = [[round(w[0], 1), round(w[1], 1), round(w[2], 1), round(w[3], 1), w[5], w[6]] for w in page.get_text('words', flags=pymupdf.TEXT_MEDIABOX_CLIP)]
+    turned = []
+    blocks = text_blocks(page, fonts, ctx, turned)
+    covered = sum((pymupdf.Rect(i['bbox']) & page.rect).get_area() for i in images)
     return {
         'width': round(page.rect.width, 2), 'height': round(page.rect.height, 2),
         'blocks': blocks, 'images': images, 'annots': annots, 'widgets': widgets, 'words': words,
+        'fixed_text': [{'bbox': [round(v, 2) for v in item['bbox']], 'text': item['text'], 'angle': item['angle']} for item in turned],
         'scanned': not words and covered >= page.rect.get_area() * 0.5,
     }
 
@@ -60,7 +84,7 @@ def page_layout(page, ctx=None):
 def group_ops(ops, page_count):
     pages = {}
     for op in ops or []:
-        if op.get('type') in ('page', 'sanitize', 'digital_sign'):
+        if op.get('type') in WHOLE_DOCUMENT:
             continue
         try:
             index = int(op.get('page'))
@@ -126,6 +150,8 @@ def sanitize(doc, options):
                     page.delete_annot(annot)
     if pick('metadata'):
         clear_metadata(doc)
+    if pick('attachments'):
+        forget_files(doc)
     doc.scrub(
         attached_files=pick('attachments'), embedded_files=pick('attachments'), hidden_text=pick('hidden_text'),
         javascript=pick('javascript'), metadata=pick('metadata'), xml_metadata=pick('metadata'),
@@ -153,7 +179,7 @@ def signature_placement(doc, ops, order):
 
 
 def apply_ops(doc, ops, progress=None):
-    ctx = EditContext(doc)
+    ctx = EditContext(doc, final=True)
     count = doc.page_count
     order, rotation, blanks = page_structure(ops, count)
     add_blanks(doc, blanks)
@@ -170,13 +196,21 @@ def apply_ops(doc, ops, progress=None):
     if cleanup and isinstance(cleanup.get('options'), dict):
         sanitize(doc, cleanup['options'])
     if order != list(range(doc.page_count)):
+        extras = Extras(doc)
         doc.select(order)
+        keep_files(doc, extras)
+        keep_language(doc, [extras])
+        keep_labels(doc, [extras], [(0, index) if index < count else None for index in order])
     cleaned = forget_hidden(doc, ctx.hidden) if any(op.get('type') == 'redact' for op in ops or []) else {}
     return {'signature': placement, 'cleaned': cleaned, 'fonts_added': bool(ctx.origins) or any(op.get('type') == 'text' and op.get('runs') for op in ops or [])}
 
 
-def search_document(path, ops, query, kinds, whole_word=False, progress=None, pages=None):
-    with fitz.open(path) as doc:
+def ops_for_page(ops, page):
+    return [op for op in ops or [] if op.get('page') == page or (op.get('type') == 'page' and op.get('action') == 'insert')]
+
+
+def search_document(path, ops, query, kinds, whole_word=False, progress=None, pages=None, match_case=False, broken=False):
+    with pymupdf.open(path) as doc:
         if doc.needs_pass:
             return [], False
         ctx = EditContext(doc, wait=False)
@@ -194,7 +228,7 @@ def search_document(path, ops, query, kinds, whole_word=False, progress=None, pa
             except pdf_scan.OcrPending:
                 page = doc.reload_page(page)
             prepare_page(page)
-            for match in search_page(page, query, kinds, whole_word):
+            for match in search_page(page, query, kinds, whole_word, match_case=match_case, broken=broken):
                 results.append(dict(match, page=index))
                 if len(results) >= MAX_MATCHES:
                     return results, True
@@ -243,8 +277,28 @@ def render_preview(path, index, ops, width):
     return dict(cached) if cached is not None else None
 
 
+def fit_report(ctx, page, written):
+    collisions = {str(i): hits for i, hits in pdf_collisions.report(page, written).items()}
+    return {
+        'collisions': collisions,
+        'overflow': {str(i): by for (number, i), by in ctx.overflow.items() if number == page.number and str(i) in collisions},
+        'shrunk': {str(i): scale for (number, i), scale in ctx.shrunk.items() if number == page.number},
+    }
+
+
+def check_fit(path, index, ops):
+    with pymupdf.open(path) as doc:
+        ctx = EditContext(doc, wait=False)
+        add_blanks(doc, page_structure(ops, doc.page_count)[2], index)
+        try:
+            page = apply_page_ops(ctx, doc[index], group_ops(ops, doc.page_count).get(index, []))
+        except pdf_scan.OcrPending:
+            return {}
+        return fit_report(ctx, page, {i: item for (number, i), item in ctx.written.items() if number == index})
+
+
 def build_preview(path, index, ops, width):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         if doc.needs_pass or index < 0:
             return None
         ctx = EditContext(doc, wait=False)
@@ -260,15 +314,18 @@ def build_preview(path, index, ops, width):
             return {'ocr_pending': True, **({'task_id': pending.task_id} if pending.task_id else {})}
         layout = page_layout(page, ctx)
         layout['ocr_able'] = able
-        layout['overflow'] = {str(i): by for (number, i), by in ctx.overflow.items() if number == index}
+        written = {i: item for (number, i), item in ctx.written.items() if number == index}
+        layout['blocks'] = pdf_order.order_blocks(layout['blocks'], written)
+        layout['words'] = pdf_order.order_words(layout['words'], written)
+        layout.update(fit_report(ctx, page, written))
         zoom = max(0.05, min(5.0, width / max(1.0, page.rect.width)))
-        pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
         layout['image'] = 'data:image/jpeg;base64,' + base64.b64encode(pix.tobytes(output='jpeg', jpg_quality=85)).decode()
         return layout
 
 
 def web_font(path, xref):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         if xref <= 0 or xref >= doc.xref_length():
             return None
         try:
@@ -282,7 +339,7 @@ def web_font(path, xref):
 
 
 def page_sizes(path):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         sizes = []
         for page in doc:
             rect = page.rect
@@ -291,11 +348,11 @@ def page_sizes(path):
 
 
 def scan_pages(path):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         found, unread = [], []
         for page in doc:
             area = page.rect.get_area()
-            cover = sum((fitz.Rect(info['bbox']) & page.rect).get_area() for info in page.get_image_info())
+            cover = sum((pymupdf.Rect(info['bbox']) & page.rect).get_area() for info in page.get_image_info())
             if area and cover >= area * 0.5:
                 found.append(page.number)
                 if not page.get_text().strip():

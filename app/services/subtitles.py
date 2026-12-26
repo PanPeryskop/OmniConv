@@ -1,4 +1,8 @@
+import os
 import re
+import tempfile
+
+from PIL import Image
 
 from ..utils.exceptions import CodedError
 from . import ffmpeg, speech
@@ -10,7 +14,9 @@ BEFORE = 4
 TARGETS = ('same', 'pl', 'en', 'de', 'es', 'fr', 'it', 'uk', 'cs')
 SOFT_CODECS = {'mp4': 'mov_text', 'm4v': 'mov_text', 'mov': 'mov_text', 'mkv': 'srt'}
 TRACK_NAMES = {'pl': 'pol', 'en': 'eng', 'de': 'ger', 'es': 'spa', 'fr': 'fre', 'it': 'ita', 'uk': 'ukr', 'cs': 'cze'}
-STYLE = 'FontName=Arial,FontSize=16,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=1.2,Shadow=0.4,MarginV=18'
+STYLE = 'FontName=Arial,FontSize={size:.2f},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline={outline:.2f},Shadow={shadow:.2f},MarginV=18'
+FONT_SIZE, OUTLINE, SHADOW = 16, 1.2, 0.4
+FULL_SIZE_SHAPE = 0.95
 LINES_SCHEMA, LINES_FORMAT = schema('subtitles', {'lines': {'type': 'array', 'items': {
     'type': 'object', 'additionalProperties': False, 'required': ['number', 'text'], 'properties': {'number': {'type': 'integer'}, 'text': {'type': 'string'}},
 }}})
@@ -63,8 +69,24 @@ def filter_path(path):
     return re.sub(r"([\\'\[\],;])", r'\\\1', option)
 
 
+def shape(video):
+    with tempfile.TemporaryDirectory() as folder:
+        picture = os.path.join(folder, 'frame.png')
+        try:
+            ffmpeg.run(['-i', video, '-map', '0:v:0', '-frames:v', '1', picture])
+            with Image.open(picture) as frame:
+                return frame.width / frame.height
+        except (ffmpeg.FFmpegError, OSError):
+            return 1
+
+
+def style(video):
+    share = min(1, shape(video) / FULL_SIZE_SHAPE)
+    return STYLE.format(size=FONT_SIZE * share, outline=OUTLINE * share, shadow=SHADOW * share)
+
+
 def burn(video, srt, target, encoder, duration, on_share, stopped):
-    rule = f"subtitles=filename={filter_path(srt)}:force_style='{STYLE}'"
+    rule = f"subtitles=filename={filter_path(srt)}:force_style='{style(video)}'"
     return ffmpeg.run(['-i', video, '-map', '0:v:0', '-map', '0:a?', '-vf', rule, *encoder, '-c:a', 'copy' if target.endswith('.mkv') else 'aac', '-movflags', '+faststart', target], duration, on_share, stopped)
 
 

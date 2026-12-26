@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+
+{% block title %}Fill in a form - OmniConv{% endblock %}
+{% block title_i18n %} data-i18n="forms_page_title"{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/anki.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/compress.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/steps.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/documents.css') }}">
+<section class="hero-section">
+    <h1 class="hero-heading" data-i18n="forms_title">Fill in a form</h1>
+    <p class="hero-description" data-i18n="forms_desc">Answers come from your details and your files. You approve every one before it is written.</p>
+</section>
+
+<section class="converter-area anki-area" id="toolsArea" data-formats="{{ formats|join(',') }}" data-forms="{{ forms|join(',') }}">
+    {% set drop, own_job = 'forms_drop', True %}
+    {% include 'partials/steps_run.html' %}
+    <template id="formOptions">
+        <div class="field form-field">
+            <label class="field-label" for="formFile" data-i18n="forms_file">Form</label>
+            <select class="select-input" id="formFile"></select>
+            <p class="option-hint" id="formSources"></p>
+        </div>
+        {% if local %}
+        <div class="field form-field">
+            <label class="field-label" for="formProfile" data-i18n="forms_details">My details</label>
+            <div class="form-profile">
+                <select class="select-input" id="formProfile"></select>
+                <button type="button" class="btn btn-secondary" id="formDetails" data-i18n="forms_details_edit">Edit</button>
+            </div>
+            <p class="option-hint" data-i18n="forms_details_hint">Encrypted on this computer. The language model never sees them.</p>
+        </div>
+        {% endif %}
+        <div class="mode-grid" role="radiogroup" id="formResult" aria-label="Result" data-i18n-aria="forms_result">
+            <button type="button" class="mode-option active" role="radio" aria-checked="true" data-flat="false"><span class="mode-title" data-i18n="forms_open">Still editable</span><span class="mode-desc" data-i18n="forms_open_desc">You can correct the fields later.</span></button>
+            <button type="button" class="mode-option" role="radio" aria-checked="false" data-flat="true"><span class="mode-title" data-i18n="forms_flat">Fixed</span><span class="mode-desc" data-i18n="forms_flat_desc">The answers become part of the page.</span></button>
+        </div>
+    </template>
+    <div class="panel result-panel hidden" id="formsDone">
+        <h3 class="result-heading" data-i18n="forms_done">The answers are ready to check</h3>
+        <p class="result-note is-plain" id="formsCount"></p>
+        <div class="result-actions">
+            <a class="btn btn-primary" id="formsReview" href="#" data-i18n="forms_review">Check the answers</a>
+            <button type="button" class="btn btn-ghost" data-steps-reset data-i18n="forms_new">Another form</button>
+        </div>
+    </div>
+    {% if local %}
+    <dialog class="anki-dialog form-details" id="detailsDialog" aria-labelledby="detailsTitle">
+        <div class="anki-dialog-head">
+            <h2 class="anki-dialog-title" id="detailsTitle" data-i18n="forms_details">My details</h2>
+            <button type="button" class="icon-btn" id="detailsClose" aria-label="Close" data-i18n-aria="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="form-people">
+            <div class="form-people-list" id="detailsPeople" role="group" aria-label="People" data-i18n-aria="forms_people"></div>
+            <button type="button" class="btn btn-ghost btn-small" id="detailsAdd" data-i18n="forms_person_add">Add a person</button>
+        </div>
+        <form class="anki-dialog-body form-details-body" id="detailsForm" autocomplete="off" novalidate></form>
+        <div class="anki-dialog-foot">
+            <button type="button" class="btn btn-ghost" id="detailsRemove" data-i18n="forms_person_remove">Remove this person</button>
+            <button type="submit" form="detailsForm" class="btn btn-primary" id="detailsSave" data-i18n="forms_save">Save</button>
+        </div>
+    </dialog>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/steps-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anki-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/forms-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/file-intake.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-form.js') }}"></script>
+<script src="{{ url_for('static', filename='js/abilities.js') }}"></script>
+<script src="{{ url_for('static', filename='js/steps-run.js') }}"></script>
+{% if local %}<script src="{{ url_for('static', filename='js/forms-details.js') }}"></script>{% endif %}
+<script src="{{ url_for('static', filename='js/forms.js') }}"></script>
+{% endblock %}

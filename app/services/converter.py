@@ -13,9 +13,9 @@ class BaseConverter(ABC):
         if self._progress_callback:
             self._progress_callback(min(100, max(0, percentage)))
 
-    def note(self, code: str, count: int = 1) -> None:
+    def note(self, code: str, count: int = 1, **details: Any) -> None:
         if count > 0:
-            self.notes.append({'code': code, 'count': count})
+            self.notes.append({'code': code, 'count': count, **details})
 
     def cancel(self) -> None:
         self._cancelled = True

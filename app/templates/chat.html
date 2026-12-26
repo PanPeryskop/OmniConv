@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/anki.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/study.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/gathering.css') }}">
 <section class="hero-section chat-hero" id="chatHero">
     <h1 class="hero-heading" data-i18n="chat_hero_title">Library</h1>
     <p class="hero-description" data-i18n="chat_hero_desc">Answers come only from your files, with the place they were found in.</p>
@@ -22,6 +23,7 @@
     <div class="library-head hidden" id="libraryOpen">
         <button type="button" class="btn btn-ghost btn-small" id="libraryBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-i18n="library_back">Library</span></button>
         <input type="text" class="library-title" id="libraryTitle" maxlength="200" aria-label="Name of the collection" data-i18n-aria="library_name">
+        <h2 class="library-all-title" data-i18n="library_all">All files</h2>
         <div class="anki-sources" id="chatSources" role="list"></div>
         <div class="chat-bar" id="chatBar">
             <button type="button" class="btn btn-ghost btn-small" id="chatAdd" data-i18n="chat_add_file">Add a file</button>
@@ -32,6 +34,7 @@
             <button type="button" role="tab" data-tab="note" aria-controls="notePanel" data-i18n="library_tab_notes">Note</button>
             <button type="button" role="tab" data-tab="study" aria-controls="studyPanel" data-i18n="library_tab_study">Test yourself</button>
             <button type="button" role="tab" data-tab="map" aria-controls="mapPanel" data-i18n="library_tab_map">Map</button>
+            <button type="button" role="tab" data-tab="gather" aria-controls="gatherPanel" data-i18n="library_tab_gather">From many files</button>
         </div>
     </div>
 
@@ -52,6 +55,10 @@
         <div class="panel anki-box hidden" id="libraryBox">
             <h2 class="anki-box-title" data-i18n="library_heading">Your library</h2>
             <p class="option-hint" data-i18n="library_hint">Files, conversations and notes stay here until you delete them.</p>
+            <button type="button" class="anki-deck-open library-all" id="libraryAll">
+                <span class="anki-source-name" data-i18n="library_all">All files</span>
+                <span class="anki-source-meta" data-i18n="library_all_hint">Ask one question to the whole library</span>
+            </button>
             <ul class="anki-deck-list" id="libraryList"></ul>
         </div>
     </div>
@@ -78,6 +85,7 @@
             <button type="button" class="icon-btn danger hidden" id="chatTalkRemove" aria-label="Delete the conversation" data-i18n-aria="chat_talk_remove"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>
         <div class="chat-thread" id="chatThread" role="log"></div>
+        <p class="option-hint hidden" id="chatAllHint" data-i18n="library_all_example">For example: "What did I agree with my supervisor about the control group?"</p>
         <div class="chat-suggestions hidden" id="chatSuggestions" role="group" aria-label="Example questions" data-i18n-aria="chat_examples"></div>
     </div>
 
@@ -149,10 +157,40 @@
             <p class="option-hint" data-i18n="study_background">You can close this page. The result will be waiting here.</p>
             <button type="button" class="btn btn-ghost btn-small" data-study-stop data-i18n="cancel">Cancel</button>
         </div>
+        <div class="study-notes" id="mapNote"></div>
         <div class="map-view hidden" id="mapView">
             <div class="map-canvas" id="mapCanvas"></div>
             <div class="map-concept" id="mapConcept" aria-live="polite"></div>
         </div>
+    </div>
+
+    <div class="hidden" id="gatherPanel" role="tabpanel">
+        <div class="study-sheets" id="gatherKinds" role="group" aria-label="From many files" data-i18n-aria="library_tab_gather">
+            <button type="button" data-gather="sheet" data-i18n="gather_sheet">Cheat sheet</button>
+            <button type="button" data-gather="check" data-i18n="gather_check">Worth checking</button>
+            <button type="button" data-gather="topic" data-i18n="gather_topic">Topic page</button>
+            <button type="button" data-gather="gaps" data-i18n="gather_gaps">What is missing in my notes</button>
+        </div>
+        <div class="study-setup" id="gatherSetup">
+            <p class="option-hint" id="gatherHint" data-i18n="gather_sheet_hint">Formulas, definitions and numbers from the chosen files on one A4 page.</p>
+            <label class="field hidden" id="gatherTopicField"><span class="field-label" data-i18n="gather_topic_field">Topic</span>
+                <input type="text" class="text-input" id="gatherTopic" maxlength="200" data-i18n="gather_topic_example" placeholder="For example: Laplace transform">
+            </label>
+            <fieldset class="hidden" id="gatherFiles">
+                <legend class="field-label" data-i18n="gather_files">Files</legend>
+                <div class="gather-files" id="gatherFileList"></div>
+            </fieldset>
+            <p class="chat-note is-warning hidden" id="gatherNeed" aria-live="polite"></p>
+            <button type="button" class="btn btn-primary" id="gatherStart" data-i18n="gather_sheet_start">Prepare the cheat sheet</button>
+        </div>
+        <div class="study-progress hidden" id="gatherProgress" aria-live="polite">
+            <p class="chat-state" id="gatherState"></p>
+            <div class="progress-track large"><div class="progress-bar" id="gatherFill"></div></div>
+            <p class="option-hint" data-i18n="study_background">You can close this page. The result will be waiting here.</p>
+            <button type="button" class="btn btn-ghost btn-small" id="gatherStop" data-i18n="cancel">Cancel</button>
+        </div>
+        <div class="chat-suggestions hidden" id="gatherList"></div>
+        <article class="study gathered hidden" id="gatherBody"></article>
     </div>
 
     <form class="chat-composer hidden" id="chatForm">
@@ -175,5 +213,7 @@
 <script src="{{ url_for('static', filename='js/study-strings.js') }}"></script>
 <script src="{{ url_for('static', filename='js/study-map.js') }}"></script>
 <script src="{{ url_for('static', filename='js/study.js') }}"></script>
+<script src="{{ url_for('static', filename='js/gathering-strings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/gathering.js') }}"></script>
 <script src="{{ url_for('static', filename='js/chat.js') }}"></script>
 {% endblock %}

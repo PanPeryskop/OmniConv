@@ -27,8 +27,7 @@ preparing = threading.Lock()
 class LectureWorker:
     def __init__(self, writes=True):
         self.service, self.writer, self.reader = speech.SpeechService(), LectureNote(), None
-        self.model = LLMService.anki_model()
-        self.status = LLMService().model_status(self.model, max_age=2) if writes else None
+        self.status, self.model = LLMService().chosen_status(LLMService.anki_model, max_age=2) if writes else (None, LLMService.anki_model())
         self.share = LISTENING_SHARE if self.status == 'ok' else 100
 
     def cancel(self):

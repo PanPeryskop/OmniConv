@@ -1,7 +1,7 @@
 const OmniFind = (() => {
     const PAGES = [
-        ['nav_convert', '/'], ['compress_btn', '/compress'], ['nav_recordings', '/recordings'], ['nav_recipes', '/recipes'], ['youtube_btn', '/youtube'], ['sharepoint_btn', '/sharepoint'],
-        ['pdf_btn', '/pdf'], ['nav_scan', '/scan'], ['nav_listen', '/listen'], ['nav_compare', '/compare'], ['nav_table', '/table'], ['nav_library', '/chat'], ['anki_btn', '/anki'],
+        ['nav_convert', '/'], ['compress_btn', '/compress'], ['nav_recordings', '/recordings'], ['nav_recipes', '/recipes'], ['nav_photo', '/photo'], ['youtube_btn', '/youtube'], ['sharepoint_btn', '/sharepoint'],
+        ['pdf_btn', '/pdf'], ['nav_scan', '/scan'], ['nav_listen', '/listen'], ['nav_compare', '/compare'], ['nav_table', '/table'], ['nav_repair', '/repair'], ['nav_forms', '/forms'], ['nav_invoices', '/invoices'], ['nav_check', '/check'], ['nav_letters', '/letters'], ['nav_pile', '/pile'], ['nav_library', '/chat'], ['anki_btn', '/anki'],
         ['jobs_title', '/jobs'], ['stats_btn', '/dashboard'], ['settings_btn', '/settings']
     ];
     const ICONS = {
@@ -10,16 +10,21 @@ const OmniFind = (() => {
         deck: '<rect x="3" y="7" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/>',
         talk: '<path d="M4 4h16v12H9l-5 4z"/>',
         job: '<path d="M12 4v11m-4-4 4 4 4-4M5 20h14"/>',
+        action: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',
+        ask: '<path d="M4 4h16v12H9l-5 4z"/><path d="M9.5 8.5a2.5 2.5 0 1 1 3 2.4V12M12.5 14h.01"/>',
         page: '<path d="M5 12h14m-6-6 6 6-6 6"/>'
     };
     const WAIT = 120;
+    const MOST_ACTIONS = 5;
     let dialog = null;
     let timer = null;
     let request = null;
     let chosen = 0;
     let shown = null;
+    let last = { items: [], jobs: [] };
+    let abilities = {};
 
-    const fold = text => text.toLowerCase().replace(/ł/g, 'l').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+    const { fold } = OmniActions;
     const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
     const options = () => [...dialog.querySelectorAll('[role="option"]')];
     const url = (path, values) => `${path}?${new URLSearchParams(Object.entries(values).filter(([, value]) => value !== undefined))}`;
@@ -49,7 +54,7 @@ const OmniFind = (() => {
         return place.page ? t('find_page', { page: place.page }) : '';
     }
 
-    const option = (href, html, extra = '') => `<a class="find-option ${extra}" role="option" aria-selected="false" tabindex="-1" href="${escapeHtml(href)}">${html}</a>`;
+    const option = (href, html, extra = '', action = '') => `<a class="find-option ${extra}" role="option" aria-selected="false" tabindex="-1" ${action && `data-action="${action}"`} href="${escapeHtml(href)}">${html}</a>`;
 
     function itemHtml(item) {
         const about = [item.kind === 'deck' && item.count ? t('find_cards', { count: item.count }) : '', item.parent].filter(Boolean).join(' · ');
@@ -62,20 +67,44 @@ const OmniFind = (() => {
         return PAGES.filter(([key]) => !wanted || fold(t(key)).split(/\s+/).some(word => word.startsWith(wanted)) || fold(t(key)).startsWith(wanted));
     }
 
+    function actionHtml(action) {
+        const missing = OmniActions.missing(action, abilities);
+        const note = missing ? `<small>${escapeHtml(t(missing.text, missing.details))}</small>` : '';
+        return option(OmniActions.link(action), `${svg('action')}<strong>${escapeHtml(OmniActions.name(action))}</strong>${note}`, 'find-item', action.id);
+    }
+
+    function askHtml(question) {
+        return question && option(url('/chat', { ask: question }), `${svg('ask')}<strong>${escapeHtml(t('find_ask'))}</strong><small>${escapeHtml(question)}</small>`, 'find-item find-ask', 'ask-library');
+    }
+
+    function named(question, found) {
+        const wanted = fold(question).split(/\s+/).filter(Boolean);
+        const titles = [...found.items.map(item => item.title || ''), ...found.jobs.map(job => job.name)];
+        return titles.some(title => wanted.every(word => fold(title).includes(word)));
+    }
+
     function group(title, html) {
         return html ? `<div role="group" aria-label="${escapeHtml(t(title))}"><p class="find-group" aria-hidden="true">${escapeHtml(t(title))}</p>${html}</div>` : '';
     }
 
     function render(question, found) {
+        last = found;
         const groups = { file: '', note: '', deck: '', talk: '' };
         found.items.forEach(item => { groups[item.kind] += itemHtml(item); });
         const jobs = found.jobs.map(job => option(`/api/jobs/${encodeURIComponent(job.id)}/download`, `${svg('job')}<strong>${escapeHtml(job.name)}</strong>`, 'find-item')).join('');
-        const pages = pagesFor(question).map(([key, path]) => option(path, `${svg('page')}<strong>${escapeHtml(t(key))}</strong>`, 'find-item')).join('');
-        const html = group('find_files', groups.file) + group('find_notes', groups.note) + group('find_decks', groups.deck) + group('find_talks', groups.talk) + group('find_jobs', jobs) + group('find_pages', pages);
+        const places = pagesFor(question);
+        const pages = places.map(([key, path]) => option(path, `${svg('page')}<strong>${escapeHtml(t(key))}</strong>`, 'find-item')).join('');
+        const possible = OmniActions.find(question).slice(0, MOST_ACTIONS);
+        const actions = question.trim() ? group('find_actions', possible.map(actionHtml).join('')) : group('find_mine', OmniActions.mine().slice(0, MOST_ACTIONS).map(actionHtml).join(''));
+        const content = group('find_files', groups.file) + group('find_notes', groups.note) + group('find_decks', groups.deck) + group('find_talks', groups.talk) + group('find_jobs', jobs) + group('find_pages', pages);
+        const first = !question.trim() || possible[0]?.whole && !places.length && !named(question, found);
+        const listed = first ? actions + content : content + actions;
+        const ask = askHtml(question.trim());
+        const html = question.trim().endsWith('?') ? ask + listed : listed + ask;
         const list = dialog.querySelector('.find-list');
         list.innerHTML = html;
         list.scrollTop = 0;
-        dialog.querySelector('.find-status').textContent = html ? '' : t('find_nothing');
+        dialog.querySelector('.find-status').textContent = listed ? '' : t('find_nothing');
         options().forEach((element, index) => { element.id = `findOption${index}`; });
         select(0);
     }
@@ -141,6 +170,8 @@ const OmniFind = (() => {
             }
         });
         dialog.addEventListener('click', event => {
+            const ask = event.target.closest('.find-ask');
+            if (ask) sessionStorage.setItem('omniconv_ask', new URL(ask.href).searchParams.get('ask'));
             if (event.target === dialog || event.target.closest('button') || event.target.closest('a')) dialog.close();
         });
         dialog.addEventListener('close', () => request?.abort());
@@ -162,6 +193,13 @@ const OmniFind = (() => {
         dialog.showModal();
         input.focus();
         search();
+        OmniActions.load().then(found => {
+            abilities = found;
+            if (!dialog.open || shown === null) return;
+            const place = chosen;
+            render(shown, last);
+            select(place);
+        });
     }
 
     document.addEventListener('keydown', event => {

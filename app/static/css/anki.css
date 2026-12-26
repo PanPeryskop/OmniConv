@@ -189,6 +189,13 @@
 .anki-extras .anki-check input { margin-top: 2px; }
 .anki-extras .anki-check > span > span { display: block; }
 .anki-estimate { text-align: center; }
+.anki-setup-more summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); padding: var(--space-2) 0; font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; list-style: none; }
+.anki-setup-more summary::-webkit-details-marker { display: none; }
+.anki-setup-more summary > span:first-child::before { content: '▸ '; }
+.anki-setup-more[open] summary > span:first-child::before { content: '▾ '; }
+.anki-setup-more summary:hover { color: var(--text-primary); }
+.anki-setup-more summary:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+.anki-setup-more-body { display: flex; flex-direction: column; gap: var(--space-4); padding-top: var(--space-3); }
 .anki-source-note { padding: 0 var(--space-4); font-size: var(--text-xs); line-height: 1.5; color: var(--color-warning); }
 .anki-live { margin-top: var(--space-4); padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
 .anki-live li { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-3); text-align: left; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }

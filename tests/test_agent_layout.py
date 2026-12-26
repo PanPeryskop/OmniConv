@@ -3,7 +3,7 @@ import shutil
 import tempfile
 import unittest
 
-import fitz
+import pymupdf
 
 from app.services import pdf_agent_tools as tools
 from app.services import pdf_ai
@@ -87,9 +87,9 @@ class FixtureTest(unittest.TestCase):
         return next(b for b in self.layout['blocks'] if pdf_ai.block_text(b).startswith(text))
 
     def words_in(self, ops, rect):
-        with fitz.open(self.path) as doc:
+        with pymupdf.open(self.path) as doc:
             page = pdf_changes.apply_page_ops(pdf_typeset.EditContext(doc), doc[0], ops)
-            return [w[4] for w in page.get_text('words') if fitz.Rect(w[:4]).intersects(fitz.Rect(rect))]
+            return [w[4] for w in page.get_text('words') if pymupdf.Rect(w[:4]).intersects(pymupdf.Rect(rect))]
 
     def test_agent_edit_of_the_formula_keeps_sub_and_superscripts(self):
         formula = self.find('Energia')

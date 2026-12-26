@@ -4,15 +4,26 @@ import functools
 import logging
 import os
 import re
+import shutil
 import tempfile
 import zipfile
+from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
-from . import markdown_doc, office, office_text, story_pdf
+from lxml import etree
+
+from . import markdown_doc, office, office_text, pdf_health, story_pdf
 from .converter import BaseConverter
 from .formats import DOCUMENT_GROUPS, INPUTS, OUTPUTS, group_of, split_target
+from .notebooks import reader as notebook_reader, writing as notebook_writing
+from .office_links import UnsafeDocument
+from .open_docs import odf, plain_text, rtf_reader, rtf_tokens
+from .sheets.convert import convert_sheet
+from .sheets.writing import csv_cell
+from .web import browser, drawing, page_copy
 from ..utils.language import guess_language
 from ..utils.exceptions import (
+    CodedError,
     ConversionError,
     InvalidPasswordError,
     PasswordRequiredError,
@@ -22,17 +33,9 @@ from ..utils.exceptions import (
 logger = logging.getLogger(__name__)
 
 PAGE_NAMES = {'pl': 'Strona', 'en': 'Page', 'de': 'Seite', 'es': 'Página'}
-FORMULA_START = ('=', '+', '-', '@', '\t', '\r')
 DAMAGED_PDF = {'FileDataError', 'EmptyFileError'}
 PICTURE_DPI = 200
-PLAIN_NUMBER = re.compile(r'[+-]?[\d\s.,\u00a0]*\d[\d\s.,\u00a0]*\s*[%\w€$£]{0,4}')
-
-
-def csv_cell(value) -> str:
-    text = '' if value is None else str(value)
-    if text.startswith(FORMULA_START) and not PLAIN_NUMBER.fullmatch(text):
-        return f"'{text}"
-    return text
+REPLACEABLE = ('err_office_failed', 'err_office_timeout', 'err_office_missing')
 
 
 class DocumentConverter(BaseConverter):
@@ -42,7 +45,7 @@ class DocumentConverter(BaseConverter):
         output_format = output_format.lower()
         group = group_of(input_path)
         handlers = self._markdown_handlers() if group == 'markdown' else {
-            name: functools.partial(self._from_office, name) for name in OUTPUTS[group]
+            name: functools.partial({'sheet': self._from_sheet, 'page': self._from_page, 'text': self._from_text, 'open': self._from_open, 'notebook': self._from_notebook, 'drawing': self._from_drawing}.get(group, self._from_office), name) for name in OUTPUTS[group]
         } if group != 'pdf' else {
             'docx': self._pdf_to_docx,
             'txt': self._pdf_to_text,
@@ -59,8 +62,11 @@ class DocumentConverter(BaseConverter):
             raise UnsupportedFormatError(output_format, sorted(handlers))
         try:
             self.report_progress(5)
+            if group == 'pdf':
+                with self._open_pdf(input_path, options) as doc:
+                    self.note('note_pdf_damaged', pdf_health.lost_pages(doc))
             result = handler(input_path, output_path, options)
-        except ConversionError:
+        except (CodedError, ConversionError):
             self._discard(output_path)
             raise
         except Exception as e:
@@ -81,6 +87,108 @@ class DocumentConverter(BaseConverter):
             'epub': self._md_to_epub,
         }
 
+    def _from_sheet(self, output_format, input_path, output_path, options):
+        self.report_progress(20)
+        result, notes = convert_sheet(input_path, output_path, output_format, options, lambda: self.is_cancelled)
+        for code, count in notes:
+            self.note(code, count)
+        return result
+
+    def _from_page(self, output_format, input_path, output_path, options):
+        page = page_copy.load(input_path)
+        self.note('note_page_files', page.outside)
+        self.report_progress(30)
+        return self._print_or_write(output_format, page, page.whole, page.title or self._title(output_path, options), output_path, options)
+
+    def _print_or_write(self, output_format, page, whole, title, output_path, options):
+        if output_format == 'pdf':
+            printed = browser.print_page(whole, output_path, lambda: self.is_cancelled)
+            if printed or printed is None:
+                return output_path if printed else None
+            self.note('note_page_layout')
+        return self._from_body(output_format, page.body, title, output_path, options)
+
+    def _from_text(self, output_format, input_path, output_path, options):
+        text, sure = plain_text.read_text(input_path)
+        self.note('note_encoding_guess', not sure)
+        self.report_progress(30)
+        if output_format == 'txt':
+            return self._write(output_path, text)
+        if output_format == 'docx':
+            return plain_text.write_docx(text, output_path)
+        if output_format == 'md':
+            return self._write(output_path, plain_text.as_markdown(text))
+        if output_format == 'epub':
+            markdown_doc.write_epub(plain_text.as_markdown(text), output_path, self._title(output_path, options))
+            return output_path
+        body = plain_text.as_html(text)
+        if output_format == 'html':
+            return self._write(output_path, markdown_doc.page_of(body, self._title(output_path, options)))
+        return story_pdf.write_pdf(body, output_path, lambda: self.is_cancelled)
+
+    def _from_open(self, output_format, input_path, output_path, options):
+        extension = office.extension(input_path)
+        if office.engine_for(extension):
+            try:
+                if output_format == 'docx' and extension != 'odp':
+                    self.report_progress(30)
+                    with tempfile.TemporaryDirectory(prefix='omniconv_text_') as folder:
+                        made = office.modern_copy(input_path, folder, lambda: self.is_cancelled)
+                        return made and shutil.copyfile(made, output_path)
+                return self._from_office(output_format, input_path, output_path, options)
+            except office.OfficeError as error:
+                if error.code not in REPLACEABLE:
+                    raise
+                logger.warning('A document was read without its program: %s', error.code)
+                self.notes = []
+        office.check_package(input_path)
+        try:
+            body = rtf_reader.rtf_html(rtf_tokens.cleaned(Path(input_path).read_bytes())) if extension == 'rtf' else odf.open_html(input_path)
+        except PermissionError as error:
+            raise office.OfficeError('The file is password protected', code='err_office_password') from error
+        except (UnsafeDocument, zipfile.BadZipFile, etree.XMLSyntaxError, KeyError) as error:
+            raise office.OfficeError(str(error), code='err_office_damaged') from error
+        self.report_progress(40)
+        if output_format in ('pdf', 'docx'):
+            self.note('note_simple_layout')
+        return self._from_body(output_format, body, self._title(output_path, options), output_path, options)
+
+    def _from_drawing(self, output_format, input_path, output_path, options):
+        self.report_progress(20)
+        with tempfile.TemporaryDirectory(prefix='omniconv_drawing_') as folder:
+            made, simple, outside = drawing.convert(input_path, output_path, output_format, options, Path(folder), lambda: self.is_cancelled)
+        self.note('note_drawing_simple', int(simple))
+        self.note('note_page_files', outside)
+        return made
+
+    def _from_notebook(self, output_format, input_path, output_path, options):
+        notebook = notebook_reader.read_notebook(input_path)
+        if not any(cell.source.strip() or cell.outputs for cell in notebook.cells):
+            raise ConversionError('The notebook is empty', code='err_document_empty')
+        if output_format == 'py':
+            return self._write(output_path, notebook_writing.as_python(notebook))
+        self.note('note_widgets', sum(notebook_writing.lost(output) for cell in notebook.cells for output in cell.outputs))
+        if output_format == 'md':
+            return self._write(output_path, notebook_writing.as_markdown(notebook))
+        title = notebook.title or self._title(output_path, options)
+        page = page_copy.load_text(notebook_writing.page(notebook, title))
+        self.note('note_page_files', page.outside)
+        self.report_progress(30)
+        whole = page.whole
+        formulas = notebook_writing.has_formulas(notebook)
+        if output_format == 'docx':
+            self.note('note_formulas_text', int(formulas))
+        elif formulas or notebook_writing.has_wide_table(notebook):
+            ready = browser.prepared(notebook_writing.with_marks(whole), formulas, lambda: self.is_cancelled)
+            if ready is None:
+                return None
+            self.note('note_formulas_text', int(formulas and not ready))
+            whole = page_copy.load_text(ready).whole if ready else whole
+            self.report_progress(60)
+        if output_format == 'html':
+            return self._write(output_path, whole)
+        return self._print_or_write(output_format, page, whole, title, output_path, options)
+
     def _from_office(self, output_format, input_path, output_path, options):
         extension = office.extension(input_path)
         if output_format == 'pdf' and extension == 'epub':
@@ -94,26 +202,30 @@ class DocumentConverter(BaseConverter):
                 return None
             self.report_progress(40)
             title, body = self._office_html(source, extension)
-            title = title or self._title(output_path, options)
-            if not re.sub(r'<[^>]+>', '', body).strip() and '<img' not in body:
-                raise ConversionError('The document has no text', code='err_document_empty')
-            self.report_progress(70)
-            images = output_format in ('html', 'docx', 'epub', 'pdf')
-            if images:
-                body, skipped = office_text.readable_images(body)
-                self.note('note_images_unreadable', skipped)
-            if output_format == 'html':
-                return self._write(output_path, markdown_doc.page_of(body, title))
-            if self.is_cancelled:
-                return None
             if output_format == 'pdf':
                 self.note('note_simple_layout')
-            if output_format == 'md':
-                self.note('note_images', body.count('<img'))
-            text = office_text.as_markdown(body, images)
-            if output_format == 'md':
-                return self._write(output_path, text)
-            return self._markdown_handlers()[output_format](self._write(os.path.join(folder, 'text.md'), text), output_path, options)
+            return self._from_body(output_format, body, title or self._title(output_path, options), output_path, options)
+
+    def _from_body(self, output_format, body, title, output_path, options):
+        if not re.sub(r'<[^>]+>', '', body).strip() and '<img' not in body:
+            raise ConversionError('The document has no text', code='err_document_empty')
+        self.report_progress(70)
+        images = output_format in ('html', 'docx', 'epub', 'pdf')
+        if images:
+            body, skipped = office_text.readable_images(body)
+            self.note('note_images_unreadable', skipped)
+        if output_format == 'html':
+            return self._write(output_path, markdown_doc.page_of(body, title))
+        if self.is_cancelled:
+            return None
+        if output_format == 'md':
+            self.note('note_images', body.count('<img'))
+        text = office_text.as_markdown(office_text.guarded(body), images)
+        text = markdown_doc.FORMULA.sub(lambda found: found[0].replace('\\_', '_').replace('\\*', '*'), text)
+        if output_format == 'md':
+            return self._write(output_path, text)
+        with tempfile.TemporaryDirectory(prefix='omniconv_text_') as folder:
+            return self._markdown_handlers()[output_format](self._write(os.path.join(folder, 'text.md'), text), output_path, {**options, 'title': title})
 
     @staticmethod
     def _office_html(source, extension):
@@ -124,16 +236,16 @@ class DocumentConverter(BaseConverter):
         return '', office_text.docx_html(source)
 
     def _book_to_pdf(self, input_path, output_path):
-        import fitz
+        import pymupdf
         office_text.open_book(input_path).close()
-        with fitz.open(input_path) as book:
-            book.layout(rect=fitz.paper_rect('a4'), fontsize=11)
+        with pymupdf.open(input_path) as book:
+            book.layout(rect=pymupdf.paper_rect('a4'), fontsize=11)
             self.report_progress(30)
             outline = book.get_toc()
             data = book.convert_to_pdf()
         if self.is_cancelled:
             return None
-        with fitz.open('pdf', data) as result:
+        with pymupdf.open('pdf', data) as result:
             result.set_toc(self._nested_outline(outline))
             result.save(output_path, garbage=3, deflate=True)
         return output_path
@@ -175,8 +287,10 @@ class DocumentConverter(BaseConverter):
     @staticmethod
     @contextlib.contextmanager
     def _open_pdf(path: str, options: Dict[str, Any]):
-        import fitz
-        with fitz.open(path) as doc:
+        import pymupdf
+        with pymupdf.open(path) as doc:
+            if not doc.is_pdf:
+                raise ConversionError('This file is not a PDF', code='err_pdf_not_pdf')
             if doc.needs_pass:
                 password = options.get('password')
                 if not password:
@@ -244,8 +358,8 @@ class DocumentConverter(BaseConverter):
             converter.close()
 
     def _with_pictures(self, path, options, pages, target):
-        import fitz
-        with self._open_pdf(path, options) as doc, fitz.open() as result:
+        import pymupdf
+        with self._open_pdf(path, options) as doc, pymupdf.open() as result:
             for index, page in enumerate(doc):
                 if index in pages:
                     result.new_page(width=page.rect.width, height=page.rect.height).insert_image(
@@ -330,16 +444,16 @@ class DocumentConverter(BaseConverter):
 
     @staticmethod
     def _image_bytes(doc, image):
-        import fitz
+        import pymupdf
         xref, mask = image[0], image[1]
         if mask:
             with contextlib.suppress(Exception):
-                picture = fitz.Pixmap(doc, xref)
+                picture = pymupdf.Pixmap(doc, xref)
                 if picture.colorspace and picture.colorspace.n > 3:
-                    picture = fitz.Pixmap(fitz.csRGB, picture)
+                    picture = pymupdf.Pixmap(pymupdf.csRGB, picture)
                 if picture.alpha:
-                    picture = fitz.Pixmap(picture, 0)
-                return 'png', fitz.Pixmap(picture, fitz.Pixmap(doc, mask)).tobytes('png')
+                    picture = pymupdf.Pixmap(picture, 0)
+                return 'png', pymupdf.Pixmap(picture, pymupdf.Pixmap(doc, mask)).tobytes('png')
         data = doc.extract_image(xref)
         return data['ext'], data['image']
 
@@ -423,10 +537,10 @@ class DocumentConverter(BaseConverter):
         return output_path
 
     def _pdf_to_cbz(self, input_path, output_path, options):
-        import fitz
+        import pymupdf
         with self._open_pdf(input_path, options) as doc, zipfile.ZipFile(output_path, 'w', zipfile.ZIP_STORED) as archive:
             for index, page in self._pages(doc):
-                archive.writestr(f'{index:04d}.jpg', page.get_pixmap(matrix=fitz.Matrix(2, 2)).tobytes('jpg'))
+                archive.writestr(f'{index:04d}.jpg', page.get_pixmap(matrix=pymupdf.Matrix(2, 2)).tobytes('jpg'))
         return None if self.is_cancelled else output_path
 
     def _md_to_pdf(self, input_path, output_path, options):

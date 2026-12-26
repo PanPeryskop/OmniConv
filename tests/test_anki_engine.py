@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-import fitz
+import pymupdf
 
 from app.services import anki_bold, anki_cards, anki_gaps, anki_visual, anki_words
 from app.services.anki_card import make_card
@@ -283,11 +283,11 @@ class ReviseTest(unittest.TestCase):
 
 class GraphicTest(AppCase):
     def drawing(self):
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             page = doc.new_page()
             page.insert_text((50, 60), FACTS[0])
             for n in range(5):
-                page.draw_rect(fitz.Rect(100 + n * 60, 400 - n * 40, 140 + n * 60, 500), color=(0, 0, 1), fill=(0, 0, 1))
+                page.draw_rect(pymupdf.Rect(100 + n * 60, 400 - n * 40, 140 + n * 60, 500), color=(0, 0, 1), fill=(0, 0, 1))
             page.draw_line((90, 500), (420, 500))
             page.insert_text((110, 512), 'labels')
             doc.new_page().insert_text((50, 60), FACTS[1])

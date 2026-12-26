@@ -11,11 +11,11 @@ const OLD = 'Bledny tekst ze starego OCR';
 function layeredScan() {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'reocr-')), 'layered.pdf');
     execFileSync(PYTHON, ['-c', [
-        'import sys, fitz',
-        'out = fitz.open(sys.argv[1])',
+        'import sys, pymupdf',
+        'out = pymupdf.open(sys.argv[1])',
         'page = out[0]',
         `for i in range(3): page.insert_text((80, 120 + i * 30), "${OLD} %d" % i, fontsize=12, render_mode=3)`,
-        'out.insert_pdf(fitz.open(sys.argv[2]), from_page=0, to_page=0)',
+        'out.insert_pdf(pymupdf.open(sys.argv[2]), from_page=0, to_page=0)',
         'out.save(sys.argv[3])'
     ].join('\n'), path.join(FIXTURES, 'pe_scan.pdf'), path.join(FIXTURES, 'pe_test.pdf'), file]);
     return file;

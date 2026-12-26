@@ -7,7 +7,7 @@ import sys
 import threading
 from pathlib import Path
 
-import fitz
+import pymupdf
 from fontTools.cffLib import CFFFontSet
 from fontTools.ttLib import TTCollection, TTFont
 
@@ -295,7 +295,7 @@ BUILTIN = {}
 
 def builtin_font():
     if 'cjk' not in BUILTIN:
-        BUILTIN['cjk'] = fitz.Font('cjk')
+        BUILTIN['cjk'] = pymupdf.Font('cjk')
     return BUILTIN['cjk']
 
 
@@ -435,9 +435,9 @@ class FontLibrary:
                     buffer = io.BytesIO()
                     with TTFont(entry['path'], fontNumber=entry['number']) as face:
                         face.save(buffer)
-                    self.fonts[key] = fitz.Font(fontbuffer=buffer.getvalue())
+                    self.fonts[key] = pymupdf.Font(fontbuffer=buffer.getvalue())
                 else:
-                    self.fonts[key] = fitz.Font(fontfile=entry['path'])
+                    self.fonts[key] = pymupdf.Font(fontfile=entry['path'])
             except Exception:
                 self.fonts[key] = None
         return self.fonts[key]

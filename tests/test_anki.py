@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-import fitz
+import pymupdf
 from PIL import Image, ImageDraw, ImageFont
 
 from app.config import Config
@@ -59,7 +59,7 @@ def scope_reply(limited=False, ranges=(), terms=()):
 
 
 def book_bytes():
-    with fitz.open() as doc:
+    with pymupdf.open() as doc:
         for text in FACTS:
             doc.new_page().insert_text((50, 80), text)
         doc.set_toc([[1, 'Start', 1], [1, 'Middle', 3], [1, 'End', 5]])
@@ -67,16 +67,16 @@ def book_bytes():
 
 
 def pdf_bytes(pages, password=None):
-    with fitz.open() as doc:
+    with pymupdf.open() as doc:
         for text in pages:
             page = doc.new_page()
             if text is None:
-                image = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 60, 80), False)
+                image = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 60, 80), False)
                 image.clear_with(200)
                 page.insert_image(page.rect, pixmap=image)
             elif text:
                 page.insert_textbox(page.rect + (40, 40, -40, -40), text)
-        options = {'encryption': fitz.PDF_ENCRYPT_AES_256, 'user_pw': password, 'owner_pw': password} if password else {}
+        options = {'encryption': pymupdf.PDF_ENCRYPT_AES_256, 'user_pw': password, 'owner_pw': password} if password else {}
         return doc.tobytes(**options)
 
 
@@ -128,14 +128,19 @@ class FakeModel:
         self.env.start()
         for name in ('LLM_MODEL', 'LLM_ANKI_MODEL'):
             os.environ.pop(name, None)
-        LLMService._models_cache['checked'] = False
+        self.forget_models()
         return self
 
     def __exit__(self, *args):
         self.env.stop()
         self.server.shutdown()
         self.server.server_close()
-        LLMService._models_cache['checked'] = False
+        self.forget_models()
+
+    @staticmethod
+    def forget_models():
+        with LLMService._models_lock:
+            LLMService._models_cache.update(checked=False, at=LLMService._models_cache['at'] - 1)
 
 
 class AppCase(unittest.TestCase):
@@ -335,11 +340,18 @@ class GenerationTest(AppCase):
             self.assertError(self.client.post('/api/anki/generate', json=payload), 'err_anki_llm_offline', 503)
         with FakeModel([], models=('another/model',)):
             error = self.assertError(self.client.post('/api/anki/generate', json=payload), 'err_anki_model_missing', 503)
-        self.assertEqual(error['details']['model'], DEFAULT_MODEL)
+            self.assertEqual(error['details']['model'], LLMService.anki_model())
         with FakeModel([], status=500):
             job = self.run_job('/api/anki/generate', payload)
         self.assertEqual(job['error']['code'], 'err_anki_model_failed')
         self.assertNotIn('secret', json.dumps(job))
+
+    def test_a_model_added_a_moment_ago_is_used_at_once(self):
+        with mock.patch('app.services.llm.machine.hardware', return_value=mock.Mock(card_gb=0, ram_gb=16)):
+            for before in (('another/model',), None):
+                with self.subTest(before), FakeModel([]):
+                    LLMService._models_cache.update(keys=before and set(before), last=(before and set(before), frozenset()))
+                    self.assertEqual(LLMService().chosen_status(LLMService.anki_model, max_age=2), ('ok', DEFAULT_MODEL))
 
     def test_bad_requests(self):
         cases = (

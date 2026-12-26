@@ -3,7 +3,7 @@
     const COLUMNS_KEY = 'omniconv_table_columns';
     const LAST_KEY = 'omniconv_table_job';
     const formats = $('toolsArea').dataset.formats.split(',');
-    const state = { many: false, result: null };
+    const state = { many: false, whole: false, result: null };
 
     $('stepsOptions').append($('tableForm').content.cloneNode(true));
     i18n.apply();
@@ -32,15 +32,22 @@
     }
 
     function render() {
-        const { columns: names, rows, failed } = state.result;
+        const { columns: names, rows, failed, partial = [] } = state.result;
         const unsure = rows.reduce((sum, row) => sum + row.cells.filter(cell => cell.unsure).length, 0);
         const parts = [t('table_summary', { count: rows.length })];
         if (unsure) parts.push(t('table_unsure', { count: unsure }));
         $('tableSummary').textContent = parts.join(' ');
         $('tableExport').disabled = !rows.length;
+        $('tableReview').classList.toggle('hidden', !state.result.review_id);
+        $('tableReview').href = `/review/${encodeURIComponent(state.result.review_id || '')}`;
         $('tableHint').classList.toggle('hidden', !rows.length);
         $('tableFailed').classList.toggle('hidden', !failed.length);
         $('tableFailed').innerHTML = failed.map(item => `<li>${escapeHtml(item.file)}: ${escapeHtml(t(OmniSteps.known(item.code) ? item.code : 'err_table_failed', { name: item.file }))}</li>`).join('');
+        $('tablePartial').classList.toggle('hidden', !partial.length);
+        $('tablePartialList').innerHTML = partial.flatMap(item => [
+            item.read && t(`table_partial_${item.unit}`, item), item.lost && t('table_lost', { file: item.file, count: item.lost })
+        ]).filter(Boolean).map(text => `<li>${escapeHtml(text)}</li>`).join('');
+        $('tableWhole').classList.toggle('hidden', !partial.some(item => item.read) || !runner.files().length);
         $('tableBody').innerHTML = `<thead><tr><th scope="col">${escapeHtml(t('table_file'))}</th>${names.map((name, column) => `<th scope="col" class="${rows.some(row => row.cells[column].kind === 'number') ? 'is-number' : ''}">${escapeHtml(name)}</th>`).join('')}</tr></thead>
             <tbody>${rows.map((row, index) => `<tr><th scope="row" title="${escapeHtml(row.file)}">${escapeHtml(row.file)}</th>${row.cells.map((cell, column) => cellHtml(cell, index, column)).join('')}</tr>`).join('')}</tbody>`;
         if (!rows.length && !failed.length) $('tableSummary').textContent = t('table_nothing');
@@ -52,10 +59,14 @@
         onView: view => { if (view === 'source') { state.result = null; remember(LAST_KEY, null); } },
         job: {
             view: 'tableResult',
-            run: (fileIds, onStart, onProgress) => OmniApi.task('/api/table', { file_ids: fileIds, columns: columns(), many: state.many }, {
-                onStart: id => { onStart(id); remember(LAST_KEY, id); },
-                onProgress: data => onProgress({ ...data, phase: data.phase && `table_${data.phase}` })
-            }),
+            run: (fileIds, onStart, onProgress) => {
+                const whole = state.whole;
+                state.whole = false;
+                return OmniApi.task('/api/table', { file_ids: fileIds, columns: columns(), many: state.many, whole }, {
+                    onStart: id => { onStart(id); remember(LAST_KEY, id); },
+                    onProgress: data => onProgress({ ...data, phase: data.phase && `table_${data.phase}` })
+                });
+            },
             show: result => {
                 state.result = result;
                 render();
@@ -88,6 +99,13 @@
         runner.show('setup');
         runner.update();
         $('tableColumns').focus();
+    });
+    $('tableWhole').addEventListener('click', () => {
+        runner.show('setup');
+        runner.update();
+        if ($('stepsStart').disabled) return;
+        state.whole = true;
+        $('stepsStart').click();
     });
     $('tableExport').addEventListener('click', async () => {
         $('tableExport').disabled = true;

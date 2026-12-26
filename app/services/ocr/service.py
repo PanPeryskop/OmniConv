@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import html
+import importlib.util
 import shutil
 import tempfile
 import threading
@@ -13,18 +14,27 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Tuple
 
-from . import pdf_text
-from .converter import BaseConverter
-from ..utils.exceptions import OCRError
-from ..utils.xml_lock import one_at_a_time
-from .llm import LLMService
+import numpy
+
+from .. import pdf_health, pdf_text
+from ..converter import BaseConverter
+from ..image import ImageConverter, eight_bit, flatten, open_picture, open_upright
+from ...utils.exceptions import OCRError
+from ...utils.xml_lock import one_at_a_time
+from ..llm import LLMService
+from . import strips
+from .models import page_models
+from .order import paragraphs, reading_order
+from .prepare import Rendered, level_copy, line_pieces, prepared, turn_over
 
 logger = logging.getLogger(__name__)
 
 OCR_DPI = 200
 RAPID_IDLE_SECONDS = 600
 IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff'}
-CONVERTED_EXTENSIONS = {'.heic', '.heif', '.gif', '.ico', '.webp'}
+PAGED_PICTURES = {'.tif', '.tiff'}
+DAMAGED_PDF = {'FileDataError', 'EmptyFileError'}
+CONVERTED_EXTENSIONS = {'.heic', '.heif', '.avif', '.psd', '.gif', '.ico', '.webp'}
 
 RAPID_QUALITIES = {
     'fast': {'det': 'tiny', 'rec': 'tiny', 'dpi': 150, 'max_side': 2000},
@@ -50,6 +60,8 @@ SCRIPT_BLOCKS = (
     ('th', 0x0E00, 0x0E7F), ('korean', 0xAC00, 0xD7AF),
 )
 MIN_ALIGN_RATIO = 0.4
+TURN_LINES = 9
+BUILT_FORMATS = ('docx', 'html', 'md', 'txt', 'xlsx')
 
 
 @functools.cache
@@ -230,23 +242,6 @@ def _align_items(items, text: str):
     return aligned
 
 
-def _paragraphs_from_boxes(items) -> str:
-    items = sorted(items, key=lambda item: (round(item[2][1] / 10), item[2][0]))
-    paragraphs: List[str] = []
-    current: List[str] = []
-    previous_bottom = previous_height = None
-    for text, _, (x0, y0, x1, y1) in items:
-        height = y1 - y0
-        if previous_bottom is not None and y0 - previous_bottom > max(height, previous_height) * 0.9:
-            paragraphs.append('\n'.join(current))
-            current = []
-        current.append(text)
-        previous_bottom, previous_height = y1, height
-    if current:
-        paragraphs.append('\n'.join(current))
-    return '\n\n'.join(paragraphs)
-
-
 class OCRService(BaseConverter):
     ENGINES = ('rapid', 'qwen')
     DEFAULT_ENGINE = 'rapid'
@@ -276,11 +271,8 @@ class OCRService(BaseConverter):
         llm = LLMService()
         status = {}
 
-        try:
-            import rapidocr
-            status['rapid'] = {'available': True, 'reason': None}
-        except ImportError:
-            status['rapid'] = {'available': False, 'reason': 'missing_rapidocr'}
+        installed = importlib.util.find_spec('rapidocr') is not None
+        status['rapid'] = {'available': installed, 'reason': None if installed else 'missing_rapidocr'}
 
         ocr_model = llm.ocr_model()
         qwen = llm.model_status(ocr_model)
@@ -353,7 +345,7 @@ class OCRService(BaseConverter):
 
     @classmethod
     def _create_rapid(cls, quality: str, script: str, device: str):
-        from rapidocr import RapidOCR
+        from .engine import RapidOCR
         if device == 'gpu':
             _quiet_paddle()
             try:
@@ -381,12 +373,26 @@ class OCRService(BaseConverter):
     def rapid_dpi(self) -> int:
         return RAPID_QUALITIES[self.rapid_quality]['dpi']
 
+    @property
+    def rapid_side(self) -> int:
+        return RAPID_QUALITIES[self.rapid_quality]['max_side']
+
+    def _page_zoom(self, page) -> float:
+        zoom, short, long = self.rapid_dpi / 72.0, min(page.rect.width, page.rect.height), max(page.rect.width, page.rect.height)
+        return min(zoom, self.rapid_side / short) if strips.is_long(short * zoom, long * zoom, self.rapid_side) else zoom
+
     @staticmethod
-    def _padded_image(image_path: str):
-        from PIL import Image
-        from .image import eight_bit, open_picture
+    def _opened_image(image_path: str):
         with open_picture(image_path) as source:
-            image = eight_bit(source).convert('RGB')
+            return eight_bit(source).convert('RGB')
+
+    @classmethod
+    def _padded_image(cls, image_path: str):
+        return cls._padded(cls._opened_image(image_path))
+
+    @staticmethod
+    def _padded(image):
+        from PIL import Image
         width, height = image.size
         if min(width, height) >= DET_MIN_SIDE:
             return image
@@ -396,7 +402,21 @@ class OCRService(BaseConverter):
 
     def _rapid_raw(self, image_path: str, quality: Optional[str] = None, script: Optional[str] = None):
         engine = self._get_rapid(quality or self.rapid_quality, script or self.rapid_script)
-        image = self._padded_image(image_path)
+        image = self._opened_image(image_path)
+        if not strips.is_long(*image.size, engine.max_side_len):
+            return self._rapid_items(engine, image)
+        parts, down = strips.strips_of(numpy.asarray(image)[:, :, ::-1], engine.max_side_len)
+        if not parts:
+            return self._rapid_items(engine, image)
+        found = []
+        for part in parts:
+            if self.is_cancelled:
+                break
+            found.append(self._rapid_items(engine, image.crop((0, part.start, image.width, part.end) if down else (part.start, 0, part.end, image.height))))
+        return strips.joined_items(found, parts, down)
+
+    def _rapid_items(self, engine, image) -> list:
+        image = self._padded(image)
         with self.rapid_guard():
             result = engine(image)
         boxes = result.boxes if result.boxes is not None else []
@@ -409,6 +429,59 @@ class OCRService(BaseConverter):
             ys = [float(p[1]) for p in box]
             items.append((text, float(score), (min(xs), min(ys), max(xs), max(ys))))
         return items
+
+    def _text_boxes(self, picture) -> list:
+        engine = self._get_rapid(self.rapid_quality, self.rapid_script)
+        parts, down = strips.strips_of(picture, engine.max_side_len)
+        if not parts:
+            return self._boxes_in(engine, picture)
+        found = [[('', 1.0, box) for box in self._boxes_in(engine, strips.piece_of(picture, part, down))] for part in parts]
+        return [box for _, _, box in strips.joined_items(found, parts, down)]
+
+    def _boxes_in(self, engine, picture) -> list:
+        from rapidocr.main import RapidOCRError
+        from rapidocr.utils.process_img import map_boxes_to_original
+        height, width = picture.shape[:2]
+        image, record = engine.preprocess_img(picture)
+        try:
+            with self.rapid_guard():
+                _, found = engine.detect_and_crop(image, record)
+        except RapidOCRError:
+            return []
+        boxes = map_boxes_to_original(found.boxes, dict(record), height, width)
+        return [(float(box[:, 0].min()), float(box[:, 1].min()), float(box[:, 0].max()), float(box[:, 1].max())) for box in boxes]
+
+    def _upside_down(self, path: str, items) -> bool:
+        with self._rapid_lock:
+            engine = self._rapid_engines.get((self.rapid_quality, self.rapid_script, rapid_device()))
+        chosen = sorted(items, key=lambda item: item[2][0] - item[2][2])[:TURN_LINES]
+        if engine is None or len(chosen) < 3:
+            return False
+        crops = [piece for piece in line_pieces(path, [item[2] for item in chosen]) if min(piece.shape[:2]) >= 4]
+        if len(crops) < 3:
+            return False
+        with self.rapid_guard():
+            found = engine._load_cls_model()(crops).cls_res
+        return sum(label == '180' and score > 0.9 for label, score in found) > len(found) * 0.7
+
+    def piece_reader(self):
+        with self._rapid_lock:
+            engine = self._rapid_engines.get((self.rapid_quality, self.rapid_script, rapid_device()))
+
+        def read(crops):
+            with self.rapid_guard():
+                found = engine.recognize_txt(crops)
+            return list(zip(found.txts, found.scores))
+
+        return read if engine is not None and self.rapid_script == DEFAULT_RAPID_SCRIPT else None
+
+    def _turned_over(self, path: str, items) -> Optional[tuple]:
+        if not self._upside_down(path, items):
+            return None
+        target = f'{os.path.splitext(path)[0]}-over.png'
+        width, height = turn_over(path, target)
+        turned = [(text, score, (width - x1, height - y1, width - x0, height - y0)) for text, score, (x0, y0, x1, y1) in items]
+        return target, turned, (width, height)
 
     def read_boxes(self, image_path: str) -> list:
         return self._rapid_raw(image_path, LAYOUT_QUALITY)
@@ -423,17 +496,17 @@ class OCRService(BaseConverter):
 
     def _recognize_rapid(self, image_path: str) -> OcrPage:
         items = self._rapid_raw(image_path)
-        return OcrPage(_paragraphs_from_boxes(items), [])
+        return OcrPage(paragraphs(items), [])
 
     @staticmethod
     def _page_lines(items, to_page, offset, zoom) -> list:
-        import fitz
+        import pymupdf
         lines = []
         for text, _, (x0, y0, x1, y1) in items:
             height = y1 - y0
             baseline = y1 - height * 0.18
-            start = (fitz.Point(x0, baseline) + offset) * to_page
-            end = (fitz.Point(x1, baseline) + offset) * to_page
+            start = (pymupdf.Point(x0, baseline) + offset) * to_page
+            end = (pymupdf.Point(x1, baseline) + offset) * to_page
             lines.append((text, start, end, height / zoom))
         return lines
 
@@ -445,36 +518,61 @@ class OCRService(BaseConverter):
             logger.warning("OCR layout detection failed: %s", e)
             return []
 
-    def _ocr_pdf_page(self, page, engine: str, output_format: str, options: Dict[str, Any], temp_path: str, with_layout: bool = False) -> OcrPage:
-        import fitz
-        zoom = (self.rapid_dpi if engine == 'rapid' else OCR_DPI) / 72.0
+    def _read_level(self, path: str, back) -> tuple:
+        import pymupdf
+        spare = f'{os.path.splitext(path)[0]}-level.png'
+        found = level_copy(path, spare)
+        if found is None:
+            return self._rapid_raw(path), path, back
+        return self._rapid_raw(spare), spare, pymupdf.Matrix(*found) * back
+
+    def _read_turned(self, page, zoom: float, temp_path: str, source=None) -> tuple:
+        import pymupdf
+        if source is not None:
+            _, (left, top, right, bottom) = source.sheet()
+            back = pymupdf.Matrix((right - left) / source.width, 0, 0, (bottom - top) / source.height, left, top)
+            items, path, back = self._read_level(source.path, back)
+            if items and self._orientation_quality(items)[1] < 0.3:
+                return *self._upright(items, path, back), source.height / (bottom - top)
+        best = None
+        for angle in (0, 90, 270):
+            matrix = pymupdf.Matrix(zoom, zoom).prerotate(angle)
+            pix = page.get_pixmap(matrix=matrix)
+            path = f'{os.path.splitext(temp_path)[0]}-{angle}.png'
+            pix.save(path)
+            items, path, back = self._read_level(path, pymupdf.Matrix(1, 0, 0, 1, pix.x, pix.y) * ~matrix)
+            quality, vertical_ratio = self._orientation_quality(items)
+            if best is None or quality > best[0]:
+                best = (quality, items, path, back)
+            if angle == 0 and (not items or vertical_ratio < 0.3):
+                break
+        return *self._upright(*best[1:]), zoom
+
+    def _upright(self, items, path: str, back) -> tuple:
+        import pymupdf
+        over = self._turned_over(path, items)
+        if not over:
+            return items, path, back
+        path, items, (width, height) = over
+        return items, path, pymupdf.Matrix(-1, 0, 0, -1, width, height) * back
+
+    def _ocr_pdf_page(self, page, engine: str, output_format: str, options: Dict[str, Any], temp_path: str, with_layout: bool = False, source=None) -> OcrPage:
+        import pymupdf
+        zoom = self._page_zoom(page) if engine == 'rapid' else OCR_DPI / 72.0
         if engine != 'rapid':
-            matrix = fitz.Matrix(zoom, zoom)
+            matrix = pymupdf.Matrix(zoom, zoom)
             pix = page.get_pixmap(matrix=matrix)
             pix.save(temp_path)
             result = self.recognize(temp_path, engine, output_format, options)
             if with_layout and result.text.strip():
                 items = self._layout_items(temp_path, result.text)
                 if items:
-                    result.layout = (items, ~matrix * page.derotation_matrix, fitz.Point(pix.x, pix.y), zoom)
+                    result.layout = (items, ~matrix * page.derotation_matrix, pymupdf.Point(pix.x, pix.y), zoom)
             return result
 
-        best = None
-        for angle in (0, 90, 270):
-            matrix = fitz.Matrix(zoom, zoom).prerotate(angle)
-            pix = page.get_pixmap(matrix=matrix)
-            pix.save(temp_path)
-            items = self._rapid_raw(temp_path)
-            quality, vertical_ratio = self._orientation_quality(items)
-            if best is None or quality > best[0]:
-                best = (quality, items, matrix, fitz.Point(pix.x, pix.y))
-            if angle == 0 and (not items or vertical_ratio < 0.3):
-                break
-
-        _, items, matrix, offset = best
-        to_page = ~matrix * page.derotation_matrix
-        lines = self._page_lines(items, to_page, offset, zoom)
-        return OcrPage(_paragraphs_from_boxes(items), lines, (items, to_page, offset, zoom) if items else None)
+        items, _, back, zoom = self._read_turned(page, zoom, temp_path, source)
+        layout = (items, back * page.derotation_matrix, pymupdf.Point(0, 0), zoom)
+        return OcrPage(paragraphs(items), self._page_lines(reading_order(items), *layout[1:]), layout if items else None)
 
     def _recognize_llm(self, image_path: str, output_format: str, options: Dict[str, Any]) -> OcrPage:
         prompt = (
@@ -516,13 +614,10 @@ class OCRService(BaseConverter):
         return text.strip()
 
     def _iter_ocr_pages(self, input_path: str, engine: str, output_format: str, options: Dict[str, Any], temp_dir: str, pages: Optional[set] = None):
-        import fitz
         if Path(input_path).suffix.lower() in IMAGE_EXTENSIONS:
-            yield 0, 1, self.recognize(input_path, engine, output_format, options)
+            yield 0, 1, self.recognize(self._prepared(input_path, temp_dir).path, engine, output_format, options)
             return
-        with fitz.open(input_path) as doc:
-            if doc.needs_pass:
-                raise OCRError("PDF is password protected", code='err_pdf_password')
+        with self._opened_pdf(input_path) as doc:
             total = doc.page_count
             for i, page in enumerate(doc):
                 if self.is_cancelled:
@@ -530,6 +625,101 @@ class OCRService(BaseConverter):
                 if pages is not None and i not in pages:
                     continue
                 yield i, total, self._ocr_pdf_page(page, engine, output_format, options, os.path.join(temp_dir, f'page_{i}.png'))
+
+    def read_pages(self, input_path: str, temp_dir: str):
+        self._resolve_engine({})
+        with self._readable_input(input_path) as path:
+            yield from self._read_pages(path, temp_dir)
+
+    def _read_pages(self, input_path: str, temp_dir: str, pages: Optional[set] = None):
+        if Path(input_path).suffix.lower() in IMAGE_EXTENSIONS:
+            picture = self._prepared(input_path, temp_dir)
+            items = self._rapid_raw(picture.path)
+            over = self._turned_over(picture.path, items)
+            if over:
+                path, items, _ = over
+                picture = picture.turned_over(path)
+            yield 0, 1, picture, items
+            return
+        with self._opened_pdf(input_path) as doc:
+            for i, page in enumerate(doc):
+                if self.is_cancelled:
+                    return
+                if pages is not None and i not in pages:
+                    continue
+                items, path, back, zoom = self._read_turned(page, self._page_zoom(page), os.path.join(temp_dir, 'page.png'))
+                with open_picture(path) as picture:
+                    width, height = picture.size
+                yield i, doc.page_count, Rendered(path, width, height, zoom, tuple(back)), items
+
+    @staticmethod
+    def _built_page(index: int, frame, items: list, store, unread=(), side: int = RAPID_QUALITIES[DEFAULT_RAPID_QUALITY]['max_side'], read=None, drawn=False):
+        from .. import scan_photo
+        from . import build, doubts, tables, weight
+        from .equations import Equations
+        picture = scan_photo.load(frame.path)
+        regions = strips.regions_of(page_models.layout(), picture, side, bool(read)) if items and page_models.ready() else []
+        page = build.build_page(index + 1, [*items, *build.unread_lines(items, unread, regions)], regions, picture, frame, store, tables.read_table, equations=Equations(picture, frame, read) if read else None, drawn=drawn)
+        weight.mark_bold(page, picture, frame)
+        doubts.mended(page, picture, frame.in_picture)
+        return page
+
+    def read_page(self, input_path: str, index: int, folder: str, store, language: str = '') -> Optional[tuple]:
+        from .. import scan_photo
+        self._resolve_engine({'ocr_script': LANG_TO_SCRIPT.get(language, DEFAULT_RAPID_SCRIPT)})
+        found = next(self._read_pages(input_path, folder, {index}), None)
+        if found is None:
+            return None
+        frame, items = found[2:]
+        return self._built_page(index, frame, items, store, self._text_boxes(scan_photo.load(frame.path)), self.rapid_side), frame
+
+    def _build_document(self, input_path: str, folder: str):
+        from ..pages import Document, DocumentStore
+        from . import build
+        document, store = Document(source_name=Path(input_path).name), DocumentStore(os.path.join(folder, 'document'))
+        try:
+            for i, total, frame, items in self._read_pages(input_path, folder):
+                document.pages.append(self._built_page(i, frame, items, store, side=self.rapid_side, read=self.piece_reader(), drawn=True))
+                self.report_progress(5 + int((i + 1) / total * 85))
+                if self.is_cancelled:
+                    break
+        finally:
+            page_models.release()
+        build.heading_levels(document)
+        return document, store
+
+    def _convert_built(self, input_path: str, output_path: str, output_format: str, options: Dict[str, Any]) -> Optional[str]:
+        from . import doubts
+        with tempfile.TemporaryDirectory(prefix='ocr_', ignore_cleanup_errors=True) as folder:
+            document, store = self._build_document(input_path, folder)
+            if self.is_cancelled:
+                return None
+            self.info = {'engine': 'rapid', 'correction': False, 'pages': len(document.pages), 'quality': self.rapid_quality, 'script': self.rapid_script}
+            if not any(block.text.strip() for _, block in document.blocks()):
+                raise OCRError("No text was recognized", code='err_ocr_no_text')
+            self.note('note_ocr_poor', doubts.poor_pages(document))
+            self.write_built(document, store, output_path, output_format, options)
+        return output_path
+
+    def write_built(self, document, store, output_path: str, output_format: str, options: Dict[str, Any]):
+        from ..pages import text
+        from ..pages.write_docx import write_docx
+        from ..pages.write_xlsx import write_xlsx
+        if output_format == 'docx':
+            write_docx(document, store, output_path)
+        elif output_format == 'xlsx':
+            if not write_xlsx(document, output_path):
+                raise OCRError("No tables were found", code='err_ocr_no_tables')
+        elif output_format == 'html':
+            Path(output_path).write_text(self._html_shell(text.as_html(document, store), options), encoding='utf-8')
+        else:
+            pages = text.as_markdown(document) if output_format == 'md' else text.as_text(document)
+            self._write_text(pages, output_path, output_format)
+            self.note('note_images', sum(1 for _, block in document.blocks() if block.picture and block.kind != 'formula'))
+
+    @staticmethod
+    def _write_text(pages: List[str], output_path: str, output_format: str):
+        Path(output_path).write_text(('\n\n---\n\n' if output_format == 'md' else '\n\n').join(pages), encoding='utf-8')
 
     def _correct_pages(self, texts: List[str], output_format: str, start: int, end: int) -> List[str]:
         corrected = []
@@ -578,13 +768,45 @@ class OCRService(BaseConverter):
             raise OCRError("No text was recognized", code='err_ocr_no_text')
         return texts
 
+    def _prepared(self, input_path: str, folder: str, level: bool = True):
+        return prepared(input_path, folder, self._text_boxes, level)
+
+    @staticmethod
+    def _frames(input_path: str) -> int:
+        with open_picture(input_path) as picture:
+            return getattr(picture, 'n_frames', 1)
+
+    def _opened_pdf(self, input_path: str):
+        import pymupdf
+        try:
+            doc = pymupdf.open(input_path)
+        except Exception as error:
+            if type(error).__name__ in DAMAGED_PDF:
+                raise OCRError("The PDF could not be opened", code='err_pdf_damaged') from error
+            raise
+        if doc.needs_pass:
+            doc.close()
+            raise OCRError("PDF is password protected", code='err_pdf_password')
+        if not doc.page_count:
+            doc.close()
+            raise OCRError("The PDF has no pages", code='err_pdf_damaged')
+        return doc
+
+    def note_damage(self, input_path: str):
+        if Path(input_path).suffix.lower() not in IMAGE_EXTENSIONS:
+            with self._opened_pdf(input_path) as doc:
+                self.note('note_pdf_damaged', pdf_health.lost_pages(doc))
+
     @contextlib.contextmanager
     def _readable_input(self, input_path: str):
         suffix = Path(input_path).suffix.lower()
+        if suffix in PAGED_PICTURES and self._frames(input_path) > 1:
+            with tempfile.TemporaryDirectory(prefix='ocr_frames_', ignore_cleanup_errors=True) as folder:
+                yield ImageConverter().convert(input_path, os.path.join(folder, 'frames.pdf'), 'pdf')
+            return
         if suffix not in CONVERTED_EXTENSIONS:
             yield input_path
             return
-        from .image import flatten, open_upright
         fd, path = tempfile.mkstemp(prefix='ocr_input_', suffix='.png')
         os.close(fd)
         try:
@@ -631,7 +853,6 @@ class OCRService(BaseConverter):
         return ''.join(f'<p>{html.escape(p).replace(chr(10), "<br>")}</p>' for p in text.split('\n\n') if p.strip())
 
     def _html_document(self, pages: List[str], options: Dict[str, Any], engine_html: bool) -> str:
-        dark = options.get('ocr_theme') == 'dark'
         if engine_html:
             styles = []
             bodies = []
@@ -640,21 +861,28 @@ class OCRService(BaseConverter):
                 body = re.search(r'<body[^>]*>(.*?)</body>', page, flags=re.S | re.I)
                 content = body.group(1) if body else re.sub(r'</?(html|head|body)[^>]*>|<!DOCTYPE[^>]*>|<style[^>]*>.*?</style>|<title>.*?</title>|<meta[^>]*>', '', page, flags=re.S | re.I)
                 content = self._safe_fragment(content)
-                bodies.append(f'<section class="page">{content.strip()}</section>')
+                bodies.append(content.strip())
             style = styles[0] if styles else ''
         else:
             bodies = []
             for page in pages:
-                bodies.append(f'<section class="page">{self._plain_fragment(page)}</section>')
+                bodies.append(self._plain_fragment(page))
             style = ''
+        return self._html_shell(bodies, options, style)
+
+    @staticmethod
+    def _html_shell(bodies: List[str], options: Dict[str, Any], style: str = '') -> str:
+        dark = options.get('ocr_theme') == 'dark'
         base_style = (
             f"body{{font-family:system-ui,sans-serif;max-width:820px;margin:40px auto;padding:0 20px;line-height:1.6;"
             f"background:{'#1a1a1a' if dark else '#fff'};color:{'#e0e0e0' if dark else '#1a1a1a'}}}"
             f".page+.page{{border-top:1px solid {'#333' if dark else '#ddd'};margin-top:32px;padding-top:32px}}"
+            f"img{{max-width:100%;height:auto}}table{{border-collapse:collapse;display:block;overflow-x:auto}}td,th{{border:1px solid {'#444' if dark else '#ccc'};padding:4px 8px;text-align:left}}"
         )
+        sections = ''.join(f'<section class="page">{body}</section>' for body in bodies)
         return (
             '<!DOCTYPE html><html><head><meta charset="utf-8"><title>OCR</title>'
-            f'<style>{base_style}{style}</style></head><body>{"".join(bodies)}</body></html>'
+            f'<style>{base_style}{style}</style></head><body>{sections}</body></html>'
         )
 
     @one_at_a_time
@@ -670,23 +898,25 @@ class OCRService(BaseConverter):
                 document.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
         document.save(output_path)
 
+    def _open_for_text(self, input_path: str, folder: str):
+        import pymupdf
+        if Path(input_path).suffix.lower() not in IMAGE_EXTENSIONS:
+            return self._opened_pdf(input_path), None
+        picture = self._prepared(input_path, folder, level=False)
+        made = ImageConverter().convert(picture.path, os.path.join(folder, 'picture.pdf'), 'pdf')
+        return pymupdf.open(made), picture
+
     def _make_searchable_pdf(self, input_path: str, output_path: str, options: Dict[str, Any]) -> str:
-        import fitz
+        import pymupdf
         engine, correct = self._resolve_engine(options)
         force = bool(options.get('ocr_force'))
-        font = fitz.Font('helv')
-        ext = Path(input_path).suffix.lower()
-
-        if ext in IMAGE_EXTENSIONS:
-            with fitz.open(input_path) as img:
-                doc = fitz.open('pdf', img.convert_to_pdf())
-        else:
-            doc = fitz.open(input_path)
-            if doc.needs_pass:
-                doc.close()
-                raise OCRError("PDF is password protected", code='err_pdf_password')
-
+        font = pymupdf.Font('helv')
         temp_dir = tempfile.mkdtemp(prefix='ocr_pdf_')
+        try:
+            doc, picture = self._open_for_text(input_path, temp_dir)
+        except Exception:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+            raise
         recognized = skipped = 0
         blocks = []
         try:
@@ -699,7 +929,7 @@ class OCRService(BaseConverter):
                     skipped += 1
                     self.report_progress(5 + int((i + 1) / total * (ocr_end - 5)))
                     continue
-                result = self._ocr_pdf_page(page, engine, 'txt', options, os.path.join(temp_dir, f'page_{i}.png'), with_layout=True)
+                result = self._ocr_pdf_page(page, engine, 'txt', options, os.path.join(temp_dir, f'page_{i}.png'), with_layout=True, source=picture)
                 if result.lines and not correct:
                     self._place_lines(page, result.lines, font)
                 elif result.text.strip():
@@ -734,7 +964,7 @@ class OCRService(BaseConverter):
     @staticmethod
     def _place_lines(page, lines, font):
         import math
-        import fitz
+        import pymupdf
         for text, start, end, height in lines:
             dx, dy = end.x - start.x, end.y - start.y
             width = math.hypot(dx, dy)
@@ -745,17 +975,17 @@ class OCRService(BaseConverter):
             if length > 0:
                 fontsize = max(height * 0.4, min(height * 1.3, fontsize * width / length))
             angle = math.degrees(math.atan2(dy, dx))
-            writer = fitz.TextWriter(page.rect)
+            writer = pymupdf.TextWriter(page.rect)
             writer.append(start, text, font=font, fontsize=fontsize)
-            morph = (start, fitz.Matrix(-angle)) if abs(angle) > 0.5 else None
+            morph = (start, pymupdf.Matrix(-angle)) if abs(angle) > 0.5 else None
             pdf_text.write(writer, page, font, render_mode=3, morph=morph)
 
     @staticmethod
     def _place_block(page, text, font):
-        import fitz
-        rect = fitz.Rect(page.rect * page.derotation_matrix).normalize() + (24, 24, -24, -24)
+        import pymupdf
+        rect = pymupdf.Rect(page.rect * page.derotation_matrix).normalize() + (24, 24, -24, -24)
         for fontsize in (10, 8, 6, 4, 3):
-            writer = fitz.TextWriter(page.rect)
+            writer = pymupdf.TextWriter(page.rect)
             overflow = writer.fill_textbox(rect, text, font=font, fontsize=fontsize)
             if not overflow or fontsize == 3:
                 pdf_text.write(writer, page, font, render_mode=3)
@@ -763,6 +993,7 @@ class OCRService(BaseConverter):
 
     def convert(self, input_path: str, output_path: str, output_format: str, options: Optional[Dict[str, Any]] = None) -> str:
         with self._readable_input(input_path) as path:
+            self.note_damage(path)
             return self._convert(path, output_path, output_format, options or {})
 
     def _convert(self, input_path: str, output_path: str, output_format: str, options: Dict[str, Any]) -> str:
@@ -778,6 +1009,17 @@ class OCRService(BaseConverter):
             self.report_progress(100)
             return result
 
+        if output_format == 'xlsx':
+            options = {**options, 'ocr_engine': 'rapid', 'use_llm': False}
+            if not page_models.reads_tables():
+                raise OCRError("The models that read tables are missing", code='err_ocr_tables_missing')
+        engine, correct = self._resolve_engine(options)
+        if engine == 'rapid' and not correct and output_format in BUILT_FORMATS:
+            result = self._convert_built(input_path, output_path, output_format, options)
+            if result:
+                self.report_progress(100)
+            return result
+
         pages = self._recognize_document(input_path, output_format, options)
         if self.is_cancelled:
             return None
@@ -790,9 +1032,7 @@ class OCRService(BaseConverter):
             with open(output_path, 'w', encoding='utf-8') as f:
                 f.write(content)
         else:
-            separator = '\n\n---\n\n' if output_format == 'md' else '\n\n'
-            with open(output_path, 'w', encoding='utf-8') as f:
-                f.write(separator.join(pages))
+            self._write_text(pages, output_path, output_format)
 
         self.report_progress(100)
         return output_path
@@ -803,4 +1043,4 @@ class OCRService(BaseConverter):
 
     @staticmethod
     def get_supported_output_formats() -> set:
-        return {'txt', 'md', 'html', 'ocr-txt', 'ocr-md', 'ocr-html', 'docx', 'ocr-docx', 'pdf', 'ocr-pdf'}
+        return {'txt', 'md', 'html', 'ocr-txt', 'ocr-md', 'ocr-html', 'docx', 'ocr-docx', 'pdf', 'ocr-pdf', 'xlsx', 'ocr-xlsx'}

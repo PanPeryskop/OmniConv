@@ -6,7 +6,7 @@ import unittest
 import io
 from unittest import mock
 
-import fitz
+import pymupdf
 from fontTools.ttLib import TTFont
 
 from app.services import font_match as fm
@@ -41,10 +41,10 @@ def line_fonts(blocks, needle, resolve=lambda f: f):
 
 def saved(path, ops):
     out = path + '.out.pdf'
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         pe.apply_ops(doc, ops)
         doc.save(out, garbage=3, deflate=True)
-    return fitz.open(out)
+    return pymupdf.open(out)
 
 
 class PdfEditorTest(unittest.TestCase):
@@ -81,7 +81,7 @@ class PdfEditorTest(unittest.TestCase):
         images = self.layout(IMAGE_PAGE)['images']
         photo = images[2]
         target = [photo['bbox'][0], photo['bbox'][1] + 300, photo['bbox'][2], photo['bbox'][3] + 300]
-        with fitz.open(self.path) as doc:
+        with pymupdf.open(self.path) as doc:
             digest = next(i['digest'] for i in doc[IMAGE_PAGE].get_image_info(xrefs=True) if i['xref'] == photo['xref'])
             stored = len(doc[IMAGE_PAGE].get_images())
         with saved(self.path, [{'type': 'image', 'page': IMAGE_PAGE, 'xref': photo['xref'], 'remove': photo['bbox'], 'rect': target}]) as doc:
@@ -134,7 +134,7 @@ class PdfEditorTest(unittest.TestCase):
         ops = [text_op(TEXT_PAGE, first, 'Shift every new xref'), *once, text_op(ANNOT_PAGE, edited, 'Edited twice')]
         preview = self.layout(ANNOT_PAGE, [o for o in ops if o['page'] == ANNOT_PAGE])
         expected = line_fonts(preview['blocks'], 'Edited twice')
-        with fitz.open(self.path) as original, saved(self.path, ops) as doc:
+        with pymupdf.open(self.path) as original, saved(self.path, ops) as doc:
             limit = original.xref_length()
             fonts = {name: xref for name, xref, _subset in pdf_page.page_fonts(original[ANNOT_PAGE])}
             actual = line_fonts(pe.page_layout(doc[ANNOT_PAGE])['blocks'], 'Edited twice')
@@ -161,6 +161,153 @@ class PdfEditorTest(unittest.TestCase):
         edited = self.block_with(TEXT_PAGE, 'NOWY', [text_op(TEXT_PAGE, block, 'NOWY NAGŁÓWEK')])
         self.assertAlmostEqual(edited['lines'][0]['spans'][0]['cs'], 3, delta=0.1)
 
+    def test_typed_and_drawn_letter_spacing_keep_words_apart(self):
+        path = os.path.join(self.tmp, 'spaced.pdf')
+        with pymupdf.open() as doc:
+            doc.new_page().insert_text((60, 90), 'S P I S  T R E S C I', fontsize=12)
+            doc.save(path)
+        block = pe.render_preview(path, 0, [], 200)['blocks'][0]
+        self.assertEqual(block['lines'][0]['spans'][0]['t'].strip(), 'SPIS TRESCI')
+
+    def wide_square(self, page, ops):
+        return next(a['rect'] for a in self.layout(page, ops)['annots'] if a['kind'] == 'Square' and a['rect'][0] > 250)
+
+    def test_moved_shape_keeps_its_size(self):
+        for page in (ANNOT_PAGE, ROTATED_PAGE):
+            ops = [{'type': 'annot', 'page': page, 'kind': 'rect', 'rect': [300, 400, 380, 440], 'width': 8}]
+            first = self.wide_square(page, ops)
+            for _step in range(3):
+                now = self.wide_square(page, ops)
+                ops.append({'type': 'annot_edit', 'page': page, 'target': now, 'rect': [now[0] + 10, now[1] + 5, now[2] + 10, now[3] + 5]})
+            last = self.wide_square(page, ops)
+            self.assertEqual([round(b - a, 1) for a, b in zip(first, last)], [30, 15, 30, 15])
+
+    def drawn(self, page, ops):
+        return self.layout(page, ops)['annots'][-1]
+
+    def test_lines_arrows_and_drawings_can_be_moved(self):
+        points = [[[300, 400], [340, 460], [390, 420]], [[310, 470], [380, 480]]]
+        shapes = [{'kind': 'line', 'rect': [380, 440, 300, 400]}, {'kind': 'arrow', 'rect': [300, 400, 380, 440]}, {'kind': 'ink', 'points': points}]
+        for page in (ANNOT_PAGE, ROTATED_PAGE):
+            for shape in shapes:
+                with self.subTest(page=page, kind=shape['kind']):
+                    ops = [{'type': 'annot', 'page': page, 'width': 4, 'color': '#2563eb', **shape}]
+                    first = self.drawn(page, ops)
+                    self.assertTrue(first['movable'])
+                    for _step in range(3):
+                        now = self.drawn(page, ops)['rect']
+                        ops.append({'type': 'annot_edit', 'page': page, 'target': now, 'rect': [now[0] + 20, now[1] - 15, now[2] + 20, now[3] - 15]})
+                    last = self.drawn(page, ops)
+                    self.assertEqual([round(b - a) for a, b in zip(first['rect'], last['rect'])], [60, -45, 60, -45])
+                    (before, start), (after, end) = (self.picture_of(page, changes, rect) for changes, rect in ((ops[:1], first['rect']), (ops, last['rect'])))
+                    self.assertEqual([round(b - a) for a, b in zip(start, end)], [60, -45] * (len(start) // 2))
+                    self.assertLess(sum(abs(a - b) > 90 for a, b in zip(before, after)), len(before) * 0.01)
+
+    def test_drawn_shapes_change_color_width_fill_and_opacity(self):
+        shapes = [
+            {'kind': 'rect', 'rect': [300, 400, 380, 440]}, {'kind': 'ellipse', 'rect': [300, 400, 380, 440]},
+            {'kind': 'line', 'rect': [300, 400, 380, 440]}, {'kind': 'arrow', 'rect': [300, 400, 380, 440]},
+            {'kind': 'ink', 'points': [[[300, 400], [340, 460], [390, 420]]]},
+        ]
+        for page in (ANNOT_PAGE, ROTATED_PAGE):
+            for shape in shapes:
+                with self.subTest(page=page, kind=shape['kind']):
+                    ops = [{'type': 'annot', 'page': page, 'width': 2.5, 'color': '#2563eb', **shape}]
+                    first = self.drawn(page, ops)
+                    self.assertEqual([first[key] for key in ('color', 'width', 'opacity')], ['#2563eb', 2.5, 1])
+                    fillable = 'fill' in first
+                    self.assertEqual(fillable, shape['kind'] in ('rect', 'ellipse'))
+                    for style in ({'color': '#16a34a'}, {'width': 5}, {'opacity': 0.5}, {'fill': '#ffd400'}):
+                        ops.append({'type': 'annot_edit', 'page': page, 'target': self.drawn(page, ops)['rect'], 'style': style})
+                    last = self.drawn(page, ops)
+                    self.assertEqual([last[key] for key in ('kind', 'color', 'width', 'opacity')], [first['kind'], '#16a34a', 5, 0.5])
+                    self.assertEqual(last.get('fill'), '#ffd400' if fillable else None)
+                    self.assertTrue(all(abs(a - b) < 6 for a, b in zip(first['rect'], last['rect'])))
+                    if fillable:
+                        ops.append({'type': 'annot_edit', 'page': page, 'target': last['rect'], 'style': {'fill': None}})
+                        self.assertIsNone(self.drawn(page, ops)['fill'])
+                    moved = [value + 20 for value in self.drawn(page, ops)['rect']]
+                    ops.append({'type': 'annot_edit', 'page': page, 'target': self.drawn(page, ops)['rect'], 'rect': moved})
+                    self.assertEqual(self.drawn(page, ops)['color'], '#16a34a')
+
+    def test_a_marker_changes_color_and_a_note_stays(self):
+        ops = [{'type': 'annot', 'page': ANNOT_PAGE, 'kind': 'highlight', 'rects': [[60, 400, 200, 414]], 'color': '#ffd400'}]
+        ops.append({'type': 'annot_edit', 'page': ANNOT_PAGE, 'target': self.drawn(ANNOT_PAGE, ops)['rect'], 'style': {'color': '#86efac', 'opacity': 0.4}})
+        marker = self.drawn(ANNOT_PAGE, ops)
+        self.assertEqual((marker['color'], marker['opacity'], 'width' in marker), ('#86efac', 0.4, False))
+        note = [{'type': 'annot', 'page': ANNOT_PAGE, 'kind': 'note', 'rect': [300, 400, 320, 420], 'text': 'x'}]
+        self.assertNotIn('color', self.drawn(ANNOT_PAGE, note))
+
+    def picture_of(self, page, ops, rect):
+        with saved(self.path, ops) as doc:
+            sheet = doc[page]
+            sheet.remove_rotation()
+            x, y = round(rect[0]), round(rect[1])
+            pixels = sheet.get_pixmap(clip=(x - 2, y - 2, x + 96, y + 88), matrix=pymupdf.Matrix(2, 2)).samples
+            points = [a for a in sheet.annots() if a.type[1] in ('Line', 'Ink')][-1].vertices
+            return pixels, [value for point in (points if isinstance(points[0][0], float) else points[0]) for value in point]
+
+    def test_polish_letters_are_drawn_in_form_fields(self):
+        path = os.path.join(self.tmp, 'field.pdf')
+        for size in (0, 11):
+            with pymupdf.open() as doc:
+                page = doc.new_page(width=300, height=100)
+                widget = pymupdf.Widget()
+                widget.field_type, widget.field_name = pymupdf.PDF_WIDGET_TYPE_TEXT, 'name'
+                widget.rect, widget.text_fontsize = pymupdf.Rect(20, 30, 280, 54), size
+                page.add_widget(widget)
+                doc.save(path)
+            ink = {}
+            for text in ('Zazolc gesla jazn', 'Zażółć gęślą jaźń'):
+                with saved(path, [{'type': 'form', 'page': 0, 'name': 'name', 'value': text}]) as doc:
+                    samples = doc[0].get_pixmap(dpi=144, clip=(22, 32, 278, 52), colorspace=pymupdf.csGRAY).samples
+                    ink[text] = sum(1 for value in samples if value < 128)
+            plain, polish = ink.values()
+            self.assertGreater(plain, 100)
+            self.assertGreater(polish, plain * 0.95, size)
+
+    def form_with_shared_objects(self, name):
+        path = os.path.join(self.tmp, name)
+        with pymupdf.open() as doc:
+            page = doc.new_page(width=300, height=200)
+            for number, value in enumerate(('90010112345', 'Kowalski')):
+                widget = pymupdf.Widget()
+                widget.field_type, widget.field_name, widget.field_value = pymupdf.PDF_WIDGET_TYPE_TEXT, f'field{number}', value
+                widget.rect, widget.text_fontsize = pymupdf.Rect(20, 30 + number * 60, 280, 54 + number * 60), 11
+                page.add_widget(widget)
+            form, fields = doc.get_new_xref(), doc.get_new_xref()
+            doc.update_object(fields, doc.xref_get_key(doc.pdf_catalog(), 'AcroForm/Fields')[1])
+            doc.update_object(form, f'<< /Fields {fields} 0 R /DA (/Helv 0 Tf 0 g) >>')
+            doc.xref_set_key(doc.pdf_catalog(), 'AcroForm', f'{form} 0 R')
+            doc.save(path)
+        return path
+
+    def test_form_kept_in_a_separate_object_is_filled(self):
+        path = self.form_with_shared_objects('shared_fill.pdf')
+        with saved(path, [{'type': 'form', 'page': 0, 'name': 'field1', 'value': 'Żółć'}]) as doc:
+            self.assertEqual([w.field_value for w in doc[0].widgets()], ['90010112345', 'Żółć'])
+
+    def test_redacted_field_leaves_no_value_in_a_separate_form_object(self):
+        path = self.form_with_shared_objects('shared_redact.pdf')
+        with saved(path, [{'type': 'redact', 'page': 0, 'rect': [15, 25, 285, 60]}]) as doc:
+            self.assertEqual([w.field_value for w in doc[0].widgets()], ['Kowalski'])
+            objects = ' '.join(doc.xref_object(xref) for xref in range(1, doc.xref_length()))
+            self.assertNotIn('90010112345', objects)
+            self.assertIn('Kowalski', objects)
+
+    def test_second_copy_of_form_data_does_not_outlive_a_change(self):
+        path = self.form_with_shared_objects('xfa.pdf')
+        with pymupdf.open(path) as doc:
+            data = doc.get_new_xref()
+            doc.update_object(data, '<<>>')
+            doc.update_stream(data, b'<xfa:data><field0>90010112345</field0><field1>Kowalski</field1></xfa:data>')
+            doc.xref_set_key(int(doc.xref_get_key(doc.pdf_catalog(), 'AcroForm')[1].split()[0]), 'XFA', f'{data} 0 R')
+            doc.saveIncr()
+        for op in ({'type': 'redact', 'rect': [15, 25, 285, 60]}, {'type': 'form', 'name': 'field0', 'value': 'Nowak'}):
+            with saved(path, [{**op, 'page': 0}]) as doc:
+                streams = b''.join(doc.xref_stream(xref) or b'' for xref in range(1, doc.xref_length()) if doc.xref_is_stream(xref))
+                self.assertNotIn(b'90010112345', streams)
+
     def test_superscript_and_subscript_keep_their_offset(self):
         block = self.block_with(TEXT_PAGE, 'Energia')
         spans = block['lines'][0]['spans']
@@ -173,7 +320,7 @@ class PdfEditorTest(unittest.TestCase):
 
     def test_overflow_is_reported_and_fit_shrinks_text(self):
         block = self.layout(TEXT_PAGE)['blocks'][1]
-        op = text_op(TEXT_PAGE, block, ' '.join(['Bardzo długi tekst, który nie zmieści się w ramce.'] * 8))
+        op = text_op(TEXT_PAGE, block, ' '.join(['Bardzo długi tekst, który nie zmieści się w ramce.'] * 20))
         self.assertIn('0', self.layout(TEXT_PAGE, [op])['overflow'])
         fitted = self.layout(TEXT_PAGE, [dict(op, fit=True)])
         self.assertEqual(fitted['overflow'], {})
@@ -191,7 +338,7 @@ class PdfEditorTest(unittest.TestCase):
         self.assertTrue(any('Liberation' in f for f in fonts), fonts)
 
     def test_embedded_cff_font_becomes_web_font_with_real_glyphs_only(self):
-        with fitz.open(self.path) as doc:
+        with pymupdf.open(self.path) as doc:
             xref = next(x for x, ext, _type, name, *_ in doc[TEXT_PAGE].get_fonts() if ext == 'cid' and 'Sans Regular' in name)
             name, ext, _type, buffer = doc.extract_font(xref)
         data = web_font_bytes(buffer, ext, 'Test')
@@ -250,14 +397,14 @@ class PdfEditorTest(unittest.TestCase):
             self.assertEqual([a.type[1] for a in doc[ANNOT_PAGE].annots()], [])
 
     def fake_ocr(self, page, wait=True):
-        with fitz.open(self.path) as original:
+        with pymupdf.open(self.path) as original:
             source = original[TEXT_PAGE]
             lines = []
             for block in source.get_text('dict')['blocks'][:3]:
                 for line in block.get('lines', []):
                     text = ''.join(span['text'] for span in line['spans']).strip()
                     x0, y0, x1, y1 = line['bbox']
-                    lines.append(('\uff2e' + text[1:] if text.startswith('N') else text, fitz.Point(x0, y1 - (y1 - y0) * 0.2), fitz.Point(x1, y1 - (y1 - y0) * 0.2), y1 - y0))
+                    lines.append(('\uff2e' + text[1:] if text.startswith('N') else text, pymupdf.Point(x0, y1 - (y1 - y0) * 0.2), pymupdf.Point(x1, y1 - (y1 - y0) * 0.2), y1 - y0))
         return lines
 
     def test_scanned_page_is_detected_and_recognized(self):
@@ -275,10 +422,10 @@ class PdfEditorTest(unittest.TestCase):
         with mock.patch.object(pdf_scan.OCR, 'lines', self.fake_ocr):
             block = pe.render_preview(self.scan, 0, [{'type': 'ocr', 'page': 0}], 200)['blocks'][0]
             op = text_op(0, block, 'Nowy', align='left')
-            with fitz.open(self.scan) as doc:
+            with pymupdf.open(self.scan) as doc:
                 ctx = pdf_typeset.EditContext(doc)
                 page = pdf_changes.apply_page_ops(ctx, doc[0], [{'type': 'ocr', 'page': 0}, op])
-                pixels = pdf_scan.raster(page, fitz.Rect(block['bbox']))
+                pixels = pdf_scan.raster(page, pymupdf.Rect(block['bbox']))
         right = pixels[:, pixels.shape[1] // 2:]
         self.assertGreater(right.min(), 150)
 
@@ -404,8 +551,8 @@ class DigitalSignatureTest(unittest.TestCase):
             {'type': 'digital_sign', 'page': FORM_PAGE, 'rect': [300, 700, 520, 760], 'reason': 'Akceptacja'},
         ]
         out = PdfTools(lambda _p: None).run('edit', [path], os.path.join(folder, 'out'), {'ops': ops, 'certificate': (self_signed_p12(), 'tajne')})
-        with fitz.open(out) as doc:
-            widgets = [w for w in doc[0].widgets() if w.field_type == fitz.PDF_WIDGET_TYPE_SIGNATURE]
+        with pymupdf.open(out) as doc:
+            widgets = [w for w in doc[0].widgets() if w.field_type == pymupdf.PDF_WIDGET_TYPE_SIGNATURE]
             self.assertEqual(len(widgets), 1)
             self.assertAlmostEqual(widgets[0].rect.y0, 700, delta=1)
         from pyhanko.pdf_utils.reader import PdfFileReader
@@ -424,7 +571,7 @@ class SecondSignatureTest(unittest.TestCase):
         from app.services.pdf_sign import sign_pdf
         folder = tempfile.mkdtemp()
         paths = [os.path.join(folder, f'{number}.pdf') for number in range(3)]
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             doc.new_page()
             doc.save(paths[0])
         for number in range(2):
@@ -439,7 +586,7 @@ class OcrFailureTest(unittest.TestCase):
         from unittest import mock
         from app.services import pdf_scan
         cache = pdf_scan.OcrCache()
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             page = doc.new_page()
             with mock.patch.object(pdf_scan, 'render_orientations', side_effect=RuntimeError('boom')):
                 for _ in range(2):
@@ -482,7 +629,7 @@ class TaggedTextTest(unittest.TestCase):
                     walk(block['blocks'], block['raw'])
                 elif block['type'] == 0:
                     found.append((tag, ''.join(s['text'] for l in block['lines'] for s in l['spans']).strip()))
-        walk(page.get_text('dict', flags=fitz.TEXT_COLLECT_STRUCTURE)['blocks'])
+        walk(page.get_text('dict', flags=pymupdf.TEXT_COLLECT_STRUCTURE)['blocks'])
         return found
 
     def test_edited_paragraph_keeps_its_tag(self):
@@ -497,6 +644,16 @@ class TaggedTextTest(unittest.TestCase):
         self.assertNotIn('Pierwszy', ' '.join(t for _tag, t in texts))
         ids = [s['mcid'] for s in pdf_tags.sequences(data) if s['mcid'] is not None]
         self.assertEqual(sorted(ids), [0, 1])
+
+    def test_tags_of_a_page_are_read_a_few_times_not_once_per_tag(self):
+        from app.services import pdf_tags
+        with pymupdf.open() as doc:
+            page = doc.new_page()
+            page.insert_text((60, 80), 'Tekst')
+            before = {number: 'P' for number in range(200)}
+            with mock.patch.object(pdf_tags, 'text_ids', wraps=pdf_tags.text_ids) as read:
+                pdf_tags.detach(page, before)
+        self.assertEqual(read.call_count, 1)
 
     def test_tokenizer_handles_strings_and_inline_images(self):
         from app.services import pdf_tags

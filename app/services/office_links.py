@@ -29,6 +29,14 @@ ENCRYPTED, SECOND_TABLE = 0x0100, 0x0200
 MAX_DEPTH = 3
 SLIDES = 'PowerPoint Document'
 RECORD_HEAD = 8
+OLD_SHEETS = ('Workbook', 'Book')
+PASSWORD_RECORD, FIRST_RECORDS = 0x2F, 200
+NETWORK_FORMULA = re.compile(rb'<((?:\w+:)?f)\b[^>]*>[^<]*?\b(?:WEBSERVICE|IMAGE|RTD|STOCKHISTORY|CUBE[A-Z]+|CALL|REGISTER(?:\.ID)?)\s*\([^<]*</\1\s*>', re.I)
+NETWORK_WORD = re.compile(r'\b(?:WEBSERVICE|IMAGE|RTD|DDE|CUBE[A-Z]+|CALL|REGISTER(?:\.ID)?)\s*\(|[\'"](?:https?|ftp|file):', re.I)
+REFRESH = re.compile(rb'\s(?:refreshOnLoad|refreshOnOpen)\s*=\s*(?:"[^"]*"|\'[^\']*\')')
+DDE_LINK = re.compile(rb'\b(ddeService|ddeTopic|progId)\s*=\s*(?:"[^"]*"|\'[^\']*\')')
+CALCULATION_ORDER = 'calcchain.xml'
+ORDER_TYPE = re.compile(rb'<Override\b[^>]*calcChain\.xml[^>]*/>', re.I)
 DOCUMENT_RECORD, OBJECT_LIST, TEXT_RECORD, WEB_LINK = 0x03E8, 0x0409, 0x0FBA, 0x0FD7
 
 
@@ -59,6 +67,9 @@ def kind_of(link):
 def clean_links(data):
     root = xml_root(data)
     for link in links_in(root):
+        if kind_of(link) == 'calcChain':
+            link.getparent().remove(link)
+            continue
         outside = (link.get('TargetMode') or '').strip().lower() == 'external' or ADDRESS_RE.match(link.get('Target') or '')
         if outside and kind_of(link) != 'hyperlink':
             link.set('Target', REMOVED)
@@ -146,15 +157,44 @@ def clean_package(source, target, depth=0):
             chunks = chunk_names(package)
             for item in package.infolist():
                 name, data = item.filename.lower(), package.read(item)
+                if name.endswith(CALCULATION_ORDER):
+                    continue
+                if name == '[content_types].xml':
+                    data = ORDER_TYPE.sub(b'', data)
                 if name.endswith('.rels'):
                     data = clean_links(data)
                 elif name in chunks:
                     data = clean_chunk(data, depth)
                 elif name.endswith('.xml') and name.startswith('word/'):
                     data = without_updates(data)
+                elif name.endswith('.xml') and name.startswith('xl/'):
+                    data = quiet_sheets(name, data)
                 copy.writestr(item.filename, data)
     except etree.XMLSyntaxError as error:
         raise UnsafeDocument('The file has a damaged part') from error
+
+
+def quiet_sheets(name, data):
+    if name.startswith('xl/externallinks/'):
+        return DDE_LINK.sub(rb'\1="removed"', data)
+    if name.startswith('xl/worksheets/'):
+        return NETWORK_FORMULA.sub(b'', data)
+    return REFRESH.sub(b'', data) if name.startswith(('xl/connections', 'xl/querytables/', 'xl/pivotcache/pivotcachedefinition')) else data
+
+
+def check_old_sheets(path):
+    with olefile.OleFileIO(path) as package:
+        name = next((name for name in OLD_SHEETS if package.exists(name)), None)
+        if not name:
+            raise UnsafeDocument('The file has no sheets')
+        data, at = package.openstream(name).read(64 * 1024), 0
+    for _ in range(FIRST_RECORDS):
+        if at + 4 > len(data):
+            return
+        kind, size = struct.unpack_from('<HH', data, at)
+        if kind == PASSWORD_RECORD:
+            raise PermissionError('The file is password protected')
+        at += 4 + size
 
 
 def clean_package_bytes(data, depth):

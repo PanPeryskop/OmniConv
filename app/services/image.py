@@ -1,25 +1,29 @@
+import os
 from typing import Any, Dict, Iterator, Optional
 
-from PIL import Image, ImageOps, ImageSequence
+from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
 from PIL.TiffImagePlugin import AppendingTiffWriter
 
+from . import image_pdf
 from .converter import BaseConverter
 from .formats import INPUTS, canonical
 from ..utils.exceptions import ConversionError, UnsupportedFormatError
 
 MAX_SIDE = 16384
 MAX_PIXELS = 120_000_000
-OPAQUE_FORMATS = {'jpg', 'bmp', 'pdf'}
+OPAQUE_FORMATS = {'jpg', 'bmp'}
 PILLOW_NAMES = {'jpg': 'JPEG', 'tiff': 'TIFF'}
 MAX_ANIMATION_PIXELS = 250_000_000
 MAX_PAGES = 2000
 KEPT_TAGS = (270, 271, 272, 305, 306, 315, 33432)
 KEPT_FOLDERS = (0x8769, 0x8825)
 SIZE_TAGS = (0xA002, 0xA003)
+ORIENTATION = 0x0112
+PSD_VERSION = 1057
 EXIF_FORMATS = {'jpg', 'png', 'webp', 'tiff'}
 PAGED_SOURCES = {'TIFF', 'HEIF'}
 ICO_SIZES = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
-READABLE_FORMATS = ('JPEG', 'PNG', 'WEBP', 'GIF', 'BMP', 'TIFF', 'ICO', 'HEIF', 'AVIF', 'JPEG2000')
+READABLE_FORMATS = ('JPEG', 'PNG', 'WEBP', 'GIF', 'BMP', 'TIFF', 'ICO', 'HEIF', 'AVIF', 'JPEG2000', 'PSD')
 OUTPUT_FORMATS = {'jpg', 'png', 'webp', 'pdf', 'gif', 'bmp', 'tiff', 'ico'}
 
 
@@ -39,7 +43,50 @@ def has_transparency(image: Image.Image) -> bool:
 
 def open_picture(source) -> Image.Image:
     register_heif_support()
-    return Image.open(source, formats=READABLE_FORMATS)
+    try:
+        picture = Image.open(source, formats=READABLE_FORMATS)
+    except UnidentifiedImageError:
+        if not is_layered(source):
+            raise
+        return deep_layers(source)
+    return whole_layers(picture) if picture.format == 'PSD' else picture
+
+
+def is_layered(source) -> bool:
+    if hasattr(source, 'getvalue'):
+        return source.getvalue()[:4] == b'8BPS'
+    if not isinstance(source, (str, os.PathLike)):
+        return False
+    with open(source, 'rb') as handle:
+        head = handle.read(26)
+    return head[:4] == b'8BPS' and int.from_bytes(head[14:18], 'big') * int.from_bytes(head[18:22], 'big') <= MAX_PIXELS
+
+
+def deep_layers(source) -> Image.Image:
+    import pymupdf
+    try:
+        pixels = pymupdf.Pixmap(source if isinstance(source, (str, os.PathLike)) else source.getvalue())
+        if pixels.colorspace.n != 3:
+            pixels = pymupdf.Pixmap(pymupdf.csRGB, pixels)
+    except Exception as error:
+        raise UnidentifiedImageError('The image could not be read') from error
+    whole = Image.frombytes('RGBA' if pixels.alpha else 'RGB', (pixels.width, pixels.height), pixels.samples)
+    whole.format, whole.filename = 'PSD', source if isinstance(source, str) else ''
+    return whole
+
+
+def whole_layers(source: Image.Image) -> Image.Image:
+    made = dict((number, data) for number, _name, data in getattr(source, 'resources', []) if isinstance(data, bytes)).get(PSD_VERSION, b'')
+    if len(made) > 4 and not made[4]:
+        source.close()
+        raise ConversionError('The file has only layers', code='err_psd_layers')
+    if source.width * source.height > MAX_PIXELS:
+        source.close()
+        raise ConversionError('The image is too large')
+    with source:
+        whole = source.copy()
+    whole.format, whole.filename = 'PSD', getattr(source, 'filename', '')
+    return whole
 
 
 def upright(source: Image.Image) -> Image.Image:
@@ -132,7 +179,8 @@ class ImageConverter(BaseConverter):
         except ConversionError:
             raise
         except Exception as e:
-            raise ConversionError(f'Image conversion failed: {e}')
+            damaged = isinstance(e, (UnidentifiedImageError, SyntaxError)) or 'truncated' in str(e) or 'broken data stream' in str(e)
+            raise ConversionError(f'Image conversion failed: {e}', code='err_image_damaged' if damaged else None)
 
     def _save(self, source, output_path, output_format, options) -> bool:
         frames = min(getattr(source, 'n_frames', 1), MAX_PAGES)
@@ -140,12 +188,16 @@ class ImageConverter(BaseConverter):
         exif = kept_exif(source)
         if exif is not None and output_format not in EXIF_FORMATS:
             self.note('note_metadata')
-        if frames > 1 and paged and output_format in ('pdf', 'tiff'):
-            return self._save_pages(source, frames, output_path, output_format, options)
+        if frames > 1 and paged and output_format == 'tiff':
+            return self._save_pages(source, frames, output_path, options)
         if frames > 1 and not paged and output_format in ('gif', 'webp') and source.width * source.height * frames <= MAX_ANIMATION_PIXELS:
             return self._save_animation(source, output_path, output_format, options)
+        if output_format == 'pdf' and paged:
+            return self._save_pdf(source, frames, output_path, options)
         if frames > 1:
             self.note('note_pages' if paged else 'note_frames', frames - 1)
+        if output_format == 'pdf':
+            return self._save_pdf(source, 1, output_path, options)
         image = upright(source)
         self.report_progress(40)
         if self.is_cancelled:
@@ -171,15 +223,31 @@ class ImageConverter(BaseConverter):
             yield upright(frame)
             self.report_progress(10 + int((number + 1) / frames * 85))
 
-    def _save_pages(self, source, frames, output_path, output_format, options) -> bool:
-        if output_format == 'tiff':
-            with open(output_path, 'w+b') as handle:
-                self._write_tiff(handle, self._frames(source, frames), options)
-        else:
-            for number, page in enumerate(self._frames(source, frames)):
-                image, saving = self._ready(page, output_format, options)
-                image.save(output_path, append=number > 0, **saving)
+    def _save_pages(self, source, frames, output_path, options) -> bool:
+        with open(output_path, 'w+b') as handle:
+            self._write_tiff(handle, self._frames(source, frames), options)
         return not self.is_cancelled
+
+    def _save_pdf(self, source, frames, output_path, options) -> bool:
+        import pymupdf
+        path, source_format = source.filename, source.format
+        orientation = source.getexif().get(ORIENTATION, 1)
+        budget = os.path.getsize(path) / frames
+        with pymupdf.open() as doc:
+            for page in self._frames(source, frames):
+                image = self._apply_options(page, options)
+                data = image_pdf.original(path, source, orientation) if image is page and frames == 1 else None
+                if data:
+                    image_pdf.add_page(doc, data, image.size, image_pdf.TURNS[orientation])
+                else:
+                    plain = image if image.mode in ('1', 'L') and 'transparency' not in image.info else flatten(image)
+                    profile = image.info.get('icc_profile') if image.mode in ('RGB', 'RGBA') else None
+                    image_pdf.add_page(doc, image_pdf.packed(plain, source_format, budget, profile), plain.size)
+            if self.is_cancelled:
+                return False
+            doc.set_metadata({'title': os.path.splitext(os.path.basename(output_path))[0]})
+            doc.save(output_path, garbage=1, deflate=True)
+        return True
 
     def _write_tiff(self, handle, pages, options) -> None:
         with AppendingTiffWriter(handle) as target:

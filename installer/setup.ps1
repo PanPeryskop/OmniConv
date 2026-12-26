@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('detect', 'install', 'models')]
+    [ValidateSet('detect', 'install', 'models', 'plan')]
     [string]$Mode = 'install',
     [string]$AppDir = (Split-Path -Parent $PSScriptRoot),
     [string]$Out = '',
@@ -7,7 +7,8 @@ param(
     [switch]$Ffmpeg,
     [switch]$LmStudio,
     [switch]$Models,
-    [string]$Pull = ''
+    [string]$Pull = '',
+    [string]$Cases = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -110,6 +111,7 @@ function Install-PinnedUv {
 }
 
 function Get-Gpu {
+    $nvidia = $null
     $smi = Find-Command 'nvidia-smi'
     if (-not $smi) {
         $candidate = Join-Path $env:SystemRoot 'System32\nvidia-smi.exe'
@@ -120,14 +122,30 @@ function Get-Gpu {
             $line = & $smi --query-gpu=name,memory.total --format=csv,noheader,nounits 2>$null | Select-Object -First 1
             if ($line) {
                 $parts = $line -split ','
-                return @{ Name = $parts[0].Trim(); Vram = [math]::Round([double]$parts[1].Trim() / 1024); Nvidia = $true }
+                $nvidia = @{ Name = $parts[0].Trim(); Vram = [math]::Round([double]$parts[1].Trim() / 1024); Nvidia = $true }
             }
         } catch { }
     }
-    $card = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notmatch 'Basic|Remote|Virtual' } | Select-Object -First 1
-    if ($card) { return @{ Name = $card.Name; Vram = 0; Nvidia = $false } }
-    return @{ Name = ''; Vram = 0; Nvidia = $false }
+    $shown = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    $other = Get-DriverCards | Where-Object { $shown -contains $_.Name } | Sort-Object { $_.Vram } -Descending | Select-Object -First 1
+    if ($nvidia) {
+        if ($other -and $other.Vram -gt $nvidia.Vram) { return @{ Name = $other.Name; Vram = $other.Vram; Nvidia = $true } }
+        return $nvidia
+    }
+    if ($other) { return @{ Name = $other.Name; Vram = $other.Vram; Nvidia = $false } }
+    $card = $shown | Where-Object { $_ -notmatch 'Basic|Remote|Virtual' } | Select-Object -First 1
+    return @{ Name = [string]$card; Vram = 0; Nvidia = $false }
+}
+
+function Get-DriverCards {
+    $drivers = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+    foreach ($key in Get-ChildItem $drivers -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^\d{4}$' }) {
+        if ([string]$key.GetValue('MatchingDeviceId') -notmatch 'ven_(10de|1002|8086)') { continue }
+        $size = $key.GetValue('HardwareInformation.qwMemorySize')
+        if ($size -is [byte[]] -and $size.Length -ge 8) { $size = [BitConverter]::ToInt64($size, 0) }
+        if ($size -is [byte[]] -or -not $size) { $size = 0 }
+        @{ Name = [string]$key.GetValue('DriverDesc'); Vram = [int][math]::Round([double]$size / 1GB) }
+    }
 }
 
 function Get-LmStudioExe {
@@ -196,38 +214,55 @@ function Add-EnvValues([hashtable]$Values) {
     foreach ($item in $missing) { Write-Log ("set {0}" -f $item.Name) }
 }
 
-$Catalog = @{
-    ocr  = @(
-        @{ Key = 'qwen/qwen3-vl-8b'; Gb = 6.2; Fits = { param($v, $r) $v -ge 10 } },
-        @{ Key = 'qwen/qwen3-vl-4b'; Gb = 3.3; Fits = { param($v, $r) $v -ge 6 } }
-    )
-    main = @(
-        @{ Key = 'google/gemma-4-26b-a4b-qat'; Gb = 15.6; Fits = { param($v, $r) $v -ge 16 -or ($v -ge 8 -and $r -ge 32) } },
-        @{ Key = 'google/gemma-4-e4b'; Gb = 6.3; Fits = { param($v, $r) $v -ge 6 -or $r -ge 16 } },
-        @{ Key = 'mistralai/ministral-3-3b'; Gb = 2.2; Fits = { param($v, $r) $r -ge 8 } }
-    )
-}
+$CatalogFile = @((Join-Path $PSScriptRoot 'model_catalog.json'), (Join-Path (Split-Path -Parent $PSScriptRoot) 'app\model_catalog.json')) |
+    Where-Object { Test-Path $_ } | Select-Object -First 1
+$Catalog = @((Get-Content -Raw -Encoding UTF8 -Path $CatalogFile | ConvertFrom-Json).models)
 $EnvKeys = @{ ocr = 'LLM_OCR_MODEL'; main = 'LLM_MODEL' }
 
-function Get-ModelPlan([int]$Vram, [int]$Ram, [string[]]$Installed) {
-    $envValues = Read-EnvFile
+function Test-Fits($Model, [int]$Vram, [int]$Ram) {
+    foreach ($rule in $Model.fits) {
+        if ($Vram -ge [int]$rule.card -and $Ram -ge [int]$rule.ram) { return $true }
+    }
+    return $false
+}
+
+function Get-ModelPlan([int]$Vram, [int]$Ram, [string[]]$Installed, [hashtable]$EnvValues = (Read-EnvFile)) {
     $plan = [ordered]@{}
-    foreach ($role in @('ocr', 'main')) {
-        $configured = $envValues[$EnvKeys[$role]]
+    foreach ($role in @('main', 'ocr')) {
+        $configured = $EnvValues[$EnvKeys[$role]]
         if ($configured) {
-            $plan[$role] = @{ Key = $configured; Gb = 0; Have = $true; Kept = $true }
+            $plan[$role] = @{ Key = $configured; Gb = 0; State = 'env' }
             continue
         }
-        $options = @($Catalog[$role] | Where-Object { & $_.Fits $Vram $Ram })
-        $have = $options | Where-Object { $Installed -contains $_.Key } | Select-Object -First 1
+        $options = @($Catalog | Where-Object { $_.role -eq $role -and (Test-Fits $_ $Vram $Ram) })
+        $have = $options | Where-Object { $Installed -contains $_.key } | Select-Object -First 1
         if ($have) {
-            $plan[$role] = @{ Key = $have.Key; Gb = 0; Have = $true }
+            $plan[$role] = @{ Key = $have.key; Gb = 0; State = 'have' }
             continue
         }
-        $pick = $options | Select-Object -First 1
-        if ($pick) { $plan[$role] = @{ Key = $pick.Key; Gb = $pick.Gb; Have = $false } }
+        if ($role -eq 'ocr' -and $plan['main']) {
+            $main = $Catalog | Where-Object { $_.key -eq $plan['main'].Key } | Select-Object -First 1
+            if ($main -and $main.sight) {
+                $plan[$role] = @{ Key = $main.key; Gb = 0; State = 'main' }
+                continue
+            }
+        }
+        $pick = $options | Where-Object { -not $_.retired } | Select-Object -First 1
+        if ($pick) { $plan[$role] = @{ Key = $pick.key; Gb = $pick.gb; State = 'get' } }
     }
     return $plan
+}
+
+function Invoke-Plan {
+    $answers = foreach ($case in (Get-Content -Raw -Encoding UTF8 -Path $Cases | ConvertFrom-Json)) {
+        $envValues = @{}
+        foreach ($item in $case.env.PSObject.Properties) { $envValues[$item.Name] = $item.Value }
+        $plan = Get-ModelPlan $case.card $case.ram @($case.installed) $envValues
+        $answer = @{}
+        foreach ($role in $plan.Keys) { $answer[$role] = @{ key = $plan[$role].Key; state = $plan[$role].State } }
+        $answer
+    }
+    ConvertTo-Json -InputObject @($answers) -Depth 4 -Compress
 }
 
 function Invoke-Detect {
@@ -249,7 +284,7 @@ function Invoke-Detect {
     $download = 0.0
     $pull = @()
     foreach ($item in $plan.Values) {
-        if (-not $item.Have -and $pull -notcontains $item.Key) { $download += $item.Gb; $pull += $item.Key }
+        if ($item.State -eq 'get' -and $pull -notcontains $item.Key) { $download += $item.Gb; $pull += $item.Key }
     }
     $lines = @(
         "gpu=$($gpu.Name)",
@@ -267,9 +302,8 @@ function Invoke-Detect {
     )
     foreach ($role in $plan.Keys) {
         $item = $plan[$role]
-        $state = if ($item.Kept) { 'env' } elseif ($item.Have) { 'have' } else { 'get' }
         $lines += "model_$role=$($item.Key)"
-        $lines += "state_$role=$state"
+        $lines += "state_$role=$($item.State)"
     }
     if ($Out) { [System.IO.File]::WriteAllLines($Out, [string[]]$lines) } else { $lines }
 }
@@ -344,9 +378,9 @@ function Invoke-Install {
                     $ram = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
                     $plan = Get-ModelPlan $gpu.Vram $ram (Get-InstalledModels (Get-Lms))
                     $values = @{}
-                    foreach ($role in $plan.Keys) { $values[$EnvKeys[$role]] = $plan[$role].Key }
+                    foreach ($role in $plan.Keys) { if ($plan[$role].State -ne 'main') { $values[$EnvKeys[$role]] = $plan[$role].Key } }
                     Add-EnvValues $values
-                    $pull = @($plan.Values | Where-Object { -not $_.Have } | ForEach-Object { $_.Key } | Select-Object -Unique)
+                    $pull = @($plan.Values | Where-Object { $_.State -eq 'get' } | ForEach-Object { $_.Key } | Select-Object -Unique)
                     if ($pull.Count) {
                         $self = $PSCommandPath
                         $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$self`" -Mode models -AppDir `"$AppDir`" -Pull `"$($pull -join ',')`""
@@ -384,4 +418,5 @@ switch ($Mode) {
     'detect' { Invoke-Detect }
     'install' { Invoke-Install }
     'models' { Invoke-Models }
+    'plan' { Invoke-Plan }
 }

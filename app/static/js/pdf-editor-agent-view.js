@@ -105,6 +105,7 @@ const PdfAgentView = host => {
             </header>
             ${p.reason ? `<p class="pa-reason">${esc(p.reason)}</p>` : ''}
             ${body ? `<div class="pa-diff">${body}</div>` : ''}
+            ${layoutHtml(p)}
             ${termsHtml(p)}
             ${deps.length ? `<p class="pa-deps">${esc(tr('pa_applies_with', { count: deps.length }))}</p>` : ''}
             <div class="pa-card-foot">${foot}</div>
@@ -124,10 +125,11 @@ const PdfAgentView = host => {
             const mark = item.status === 'done' ? bridge.icon('check') : item.status === 'error' ? bridge.icon('cross') : item.status === 'stopped' ? glyph('minus') : '<span class="pa-spin" aria-hidden="true"></span>';
             const progress = item.status === 'progress' && item.total > 0;
             const count = progress ? `<span class="pa-tool-count">${esc(tr('pa_tool_progress', { done: item.done, total: item.total }))}</span>` : '';
-            const summary = item.summary && !progress ? `<span class="pa-tool-sum">${esc(item.summary)}</span>` : '';
+            const note = item.status === 'done' && item.proposed && /^\d+ proposals?$/.test(item.summary) ? tr('pa_proposed', { count: item.proposed }) : item.summary;
+            const summary = note && !progress ? `<span class="pa-tool-sum">${esc(note)}</span>` : '';
             const bar = progress ? `<span class="pa-tool-bar" style="width:${Math.round(Math.min(1, item.done / item.total) * 100)}%"></span>` : '';
             const state = ['start', 'progress'].includes(item.status) ? 'running' : esc(item.status);
-            return `<div class="pa-tool ${state}" ${key} title="${esc(item.summary || item.name)}"><span class="pa-tool-mark">${mark}</span><span class="pa-tool-name">${esc(toolLabel(item.name))}</span>${count}${summary}${bar}</div>`;
+            return `<div class="pa-tool ${state}" ${key} title="${esc(note || item.name)}"><span class="pa-tool-mark">${mark}</span><span class="pa-tool-name">${esc(toolLabel(item.name))}</span>${count}${summary}${bar}</div>`;
         }
         if (item.type === 'proposal') {
             const p = host.chat.proposals[item.id];
@@ -175,6 +177,14 @@ const PdfAgentView = host => {
             </form>
             <p class="pa-hint">${esc(tr('pa_hint'))}</p>
         </div>`;
+    }
+
+    function layoutHtml(p) {
+        if (!p.layout) return '';
+        const size = value => value.toLocaleString(i18n.currentLang, { maximumFractionDigits: 1 });
+        const rows = p.layout.hits.map(hit => `<span>${esc(tr(`pe_hits_${hit.kind}`))}${hit.text ? ` <q>${esc(hit.text)}</q>` : ''}</span>`);
+        if (p.layout.size) rows.unshift(`<span>${esc(tr('pa_letters', { before: size(p.layout.size[0]), after: size(p.layout.size[1]) }))}</span>`);
+        return `<div class="pa-layout">${bridge.icon('warning')}<div>${rows.join('')}</div></div>`;
     }
 
     function termsHtml(p) {

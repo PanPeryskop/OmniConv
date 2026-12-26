@@ -1,7 +1,7 @@
 import re
 
 from . import captions
-from .speech import CUE_CHARS, CUE_PAUSE, CUE_SECONDS, SENTENCE_END, short_clock, two_lines, clock
+from .speech import CUE_CHARS, CUE_PAUSE, CUE_SECONDS, SENTENCE_END, short_clock, two_lines, clock, readable
 
 PERSON = {'en': 'Person', 'pl': 'Osoba', 'de': 'Person', 'es': 'Persona'}
 THRESHOLD = 0.7
@@ -94,7 +94,7 @@ def as_markdown(title, cues, names):
 
 def as_srt(cues, names):
     lines, last = [], None
-    for number, cue in enumerate(cues, 1):
+    for number, cue in enumerate(readable(cues), 1):
         who = f'{names.get(cue["speaker"], "?")}: ' if cue['speaker'] != last else ''
         last = cue['speaker']
         lines.append(f'{number}\n{clock(cue["start"], ",")} --> {clock(cue["end"], ",")}\n{two_lines(who + cue["text"])}\n')

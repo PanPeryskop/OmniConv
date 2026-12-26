@@ -20,7 +20,7 @@ const PdfToolRun = host => {
         if (spec.file_ids) payload.file_ids = spec.file_ids;
         if (spec.convert) {
             url = '/api/convert';
-            payload = { file_id: file().file_id, output_format: spec.convert, options: spec.options || {} };
+            payload = { file_id: file().file_id, output_format: spec.convert, options: spec.options || {}, ui_language: i18n.currentLang };
             stat = tool === 'ocr' ? { kind: 'pdf', from: 'pdf', to: 'ocr' } : { kind: 'conversion', from: 'pdf', to: spec.convert };
         } else if (spec.tool === 'to_images') {
             stat = { kind: 'conversion', from: 'pdf', to: spec.options.format };
@@ -89,6 +89,7 @@ const PdfToolRun = host => {
     }
 
     async function showResult(tool, data, run) {
+        OmniActions.finished({ kind: 'pdf', dst: tool });
         els.resultName.textContent = data.filename;
         els.resultDownload.href = `/api/jobs/${state.jobId}/download`;
         els.resultSaving.classList.add('hidden');
@@ -115,6 +116,10 @@ const PdfToolRun = host => {
         (data.notes || []).forEach(({ code, count }) => lines.push([code, { count }]));
         els.resultNote.innerHTML = lines.map(([key, vars]) => i18n.html(key, vars)).join(' ');
         els.resultNote.classList.toggle('hidden', !lines.length);
+
+        OmniJobs.showReviews(els.resultReviews, data.reviews);
+        els.resultOcr.classList.toggle('hidden', !OmniJobs.unread(data.notes));
+        els.resultOcr.dataset.format = OmniFormats.extension(data.filename);
 
         els.resultThumbs.classList.add('hidden');
         let locked = false;

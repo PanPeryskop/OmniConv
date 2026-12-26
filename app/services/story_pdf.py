@@ -19,15 +19,15 @@ STORY_CSS = CSS + 'body { overflow-wrap: break-word; } pre { white-space: pre-wr
 
 
 def page_box():
-    import fitz
-    page = fitz.paper_rect('a4')
+    import pymupdf
+    page = pymupdf.paper_rect('a4')
     return page, page + (MARGIN, MARGIN, -MARGIN, -MARGIN)
 
 
 def draw(body, target, is_cancelled=lambda: False):
-    import fitz
-    story = fitz.Story(html=body, user_css=STORY_CSS)
-    writer = fitz.DocumentWriter(target)
+    import pymupdf
+    story = pymupdf.Story(html=body, user_css=STORY_CSS)
+    writer = pymupdf.DocumentWriter(target)
     page, box = page_box()
     more = True
     while more and not is_cancelled():
@@ -43,16 +43,16 @@ def letters(text):
 
 
 def fits(body, is_cancelled):
-    import fitz
+    import pymupdf
     buffer = io.BytesIO()
     draw(body, buffer, is_cancelled)
     if is_cancelled():
         return False
     _, box = page_box()
     area, seen = box + (-1, -1, -3, 1), 0
-    with fitz.open('pdf', buffer.getvalue()) as doc:
+    with pymupdf.open('pdf', buffer.getvalue()) as doc:
         for page in doc:
-            seen += sum(letters(word[4]) for word in page.get_text('words', flags=0) if fitz.Rect(word[:4]) in area)
+            seen += sum(letters(word[4]) for word in page.get_text('words', flags=0) if pymupdf.Rect(word[:4]) in area)
     return seen >= letters(html.unescape(TAG_RE.sub('', body)))
 
 

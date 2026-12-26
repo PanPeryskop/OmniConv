@@ -5,7 +5,7 @@ from collections import Counter
 from ..utils.exceptions import CodedError
 from .anki_card import card_id
 from .anki_text import locate, place_of, restore_math
-from .doc_chat import PRECISE_ROOM, DocumentChat, context_room, evenly, material, schema
+from .doc_chat import PRECISE_ROOM, DocumentChat, Trail, context_room, evenly, material, schema, span_of
 from .doc_search import build_passages, search_passages, stem, within, words
 from .lecture_note import clean, listed, packed
 from .library import new_id
@@ -13,6 +13,7 @@ from .search_models import search_models
 
 BLOCK_CHARS = 6000
 MAX_QUESTIONS = 30
+MORE_ROUNDS = 2
 MAX_ANSWER = 4000
 MAX_EXPLAINED = 12000
 MAX_TOPIC = 200
@@ -175,6 +176,13 @@ class StudyWriter(DocumentChat):
         self.run_tasks(range(len(items)), take)
         return [done[index] for index in range(len(items))]
 
+    def each_part(self, phase, blocks, work):
+        trail = Trail()
+        done = self.each(phase, range(len(blocks)), lambda index: self.in_parts(blocks[index], lambda part: work(part, index), trail))
+        if trail.problem and not any(made for made, _lost in done):
+            raise trail.problem
+        return [made for made, _lost in done], [[{'places': span_of(part)} for part in lost] for _made, lost in done]
+
     def joined(self, response_format, response_schema, prompt, names, limit):
         listing = '\n'.join(f'{number}. {safe(name, 120)}' for number, name in enumerate(names, 1))
         try:
@@ -206,17 +214,18 @@ class StudyWriter(DocumentChat):
 
     def test(self, sources, count, style='mixed', past=()):
         passages = build_passages(sources)
-        blocks = evenly(packed(passages, min(context_room(), BLOCK_CHARS)), count)
+        every = packed(passages, min(context_room(), BLOCK_CHARS))
+        blocks = evenly(every, count)
         if not blocks:
             raise CodedError('err_anki_no_material', 'There is no text to work with')
         kinds = ['choice' if style == 'choice' or (style == 'mixed' and number % 2) else 'open' for number in range(1, count + 1)]
-        tasks, start = [], 0
-        for block, share in zip(blocks, shares(count, len(blocks))):
-            tasks.append((block, kinds[start:start + share]))
+        dealt, start = [], 0
+        for share in shares(count, len(blocks)):
+            dealt.append(kinds[start:start + share])
             start += share
-        found = self.each('questions', tasks, lambda task: self.questions(*task, past))
+        found, _lost = self.each_part('questions', blocks, lambda part, index: self.questions(part, dealt[index], past))
         questions, seen, spare = [], set(), []
-        for (_block, wanted), written in zip(tasks, found):
+        for wanted, written in zip(dealt, (sum(made, []) for made in found)):
             left = Counter(wanted)
             for question in written:
                 key = key_of(question['question'])
@@ -229,6 +238,7 @@ class StudyWriter(DocumentChat):
                 else:
                     spare.append(question)
         questions += spare[:max(0, count - len(questions))]
+        used = blocks + self.add_questions(questions, seen, every, blocks, kinds, past)
         if not questions:
             raise CodedError('err_study_failed', 'The model gave no usable questions')
         topics = list(dict.fromkeys(question['topic'] for question in questions))
@@ -236,12 +246,49 @@ class StudyWriter(DocumentChat):
             names = self.broader(topics, min(MAX_TOPICS, max(2, len(questions) // 2)))
             questions = [{**question, 'topic': names[question['topic']]} for question in questions]
         random.shuffle(questions)
-        return {'questions': questions, 'answers': {}, 'style': style, 'files': [source['name'] for source in sources]}
+        return {
+            'questions': questions, 'answers': {}, 'style': style, 'files': [source['name'] for source in sources],
+            'wanted': count, 'read': len(used), 'total': len(every),
+        }
 
-    def questions(self, block, kinds, past):
+    def add_questions(self, questions, seen, every, blocks, kinds, past):
+        fresh, trail, added = [block for block in every if not any(block is other for other in blocks)], Trail(), []
+        for _round in range(MORE_ROUNDS):
+            missing, before = len(kinds) - len(questions), len(questions)
+            if missing <= 0:
+                break
+            wanted = list((Counter(kinds) - Counter(question['kind'] for question in questions)).elements())[:missing]
+            chosen = evenly(fresh or every, missing)
+            if fresh:
+                added += chosen
+                fresh = [block for block in fresh if not any(block is other for other in chosen)]
+            asked = [question['question'] for question in questions]
+            for question in self.more_questions([(block, wanted[number::len(chosen)]) for number, block in enumerate(chosen)], past, asked, trail):
+                key = key_of(question['question'])
+                if key not in seen and len(questions) < len(kinds):
+                    seen.add(key)
+                    questions.append(question)
+            if len(questions) == before and not fresh:
+                break
+        return added
+
+    def more_questions(self, tasks, past, asked, trail):
+        written = []
+
+        def take(task):
+            block, kinds = task
+            made, _lost = self.in_parts(block, lambda part: self.questions(part, kinds, past, asked), trail)
+            written.extend(sum(made, []))
+
+        self.run_tasks(tasks, take)
+        return written
+
+    def questions(self, block, kinds, past, asked=()):
         counts = Counter(kinds)
         task = ' and '.join(f'{counts[kind] + 1} questions of kind "{kind}"' for kind in ('choice', 'open') if counts[kind])
         samples = '\n'.join(f'- {safe(text, 300)}' for text in random.sample(list(past), min(PAST_SAMPLES, len(past))))
+        if asked:
+            task += '. These questions are ready, so ask about other things:\n' + '\n'.join(f'- {safe(text, 200)}' for text in asked)
         user = f'{material(block)}\n\n' + (f'<past_tests>\n{samples}\n</past_tests>\n\n' if samples else '') + f'<task>\nWrite {task}.\n</task>'
         data = self.reply(QUESTIONS_FORMAT, QUESTIONS_SCHEMA, QUESTIONS_PROMPT + (PAST_RULE if samples else ''), user, 700 * len(kinds) + 1200)
         return [question for question in (self.question(raw, block) for raw in data['questions']) if question]
@@ -331,13 +378,13 @@ class StudyWriter(DocumentChat):
 
     def past(self, tests, body, sources):
         parts = [(test, block) for test in tests for block in packed(build_passages([test]), min(context_room(), BLOCK_CHARS))]
-        found = self.each('past', parts, lambda part: self.reply(PAST_FORMAT, PAST_SCHEMA, PAST_PROMPT, material(part[1]), 3500)['questions'])
+        found, lost = self.each_part('past', [block for _test, block in parts], lambda part, _index: self.reply(PAST_FORMAT, PAST_SCHEMA, PAST_PROMPT, material(part), 3500)['questions'])
         kept = list((body or {}).get('tests', []))
         for test in tests:
-            questions = [{'text': clean(raw['question']), 'topic': clean(raw['topic'])} for (owner, _block), written in zip(parts, found) if owner is test for raw in written]
+            questions = [{'text': clean(raw['question']), 'topic': clean(raw['topic'])} for (owner, _block), made in zip(parts, found) if owner is test for written in made for raw in written]
             questions = [question for question in questions if question['text'] and question['topic']]
             if questions:
-                kept.append({'id': new_id()[:12], 'name': test['name'], 'questions': questions[:MAX_PAST_QUESTIONS]})
+                kept.append({'id': new_id()[:12], 'name': test['name'], 'questions': questions[:MAX_PAST_QUESTIONS], 'lost': [item for (owner, _block), missed in zip(parts, lost) if owner is test for item in missed]})
         if not kept:
             raise CodedError('err_study_no_past', 'No questions were found in these files')
         self.on_progress(phase='grouping', progress=96)
@@ -373,16 +420,18 @@ class StudyWriter(DocumentChat):
 
     def map(self, sources):
         passages = build_passages(sources)
-        blocks = evenly(packed(passages, min(context_room(), BLOCK_CHARS)), MAX_MAP_BLOCKS)
+        every = packed(passages, min(context_room(), BLOCK_CHARS))
+        blocks = evenly(every, MAX_MAP_BLOCKS)
         if not blocks:
             raise CodedError('err_anki_no_material', 'There is no text to work with')
-        found = self.each('concepts', blocks, lambda block: self.reply(MAP_FORMAT, MAP_SCHEMA, MAP_PROMPT, material(block), 2500))
+        found, lost = self.each_part('concepts', blocks, lambda part, _index: self.reply(MAP_FORMAT, MAP_SCHEMA, MAP_PROMPT, material(part), 2500))
+        found = [(block, part) for block, made in zip(blocks, found) for part in made]
         self.on_progress(phase='grouping', progress=96)
-        names = list({key_of(clean(item['name'])): clean(item['name']) for part in found for item in part['concepts'] if clean(item['name'])}.values())
+        names = list({key_of(clean(item['name'])): clean(item['name']) for _block, part in found for item in part['concepts'] if clean(item['name'])}.values())
         same = self.same(names)
         by_key = {key_of(name): key_of(same.get(name, name)) for name in names}
         concepts, links = {}, {}
-        for block, part in zip(blocks, found):
+        for block, part in found:
             for item in part['concepts']:
                 own = key_of(clean(item['name']))
                 if own not in by_key:
@@ -406,7 +455,7 @@ class StudyWriter(DocumentChat):
                 'places': spots(mentions(concept['name'], concept['block']) + mentions(concept['name'], passages)) or spots(concept['block'][:1]),
             } for concept in chosen],
             'links': [{'from': numbers[first], 'to': numbers[second], 'text': relation} for (first, second), relation in links.items() if first in numbers and second in numbers],
-            'files': [source['name'] for source in sources],
+            'files': [source['name'] for source in sources], 'lost': [item for missed in lost for item in missed], 'read': len(blocks), 'total': len(every),
         }
 
 

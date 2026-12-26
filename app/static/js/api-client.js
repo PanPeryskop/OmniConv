@@ -57,6 +57,8 @@ const OmniApi = (() => {
     const watchers = new Map();
     let socket = null;
 
+    const lost = error => ['err_upload_failed', 'err_connection'].includes(error.key || error.code);
+
     function toError(error, fallbackKey = 'err_generic') {
         const key = error?.code || TYPE_KEYS[error?.type];
         if (key && key in translations.en) return new AppError({ key, vars: error.details || null });
@@ -94,6 +96,26 @@ const OmniApi = (() => {
         }
         if (!data.success) throw toError(data.error, fallbackKey);
         return data.data;
+    }
+
+    async function send(path, form) {
+        let data;
+        try {
+            data = await (await fetch(path, { method: 'POST', body: form })).json();
+        } catch (e) {
+            throw new AppError({ key: 'err_connection' });
+        }
+        if (!data.success) throw toError(data.error);
+        return data.data;
+    }
+
+    const repairLink = fileId => `/repair?${new URLSearchParams({ file: fileId, start: 1 })}`;
+
+    function askRepair(message, fileId) {
+        Toast.ask(message, [
+            { label: t('repair_try'), primary: true, run: () => { location.href = repairLink(fileId); } },
+            { label: t('close'), run: () => null }
+        ]);
     }
 
     function upload(file, { path = '/api/upload', onProgress, signal } = {}) {
@@ -212,9 +234,11 @@ const OmniApi = (() => {
     }
 
     return {
-        request,
+        askRepair, repairLink,
+        request, send,
         upload,
         uploadLink,
+        lost,
         keep,
         waitForJob,
         follow,

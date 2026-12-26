@@ -7,11 +7,15 @@ import subprocess
 import tempfile
 from typing import Any, Callable, Dict, List, Optional
 
-from ..utils.processes import NO_WINDOW, stop_tree
+from ..utils.processes import NO_WINDOW, start_child, stop_tree
 
 
 class FFmpegError(Exception):
     pass
+
+
+class FFmpegMissing(FFmpegError):
+    code = 'err_ffmpeg_missing'
 
 
 @functools.lru_cache(maxsize=1)
@@ -23,7 +27,7 @@ def ffmpeg_path() -> str:
         import imageio_ffmpeg
         return imageio_ffmpeg.get_ffmpeg_exe()
     except Exception:
-        raise FFmpegError('FFmpeg is not installed')
+        raise FFmpegMissing('FFmpeg is not installed')
 
 
 @functools.lru_cache(maxsize=1)
@@ -74,6 +78,9 @@ def _probe_with_ffmpeg(path: str) -> Dict[str, Any]:
         fps = re.search(r'([\d.]+) fps', match.group(4))
         if size:
             stream.update(width=int(size.group(1)), height=int(size.group(2)))
+        rate = re.search(r'(\d+) Hz, (\w+)', match.group(4))
+        if rate:
+            stream.update(sample_rate=int(rate.group(1)), channels=1 if rate.group(2) == 'mono' else 2)
         if fps:
             stream['avg_frame_rate'] = fps.group(1)
         if 'attached pic' in match.group(4):
@@ -120,6 +127,8 @@ def probe(path: str) -> Dict[str, Any]:
         'audio': audio and {
             'codec': audio.get('codec_name'),
             'bitrate': _number(audio.get('bit_rate')),
+            'channels': int(_number(audio.get('channels'))),
+            'rate': int(_number(audio.get('sample_rate'))),
             'bits': int(_number(audio.get('bits_per_raw_sample')) or _number(audio.get('bits_per_sample'))),
         },
     }
@@ -142,7 +151,7 @@ def run(args: List[str], duration: float = 0, on_progress: Optional[Callable[[fl
     command = [ffmpeg_path(), '-y', '-hide_banner', '-nostdin', '-loglevel', 'error',
                '-progress', 'pipe:1', '-nostats', *args]
     with tempfile.TemporaryFile() as errors:
-        process = subprocess.Popen(
+        process = start_child(
             command, stdout=subprocess.PIPE, stderr=errors, stdin=subprocess.DEVNULL,
             text=True, encoding='utf-8', errors='replace', creationflags=NO_WINDOW,
         )

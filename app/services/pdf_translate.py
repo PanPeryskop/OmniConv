@@ -1,7 +1,7 @@
 import os
 import threading
 
-import fitz
+import pymupdf
 
 from . import pdf_ai
 from .pdf_editor import PreviewCache
@@ -80,7 +80,7 @@ def has_glossary(path, language):
 
 
 def page_context(path, index, language):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         before, after = neighbours(doc, index)
         terms = glossary(doc, path, language)
     return pdf_ai.TranslationContext(before=before, after=after, glossary=list(terms))

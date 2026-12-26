@@ -157,6 +157,10 @@
 
     function finish(job) {
         $('resultFilename').textContent = job.filename || '';
+        const missing = job.missing || [];
+        $('missingFilms').classList.toggle('hidden', !missing.length);
+        i18n.set($('missingTitle'), 'yt_missing', { count: missing.length, total: job.wanted || 0 });
+        $('missingList').replaceChildren(...missing.map(film => Object.assign(document.createElement('li'), { textContent: `${film.number}. ${film.title}` })));
         $('resultDownloadBtn').href = `${API}/download-file/${state.jobId}`;
         $('smartRenameBtn').classList.remove('hidden');
         $('smartRenameBtn').disabled = false;

@@ -1,7 +1,7 @@
 param([string]$App)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-$name = if ($App -eq 'word') { 'WINWORD' } else { 'POWERPNT' }
+$name = @{ word = 'WINWORD'; powerpoint = 'POWERPNT'; excel = 'EXCEL' }[$App]
 $before = @(Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
 $office = $null
 $own = $false
@@ -19,6 +19,19 @@ function Invoke-WhenReady([scriptblock]$Action) {
     }
 }
 
+function Show-Numbers($Sheet) {
+    try {
+        if ($Sheet.ProtectContents) { return }
+        $columns = $Sheet.UsedRange.Columns
+        for ($number = 1; $number -le [Math]::Min($columns.Count, 200); $number++) {
+            $column = $columns.Item($number)
+            if (-not $column.Hidden -and $column.Find('###', [Type]::Missing, -4163, 2)) { [void]$column.EntireColumn.AutoFit() }
+        }
+    } catch {
+        [Console]::Out.WriteLine('WIDTH ' + ($_.Exception.Message -replace '\s+', ' '))
+    }
+}
+
 function Export-Document([string]$Source, [string]$Target, [int]$Format) {
     $document = $null
     $security = $office.AutomationSecurity
@@ -28,6 +41,15 @@ function Export-Document([string]$Source, [string]$Target, [int]$Format) {
             $document = Invoke-WhenReady { $office.Documents.Open($Source, $false, $true, $false, 'omniconv') }
             $office.AutomationSecurity = $security
             Invoke-WhenReady { $document.SaveAs2($Target, $Format, $false, '', $false) }
+        } elseif ($App -eq 'excel') {
+            $document = Invoke-WhenReady { $office.Workbooks.Open($Source, 0, $true, [Type]::Missing, 'omniconv', 'omniconv', $true, [Type]::Missing, [Type]::Missing, $false, $false, [Type]::Missing, $false) }
+            $office.AutomationSecurity = $security
+            if ($Format -eq 0) {
+                foreach ($sheet in $document.Worksheets) { Show-Numbers $sheet }
+                Invoke-WhenReady { $document.ExportAsFixedFormat(0, $Target, 0, $true, $false) }
+            } else {
+                Invoke-WhenReady { $document.SaveAs($Target, $Format) }
+            }
         } else {
             $document = Invoke-WhenReady { $office.Presentations.Open($Source, 0, 0, 0) }
             $office.AutomationSecurity = $security
@@ -36,8 +58,8 @@ function Export-Document([string]$Source, [string]$Target, [int]$Format) {
         }
     } finally {
         if ($document) {
-            if ($App -eq 'word') { $document.Saved = $true } else { $document.Saved = -1 }
-            Invoke-WhenReady { $document.Close() }
+            if ($App -eq 'powerpoint') { $document.Saved = -1 } else { $document.Saved = $true }
+            if ($App -eq 'excel') { Invoke-WhenReady { $document.Close($false) } } else { Invoke-WhenReady { $document.Close() } }
             [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($document)
         }
     }
@@ -46,6 +68,9 @@ function Export-Document([string]$Source, [string]$Target, [int]$Format) {
 try {
     if ($App -eq 'word') {
         $office = New-Object -ComObject Word.Application
+        $own = $true
+    } elseif ($App -eq 'excel') {
+        $office = New-Object -ComObject Excel.Application
         $own = $true
     } else {
         $office = New-Object -ComObject PowerPoint.Application
@@ -57,6 +82,12 @@ try {
     if ($App -eq 'word') {
         $office.Visible = $false
         $office.DisplayAlerts = 0
+    }
+    if ($App -eq 'excel') {
+        $office.Visible = $false
+        $office.DisplayAlerts = $false
+        $office.AskToUpdateLinks = $false
+        $office.EnableEvents = $false
     }
     while ($line = [Console]::In.ReadLine()) {
         $task = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line)) | ConvertFrom-Json
@@ -72,7 +103,7 @@ try {
 } finally {
     if ($office -and $own) {
         try {
-            $open = if ($App -eq 'word') { $office.Documents.Count } else { $office.Presentations.Count }
+            $open = if ($App -eq 'word') { $office.Documents.Count } elseif ($App -eq 'excel') { $office.Workbooks.Count } else { $office.Presentations.Count }
             if ($open -eq 0) {
                 $office.Quit()
             } else {

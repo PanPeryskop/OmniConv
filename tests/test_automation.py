@@ -101,6 +101,48 @@ class WatchedTest(FolderCase):
             self.assertEqual(launch.call_count, 1)
         conversion_jobs.pop('done', None)
 
+    def start_again(self):
+        self.addCleanup(watched_folders.init_app, self.app)
+        with mock.patch.object(watched_folders, 'watch'):
+            watched_folders.init_app(self.app)
+
+    def test_a_damaged_list_does_not_start_work_on_old_files(self):
+        good = json.dumps({'other': {}})
+        for number, content in enumerate(('{"a": {"x.pdf": [1, 2', '[]', '{"%s": {"old.pdf": 5}}', '\0' * 40, good, None)):
+            place = self.place / str(number)
+            place.mkdir()
+            for name in ('old.pdf', 'older.pdf'):
+                (place / name).write_bytes(pdf_bytes(FACTS))
+            folder = {'id': f'lost{number}', 'path': str(place), 'action': 'step:compress', 'language': 'en'}
+            settings.update(watched=[folder])
+            path = Path(watched_folders.path)
+            path.unlink(missing_ok=True)
+            if content:
+                path.write_text(content.replace('%s', folder['id']), encoding='utf-8')
+            with self.subTest(content), mock.patch.object(watched_folders, 'start') as start:
+                self.start_again()
+                self.assertEqual(self.look(folder, 3), 'started_over')
+                self.start_again()
+                self.assertEqual(self.look(folder, 3), 'ok')
+                start.assert_not_called()
+                (place / 'new.pdf').write_bytes(pdf_bytes(FACTS))
+                self.look(folder, 2)
+                self.assertEqual([call.args[2] for call in start.call_args_list], ['new.pdf'])
+
+    def test_a_damaged_list_waits_for_a_folder_that_is_away(self):
+        away = self.place / 'usb'
+        folder = {'id': 'away', 'path': str(away), 'action': 'step:compress', 'language': 'en'}
+        settings.update(watched=[folder])
+        Path(watched_folders.path).write_text('{', encoding='utf-8')
+        with mock.patch.object(watched_folders, 'start') as start:
+            for _ in range(2):
+                self.start_again()
+                self.assertEqual(self.look(folder), 'missing')
+            away.mkdir()
+            (away / 'old.pdf').write_bytes(pdf_bytes(FACTS))
+            self.assertEqual(self.look(folder, 3), 'started_over')
+            start.assert_not_called()
+
     def test_own_results_and_other_types_are_left_alone(self):
         folder = {'id': 'b', 'path': str(self.place), 'action': 'step:compress', 'language': 'en'}
         result = self.place / 'made.tmp'
@@ -209,7 +251,8 @@ class MenuTest(FolderCase):
     def test_each_type_gets_only_what_works(self):
         types = windows_menu.actions_by_type()
         self.assertEqual(types['pdf'], ['smaller', 'searchable'])
-        self.assertEqual(types['docx'], ['pdf'])
+        for name in ('docx', 'xlsx', 'csv', 'html', 'txt', 'odt', 'ipynb', 'svg'):
+            self.assertEqual(types[name], ['pdf'])
         self.assertEqual(types['mp3'], ['smaller', 'transcript'])
 
     def test_turning_on_and_off(self):

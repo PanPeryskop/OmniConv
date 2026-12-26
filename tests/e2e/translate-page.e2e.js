@@ -54,6 +54,14 @@ async function goTo(page, id) {
         await openTranslate(page, false);
         check((await page.textContent('#peSheet [data-act="translate-scope"][data-value="page"]')).trim() === 'Ta strona (4)', 'Polish label');
         await page.evaluate(() => i18n.setLanguage('en'));
+        await page.route('**/api/pdf/edit/translate', async route => {
+            const response = await route.fetch();
+            const body = await response.json();
+            await route.fulfill({ response, json: { ...body, data: { ...body.data, names: ['Haker'] } } });
+        });
+        await page.click('#peSheet button[data-translate="run"]');
+        const warned = await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some(toast => toast.textContent.includes('Haker (4)')), null, { timeout: 15000 }).catch(() => null);
+        check(warned, 'a name that may be wrong is told with its page');
         check(errors.length === 0, `no page errors (${errors.join('; ')})`);
 
         for (const theme of ['dark', 'light']) {

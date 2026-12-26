@@ -12,9 +12,10 @@ from pathlib import Path
 
 from ..utils.exceptions import ConversionError
 from ..utils.graphics import NO_WINDOW, graphics_memory
-from ..utils.processes import stop_tree
-from . import captions, ffmpeg, model_files
+from ..utils.processes import start_child, stop_tree
+from . import captions, ffmpeg, machine, model_files
 from .search_models import search_models
+from .settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -37,9 +38,13 @@ MAX_HINT_CHARS = 450
 CUE_CHARS = 84
 CUE_SECONDS = 6.0
 CUE_PAUSE = 0.8
+READ_SECONDS = 1.0
+READ_CHARS = 17
 SILENT = 0.5
 SENTENCE_END = ('.', '?', '!', '…')
-INVENTED_RE = re.compile(r'amara\.org|napisy (?:stworzone|wykonane|by)|zdjęcia i montaż|subtitles by|thanks for watching|dziękuję za (?:uwagę|oglądanie)|untertitel', re.I)
+UNCERTAIN = -0.8
+CREDITS_RE = re.compile(r'amara\.org|napisy (?:stworzone|wykonane|by\b)|zdjęcia i montaż|subtitles by|untertitel(?:ung)?\b.{0,24}\b(?:zdf|ard|wdr|swr|ndr|mdr|br|funk|amara)\b|untertitel von \w+ \w+\W*$', re.I)
+FAREWELL_RE = re.compile(r'thanks for watching|dziękuję za (?:uwagę|oglądanie)', re.I)
 TERM_RE = re.compile(r"[^\W\d_][\w'-]{4,}")
 
 
@@ -58,20 +63,19 @@ class SpeechCancelled(Exception):
 class SpeechModels:
     def __init__(self):
         self.folder = None
-        self.chosen = None
         self.lock = threading.Lock()
 
     def init_app(self, app):
         self.folder = Path(app.config['DATA_FOLDER'], 'models')
-        self.chosen = None
 
     def name(self):
         wanted = os.environ.get('WHISPER_MODEL')
         if wanted in MODELS:
             return wanted
-        if not self.chosen:
-            self.chosen = 'large-v3' if graphics_memory()[0] >= LARGE_MODEL_MEMORY else 'large-v3-turbo'
-        return self.chosen
+        level = settings.get('machine_level', 'auto')
+        if level != 'auto':
+            return 'large-v3' if level == 'best' else 'large-v3-turbo'
+        return 'large-v3' if machine.hardware().cuda_memory >= LARGE_MODEL_MEMORY else 'large-v3-turbo'
 
     def path(self, name):
         return self.folder / f'faster-whisper-{name}'
@@ -125,7 +129,10 @@ def hint_from(texts):
 
 
 def invented(segment):
-    return bool(INVENTED_RE.search(segment['text'])) and (segment['silence'] > SILENT or len(segment['text']) < 60)
+    text, unheard = segment['text'], segment['silence'] > SILENT
+    if CREDITS_RE.search(text) and (unheard or len(text) < 60):
+        return True
+    return bool(FAREWELL_RE.search(text)) and (unheard or segment.get('quiet', False) or segment.get('confidence', 0) < UNCERTAIN)
 
 
 def cues_from(segments):
@@ -197,7 +204,7 @@ class SpeechService:
     def run_worker(self, task, duration):
         self.on_progress(phase='loading', progress=5)
         with tempfile.TemporaryFile() as errors:
-            self.process = subprocess.Popen(
+            self.process = start_child(
                 [sys.executable, str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
                 text=True, encoding='utf-8', creationflags=NO_WINDOW, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
             )
@@ -227,7 +234,7 @@ class SpeechService:
         lines.put(None)
 
     def collect(self, lines, duration):
-        segments, language = [], None
+        segments, language, other = [], None, None
         while True:
             self.check()
             try:
@@ -248,7 +255,7 @@ class SpeechService:
                 logger.warning('Speech model is tried with smaller settings: %s', found['message'])
                 segments = []
             elif event == 'info':
-                language = found['language']
+                language, other = found['language'], found.get('other')
             elif event == 'segment':
                 if found['text'] and not invented(found):
                     segments.append(found)
@@ -259,7 +266,7 @@ class SpeechService:
                 if not segments:
                     raise SpeechError('No speech was found', code='err_speech_none')
                 self.segments = segments
-                return {'language': language, 'duration': round(duration, 1), 'cues': cues_from(segments)}
+                return {'language': language, 'other': other, 'duration': round(duration, 1), 'cues': cues_from(segments)}
 
 
 def compact_sound(path, target, stopped):
@@ -287,12 +294,20 @@ def two_lines(text):
     return text if cut is None else f'{text[:cut]}\n{text[cut + 1:]}'
 
 
+def readable(cues):
+    following = [cue['start'] for cue in cues[1:]] + [float('inf')]
+    return [
+        {**cue, 'end': max(cue['end'], min(after, cue['start'] + max(READ_SECONDS, len(cue['text']) / READ_CHARS)))}
+        for cue, after in zip(cues, following)
+    ]
+
+
 def as_srt(cues):
-    return '\n'.join(f'{number}\n{clock(cue["start"], ",")} --> {clock(cue["end"], ",")}\n{two_lines(cue["text"])}\n' for number, cue in enumerate(cues, 1))
+    return '\n'.join(f'{number}\n{clock(cue["start"], ",")} --> {clock(cue["end"], ",")}\n{two_lines(cue["text"])}\n' for number, cue in enumerate(readable(cues), 1))
 
 
 def as_vtt(cues):
-    return 'WEBVTT\n\n' + '\n'.join(f'{clock(cue["start"], ".")} --> {clock(cue["end"], ".")}\n{two_lines(cue["text"])}\n' for cue in cues)
+    return 'WEBVTT\n\n' + '\n'.join(f'{clock(cue["start"], ".")} --> {clock(cue["end"], ".")}\n{two_lines(cue["text"])}\n' for cue in readable(cues))
 
 
 def paragraphs(cues):

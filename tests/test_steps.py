@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import tempfile
 import time
 import unittest
 import zipfile
@@ -9,17 +10,20 @@ from pathlib import Path
 from unittest import mock
 
 import cv2
-import fitz
+import pymupdf
 import numpy
 
 from app.routes.api_common import conversion_jobs
-from app.services import ffmpeg, read_aloud, scan_photo, silence, slides_video, speakers, subtitles
+from app.services import ffmpeg, read_aloud, scan_photo, silence, slides_video, speakers, subtitles, unbend
 from app.services.settings import settings
 from app.services.sound_models import SOUND_PACKS
-from app.services.speech import SpeechService, speech_models
+from app.services.speech import SpeechService, as_srt, invented, readable, speech_models
+from app.workers.speech import is_quiet, loudness, other_language
+from app.services.speech_convert import SpeechConverter
 from app.services.step_jobs import night_start, step_jobs
 from app.services.worker import WorkerFailed, run_worker
 from app.services.steps import Context, Item, checked_steps, expected_types, run_steps
+from app.services.steps.core import STEPS, register
 from app.utils.client import LOCAL_OWNER
 from app.utils.exceptions import CodedError
 from tests import other_browser
@@ -73,6 +77,12 @@ class StepsCase(AppCase):
             time.sleep(0.05)
         self.fail('The job did not finish')
 
+    def assert_no_work_left(self):
+        end = time.time() + 10
+        while os.listdir(step_jobs.folder) and time.time() < end:
+            time.sleep(0.05)
+        self.assertEqual(os.listdir(step_jobs.folder), [])
+
     def context(self, language='pl'):
         folder = self.folder / 'work'
         folder.mkdir(exist_ok=True)
@@ -89,10 +99,16 @@ class OrderTest(unittest.TestCase):
 
     def test_wrong_options_fall_back_to_defaults(self):
         step = checked_steps([{'id': 'scan', 'options': {'look': 'pink', 'ocr': 'yes', 'join': False, 'extra': 1}}])[0]
-        self.assertEqual(step['options'], {'look': 'color', 'ocr': True, 'join': False})
+        self.assertEqual(step['options'], {'look': 'color', 'unbend': False, 'ocr': True, 'join': False})
         for wrong in (None, [], [{'id': 'boom'}], ['scan']):
             with self.assertRaises(CodedError):
                 checked_steps(wrong)
+
+    def test_two_steps_cannot_share_a_name(self):
+        before = dict(STEPS)
+        with self.assertRaises(ValueError):
+            register(STEPS['silence'])
+        self.assertEqual(STEPS, before)
 
     def test_night_starts_at_once_during_the_night(self):
         self.assertEqual(night_start(datetime(2026, 12, 22, 15, 0), 23), datetime(2026, 12, 22, 23, 0).timestamp())
@@ -112,10 +128,18 @@ class RunTest(StepsCase):
         self.assertEqual(state['result_names'], ['kartka_mniejszy.pdf'])
         listed = next(item for item in self.client.get('/api/jobs').get_json()['data']['jobs'] if item['id'] == job['job_id'])
         self.assertEqual((listed['kind'], listed['dst'], listed['file_available']), ('steps', 'many:2', True))
-        with fitz.open(stream=self.client.get(f'/api/download/{job["job_id"]}').data) as doc:
+        with pymupdf.open(stream=self.client.get(f'/api/download/{job["job_id"]}').data) as doc:
             self.assertEqual(doc.page_count, 1)
             self.assertAlmostEqual(doc[0].rect.height / doc[0].rect.width, 1.41, delta=0.06)
-        self.assertEqual(os.listdir(step_jobs.folder), [])
+        self.assert_no_work_left()
+
+    def test_a_recipe_converts_tables_notebooks_and_old_texts(self):
+        notebook = b'{"nbformat": 4, "metadata": {}, "cells": [{"cell_type": "markdown", "source": "# Zeszyt"}]}'
+        ids = [self.upload(name, data) for name, data in (('dane.csv', b'a;b\n1;2\n'), ('zeszyt.ipynb', notebook), ('list.rtf', b'{\\rtf1 Tekst}'))]
+        steps = [{'id': 'convert', 'options': {'format': 'md'}}]
+        self.assertEqual(self.call('post', '/api/steps/check', steps=steps, file_ids=ids)['results'], ['md'])
+        state = self.finished(self.call('post', '/api/steps/run', steps=steps, file_ids=ids)['job_id'])
+        self.assertEqual(sorted(state['result_names']), ['dane.md', 'list.md', 'zeszyt.md'])
 
     def test_two_results_come_in_one_archive(self):
         ids = [self.upload(f'{name}.png', png_bytes(name)) for name in ('raz', 'dwa')]
@@ -246,6 +270,23 @@ class SoundTest(StepsCase):
         self.assertEqual(Path(made.path).read_text(encoding='utf-8'), 'Person 1: Czym jest entropia?\n\nPerson 2: Miarą nieporządku w układzie.\n')
         self.assertIn({'code': 'note_speakers', 'count': 2}, context.notes)
 
+    def test_another_language_than_the_chosen_one_is_told(self):
+        path = film(self.folder / 'rozmowa.mp4')
+        with mock.patch.object(SpeechService, 'transcribe', return_value={**HEARD, 'other': 'en'}):
+            context = self.context('pl')
+            run_steps(checked_steps([{'id': 'transcript', 'options': {'language': 'pl'}}]), [Item(str(path), 'rozmowa.mp4')], context)
+            converter = SpeechConverter()
+            converter.convert(str(path), str(self.folder / 'rozmowa.txt'), 'txt', {'speech_language': 'pl'})
+        expected = {'code': 'note_other_language', 'count': 1, 'chosen': 'pl', 'heard': 'en'}
+        self.assertEqual((context.notes, converter.notes), ([{**expected, 'file': 'rozmowa.mp4'}], [expected]))
+
+    def test_only_a_sure_other_language_counts(self):
+        for heard, sure, expected in (('en', 0.98, 'en'), ('en', 0.6, None), ('pl', 0.99, None)):
+            model = mock.Mock()
+            model.detect_language.return_value = (heard, sure, [])
+            with self.subTest(heard=heard, sure=sure):
+                self.assertEqual(other_language(model, None, 'pl'), expected)
+
     def test_subtitles_are_translated_and_put_into_the_film(self):
         path = film(self.folder / 'wyklad.mp4')
         replies = [json.dumps({'lines': [{'number': 1, 'text': 'What is entropy?'}]}), json.dumps({'lines': [{'number': 2, 'text': 'A measure of disorder.'}]})]
@@ -256,6 +297,37 @@ class SoundTest(StepsCase):
         with FakeModel([]):
             cues, missed = subtitles.SubtitleTranslator().translate(HEARD['cues'], 'en')
         self.assertEqual((missed, cues[0]['text']), (2, 'Czym jest entropia?'))
+
+    def burned_area(self, size, turned=False):
+        path, made = self.folder / 'plain.mp4', self.folder / 'burned.mp4'
+        ffmpeg.run(['-f', 'lavfi', '-i', f'color=c=0x204060:s={size}:r=5:d=1', '-pix_fmt', 'yuv420p', str(path)])
+        if turned:
+            path, flat = self.folder / 'turned.mp4', path
+            ffmpeg.run(['-display_rotation', '90', '-i', str(flat), '-c', 'copy', str(path)])
+        words = 'Konstantynopolitańczykowianeczka przyszła wczoraj na uczelnię i powiedziała coś ważnego'
+        srt = subtitles.write_srt([{'start': 0, 'end': 1, 'text': words}], str(self.folder / 'burned.srt'))
+        subtitles.burn(str(path), srt, str(made), ['-c:v', 'libx264'], 1, lambda _share: None, lambda: False)
+        film = cv2.VideoCapture(str(made))
+        frame = film.read()[1]
+        film.release()
+        rows, columns = numpy.nonzero(frame.min(axis=2) > 200)
+        height, width = frame.shape[:2]
+        return width > height, columns.min() / width, columns.max() / width, (rows.max() - rows.min()) / height
+
+    def test_burned_subtitles_fit_a_vertical_film(self):
+        for size, turned in (('720x1280', False), ('1280x720', True), ('720x900', False)):
+            with self.subTest(size=size, turned=turned):
+                wide, left, right, share = self.burned_area(size, turned)
+                self.assertFalse(wide)
+                self.assertGreater(left, 0.02)
+                self.assertLess(right, 0.98)
+                self.assertLess(share, 0.19)
+
+    def test_burned_subtitles_keep_their_size_in_a_wide_film(self):
+        path = self.folder / 'wide.mp4'
+        ffmpeg.run(['-f', 'lavfi', '-i', 'color=c=0x204060:s=1280x720:r=5:d=1', '-pix_fmt', 'yuv420p', str(path)])
+        self.assertIn('FontSize=16.00,', subtitles.style(str(path)))
+        self.assertIn('FontSize=16.00,', subtitles.style(str(self.folder / 'missing.mp4')))
 
     def test_burned_subtitles_change_the_picture(self):
         context = self.context()
@@ -277,6 +349,42 @@ class WorkerTest(StepsCase):
             run_worker(script, {'text': 'x' * 3_000_000})
 
 
+class InventedTest(unittest.TestCase):
+    def test_only_words_nobody_said_are_left_out(self):
+        said = {'silence': 0.01, 'confidence': -0.2, 'quiet': False}
+        for text, about, wanted in (
+            ('Dziękuję za uwagę.', said, False), ('Dziękuję za uwagę, a teraz pytania.', said, False), ('Thanks for watching!', said, False),
+            ('Dziękuję za uwagę.', {**said, 'silence': 0.9}, True), ('Dziękuję za uwagę.', {**said, 'quiet': True}, True), ('Dziękuję za oglądanie.', {**said, 'confidence': -1.2}, True),
+            ('Napisy stworzone przez społeczność Amara.org', said, True), ('Napisy by Jan', said, True), ('Napisy były za małe.', said, False),
+            ('Untertitelung des ZDF, 2020', said, True), ('Untertitel im Auftrag des ZDF für funk, 2017', said, True), ('Untertitel von Stephanie Geiges', said, True),
+            ('Untertitel helfen beim Lernen.', said, False), ('Zwykłe zdanie z wykładu.', {**said, 'silence': 0.9, 'quiet': True}, False), ('Dziękuję za uwagę.', {'silence': 0.01}, False),
+        ):
+            with self.subTest(text=text, about=about):
+                self.assertIs(invented({**about, 'text': text}), wanted)
+
+    def test_a_quiet_moment_is_told_from_speech(self):
+        time_line = numpy.arange(16000 * 6) / 16000
+        sound = (0.2 * numpy.sin(time_line * 900)).astype(numpy.float32)
+        sound[16000 * 4:] *= 0.01
+        loud = loudness(sound)
+        self.assertEqual([is_quiet(sound, loud, *part) for part in ((0, 2), (2, 4), (4.2, 5.8))], [False, False, True])
+        self.assertTrue(is_quiet(sound[16000 * 4:] * 0.1, loudness(sound[16000 * 4:] * 0.1), 0, 2))
+        self.assertFalse(is_quiet(sound[:0], loudness(sound[:0]), 0, 1))
+
+
+class ReadableTest(unittest.TestCase):
+    def test_a_subtitle_stays_long_enough_to_be_read(self):
+        cues = [
+            {'start': 0, 'end': 0.8, 'text': 'a' * 34}, {'start': 5, 'end': 5.2, 'text': 'Tak.'}, {'start': 5.5, 'end': 5.7, 'text': 'Nie.'},
+            {'start': 7, 'end': 12, 'text': 'Długo na ekranie.'}, {'start': 12, 'end': 12.1, 'text': 'Koniec.'},
+        ]
+        shown = readable(cues)
+        self.assertEqual([cue['end'] for cue in shown], [2, 5.5, 6.5, 12, 13])
+        self.assertEqual([(cue['start'], cue['text']) for cue in shown], [(cue['start'], cue['text']) for cue in cues])
+        self.assertIn('00:00:05,500 --> 00:00:06,500', as_srt(cues))
+        self.assertEqual(readable([]), [])
+
+
 class SlidesTest(StepsCase):
     def test_slides_are_found_and_added_lines_do_not_make_a_new_one(self):
         def tiles(*filled):
@@ -291,6 +399,32 @@ class SlidesTest(StepsCase):
         self.assertEqual([slide['start'] for slide in found], [0, 20, 30])
         self.assertTrue(10 <= found[0]['picture'] < 20)
 
+    def lecture_film(self, *shots):
+        def slide(line, pointer=None):
+            picture = numpy.full((720, 1280, 3), 255, numpy.uint8)
+            for row, text in enumerate(('Prawo Ohma', 'Prad plynie w obwodzie zamknietym', line)):
+                cv2.putText(picture, text, (80, 120 + row * 80), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (20, 20, 20), 2, cv2.LINE_AA)
+            if pointer:
+                cv2.circle(picture, pointer, 9, (0, 0, 220), -1)
+            return picture
+        folder = Path(tempfile.mkdtemp(dir=self.folder))
+        for number, shot in enumerate(shot for shot in shots for _second in range(8)):
+            cv2.imwrite(str(folder / f'shot{number:03}.png'), slide(*shot))
+        path = folder / 'lecture.mp4'
+        ffmpeg.run(['-framerate', '1', '-i', str(folder / 'shot%03d.png'), '-r', '10', '-crf', '30', '-pix_fmt', 'yuv420p', str(path)])
+        means, spreads, edits = slides_video.tile_table(str(path), len(shots) * 8, lambda _share: None, lambda: False)
+        return [slide['start'] for slide in slides_video.with_edits(slides_video.find_slides(means, spreads), edits)]
+
+    def test_a_slide_with_one_other_line_is_not_lost(self):
+        self.assertEqual(self.lecture_film(('Wzor: U = 5 V',), ('Wzor: I = 2 A',), ('Wzor: P = 9 W',)), [0, 8, 16])
+
+    def test_a_pointer_and_added_words_do_not_make_slides(self):
+        self.assertEqual(self.lecture_film(('Wzor: U = 5 V',), ('Wzor: U = 5 V', (200, 270)), ('Wzor: U = 5 V', (330, 190)), ('Wzor: U = 5 V i jeszcze opis',)), [0])
+
+    def test_words_that_change_all_the_time_do_not_make_slides(self):
+        lines = ('To jest pierwszy napis', 'Teraz mowi cos innego', 'Jeszcze kolejna mowa', 'I nastepna wypowiedz', 'Koniec tej czesci')
+        self.assertEqual(self.lecture_film(*((line,) for line in lines)), [0])
+
     def test_the_pdf_holds_slides_with_what_was_said(self):
         first, second = self.folder / 'one.mp4', self.folder / 'two.mp4'
         film(first, 6)
@@ -300,7 +434,7 @@ class SlidesTest(StepsCase):
         said = {**HEARD, 'cues': [{'start': 1, 'end': 3, 'text': 'Pusta tablica.'}, {'start': 8, 'end': 10, 'text': 'Kolorowe pasy.'}]}
         with mock.patch.object(SpeechService, 'transcribe', return_value=said):
             made = run_steps(checked_steps([{'id': 'slides'}]), [Item(str(whole), 'whole.mp4')], self.context())[0]
-        with fitz.open(made.path) as doc:
+        with pymupdf.open(made.path) as doc:
             texts = [page.get_text() for page in doc]
         self.assertEqual(len(texts), 2)
         self.assertIn('Pusta tablica.', texts[0])
@@ -317,7 +451,7 @@ class SlidesTest(StepsCase):
             return second != 4 and taken(source, second, target)
         with mock.patch.object(SpeechService, 'transcribe', return_value=said), mock.patch.object(slides_video, 'find_slides', return_value=found), mock.patch.object(slides_video, 'picture_at', picture):
             made = run_steps(checked_steps([{'id': 'slides'}]), [Item(str(path), 'tall.mp4')], self.context())[0]
-        with fitz.open(made.path) as doc:
+        with pymupdf.open(made.path) as doc:
             texts = [page.get_text() for page in doc]
         self.assertEqual(len(texts), 2)
         self.assertTrue('Pierwszy.' in texts[0] and 'Drugi.' in texts[0] and 'Trzeci.' in texts[1], texts)
@@ -327,10 +461,10 @@ class SlidesTest(StepsCase):
         cv2.imwrite(str(picture), numpy.full((1600, 900, 3), 120, numpy.uint8))
         target = self.folder / 'tall.pdf'
         slides_video.write_slides(str(target), [{'start': 0, 'end': 5, 'picture': 1}], [{'start': 1, 'end': 2, 'text': 'Pionowy obraz.'}], [str(picture)], lambda: False)
-        with fitz.open(target) as doc:
+        with pymupdf.open(target) as doc:
             self.assertEqual(len(doc), 1)
             self.assertIn('Pionowy obraz.', doc[0].get_text())
-            self.assertTrue(doc[0].rect.contains(fitz.Rect(doc[0].get_image_info()[0]['bbox'])))
+            self.assertTrue(doc[0].rect.contains(pymupdf.Rect(doc[0].get_image_info()[0]['bbox'])))
 
 
 class ReadingTest(StepsCase):
@@ -341,7 +475,7 @@ class ReadingTest(StepsCase):
         self.assertTrue(all(len(part) <= read_aloud.MAX_PART for part in read_aloud.speech_parts('słowo ' * 200)))
 
     def test_a_document_becomes_sound_with_chapters(self):
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             for text in FACTS[:4]:
                 doc.new_page().insert_text((50, 80), text)
             doc.set_toc([[1, 'Start', 1], [1, 'Koniec', 3]])
@@ -377,6 +511,68 @@ class PhotoTest(StepsCase):
         page, found = scan_photo.scan(str(path))
         self.assertFalse(found)
         self.assertAlmostEqual(page.shape[0] / page.shape[1], 1.41, delta=0.1)
+
+    def bent(self, size=60):
+        rows = numpy.full((1400, 1000, 3), 255, numpy.uint8)
+        for y in range(120, 1300, 40):
+            for x in range(80, 900, 45):
+                cv2.rectangle(rows, (x, y), (x + 32, y + 14), (0, 0, 0), -1)
+        down, across = numpy.mgrid[0:1400, 0:1000].astype(numpy.float32)
+        picture = cv2.remap(rows, across, down + size * numpy.sin(across / 1000 * numpy.pi), cv2.INTER_LINEAR, borderValue=(255, 255, 255))
+        path = self.folder / f'bent{size}.png'
+        cv2.imwrite(str(path), picture)
+        return str(path), rows
+
+    def test_a_flat_page_is_the_same_with_flattening(self):
+        path, _rows = self.bent(0)
+        unbender = mock.Mock()
+        self.assertTrue(numpy.array_equal(scan_photo.scan(path)[0], scan_photo.scan(path, 'color', unbender)[0]))
+        unbender.flat.assert_not_called()
+
+    def test_flattening_is_used_only_when_the_text_is_read_no_worse(self):
+        for size, readings, better in ((15, [10, 9, 10.3], True), (15, [10, 10.1, 9], False), (60, [10, 10, 9], True), (60, [10, 9.9, 9], False), (60, [0, 0, 0], True)):
+            with self.subTest(size=size, readings=readings):
+                path, rows = self.bent(size)
+                today = scan_photo.scan(path)[0]
+                unbender = unbend.PageUnbender.__new__(unbend.PageUnbender)
+                with mock.patch.object(unbender, 'flat', side_effect=lambda page, rows=rows: cv2.resize(rows, page.shape[1::-1]), create=True), mock.patch.object(unbender, 'reading', side_effect=readings, create=True):
+                    found = scan_photo.scan(path, 'color', unbender)[0]
+                self.assertEqual(numpy.array_equal(found, today), not better)
+                self.assertEqual(scan_photo.waviness(found) < scan_photo.waviness(today) / 2, better)
+
+    def test_flattening_works_with_every_look(self):
+        path, rows = self.bent()
+        for look, shape in (('color', 3), ('gray', 2), ('bw', 2)):
+            with self.subTest(look):
+                unbender = mock.Mock(flat=lambda page: cv2.resize(rows, page.shape[1::-1]), most_readable=lambda versions, strongly_bent: versions[1] if strongly_bent else None)
+                self.assertEqual(scan_photo.scan(path, look, unbender)[0].ndim, shape)
+
+    def test_a_page_that_is_not_straighter_stays(self):
+        path, _rows = self.bent()
+        unbender = mock.Mock(flat=lambda page: page)
+        self.assertTrue(numpy.array_equal(scan_photo.scan(path)[0], scan_photo.scan(path, 'color', unbender)[0]))
+        unbender.most_readable.assert_not_called()
+
+    def test_the_grid_says_where_every_point_comes_from(self):
+        unbender = unbend.PageUnbender.__new__(unbend.PageUnbender)
+        down, across = numpy.mgrid[-1:1:45j, -1:1:31j].astype(numpy.float32)
+        unbender.name, unbender.session = 'image', mock.Mock()
+        picture = cv2.GaussianBlur(cv2.imread(self.bent()[0]), (0, 0), 6)
+        unbender.session.run.return_value = [numpy.stack([across, down])[None]]
+        self.assertLess(numpy.abs(unbender.flat(picture).astype(int) - picture).max(), 40)
+        unbender.session.run.return_value = [numpy.stack([-across, down])[None]]
+        self.assertLess(numpy.abs(unbender.flat(picture).astype(int) - picture[:, ::-1]).max(), 40)
+        self.assertEqual(unbender.session.run.call_args.args[1]['image'].shape, (1, 3, 712, 488))
+
+    def test_flattening_is_off_until_asked_and_needs_its_model(self):
+        self.assertFalse(checked_steps([{'id': 'scan'}])[0]['options']['unbend'])
+        path = self.folder / 'photo.jpg'
+        paper_photo(path)
+        file_id = self.upload('photo.jpg', path.read_bytes())
+        steps = [{'id': 'scan', 'options': {'unbend': True}}]
+        self.assertEqual(self.call('post', '/api/steps/run', 400, steps=steps, file_ids=[file_id])['code'], 'err_unbend_model_missing')
+        self.assertEqual([(need['name'], need['blocks']) for need in self.call('post', '/api/steps/check', steps=steps, file_ids=[file_id])['needs']], [('unbend', False)])
+        self.assertEqual(self.client.get('/api/unbend/status').get_json()['data'], {'ready': False, 'size': 31664242, 'can_download': True})
 
 
 class PackTest(StepsCase):

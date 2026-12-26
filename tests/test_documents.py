@@ -5,7 +5,7 @@ import time
 import unittest
 from datetime import datetime
 
-import fitz
+import pymupdf
 import openpyxl
 
 from app import create_app
@@ -18,7 +18,7 @@ LINES = [f'To jest akapit numer {number} opisujący warunki współpracy stron u
 
 def pdf(folder, name, lines, header=None, per_page=30):
     path = os.path.join(folder, name)
-    with fitz.open() as doc:
+    with pymupdf.open() as doc:
         for start in range(0, len(lines), per_page):
             page = doc.new_page()
             if header:
@@ -71,10 +71,10 @@ class CompareTest(unittest.TestCase):
 
     def test_new_picture_is_found(self):
         paths = [pdf(self.folder, name, LINES[:20]) for name in ('a.pdf', 'b.pdf')]
-        picture = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 80, 80), False)
+        picture = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 80, 80), False)
         picture.clear_with(40)
-        with fitz.open(paths[1]) as doc:
-            doc[0].insert_image(fitz.Rect(100, 600, 300, 800), pixmap=picture)
+        with pymupdf.open(paths[1]) as doc:
+            doc[0].insert_image(pymupdf.Rect(100, 600, 300, 800), pixmap=picture)
             doc.saveIncr()
         self.assertEqual(pdf_compare.compare(*paths)['counts'], {'picture_added': 1})
 
@@ -89,6 +89,26 @@ class TableTest(unittest.TestCase):
         self.assertFalse(cell(value='2026-03-05', kind='date', quote='Data wystawienia: 5.03.2026')['unsure'])
         self.assertTrue(cell(value='2026-04-06', kind='date', quote='Data wystawienia: 5.03.2026')['unsure'])
         self.assertTrue(cell(value='Firma', kind='text', quote='Czegoś takiego tu nie ma')['unsure'])
+
+    def test_a_date_needs_its_day_month_and_year(self):
+        for value, quote, wanted in (
+            ('2026-03-05', 'Termin: 5.03.2026', True), ('2026-04-05', 'Termin: 5.03.2026', False), ('2026-03-05', 'dnia 05-03-2026 r.', True), ('2026-03-05', 'Data: 2026-03-05', True),
+            ('2026-05-03', 'Data: 2026-03-05', False), ('2026-03-05', '5 marca 2026 r.', True), ('2026-04-05', '5 marca 2026 r.', False), ('2026-03-05', 'March 5th, 2026', True),
+            ('2026-05-05', 'March 5th, 2026', False), ('2026-03-05', 'den 5. März 2026', True), ('2026-05-05', 'den 5. März 2026', False), ('2026-03-05', '5 de marzo de 2026', True),
+            ('2026-05-05', '5 de marzo de 2026', False), ('2026-09-07', '7 wrz 2026', True), ('2026-12-24', '24. Dez. 2026', True), ('2026-01-09', '9 ene 2026', True), ('2026-08-09', '9 Aug 26', True),
+            ('2026-03-05', '05/03/2026', True), ('2026-03-25', '3/25/2026', True), ('2026-05-03', '05/03/2026', False), ('2026-03-05', '5 III 2026', True), ('2026-04-05', '5 III 2026', False),
+            ('2026-03-05', '5-7.03.2026', True), ('2026-03-05', 'od 5 do 7 marca 2026', True), ('2026-04-05', 'od 5 marca do 7 kwietnia 2026', False), ('2026-04-07', 'od 5 marca do 7 kwietnia 2026', True),
+            ('2026-03-01', '01.03.–31.03.2026', True), ('2026-08-05', 'rozpoczyna się 5 marca 2026', False), ('2025-03-05', '5 marca 2026', False), ('2026-03-15', '5 marca 2026', False),
+            ('2026-03-05', 'marzec 2026', False), ('2026-05-04', 'May 4, 2026', True), ('2026-03-05', '5.3.26', True), ('2026-04-07', 'March 5 to April 7, 2026', True), ('2026-04-05', 'March 5 to April 7, 2026', False),
+        ):
+            with self.subTest(value=value, quote=quote):
+                self.assertIs(file_table.confirmed(value, 'date', quote), wanted)
+
+    def test_a_short_quote_is_a_whole_number_in_the_file(self):
+        shown = [{'file': 'f.pdf', 'file_id': 'x', 'page': 2, 'unit': 2, 'chapter': '', 'text': 'Razem do zapłaty: 150 zł brutto', 'time': None}]
+        cell = lambda value, quote: file_table.checked_cell({'value': value, 'kind': 'number', 'unit': 'PLN', 'quote': quote, 'passage': 1}, shown)
+        self.assertFalse(cell('150', '150 zł')['unsure'])
+        self.assertTrue(cell('50', '50 zł')['unsure'])
 
     def test_no_digit_is_lost_or_trusted_blindly(self):
         def seen(value, quote):
@@ -184,15 +204,10 @@ class DocumentRoutesTest(unittest.TestCase):
             time.sleep(0.05)
         self.fail('The job did not finish')
 
-    def test_two_files_are_compared(self):
-        left, right = (self.upload(pdf(self.folder, name, lines)) for name, lines in (('stara.pdf', LINES), ('nowa.pdf', LINES[:-1])))
-        result = self.result(self.client.post('/api/compare', json={'left': left, 'right': right}))
-        self.assertEqual((result['counts'], result['left']['name'], result['right']['file_id']), ({'removed': 1}, 'stara.pdf', right))
-
     def test_foreign_files_stay_closed(self):
         file_id = self.upload(pdf(self.folder, 'a.pdf', LINES[:3]))
         other = other_browser(self.client.application)
-        for path, body in (('/api/compare', {'left': file_id, 'right': file_id}), ('/api/table', {'file_ids': [file_id], 'columns': ['data']}), ('/api/pdf/private', {'file_id': file_id, 'kinds': ['pesel']})):
+        for path, body in (('/api/table', {'file_ids': [file_id], 'columns': ['data']}), ('/api/pdf/private', {'file_id': file_id, 'kinds': ['pesel']})):
             self.assertEqual(other.post(path, json=body).status_code, 404)
 
     def test_a_table_is_made_from_files(self):
@@ -232,7 +247,7 @@ class DocumentRoutesTest(unittest.TestCase):
                 break
             time.sleep(0.05)
         answer = self.client.get(f'/api/jobs/{started["job_id"]}/download')
-        with fitz.open(stream=answer.data, filetype='pdf') as doc:
+        with pymupdf.open(stream=answer.data, filetype='pdf') as doc:
             text = doc[0].get_text()
         answer.close()
         for secret in ('Kowalsk', '44051401359', '601', 'Tajny'):

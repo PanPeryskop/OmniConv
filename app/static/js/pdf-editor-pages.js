@@ -5,8 +5,19 @@ const PdfEditorPages = host => {
     } = host;
 
     const RETRY_MS = 5000;
+    const OCR_RETRY_MS = 2500;
     const MIN_ZOOM = 0.4;
     const MAX_ZOOM = 5;
+    const MAX_REQUESTS = 3;
+    const NEAR_PX = 800;
+    const KEEP_PX = 3000;
+    const SETTLE_MS = 120;
+    const FAR_VIEWS = 2.5;
+    const NOT_ON_PAGE = ['page', 'sanitize', 'digital_sign'];
+    const wanted = new Set();
+    const active = new Map();
+    let lastTop = 0;
+    let settleTimer = 0;
 
     function makePage(i, w, h) {
         const el = document.createElement('div');
@@ -14,7 +25,7 @@ const PdfEditorPages = host => {
         el.dataset.page = i;
         el.innerHTML = `<img class="pe-img" alt=""><div class="pe-layer"></div><svg class="pe-live" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"></svg><span class="pe-spinner"></span>`;
         host.els.pages.appendChild(el);
-        return { i, w, h, failed: null, el, img: el.querySelector('.pe-img'), layer: el.querySelector('.pe-layer'), svg: el.querySelector('.pe-live'), data: null, rev: 0, loadedRev: -1, loadedWidth: 0, token: 0, visible: false };
+        return { i, w, h, failed: null, el, img: el.querySelector('.pe-img'), layer: el.querySelector('.pe-layer'), svg: el.querySelector('.pe-live'), data: null, rev: 0, loadedRev: -1, loadedWidth: 0, token: 0, visible: false, gap: 0, waiting: 0 };
     }
 
     function syncReOcr(page) {
@@ -27,7 +38,17 @@ const PdfEditorPages = host => {
         }
     }
 
+    function forgetRequests() {
+        clearTimeout(settleTimer);
+        settleTimer = 0;
+        lastTop = 0;
+        wanted.clear();
+        [...active.values()].forEach(entry => entry.controller.abort());
+        active.clear();
+    }
+
     function buildPages(sizes) {
+        forgetRequests();
         host.s.base = sizes.length;
         host.s.pages = sizes.map(([w, h], i) => makePage(i, w, h));
         host.s.pages.forEach(syncReOcr);
@@ -153,7 +174,7 @@ const PdfEditorPages = host => {
         const position = host.s.order.indexOf(id);
         if (action === 'go') {
             if (compact()) togglePanel(false);
-            host.s.pages[id].el.scrollIntoView({ behavior: compact() ? 'auto' : 'smooth', block: 'start' });
+            goTo(host.s.pages[id]);
         } else if (action === 'rotate') {
             pushOp({ type: 'page', action: 'rotate', page: id, angle: 90 });
         } else if (action === 'reocr') {
@@ -167,19 +188,46 @@ const PdfEditorPages = host => {
         }
     }
 
-    function onScroll() {
+    const UPPER_COMPACT_PX = 24;
+    const UPPER_PART = 0.12;
+
+    function goTo(page, { block = 'start', rect } = {}) {
+        const scroll = host.els.scroll;
+        const view = scroll.getBoundingClientRect();
+        const box = page.el.getBoundingClientRect();
+        const top = box.top + (rect ? rect[1] / page.h * box.height : 0);
+        const height = rect ? (rect[3] - rect[1]) / page.h * box.height : box.height;
+        const lead = parseFloat(getComputedStyle(page.el).scrollMarginTop) || 0;
+        const above = { center: (view.height - height) / 2, upper: compact() ? UPPER_COMPACT_PX : view.height * UPPER_PART }[block] || 0;
+        const target = scroll.scrollTop + top - view.top - Math.max(lead, above);
+        const far = Math.abs(target - scroll.scrollTop) > view.height * FAR_VIEWS;
+        scroll.scrollTo({ top: target, behavior: far || compact() ? 'instant' : 'smooth' });
+        if (far) onScroll({ settled: true });
+    }
+
+    function onScroll({ settled = false } = {}) {
         if (!host.s || !host.s.pages.length) return;
         const view = host.els.scroll.getBoundingClientRect();
+        const top = host.els.scroll.scrollTop;
+        const rushing = !settled && Math.abs(top - lastTop) > view.height * 0.6;
+        lastTop = top;
         const order = host.s.order || [];
         let current = order[0] ?? 0;
         order.forEach(id => {
             const page = host.s.pages[id];
             const r = page.el.getBoundingClientRect();
             if (r.top <= view.top + view.height / 2) current = page.i;
-            page.visible = r.bottom > view.top - 800 && r.top < view.bottom + 800;
-            if (page.visible) ensure(page);
-            else if ((r.bottom < view.top - 3000 || r.top > view.bottom + 3000) && page.img.hasAttribute('src') && host.s.editor?.page !== page) unload(page);
+            page.gap = Math.max(0, r.top - view.bottom, view.top - r.bottom);
+            page.visible = page.gap < NEAR_PX;
+            if (page.visible) ensure(page, false);
+            else {
+                drop(page);
+                if (page.gap > KEEP_PX && page.img.hasAttribute('src') && host.s.editor?.page !== page) unload(page);
+            }
         });
+        clearTimeout(settleTimer);
+        if (rushing) settleTimer = setTimeout(pump, SETTLE_MS);
+        else pump();
         if (current !== host.s.current) {
             host.s.current = current;
             emit('page', { pageId: current });
@@ -187,7 +235,13 @@ const PdfEditorPages = host => {
             if (scope) scope.textContent = t('pe_translate_page', { page: host.pageNumber(current) });
             host.els.thumbs.querySelectorAll('.pe-thumb').forEach(el => el.classList.toggle('current', Number(el.dataset.id) === current));
         }
-        host.els.pill.textContent = `${order.indexOf(current) + 1} / ${order.length}`;
+        showPageNumber();
+    }
+
+    function showPageNumber() {
+        const order = host.s.order || [];
+        const button = host.els.pill.querySelector('button');
+        if (button) button.textContent = `${order.indexOf(host.s.current) + 1} / ${order.length}`;
     }
 
     function unload(page) {
@@ -238,30 +292,80 @@ const PdfEditorPages = host => {
         return Math.min(3000, Math.round(page.el.clientWidth * Math.min(window.devicePixelRatio || 1, 2.5)));
     }
 
-    function ensure(page) {
-        if (page.failed === page.rev) return;
+    function missing(page) {
+        if (page.failed === page.rev || page.waiting) return false;
         const need = neededWidth(page) * 0.85;
-        if (page.inflight && page.inflight.rev === page.rev && page.inflight.width >= need) return;
-        if (page.loadedRev !== page.rev || page.loadedWidth < need) request(page);
+        if (page.inflight && page.inflight.rev === page.rev && page.inflight.width >= need) return false;
+        return page.loadedRev !== page.rev || page.loadedWidth < need;
+    }
+
+    function ensure(page, now = true) {
+        if (!missing(page)) return;
+        wanted.add(page);
+        page.el.classList.add('loading');
+        if (now) pump();
+    }
+
+    function cancel(page) {
+        const entry = active.get(page);
+        if (!entry) return;
+        active.delete(page);
+        page.token++;
+        page.inflight = null;
+        entry.controller.abort();
+    }
+
+    function drop(page) {
+        if (!wanted.has(page) && !active.has(page)) return;
+        wanted.delete(page);
+        cancel(page);
+        page.el.classList.remove('loading');
+    }
+
+    function pump() {
+        if (!host.s) return;
+        const queue = [...wanted].filter(page => {
+            if (page.visible && host.s.pages[page.i] === page && missing(page)) return true;
+            wanted.delete(page);
+            return false;
+        }).sort((a, b) => a.gap - b.gap || a.i - b.i);
+        for (const page of queue) {
+            if (active.size >= MAX_REQUESTS && !active.has(page)) {
+                const farthest = [...active.keys()].reduce((a, b) => (b.gap > a.gap ? b : a));
+                if (page.gap || !farthest.gap) return;
+                cancel(farthest);
+                wanted.add(farthest);
+            }
+            wanted.delete(page);
+            request(page);
+        }
     }
 
     async function request(page) {
+        cancel(page);
         const token = ++page.token;
         const rev = page.rev;
         const width = neededWidth(page);
         const sent = opsFor(page.i);
+        const entry = { controller: new AbortController() };
         page.inflight = { rev, width };
+        active.set(page, entry);
         page.el.classList.add('loading');
-        const { status, body } = await postJson('/api/pdf/edit/page', { file_id: host.s.fileId, page: page.i, ops: sent, width });
+        const { status, body } = await postJson('/api/pdf/edit/page', { file_id: host.s.fileId, page: page.i, ops: sent, width }, entry.controller.signal);
+        if (active.get(page) === entry) {
+            active.delete(page);
+            setTimeout(pump, 0);
+        }
         if (!host.s || token !== page.token) return;
         page.inflight = null;
         if (!body.success) return onPageError(page, status, body);
         host.s.loadError = null;
         const data = body.data;
         if (data.ocr_pending) {
-            setTimeout(() => {
-                if (host.s && token === page.token && page.visible) request(page);
-            }, 2500);
+            page.waiting = setTimeout(() => {
+                page.waiting = 0;
+                if (host.s && token === page.token && page.visible) ensure(page);
+            }, OCR_RETRY_MS);
             return;
         }
         const probe = new Image();
@@ -283,9 +387,10 @@ const PdfEditorPages = host => {
         if (thumb && scanCandidate(page) !== !!thumb.closest('.pe-thumb').querySelector('[data-thumb="reocr"]')) renderThumbs();
         syncReOcr(page);
         if (data.scanned && !host.s.banner && !host.s.scansDismissed.has(page.i) && !host.s.ops.some(op => op.type === 'ocr' && op.page === page.i)) offerOcr(page);
+        const drawn = sent.filter(op => !NOT_ON_PAGE.includes(op.type));
         Object.keys(data.overflow || {}).forEach(i => {
-            const op = sent[Number(i)];
-            if (op && !op.fit && !host.s.dismissed.has(op) && host.s.ops.includes(op)) offerFit(op);
+            const op = drawn[Number(i)];
+            if (op && !op.fit && !host.s.dismissed.has(op) && host.s.ops.includes(op)) offerFit(op, data.collisions?.[i]?.[0]?.kind);
         });
     }
 
@@ -318,6 +423,8 @@ const PdfEditorPages = host => {
         const page = host.s.pages[index];
         if (!page) return;
         page.rev++;
+        clearTimeout(page.waiting);
+        page.waiting = 0;
         page.el.classList.add('stale');
         if (page.visible) ensure(page);
     }
@@ -327,6 +434,7 @@ const PdfEditorPages = host => {
         if (!data) return;
         const keep = [...page.layer.children].filter(el => el === host.s.editor?.wrap || el.classList.contains('pe-note-pop'));
         const parts = [];
+        (data.fixed_text || []).forEach((item, i) => parts.push(`<div class="pe-fixed" data-fixed="${i}" style="${pct(page, item.bbox)}"></div>`));
         data.images.forEach((image, i) => parts.push(`<div class="pe-obj pe-image ${image.movable === false ? '' : 'movable'}" data-img="${i}" style="${pct(page, image.bbox)}"></div>`));
         data.blocks.forEach((block, i) => parts.push(`<div class="pe-block" data-b="${i}" style="${pct(page, block.bbox)}"></div>`));
         data.annots.forEach((annot, i) => parts.push(`<div class="pe-obj pe-annot ${annot.movable ? 'movable' : ''}" data-an="${i}" style="${pct(page, annot.rect)}"></div>`));
@@ -345,7 +453,8 @@ const PdfEditorPages = host => {
         if (host.s.reselect?.page === page.i) {
             const target = host.s.reselect;
             host.s.reselect = null;
-            const items = target.items.map(({ kind, rect }) => {
+            const items = target.items.map(({ kind, rect, index }) => {
+                if (index !== undefined) return { kind, index };
                 const list = kind === 'image' ? data.images.map(x => x.bbox) : data.annots.map(x => x.rect);
                 return { kind, index: list.findIndex(r => host.sameRect(r, rect)) };
             }).filter(item => item.index >= 0);
@@ -393,7 +502,7 @@ const PdfEditorPages = host => {
     }
 
     return {
-        applyStructure, buildPages, contentPages, layoutPages, onScroll, onThumbClick, onWidgetChange, pageLayout,
-        renderThumbs, reOcr, scanCandidate, setZoom, togglePanel, touch
+        applyStructure, buildPages, contentPages, forgetRequests, goTo, layoutPages, onScroll, onThumbClick, onWidgetChange, pageLayout,
+        renderThumbs, reOcr, scanCandidate, setZoom, showPageNumber, togglePanel, touch
     };
 };

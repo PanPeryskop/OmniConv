@@ -1,0 +1,46 @@
+.photo-editor { padding: var(--space-5); margin-bottom: var(--space-5); }
+.photo-editor.hidden, .photo-editor .hidden { display: none; }
+.photo-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
+.photo-top .btn { flex: none; }
+.photo-say { margin: 0; padding: var(--space-2) 0; line-height: 1.5; color: var(--text-secondary); }
+.photo-say.is-warning { flex: 1; padding: var(--space-2) var(--space-3); color: var(--text-primary); border: 1px solid var(--color-warning); border-radius: var(--radius-md); }
+.photo-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-4) 0 var(--space-3); }
+.photo-tools { display: flex; padding: 3px; background: var(--bg-tertiary); border: 1px solid var(--border-default); border-radius: var(--radius-md); }
+.photo-tools button { min-height: 44px; padding: 0 var(--space-3); font: inherit; font-size: var(--text-sm); font-weight: 500; color: var(--text-secondary); background: none; border: 0; border-radius: 9px; cursor: pointer; }
+.photo-tools button.active { color: var(--bg-primary); background: var(--text-primary); }
+.photo-tools button:focus-visible, .photo-zoom button:focus-visible, .photo-stage canvas:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.photo-size, .photo-compare { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; font-size: var(--text-sm); color: var(--text-secondary); }
+.photo-size input { width: 150px; }
+.photo-compare { flex: 1 1 260px; }
+.photo-compare input { flex: 1; min-width: 0; }
+.photo-size input, .photo-compare input { height: 44px; accent-color: var(--accent-primary); cursor: pointer; }
+.photo-stage { position: relative; height: min(60vh, 560px); min-height: 280px; overflow: hidden; background: var(--bg-tertiary); border: 1px solid var(--border-default); border-radius: var(--radius-md); }
+.photo-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.photo-stage.is-moving canvas { cursor: grab; }
+.photo-under { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2) var(--space-5); margin-top: var(--space-3); }
+.photo-zoom { display: flex; flex: none; background: var(--bg-primary); border: 1px solid var(--border-default); border-radius: var(--radius-md); }
+.photo-zoom button { width: 44px; height: 44px; padding: 0; color: var(--text-primary); background: none; border: 0; border-radius: var(--radius-md); cursor: pointer; }
+.photo-zoom svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.photo-busy { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-6); text-align: center; background: color-mix(in srgb, var(--bg-primary) 82%, transparent); }
+.photo-busy p { margin: 0; font-weight: 500; }
+.photo-busy .progress-track { width: min(280px, 100%); margin: 0; }
+.photo-options { margin-top: var(--space-3); }
+.photo-backdrop { display: flex; justify-content: flex-end; min-width: 58%; align-items: center; gap: var(--space-3); }
+.photo-backdrop .settings-select { width: auto; max-width: none; }
+.photo-backdrop input { flex: none; width: 48px; height: 44px; padding: 4px; background: none; border: 1px solid var(--border-default); border-radius: var(--radius-sm); cursor: pointer; }
+.photo-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-4); }
+.photo-actions #photoUndo { margin-right: auto; }
+.photo-kept { margin: var(--space-4) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.photo-kept a { color: var(--text-primary); text-underline-offset: 3px; }
+@media (max-width: 640px) {
+    .photo-editor { padding: var(--space-4); }
+    .photo-top { flex-direction: column; gap: var(--space-2); }
+    .photo-say.is-warning { flex: none; }
+    .photo-tools { width: 100%; }
+    .photo-tools button { flex: 1; min-width: 0; padding: 0 var(--space-1); }
+    .photo-size { width: 100%; }
+    .photo-size input { flex: 1; width: auto; min-width: 0; }
+    .photo-stage { height: 50vh; }
+    .photo-actions .btn { flex: 1 1 100%; }
+    .photo-actions #photoUndo { margin-right: 0; order: 1; }
+}

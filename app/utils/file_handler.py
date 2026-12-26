@@ -24,9 +24,12 @@ FILE_TYPE_MAP = {
     'mts': 'video', 'vob': 'video',
     'jpg': 'image', 'jpeg': 'image', 'png': 'image', 'gif': 'image',
     'bmp': 'image', 'tiff': 'image', 'tif': 'image', 'webp': 'image',
-    'ico': 'image', 'heic': 'image', 'heif': 'image',
+    'ico': 'image', 'heic': 'image', 'heif': 'image', 'avif': 'image', 'psd': 'image',
     'pdf': 'document', 'md': 'document', 'markdown': 'document',
-    'docx': 'document', 'doc': 'document', 'pptx': 'document', 'ppt': 'document', 'epub': 'document'
+    'docx': 'document', 'doc': 'document', 'pptx': 'document', 'ppt': 'document', 'epub': 'document',
+    'html': 'document', 'htm': 'document', 'srt': 'document', 'xlsx': 'document',
+    'xls': 'document', 'csv': 'document', 'tsv': 'document', 'ods': 'document',
+    'txt': 'document', 'odt': 'document', 'rtf': 'document', 'odp': 'document', 'ipynb': 'document', 'svg': 'document',
 }
 
 

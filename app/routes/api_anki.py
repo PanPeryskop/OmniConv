@@ -14,7 +14,7 @@ from ..services.anki_prompts import ACTIONS, CARD_TYPES, LANGUAGES
 from ..services.anki_text import locate
 from ..services.anki_decks import decks
 from ..services.anki_similar import RepeatFinder
-from ..utils.exceptions import CodedError
+from ..utils.exceptions import CodedError, error_code_of
 from ..services.doc_index import document_index
 from ..services.job_registry import registry
 from ..services.library import library
@@ -37,7 +37,7 @@ MAX_LIBRARY_FILES = 50
 MAX_EXISTING = 3000
 MAX_INSTRUCTIONS = 1000
 PROGRESS_FIELDS = ('phase', 'cards_ready', 'cards_wanted', 'parts_seen', 'parts_total', 'parts_done', 'answer', 'queued', 'heard')
-FAILURES = {'ocr': 'err_ocr_failed', 'chat': 'err_chat_failed', 'speech': 'err_speech_failed', 'speech_model': 'err_speech_download', 'search_model': 'err_search_model_download', 'note': 'err_note_failed', 'plan': 'err_plan_failed', 'study': 'err_study_failed', 'live': 'err_live_failed', 'lecture': 'err_lecture_failed', 'compare': 'err_compare_failed', 'table': 'err_table_failed', 'private': 'err_private_failed', 'sound_model': 'err_sound_model_download'}
+FAILURES = {'ocr': 'err_ocr_failed', 'chat': 'err_chat_failed', 'speech': 'err_speech_failed', 'speech_model': 'err_speech_download', 'search_model': 'err_search_model_download', 'note': 'err_note_failed', 'plan': 'err_plan_failed', 'study': 'err_study_failed', 'live': 'err_live_failed', 'lecture': 'err_lecture_failed', 'compare': 'err_compare_failed', 'table': 'err_table_failed', 'private': 'err_private_failed', 'review': 'err_review_failed', 'form': 'err_form_failed', 'invoices': 'err_invoice_failed', 'letters': 'err_letter_failed', 'sound_model': 'err_sound_model_download', 'page_model': 'err_page_model_download', 'check': 'err_check_failed', 'pile': 'err_pile_failed', **dict.fromkeys(('photo_look', 'photo_background', 'photo_erase', 'photo_signature'), 'err_photo_failed'), 'gather': 'err_gather_failed'}
 MAX_PARTS = 5000
 MAX_CLIP = 4000
 SHORTEST_CLIP = 12
@@ -45,7 +45,10 @@ CLIP_CHARS = 200
 MAX_CLIP_CARDS = 5
 OCR_OPTIONS = ('ocr_engine', 'ocr_quality', 'ocr_script')
 STATUS_ERRORS = {'llm_offline': 'err_anki_llm_offline', 'llm_model_missing': 'err_anki_model_missing'}
-ERROR_STATUS = {'err_anki_llm_offline': 503, 'err_anki_model_missing': 503, 'err_file_missing': 404, 'err_library_missing': 404, 'err_live_missing': 404, 'err_pdf_password': 423}
+ERROR_STATUS = {
+    'err_need_lm_offline': 503, 'err_need_lm_missing': 503, 'err_need_model_missing': 503, 'err_need_weak': 503,
+    'err_anki_llm_offline': 503, 'err_anki_model_missing': 503, 'err_file_missing': 404, 'err_library_missing': 404, 'err_live_missing': 404, 'err_review_gone': 404, 'err_pdf_password': 423,
+}
 
 
 def failure(error):
@@ -148,8 +151,8 @@ def source_from_file(file_id, chapters):
 
 @anki_bp.route('/anki/status', methods=['GET'])
 def anki_status():
-    model = LLMService.anki_model()
-    return api_response(data={'status': LLMService().model_status(model, max_age=5), 'model': model})
+    status, model = LLMService().chosen_status(LLMService.anki_model, max_age=5)
+    return api_response(data={'status': status, 'model': model})
 
 
 @anki_bp.route('/anki/sources', methods=['POST'])
@@ -203,7 +206,7 @@ def start_job(stage, worker, target, *args, input_path=None, deck=None, details=
             code = getattr(e, 'code', None)
             if not code:
                 logger.exception('Anki %s job failed', stage)
-            code = 'err_cancelled' if job.get('cancel_requested') else code or FAILURES.get(stage, 'err_anki_failed')
+            code = 'err_cancelled' if job.get('cancel_requested') else error_code_of(e, FAILURES.get(stage, 'err_anki_failed'))
             job['error_code'] = code
             job['error_details'] = getattr(e, 'details', {})
             job['status'] = 'cancelled' if code == 'err_cancelled' else 'failed'
@@ -389,8 +392,7 @@ def existing_cards(data):
 
 
 def require_model():
-    model = LLMService.anki_model()
-    status = LLMService().model_status(model, max_age=2)
+    status, model = LLMService().chosen_status(LLMService.anki_model, max_age=2)
     if status != 'ok':
         raise CodedError(STATUS_ERRORS[status], 'The flashcard model is not available', model=model)
 

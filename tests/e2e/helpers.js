@@ -26,6 +26,17 @@ function answerDialogs(page, answer = 'yes') {
     }, answer);
 }
 
+async function withoutModel(context) {
+    await context.route('**/api/abilities', async route => {
+        const response = await route.fetch();
+        const body = await response.json();
+        body.data.abilities.filter(ability => ability.reason === 'weak' || /_lm$/.test(ability.offer?.kind || '')).forEach(ability => Object.assign(ability, {
+            state: 'start_lm', reason: 'lm_offline', offer: { kind: 'start_lm' }, text: 'ability_why_lm_offline', details: {}
+        }));
+        await route.fulfill({ response, json: body });
+    });
+}
+
 async function waitFor(url, timeout = 30000) {
     const until = Date.now() + timeout;
     while (Date.now() < until) {
@@ -102,4 +113,4 @@ async function allowExtension(app, origin) {
     await fetch(`${app.url}/api/settings/extensions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"allow":true}' });
 }
 
-module.exports = { answerDialogs, ROOT, PYTHON, allowExtension, FIXTURES, startApp, startFakeLm, openEditor, check, listen, waitFor };
+module.exports = { answerDialogs, ROOT, PYTHON, allowExtension, FIXTURES, startApp, startFakeLm, openEditor, check, listen, waitFor, withoutModel };

@@ -1,19 +1,25 @@
 import os
+import time
 from pathlib import Path
 
 from ...utils.exceptions import CodedError
+from ...utils.file_handler import get_file_extension
 from ...utils.language import guess_language
-from .. import handwriting, read_aloud, scan_photo
+from .. import handwriting, read_aloud, scan_photo, unbend
 from ..formats import INPUTS, OUTPUTS, group_of, outputs_for, split_target
+from ..repair import ARCHIVES, REPAIRABLE
+from ..repair.limits import MAX_SECONDS
 from ..sound_models import voice_models
 from ..speech import SpeechError
+from ..worker import WorkerFailed, WorkerStopped, run_worker
 from .core import Item, Step, StepsStopped, choice, register, switch
 
 WORKER = Path(__file__).parents[2] / 'workers' / 'sound.py'
+REPAIR_WORKER = WORKER.with_name('repair.py')
 IMAGES = tuple(INPUTS['image'])
 MEDIA = tuple(INPUTS['audio'] + INPUTS['video'])
 READABLE = ('pdf', 'docx', 'doc', 'pptx', 'ppt', 'epub', 'txt', 'md', 'markdown')
-FORMATS = tuple(dict.fromkeys(name for group in ('pdf', 'word', 'slides', 'ebook', 'markdown', 'image', 'audio', 'video') for name in OUTPUTS[group] if not split_target(name)[0]))
+FORMATS = tuple(dict.fromkeys(name for group in ('pdf', 'word', 'slides', 'ebook', 'markdown', 'sheet', 'page', 'text', 'open', 'notebook', 'drawing', 'image', 'audio', 'video') for name in OUTPUTS[group] if not split_target(name)[0]))
 CONVERTIBLE = tuple(dict.fromkeys(name for names in INPUTS.values() for name in names))
 LEVELS = {'balanced': 0.5, 'strong': 0.25}
 
@@ -36,20 +42,23 @@ def convert_with(item, target, settings, context):
     converter = {'audio': AudioConverter, 'video': VideoConverter, 'image': ImageConverter}.get(group, DocumentConverter)(lambda percent: context.report(percent / 100))
     context.hold(converter)
     made = context.product(item, 'zip' if target == 'images' else target)
-    path = finished(converter.convert(item.path, made.path, target, {**settings, 'title': item.stem}))
+    path = finished(converter.convert(item.path, made.path, target, {'language': context.language, **settings, 'title': item.stem}))
     context.notes += converter.notes
-    return [Item(path, made.name, item.base)]
+    return [Item(path, f'{made.stem}.{get_file_extension(path)}', item.base)]
 
 
 def convert_fully(item, options, context):
-    from .. import OCRService
+    from ..ocr.run import recognize
     from ..speech_convert import SpeechConverter
     recognizer, target = split_target(options['format'])
     if not recognizer:
         return convert_with(item, target, options['settings'], context)
-    converter = context.hold((OCRService if recognizer == 'ocr' else SpeechConverter)(lambda percent: context.report(percent / 100)))
+    if recognizer == 'ocr':
+        return [recognize(item, target, options['settings'], context)]
+    converter = context.hold(SpeechConverter(lambda percent: context.report(percent / 100)))
     made = context.product(item, target)
-    finished(converter.convert(item.path, made.path, target, {**options['settings'], 'title': item.stem, 'force_ocr': recognizer == 'ocr'}))
+    finished(converter.convert(item.path, made.path, target, {**options['settings'], 'title': item.stem}))
+    context.notes += converter.notes
     return [made]
 
 
@@ -85,16 +94,16 @@ def merge(items, _options, context):
 
 
 def as_pdf(pictures, target):
-    import fitz
-    with fitz.open() as doc:
+    import pymupdf
+    with pymupdf.open() as doc:
         for path in pictures:
-            with fitz.open(path) as image:
+            with pymupdf.open(path) as image:
                 width, height = image[0].rect.width, image[0].rect.height
             upright = height >= width
-            sheet = fitz.paper_rect('a4' if upright else 'a4-l')
+            sheet = pymupdf.paper_rect('a4' if upright else 'a4-l')
             ratio = height / width
             if abs(ratio - sheet.height / sheet.width) > 0.06:
-                sheet = fitz.Rect(0, 0, sheet.width, sheet.width * ratio)
+                sheet = pymupdf.Rect(0, 0, sheet.width, sheet.width * ratio)
             doc.new_page(width=sheet.width, height=sheet.height).insert_image(sheet, filename=path)
         doc.save(target, garbage=3, deflate=True)
 
@@ -106,10 +115,12 @@ def readable_pdf(source, target, context):
 
 
 def scan(items, options, context):
+    from ..ocr import OCRService
     pictures, whole = [], 0
+    unbender = unbend.PageUnbender(OCRService(), context.target('bent.png')) if options['unbend'] else None
     for number, item in enumerate(items):
         context.check()
-        picture, found = scan_photo.scan(item.path, options['look'])
+        picture, found = scan_photo.scan(item.path, options['look'], unbender)
         path = context.target(f'page_{number}.{"png" if options["look"] == "bw" else "jpg"}')
         scan_photo.save(picture, path, options['look'])
         pictures.append(path)
@@ -180,6 +191,31 @@ def listen(item, options, context):
     return [made]
 
 
+def repair(item, _options, context):
+    until = time.monotonic() + MAX_SECONDS
+    target = context.target(f'repaired.{item.extension}')
+    task = {'source': os.path.abspath(item.path), 'target': os.path.abspath(target), 'extension': item.extension, 'title': item.base}
+    try:
+        result = run_worker(REPAIR_WORKER, task, lambda: context.stopped() or time.monotonic() > until)
+    except WorkerStopped as error:
+        context.check()
+        raise CodedError('err_repair_slow', 'The repair took too long') from error
+    except WorkerFailed as error:
+        raise CodedError('err_repair_nothing', 'Nothing could be recovered') from error
+    if 'code' in result:
+        raise CodedError(result['code'], **result['details'])
+    for note in result['notes']:
+        context.note(note['code'], note['count'], file=item.name, **{key: value for key, value in note.items() if key not in ('code', 'count')})
+    made = context.product(item, result['extension'], 'repaired')
+    os.replace(target, made.path)
+    return [made]
+
+
+def split_pile(items, _options, context):
+    from ..pile.run import split_pile as split
+    return split(items, context)
+
+
 def same_or(extension):
     return lambda _given, _options: extension
 
@@ -191,7 +227,8 @@ def compressed_type(extension, _options):
 
 
 register(
-    Step('scan', 'document', IMAGES, scan, 'Turns photos of paper pages into one clean PDF like from a scanner: finds the page, straightens it, removes shadows, makes the text searchable.', {'look': choice('color', 'gray', 'bw'), 'ocr': switch(True), 'join': switch(True)}, together=True, gives=same_or('pdf')),
+    Step('scan', 'document', IMAGES, scan, 'Turns photos of paper pages into one clean PDF like from a scanner: finds the page, straightens it, removes shadows, makes the text searchable.', {'look': choice('color', 'gray', 'bw'), 'unbend': switch(False), 'ocr': switch(True), 'join': switch(True)}, together=True,
+         needs=lambda options: ('unbend',) if options['unbend'] else (), gives=same_or('pdf')),
     Step('searchable', 'document', ('pdf', *IMAGES), searchable, 'Recognizes printed text (OCR) in a scan or image and gives a PDF whose text can be searched and copied.', gives=same_or('pdf')),
     Step('handwriting', 'document', ('pdf', *IMAGES), write_notes, 'Rewrites handwritten notes from photos or a scan as typed text with formulas.', {'format': choice('docx', 'md', 'pdf')}, together=True,
          needs=lambda _options: ('sight',), gives=lambda _extension, options: options['format']),
@@ -200,10 +237,12 @@ register(
         'format': choice('mp3', 'm4b'),
     }, needs=lambda _options: ('voice',), gives=lambda _extension, options: options['format']),
     Step('compress', 'file', tuple(INPUTS['pdf'] + INPUTS['image'] + INPUTS['video'] + INPUTS['audio']), compress, 'Makes a file smaller.', {'level': choice('balanced', 'strong')}, gives=compressed_type),
+    Step('repair', 'file', REPAIRABLE, repair, 'Repairs a damaged file: saves as much as possible from a file that does not open. The original stays unchanged.', gives=lambda extension, _options: 'zip' if extension in ARCHIVES else extension),
     Step('convert', 'file', CONVERTIBLE, convert, 'Changes the file format (Word is docx, Excel is xlsx).', {'format': choice(*FORMATS, kind='format', default='pdf')},
          gives=lambda extension, options: extension if extension == options['format'] else ('zip' if options['format'] == 'images' else options['format']) if options['format'] in outputs_for(f'x.{extension}') else None),
     Step('merge', 'file', ('pdf',), merge, 'Joins several PDF files into one.', together=True, gives=same_or('pdf')),
     Step('convert_fully', 'file', CONVERTIBLE, convert_fully, '', {'format': {'type': 'choice', 'values': list(dict.fromkeys(name for names in OUTPUTS.values() for name in names)), 'default': 'pdf'}, 'settings': {'type': 'settings'}},
          gives=lambda _extension, options: 'zip' if options['format'] == 'images' else split_target(options['format'])[1], hidden=True),
     Step('compress_fully', 'file', CONVERTIBLE, compress_fully, '', {'settings': {'type': 'settings'}}, gives=compressed_type, hidden=True),
+    Step('split_pile', 'document', ('pdf', *IMAGES), split_pile, together=True, gives=same_or('pdf'), hidden=True),
 )

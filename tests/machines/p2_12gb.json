@@ -1,0 +1,31 @@
+{
+  "ram_total": 16200,
+  "ram_free": 8000,
+  "disk_free": 200000,
+  "cards": [
+    {
+      "name": "NVIDIA GeForce RTX 3060",
+      "vendor": "nvidia",
+      "memory": 12288
+    },
+    {
+      "name": "Intel UHD Graphics",
+      "vendor": "intel",
+      "memory": 128
+    }
+  ],
+  "cuda_free": 11000,
+  "office": [
+    "word",
+    "powerpoint"
+  ],
+  "video_encoder": true,
+  "ocr_graphics": true,
+  "packs": [
+    "speech",
+    "voice"
+  ],
+  "lm_state": "online",
+  "lm_models": [],
+  "lm_sight": []
+}

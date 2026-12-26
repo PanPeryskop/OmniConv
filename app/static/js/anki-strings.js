@@ -1,4 +1,7 @@
 I18n.extend('en', {
+    anki_options: 'Options',
+    anki_chosen_instructions: 'your instructions',
+    anki_chosen_pictures: 'you can add cards from drawings',
     anki_decks: 'Your decks',
     anki_decks_hint: 'Decks are saved automatically and stay here until you delete them.',
     anki_deck_untitled: 'Untitled deck',
@@ -249,6 +252,9 @@ I18n.extend('en', {
 });
 
 I18n.extend('pl', {
+    anki_options: 'Opcje',
+    anki_chosen_instructions: 'Twoje wskazówki',
+    anki_chosen_pictures: 'możesz dodać fiszki z rysunków',
     anki_decks: 'Twoje talie',
     anki_decks_hint: 'Talie zapisują się same i zostają tu, dopóki ich nie usuniesz.',
     anki_deck_untitled: 'Talia bez nazwy',
@@ -523,6 +529,9 @@ I18n.extend('pl', {
 });
 
 I18n.extend('de', {
+    anki_options: 'Optionen',
+    anki_chosen_instructions: 'deine Hinweise',
+    anki_chosen_pictures: 'Karten aus Zeichnungen möglich',
     anki_decks: 'Deine Stapel',
     anki_decks_hint: 'Stapel werden automatisch gespeichert und bleiben hier, bis du sie löschst.',
     anki_deck_untitled: 'Stapel ohne Namen',
@@ -775,6 +784,9 @@ I18n.extend('de', {
 i18n.apply();
 
 I18n.extend('es', {
+    anki_options: 'Opciones',
+    anki_chosen_instructions: 'tus indicaciones',
+    anki_chosen_pictures: 'puedes añadir tarjetas de dibujos',
     anki_decks: 'Tus mazos',
     anki_decks_hint: 'Los mazos se guardan solos y se quedan aquí hasta que los elimines.',
     anki_deck_untitled: 'Mazo sin título',

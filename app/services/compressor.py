@@ -11,11 +11,13 @@ from typing import Any, Callable, Dict, List, Optional
 
 from PIL import Image, ImageOps, ImageSequence
 
-from ..utils.processes import stop_tree
+from ..utils.processes import start_child, stop_tree
 from . import ffmpeg
 from .audio import CODECS as AUDIO_CODECS, cover_args
 from .image import eight_bit, flatten, has_transparency, kept_exif, open_picture, open_upright
+from .pdf_health import lost_pages
 from .pdf_privacy import clear_metadata
+from .video import MUXERS, PICTURE_SUBTITLES, kept_subtitles, subtitle_codecs
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +69,8 @@ class VideoCompressor(BaseCompressor):
     BITS_PER_PIXEL = 0.045
     CONTAINER_SHARE = 0.985
     MIN_VIDEO_BITRATE = 60_000
+    SUBTITLE_SHARE = 0.1
+    CONTAINERS = {'m4v': 'mp4'}
 
     def compress(self, input_path: str, output_path: str, target_size_mb: float,
                  options: Optional[Dict[str, Any]] = None) -> Optional[str]:
@@ -83,11 +87,17 @@ class VideoCompressor(BaseCompressor):
             raise CompressionError('err_compress_failed', 'The video could not be read')
 
         duration = media['duration']
-        total = target * 8 * self.CONTAINER_SHARE / duration
-        audio_rate = self._audio_rate(media['audio'], total)
-        video_rate = max(self.MIN_VIDEO_BITRATE, total - audio_rate)
+        extension = os.path.splitext(output_path)[1].lstrip('.').lower()
+        container = self.CONTAINERS.get(extension, extension)
+        fitting = kept_subtitles(media['subtitles'], container)
 
         with tempfile.TemporaryDirectory(prefix='omniconv_video_') as tmp:
+            subtitles, subtitle_size = self._subtitles(input_path, fitting, container, target, tmp)
+            if self.is_cancelled:
+                return None
+            total = (target * self.CONTAINER_SHARE - subtitle_size) * 8 / duration
+            audio_rate = self._audio_rate(media['audio'], total)
+            video_rate = max(self.MIN_VIDEO_BITRATE, total - audio_rate)
             log = os.path.join(tmp, 'pass')
             first = self._video_args(input_path, media, video_rate, log, 1)
             if not self._run([*first, '-an', '-f', 'null', os.devnull], duration, 5, 40, output_path):
@@ -98,6 +108,7 @@ class VideoCompressor(BaseCompressor):
                 args += ['-map', '0:a:0?', '-c:a', 'aac', '-b:a', str(int(audio_rate or 64_000))]
                 if audio_rate < 64_000:
                     args += ['-ac', '1']
+                args += self._subtitle_args(subtitles, container)
                 if output_path.lower().endswith(('.mp4', '.m4v', '.mov')):
                     args += ['-movflags', '+faststart']
                 if not self._run([*args, output_path], duration, *span, output_path):
@@ -111,10 +122,30 @@ class VideoCompressor(BaseCompressor):
         if os.path.getsize(output_path) >= original:
             return self.keep_original(input_path, output_path, output_path)
         self.info['target_reached'] = os.path.getsize(output_path) <= target * 1.01
-        self.note('note_audio_tracks', len(media['audios']) - 1)
-        self.note('note_subtitles', len(media['subtitles']))
+        self.note('note_audio_tracks_small', len(media['audios']) - 1)
+        self.note('note_subtitles', len(media['subtitles']) - len(fitting))
+        self.note('note_subtitles_big', len(fitting) - len(subtitles))
         self.report_progress(100)
         return output_path
+
+    @staticmethod
+    def _subtitle_args(tracks, container) -> List[str]:
+        chosen = [part for track in tracks for part in ('-map', f"0:{track['index']}")]
+        return [*chosen, *subtitle_codecs(tracks, container)]
+
+    def _subtitles(self, input_path, fitting, container, target, folder):
+        written = [track for track in fitting if track['codec'] not in PICTURE_SUBTITLES]
+        for tracks in (fitting, written) if len(written) < len(fitting) else (fitting,):
+            if not tracks or self.is_cancelled:
+                break
+            sample = os.path.join(folder, 'subtitles')
+            try:
+                ffmpeg.run(['-i', input_path, *self._subtitle_args(tracks, container), '-f', MUXERS[container], sample], is_cancelled=lambda: self.is_cancelled)
+            except ffmpeg.FFmpegError:
+                continue
+            if os.path.exists(sample) and os.path.getsize(sample) <= target * self.SUBTITLE_SHARE:
+                return tracks, os.path.getsize(sample)
+        return [], 0
 
     @staticmethod
     def _audio_rate(audio, total: float) -> float:
@@ -226,7 +257,7 @@ CLOSE_ENOUGH = 0.95
 
 
 class ImageCompressor(BaseCompressor):
-    SUPPORTED_FORMATS = {'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'tif', 'webp', 'ico', 'heic', 'heif'}
+    SUPPORTED_FORMATS = {'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'tif', 'webp', 'ico', 'heic', 'heif', 'avif', 'psd'}
     FORMATS = {'auto', 'jpg', 'png', 'webp'}
     MIN_QUALITY = 40
     MAX_QUALITY = 95
@@ -371,6 +402,11 @@ class PdfCompressor(BaseCompressor):
         (96, 55), (72, 45), (60, 35), (50, 25),
     ]
     GS_TIMEOUT = 900
+    ROOM_LEFT = 0.8
+    AIMED_SHARE = 0.86
+    SHARPEST = 300
+    FINEST = 92
+    QUALITY_STEP = 14
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -397,7 +433,7 @@ class PdfCompressor(BaseCompressor):
         target_size_mb: float,
         options: Optional[Dict[str, Any]] = None
     ) -> str:
-        import fitz
+        import pymupdf
 
         options = options or {}
         mode = options.get('mode', 'balanced')
@@ -410,11 +446,14 @@ class PdfCompressor(BaseCompressor):
         original_size = os.path.getsize(input_path)
         target_bytes = target_size_mb * 1024 * 1024 if mode == 'target' else None
 
-        with fitz.open(input_path) as doc:
+        with pymupdf.open(input_path) as doc:
+            if not doc.is_pdf:
+                raise CompressionError('err_pdf_not_pdf', 'This file is not a PDF')
             if doc.needs_pass:
                 raise CompressionError('err_pdf_password', "PDF is password protected - remove the password first")
             page_count = doc.page_count
             has_forms = bool(doc.is_form_pdf)
+            self.note('note_pdf_damaged', lost_pages(doc))
 
         gs_path = None if has_forms else self.find_ghostscript()
         self.info = {
@@ -427,16 +466,32 @@ class PdfCompressor(BaseCompressor):
         with tempfile.TemporaryDirectory(prefix='omniconv_pdf_') as tmp:
             best_path, best_size = None, float('inf') if must_change else original_size
 
-            def consider(path: Optional[str], label: str):
+            def consider(path: Optional[str], label: str, fuller: bool = False):
                 nonlocal best_path, best_size
                 if not path or not os.path.exists(path):
                     return
                 if not self._is_valid(path, page_count):
                     return
                 size = os.path.getsize(path)
-                if size < best_size:
+                if fuller and size <= target_bytes:
+                    better = best_size > target_bytes or size > best_size
+                else:
+                    better = size < best_size
+                if better:
                     best_path, best_size = path, size
                     self.info['engine'] = label
+
+            def with_ghostscript(dpi: int, quality: int):
+                found = self._ghostscript(gs_path, input_path, os.path.join(tmp, f'gs_{dpi}_{quality}.pdf'), dpi, quality, grayscale)
+                if found:
+                    consider(self._structural(found, os.path.join(tmp, f'gs_{dpi}_{quality}_s.pdf'),
+                                              strip_metadata=strip_metadata, subset=False, original=input_path),
+                             f'ghostscript {dpi} dpi / q{quality}', fuller=bool(target_bytes))
+
+            def with_mupdf(dpi: int, quality: int):
+                consider(self._mupdf_images(input_path, os.path.join(tmp, f'mu_{dpi}_{quality}.pdf'),
+                                            dpi, quality, grayscale, strip_metadata),
+                         f'mupdf {dpi} dpi / q{quality}', fuller=bool(target_bytes))
 
             if not grayscale:
                 consider(self._structural(input_path, os.path.join(tmp, 'lossless.pdf'),
@@ -464,22 +519,22 @@ class PdfCompressor(BaseCompressor):
                 base = 15 + i * span
 
                 if gs_path:
-                    gs_out = self._ghostscript(gs_path, input_path,
-                                               os.path.join(tmp, f'gs_{dpi}_{quality}.pdf'),
-                                               dpi, quality, grayscale)
-                    if gs_out:
-                        consider(self._structural(gs_out, os.path.join(tmp, f'gs_{dpi}_{quality}_s.pdf'),
-                                                  strip_metadata=strip_metadata, subset=False),
-                                 f'ghostscript {dpi} dpi / q{quality}')
+                    with_ghostscript(dpi, quality)
                 self.report_progress(int(base + span / 2))
 
                 if self.is_cancelled:
                     return None
 
-                consider(self._mupdf_images(input_path, os.path.join(tmp, f'mu_{dpi}_{quality}.pdf'),
-                                            dpi, quality, grayscale, strip_metadata),
-                         f'mupdf {dpi} dpi / q{quality}')
+                with_mupdf(dpi, quality)
                 self.report_progress(int(base + span))
+
+                if target_bytes and best_size <= target_bytes * self.ROOM_LEFT and not self.is_cancelled:
+                    sharpest = levels[i - 1][0] if i else self.SHARPEST
+                    sharper = min(sharpest, int(dpi * math.sqrt(target_bytes * self.AIMED_SHARE / best_size)))
+                    if not gs_path:
+                        with_mupdf(dpi, min(self.FINEST, quality + self.QUALITY_STEP))
+                    elif sharper > dpi * 1.05:
+                        with_ghostscript(sharper, quality)
 
             if best_path:
                 shutil.copyfile(best_path, output_path)
@@ -499,12 +554,12 @@ class PdfCompressor(BaseCompressor):
 
     @staticmethod
     def _is_valid(path: str, page_count: int) -> bool:
-        import fitz
+        import pymupdf
         try:
-            with fitz.open(path) as doc:
+            with pymupdf.open(path) as doc:
                 if doc.page_count != page_count:
                     return False
-                doc[0].get_pixmap(matrix=fitz.Matrix(0.2, 0.2))
+                doc[0].get_pixmap(matrix=pymupdf.Matrix(0.2, 0.2))
             return True
         except Exception:
             return False
@@ -523,15 +578,22 @@ class PdfCompressor(BaseCompressor):
         )
 
     def _structural(self, in_path: str, out_path: str, strip_metadata: bool,
-                    subset: bool) -> Optional[str]:
-        import fitz
+                    subset: bool, original: Optional[str] = None) -> Optional[str]:
+        import pymupdf
+        from .pdf_extras import Extras, forget_files, keep_files, keep_language
         try:
-            with fitz.open(in_path) as doc:
+            with pymupdf.open(in_path) as doc:
                 if subset:
                     try:
                         doc.subset_fonts()
                     except Exception:
                         logger.debug('Font subsetting failed', exc_info=True)
+                if original:
+                    with pymupdf.open(original) as source:
+                        extras = Extras(source)
+                        forget_files(doc)
+                        keep_files(doc, extras)
+                        keep_language(doc, [extras])
                 self._save_structural(doc, out_path, strip_metadata)
             return out_path
         except Exception:
@@ -539,9 +601,9 @@ class PdfCompressor(BaseCompressor):
 
     def _mupdf_images(self, in_path: str, out_path: str, dpi: int, quality: int,
                       grayscale: bool, strip_metadata: bool) -> Optional[str]:
-        import fitz
+        import pymupdf
         try:
-            with fitz.open(in_path) as doc:
+            with pymupdf.open(in_path) as doc:
                 doc.rewrite_images(
                     dpi_threshold=int(dpi * 1.1),
                     dpi_target=dpi,
@@ -601,7 +663,7 @@ class PdfCompressor(BaseCompressor):
     def _finished(self, command: List[str]) -> bool:
         deadline = time.monotonic() + self.GS_TIMEOUT
         try:
-            process = subprocess.Popen(
+            process = start_child(
                 command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW
             )
         except OSError:

@@ -2,7 +2,7 @@ import os
 import re
 
 from ..utils.exceptions import CodedError
-from . import markdown_doc, scan_photo
+from . import abilities, markdown_doc, scan_photo
 from .doc_chat import MARK_RE
 from .llm import LLMService
 
@@ -38,8 +38,8 @@ def pictures(item, context):
         scan_photo.save(picture, path)
         yield 1, 1, path
         return
-    import fitz
-    with fitz.open(item.path) as doc:
+    import pymupdf
+    with pymupdf.open(item.path) as doc:
         if doc.needs_pass:
             raise CodedError('err_pdf_password', 'PDF is password protected')
         for page in doc:
@@ -50,14 +50,12 @@ def pictures(item, context):
 
 def read_pages(items, context):
     service = LLMService(stopped=context.stopped)
-    status = service.model_status(service.ocr_model(), max_age=2)
-    if status != 'ok':
-        raise CodedError({'llm_offline': 'err_anki_llm_offline'}.get(status, 'err_anki_model_missing'), 'The model is not available', model=service.ocr_model())
+    abilities.require(['sight'])
     pages = []
     for number, item in enumerate(items):
         for page, count, path in pictures(item, context):
             context.check()
-            pages.append(cleaned(service.generate_from_image(path, PROMPT)))
+            pages.append(context.unit([number, page], lambda path=path: cleaned(service.generate_from_image(path, PROMPT)), of=count if len(items) == 1 else None))
             os.remove(path)
             context.report((number + page / count) / len(items))
     if not any(pages):

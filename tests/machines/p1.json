@@ -1,0 +1,26 @@
+{
+  "ram_total": 16000,
+  "ram_free": 7000,
+  "disk_free": 90000,
+  "cards": [
+    {
+      "name": "Intel UHD Graphics",
+      "vendor": "intel",
+      "memory": 128
+    }
+  ],
+  "office": [
+    "word",
+    "powerpoint"
+  ],
+  "packs": [
+    "speech"
+  ],
+  "lm_state": "online",
+  "lm_models": [
+    "google/gemma-4-e4b"
+  ],
+  "lm_sight": [
+    "google/gemma-4-e4b"
+  ]
+}

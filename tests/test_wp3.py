@@ -5,7 +5,7 @@ import unittest
 import warnings
 from unittest import mock
 
-import fitz
+import pymupdf
 
 from app.services import font_match as fm
 from app.services import pdf_ai, pdf_translate
@@ -48,7 +48,7 @@ class ProgressCallbacksTest(unittest.TestCase):
     def test_apply_ops_reports_each_edited_page(self):
         calls = []
         ops = [WHITEOUT, dict(WHITEOUT, page=3), dict(WHITEOUT, page=3, rect=[60, 500, 300, 520])]
-        with fitz.open(self.path) as doc:
+        with pymupdf.open(self.path) as doc:
             pe.apply_ops(doc, ops, lambda done, total: calls.append((done, total)))
         self.assertEqual(calls, [(1, 2), (2, 2)])
 
@@ -72,10 +72,10 @@ class ProgressCallbacksTest(unittest.TestCase):
     def test_tool_edit_output_matches_plain_apply_ops(self):
         ops = [WHITEOUT]
         _seen, out = self.run_edit(ops)
-        with fitz.open(self.path) as doc:
+        with pymupdf.open(self.path) as doc:
             pe.apply_ops(doc, ops)
             expected = doc[TEXT_PAGE].get_text()
-        with fitz.open(out) as doc:
+        with pymupdf.open(out) as doc:
             self.assertEqual(doc[TEXT_PAGE].get_text(), expected)
 
     def test_tool_edit_cancel_stops_between_pages(self):
@@ -236,12 +236,12 @@ class TaskRoutesTest(unittest.TestCase):
         self.assertEqual(rec.events[-1][5]['code'], 'err_pdf_ranges')
 
     def test_ai_route_is_indeterminate_task(self):
-        with Recorder('ai') as rec, mock.patch.object(pdf_ai, 'rewrite', return_value='Krócej.'):
+        with Recorder('ai') as rec, mock.patch.object(pdf_ai, 'ask_in_parts', return_value='Krócej.'):
             body = self.client.post('/api/pdf/edit/ai', json={'mode': 'shorter', 'text': 'Długi tekst'}).get_json()
         self.assertEqual(body['data']['text'], 'Krócej.')
         self.assertEqual(rec.statuses(), ['queued', 'running', 'done'])
         self.assertIsNone(rec.events[1][3])
-        with Recorder('ai') as rec, mock.patch.object(pdf_ai, 'rewrite', side_effect=pdf_ai.AiError('err_ai_failed', 'x')):
+        with Recorder('ai') as rec, mock.patch.object(pdf_ai, 'ask_in_parts', side_effect=pdf_ai.AiError('err_ai_failed', 'x')):
             self.client.post('/api/pdf/edit/ai', json={'mode': 'shorter', 'text': 'x'})
         self.assertEqual(rec.statuses()[-1], 'failed')
 

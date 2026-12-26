@@ -6,9 +6,9 @@ import secrets
 from dataclasses import dataclass, field
 from typing import Callable
 
-import fitz
+import pymupdf
 
-from . import pdf_ai, pdf_editor, pdf_page, pdf_translate
+from . import pdf_ai, pdf_editor, pdf_page, pdf_replace, pdf_translate
 from .doc_search import SearchIndex, build_passages
 from .pdf_search import PATTERNS
 
@@ -21,6 +21,7 @@ class ToolContext:
     working_ops: list
     scope: dict
     emit: Callable = lambda event, data: None
+    propose: Callable | None = None
 
 
 @dataclass
@@ -85,6 +86,12 @@ MAX_LIST_PAGES = 60
 MAX_MATCHES = 40
 MAX_TERMS = 24
 PASSAGE_ROOM = 4500
+RESULT_CHARS = 6000
+LONG_RESULTS = {'summarize_document': 30000}
+HINT_ROOM = 250
+ANNOT_ROOM = 1200
+MARK_CHARS = 60
+MAX_COVERED = 3
 PASSAGE_SIZE = 900
 MAX_PROOFREAD_BLOCKS = 15
 MAX_TRANSLATE_PAGES = 3
@@ -94,6 +101,7 @@ MESSAGES = {
     'out_of_scope': 'This page is outside the scope chosen by the user. Work only on the allowed pages.',
     'no_page': 'This page does not exist. Call list_pages to see the page numbers.',
     'ocr_pending': 'Text recognition is still running on this page. Try again later.',
+    'too_long': 'The new text does not fit in readable letters.',
     'no_change': 'The result is the same as the current state, nothing to propose.',
 }
 PAGE = {'type': 'integer', 'description': 'Page number from list_pages. The first page is 1.'}
@@ -199,7 +207,7 @@ def rounded(box):
 
 
 def page_count(path):
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         return doc.page_count
 
 
@@ -302,10 +310,15 @@ def dominant(block):
 
 def block_info(page, index, block):
     span = dominant(block)
-    return {
+    info = {
         'id': block_id(page, index, block), 'text': pdf_ai.block_text(block), 'bbox': rounded(block['bbox']),
         'size': round(span['s'], 1), 'bold': bool(span['b']), 'italic': bool(span['i']), 'color': span['c'], 'align': block['align'],
     }
+    chars = pdf_ai.block_chars(block)
+    styled = pdf_ai.mark_styles(chars)
+    if styled.styles:
+        info['marks'] = {f'b{number}': squash(text)[:MARK_CHARS] for number, text in pdf_ai.marked_words(styled).items()}
+    return info
 
 
 def word_changes(before, after, limit=240):
@@ -354,42 +367,107 @@ def block_at(layout, page, rect):
     return None
 
 
-def text_proposal(ctx, page, block, text, title, reason=''):
+def text_proposal(ctx, page, block, text, title, reason='', runs=None):
     before = pdf_ai.block_text(block)
     return make_proposal(
-        'text', page, title, [pdf_ai.block_op(page, block, text)], page_base(ctx.ops, page),
+        'text', page, title, [pdf_ai.block_op(page, block, text, runs)], page_base(ctx.ops, page),
         before=before, after=text, reason=reason or word_changes(before, text), rects=[block['bbox']],
     )
 
 
-def proposed(proposals, **extra):
+def json_size(value):
+    return len(json.dumps(value, ensure_ascii=False, default=str))
+
+
+def fitting(items, room):
+    kept, used = [], 0
+    for index, item in items:
+        size = json_size(item) + 2
+        if kept and used + size > room:
+            return kept, index
+        used += size
+        kept.append(item)
+    return kept, None
+
+
+def combined_note(notes):
+    sizes = [note['size'] for note in notes if note.get('size')]
+    hits = list({(hit['kind'], hit['text']): hit for note in notes for hit in note.get('hits', [])}.values())
+    note = {'size': min(sizes, key=lambda size: size[1] / size[0])} if sizes else {}
+    if hits:
+        note['hits'] = [{'kind': hit['kind'], 'text': squash(hit['text'])[:MARK_CHARS]} for hit in hits[:MAX_COVERED]]
+    return note
+
+
+def add_layout(ctx, proposals):
+    by_page = {}
+    for proposal in proposals:
+        by_page.setdefault(proposal['page'], []).append(proposal)
+    for page, group in by_page.items():
+        added = [(proposal, op) for proposal in group for op in proposal['ops']]
+        notes = pdf_replace.layout_notes(ctx.path, page, pdf_editor.ops_for_page(ctx.working_ops, page), [op for _proposal, op in added])
+        for proposal in group:
+            note = combined_note([note for (owner, _op), note in zip(added, notes, strict=True) if owner is proposal])
+            if note:
+                proposal['layout'] = note
+
+
+def layout_text(proposal):
+    note = proposal.get('layout') or {}
+    parts = []
+    if note.get('size'):
+        parts.append(f'letters {note["size"][0]:g} → {note["size"][1]:g}')
+    if note.get('hits'):
+        parts.append('covers ' + ', '.join(f'{hit["kind"]} {json.dumps(hit["text"], ensure_ascii=False)}' if hit['text'] else hit['kind'] for hit in note['hits']))
+    return '; '.join(parts)
+
+
+def layout_warnings(proposals):
+    return [{'proposal': p['id'], 'page': p['page'] + 1, 'layout': layout_text(p)} for p in proposals if p.get('layout')]
+
+
+def proposed(ctx, proposals, **extra):
+    add_layout(ctx, proposals)
+    warnings = layout_warnings(proposals)
+    if warnings:
+        extra['warnings'] = warnings
     return ToolResult(dict({'proposals': [p['id'] for p in proposals]}, **extra), proposals)
 
 
 @tool(
     'list_pages',
     'List the pages of the document in reading order. Use "page" in other tools. "position" is the place in the document '
-    'after moves and deletions; users count pages by position. Example: {}',
+    'after moves and deletions; users count pages by position. A long list comes in parts, continue it with "start". Example: {} or {"start": 41}',
+    {'start': {'type': 'integer', 'description': 'Position to start from, to continue a long list. Default 1.'}},
 )
 def list_pages(ctx, args):
     count, order, _blanks = structure(ctx)
     allowed = set(scope_pages(ctx, order))
-    pages = []
-    for position, page in enumerate(order[:MAX_LIST_PAGES], 1):
+    first = max(1, as_int(args, 'start', 1))
+    pages, room = [], RESULT_CHARS - HINT_ROOM
+    for position, page in list(enumerate(order, 1))[first - 1:first - 1 + MAX_LIST_PAGES]:
         layout = render(ctx, page, count)
         item = {'page': page + 1, 'position': position, 'in_scope': page in allowed, 'edited': any(op.get('page') == page for op in ctx.working_ops)}
         if layout and not layout.get('ocr_pending'):
             item.update(width=layout['width'], height=layout['height'], blocks=len(layout['blocks']), scanned=layout['scanned'])
         else:
             item['ocr_pending'] = True
+        room -= json_size(item) + 2
+        if room < 0:
+            break
         pages.append(item)
-    return ToolResult({'count': len(order), 'pages': pages, 'truncated': len(order) > MAX_LIST_PAGES})
+    following = first + len(pages)
+    content = {'count': len(order), 'truncated': following <= len(order), 'pages': pages}
+    if content['truncated']:
+        content = {'message': f'Showing positions {first}-{following - 1} of {len(order)}. Call list_pages with start={following} for the next ones.', **content}
+    return ToolResult(content)
 
 
 @tool(
     'read_page',
     'Read the text blocks of one page with their ids, position (bbox ' + POINT + ') and style. '
     'Always call it before changing a page. Ids change when the page changes, so read again after edits. '
+    'A block with "marks" has words in another style, e.g. {"b1": "Kowalski"}. '
     'Example: {"page": 1}',
     {
         'page': PAGE,
@@ -401,55 +479,74 @@ def list_pages(ctx, args):
 def read_page(ctx, args):
     page = as_page(args)
     layout = load_page(ctx, page)
-    budget = max(500, min(20000, as_int(args, 'max_chars', 6000)))
+    budget = max(500, min(RESULT_CHARS, as_int(args, 'max_chars', RESULT_CHARS)))
     start = max(0, as_int(args, 'start', 0))
-    blocks, used, following = [], 0, None
+    head = {'page': page + 1, 'width': layout['width'], 'height': layout['height'], 'scanned': layout['scanned']}
+    if not start:
+        annots = [{'kind': a['kind'], 'rect': rounded(a['rect']), 'text': a['text'][:200]} for a in layout['annots'][:30]]
+        head.update(images=[rounded(i['bbox']) for i in layout['images'][:20]], annots=fitting(enumerate(annots), min(ANNOT_ROOM, budget // 2))[0])
+    budget = max(200, budget - json_size(head) - HINT_ROOM)
+    blocks, used, following, cut = [], 0, None, False
     for index, block in enumerate(layout['blocks'][start:], start):
         info = block_info(page, index, block)
-        size = len(json.dumps(info, ensure_ascii=False))
+        size = json_size(info) + 2
         if used + size > budget:
             if not blocks:
-                info['text'] = info['text'][:budget]
+                cut = True
+                info.pop('marks', None)
+                while json_size(info) > budget and len(info['text']) > 100:
+                    info['text'] = info['text'][:len(info['text']) - max(1, min(json_size(info) - budget, len(info['text']) - 100))]
+                info['text_cut'] = True
                 blocks.append(info)
                 index += 1
             following = index if index < len(layout['blocks']) else None
             break
         used += size
         blocks.append(info)
-    content = {
-        'page': page + 1, 'width': layout['width'], 'height': layout['height'], 'scanned': layout['scanned'], 'blocks': blocks,
-        'images': [rounded(i['bbox']) for i in layout['images'][:20]],
-        'annots': [{'kind': a['kind'], 'rect': rounded(a['rect']), 'text': a['text'][:200]} for a in layout['annots'][:30]],
-        'truncated': following is not None,
-    }
+    hints = []
     if following is not None:
-        content['message'] = f'Only part of the page fits. Call read_page with page={page + 1} and start={following} to read the rest.'
-    return ToolResult(content)
+        hints.append(f'Only part of the page fits. Call read_page with page={page + 1} and start={following} to read the rest.')
+    if cut:
+        hints.append('The text of the block with "text_cut" is not complete: never replace it with replace_text.')
+    content = {'message': ' '.join(hints)} if hints else {}
+    return ToolResult({**content, 'truncated': following is not None, **head, 'blocks': blocks})
 
 
 @tool(
     'search',
     'Find text or personal data in the document. Returns each match with its page, text, rectangles and block_id. '
     'Example: {"query": "invoice"} or {"patterns": ["pesel", "email"], "pages": [1]}',
-    {'query': QUERY, 'patterns': PATTERN_LIST, 'pages': PAGES},
+    {
+        'query': QUERY, 'patterns': PATTERN_LIST, 'pages': PAGES,
+        'start': {'type': 'integer', 'description': 'Number of the first match to return, to continue a long list. Default 1.'},
+    },
 )
 def search(ctx, args):
     found, _truncated = search_matches(ctx, args)
+    first = max(1, as_int(args, 'start', 1))
     layouts = {}
-    matches = []
-    for match in found[:MAX_MATCHES]:
+    matches, room = [], RESULT_CHARS - HINT_ROOM
+    for match in found[first - 1:first - 1 + MAX_MATCHES]:
         page = match['page']
         if page not in layouts:
             layouts[page] = load_page(ctx, page)
         rects = [rounded(r) for r in match['rects']]
-        matches.append({'page': page + 1, 'text': match['text'], 'kind': match['kind'], 'rects': rects, 'block_id': block_at(layouts[page], page, rects[0])})
-    return ToolResult({'matches': matches, 'total': len(found), 'truncated': len(found) > MAX_MATCHES})
+        item = {'page': page + 1, 'text': match['text'], 'kind': match['kind'], 'rects': rects, 'block_id': block_at(layouts[page], page, rects[0])}
+        room -= json_size(item) + 2
+        if room < 0:
+            break
+        matches.append(item)
+    following = first + len(matches)
+    content = {'total': len(found), 'truncated': following <= len(found), 'matches': matches}
+    if content['truncated']:
+        content = {'message': f'Showing matches {first}-{following - 1} of {len(found)}. Call search again with start={following} for the next ones.', **content}
+    return ToolResult(content)
 
 
 def page_texts(ctx, pages):
     count, _order, _blanks = structure(ctx)
     edited = {op.get('page') for op in ctx.working_ops}
-    with fitz.open(ctx.path) as doc:
+    with pymupdf.open(ctx.path) as doc:
         texts = {page: doc[page].get_text() for page in pages if page < count and page not in edited}
     rendered = [page for page in pages if not texts.get(page, '').strip()]
     for page in rendered[:MAX_LIST_PAGES]:
@@ -492,21 +589,36 @@ def find_passages(ctx, args):
 @tool(
     'replace_text',
     'Propose new text for one block. Give the full new text of the block, not only the changed words. '
+    'If read_page shows "marks" for the block, keep the style by wrapping the matching words: "Jan <b1>Kowalski</b1>". '
+    'To change the same word in many places use replace_all. '
     'Example: {"block_id": "p1b3-a1b2c3", "text": "New sentence.", "reason": "Shorter wording"}',
     {
         'block_id': BLOCK,
         'text': {'type': 'string', 'description': 'The complete new text of the block.'},
         'reason': {'type': 'string', 'description': 'Short reason shown to the user.'},
+        'accept_small': {'type': 'boolean', 'description': 'Only after a "too_long" error, when the text cannot be shorter: allow small letters.'},
     },
     ['block_id', 'text'],
 )
 def replace_text(ctx, args):
     page, _index, block, _layout = find_block(ctx, args.get('block_id'))
-    text = as_text(args, 'text')
+    chars = pdf_ai.block_chars(block)
+    marked = pdf_ai.mark_styles(chars)
+    given = as_text(args, 'text')
+    text = pdf_ai.without_marks(marked, given).strip()
+    if not text:
+        raise ToolError('bad_args', '"text" must be a non-empty text.')
     if squash(text) == squash(pdf_ai.block_text(block)):
         raise ToolError('no_change')
-    proposal = text_proposal(ctx, page, block, text, 'Replace text', str(args.get('reason') or '').strip()[:300])
-    return proposed([proposal])
+    runs = pdf_ai.read_marks(marked, given) if marked.styles else None
+    proposal = text_proposal(ctx, page, block, text, 'Replace text', str(args.get('reason') or '').strip()[:300], runs)
+    result = proposed(ctx, [proposal])
+    size = proposal.get('layout', {}).get('size')
+    if size and size[1] < size[0] * pdf_ai.READABLE - 0.1 and not as_flag(args, 'accept_small'):
+        room = max(len(squash(pdf_ai.block_text(block))), int(len(text) * (size[1] / size[0] / pdf_ai.READABLE) ** 2))
+        raise ToolError('too_long', f'The letters would shrink from {size[0]:g} to {size[1]:g} points. Shorten the text to about {room} characters. '
+                                    'If it cannot be shorter, call replace_text again with "accept_small": true.')
+    return result
 
 
 @tool(
@@ -551,9 +663,9 @@ def proofread(ctx, args):
     elif content['truncated']:
         n, page, index, _block = work[MAX_PROOFREAD_BLOCKS]
         rest = [page + 1 for page in pages[n:]]
-        content['message'] = f'Stopped after {MAX_PROOFREAD_BLOCKS} blocks. Call proofread with pages={rest} and start={index} to continue.'
+        content['message'] = f'Stopped after {MAX_PROOFREAD_BLOCKS} blocks. For more than 3 pages use run_over_document. Call proofread with pages={rest} and start={index} to continue.'
     progress(ctx, 'proofread', checked, checked)
-    return proposed(proposals, **content)
+    return proposed(ctx, proposals, **content)
 
 
 def styled_runs(block, size, color, bold, italic):
@@ -626,7 +738,7 @@ def set_style(ctx, args):
     text = pdf_ai.block_text(block)
     op = dict(pdf_ai.block_op(page, block, text), runs=styled_runs(block, size, color, bold, italic), fit=False, align=align or block['align'])
     proposal = make_proposal('style', page, 'Change style', [op], page_base(ctx.ops, page), before=text, after=text, reason=', '.join(changes), rects=[block['bbox']])
-    return proposed([proposal])
+    return proposed(ctx, [proposal])
 
 
 @tool(
@@ -659,7 +771,10 @@ def insert_text(ctx, args):
     rect = [x, round(y - size * 0.9, 2), round(x + size * 6, 2), round(y + size * 0.3, 2)]
     op = {'type': 'text', 'page': page, 'remove': [], 'rect': rect, 'baseline': y, 'lh': lh, 'align': 'left', 'family': family, 'grow': True, 'runs': [run]}
     proposal = make_proposal('insert', page, 'Insert text', [op], page_base(ctx.ops, page), after=text, reason=text[:120], rects=[rect])
-    return proposed([proposal])
+    result = proposed(ctx, [proposal])
+    if proposal.get('layout', {}).get('hits'):
+        result.content = {'message': f'The new text {layout_text(proposal)}. If this is not intended, propose it again in a free place and tell the user to reject this one.', **result.content}
+    return result
 
 
 @tool(
@@ -673,7 +788,7 @@ def delete_text(ctx, args):
     text = pdf_ai.block_text(block)
     op = dict(pdf_ai.block_op(page, block, ''), runs=[])
     proposal = make_proposal('delete', page, 'Delete text', [op], page_base(ctx.ops, page), before=text, reason=text[:120], rects=[block['bbox']])
-    return proposed([proposal])
+    return proposed(ctx, [proposal])
 
 
 @tool(
@@ -700,7 +815,7 @@ def highlight(ctx, args):
             return ToolResult({'matches': 0, 'proposals': [], 'message': f'"{query}" was not found on page {page + 1}.'})
     op = {'type': 'annot', 'page': page, 'kind': 'highlight', 'rects': rects, 'color': color}
     proposal = make_proposal('annot', page, 'Highlight', [op], page_base(ctx.ops, page), reason=text[:120], rects=rects)
-    return proposed([proposal], matches=len(rects))
+    return proposed(ctx, [proposal], matches=len(rects))
 
 
 @tool(
@@ -724,7 +839,7 @@ def add_note(ctx, args):
     rect = [x, y, round(x + 20, 2), round(y + 20, 2)]
     op = {'type': 'annot', 'page': page, 'kind': 'note', 'rect': rect, 'text': text, 'color': NOTE_COLOR}
     proposal = make_proposal('annot', page, 'Add note', [op], page_base(ctx.ops, page), after=text, reason=text[:120], rects=[rect])
-    return proposed([proposal])
+    return proposed(ctx, [proposal])
 
 
 @tool(
@@ -755,7 +870,7 @@ def redact(ctx, args):
         content['message'] = 'Nothing to redact was found.'
     elif truncated:
         content.update(truncated=True, message='There are more matches. Call redact again with the same arguments to cover the rest.')
-    return proposed(proposals, **content)
+    return proposed(ctx, proposals, **content)
 
 
 @tool(
@@ -767,8 +882,8 @@ def redact(ctx, args):
 )
 def translate(ctx, args):
     pages = as_pages(ctx, args.get('pages'))
-    language = as_text(args, 'language', 40)
-    proposals, done, terms = [], [], []
+    language = squash(as_text(args, 'language', 40))
+    proposals, done, terms, strange = [], [], [], []
     for page in pages[:MAX_TRANSLATE_PAGES]:
         layout = load_page(ctx, page)
         progress(ctx, 'translate', len(done), min(len(pages), MAX_TRANSLATE_PAGES))
@@ -778,6 +893,7 @@ def translate(ctx, args):
             context = pdf_translate.page_context(ctx.path, page, language)
             terms = context.glossary
             ops = pdf_ai.translate_page(layout, page, language, context=context, blocks=blocks)
+            strange += [f'{name} (page {page + 1})' for name in context.strange]
         done.append(page)
         if not ops:
             continue
@@ -791,10 +907,13 @@ def translate(ctx, args):
                'note': 'Each translated page is one proposal covering all its text blocks. Do not translate these blocks again.'}
     if terms:
         content['glossary'] = [f'{term} => {target}' for term, target in terms]
+    if strange:
+        content['names_to_check'] = strange
+        content['warning'] = 'These names may stand in the wrong place. Tell the user to check them.'
     if content['truncated']:
         content['message'] = f'Translated {MAX_TRANSLATE_PAGES} pages. Call translate with pages={[page + 1 for page in pages[MAX_TRANSLATE_PAGES:]]} to continue.'
     progress(ctx, 'translate', len(done), len(done))
-    return proposed(proposals, **content)
+    return proposed(ctx, proposals, **content)
 
 
 @tool(
@@ -841,7 +960,7 @@ def page_action(ctx, args):
         raise ToolError('bad_args', '"action" must be rotate, delete, move or insert_blank.')
     proposal = make_proposal('page', target, title, [op], page_base(ctx.ops, target), reason=reason)
     extra = {'new_page': target + 1} if action == 'insert_blank' else {}
-    return proposed([proposal], **extra)
+    return proposed(ctx, [proposal], **extra)
 
 
 @tool(

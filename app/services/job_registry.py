@@ -4,6 +4,9 @@ import os
 import sqlite3
 import threading
 import time
+from functools import lru_cache
+
+import pymupdf
 
 from ..utils.doc_cache import previews
 from ..utils.exceptions import public_message
@@ -33,11 +36,22 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE INDEX IF NOT EXISTS jobs_owner_created ON jobs (owner, created_at DESC);
 """
 
-FINISHED = ('completed', 'failed', 'cancelled')
+FINISHED = ('completed', 'failed', 'cancelled', 'interrupted')
 TEMPORARY = "kind IN ('convert', 'compress')"
 RECORD_SECONDS = 24 * 3600
+INTERRUPTED_SECONDS = 14 * 24 * 3600
 MAX_LISTED = 500
+SCANNED = ('scan', 'searchable', 'ocr')
 DELETE_BATCH = 500
+
+
+@lru_cache(maxsize=500)
+def has_many_pages(path):
+    try:
+        with pymupdf.open(path) as doc:
+            return doc.is_pdf and doc.page_count > 1
+    except (OSError, RuntimeError):
+        return False
 
 
 class JobRegistry:
@@ -46,6 +60,7 @@ class JobRegistry:
         self.retention_seconds = 24 * 3600
         self._lock = threading.Lock()
         self._progress = {}
+        self.interrupted = {}
 
     def init_app(self, app):
         folder = str(app.config['DATA_FOLDER'])
@@ -57,15 +72,24 @@ class JobRegistry:
             db.executescript(SCHEMA)
             if 'url' not in {row['name'] for row in db.execute('PRAGMA table_info(jobs)')}:
                 db.execute('ALTER TABLE jobs ADD COLUMN url TEXT')
-            interrupted = [row['output_path'] for row in db.execute("SELECT output_path FROM jobs WHERE status = 'running'")]
+        self.interrupted = {}
+        try:
+            self._end_interrupted()
+        except sqlite3.OperationalError:
+            logger.exception('The list of jobs could not be updated')
+
+    def _end_interrupted(self):
+        with self._lock, contextlib.closing(self._connect()) as db, db:
+            interrupted = db.execute("SELECT id, title, output_path FROM jobs WHERE status = 'running' ORDER BY created_at").fetchall()
             db.execute(
                 "UPDATE jobs SET status = 'failed', error_code = 'err_job_interrupted', output_path = NULL, finished_at = ?, expires_at = ? "
                 "WHERE status = 'running'",
                 (time.time(), time.time() + self.record_seconds),
             )
             db.execute(f"UPDATE jobs SET expires_at = NULL WHERE status = 'completed' AND NOT {TEMPORARY}")
-        for path in interrupted:
-            self._remove_file(path)
+        self.interrupted = {row['id']: row['title'] for row in interrupted}
+        for row in interrupted:
+            self._remove_file(row['output_path'])
 
     @property
     def record_seconds(self):
@@ -134,6 +158,25 @@ class JobRegistry:
              now + self.record_seconds, job_id),
         )
 
+    def interrupt(self, job_id, error_code=None):
+        self._progress.pop(job_id, None)
+        now = time.time()
+        self._write(
+            "UPDATE jobs SET status = 'interrupted', error = NULL, error_code = ?, output_path = NULL, finished_at = ?, expires_at = ? "
+            "WHERE id = ? AND status NOT IN ('interrupted', 'completed')",
+            (error_code, now, now + INTERRUPTED_SECONDS, job_id),
+        )
+
+    def resume(self, job_id):
+        self._write(
+            "UPDATE jobs SET status = 'running', error = NULL, error_code = NULL, finished_at = NULL, expires_at = NULL WHERE id = ? AND status = 'interrupted'",
+            (job_id,),
+        )
+        self._progress[job_id] = 0
+
+    def known_ids(self):
+        return {row['id'] for row in self._read('SELECT id FROM jobs')}
+
     def forget_deck_runs(self, owner, deck_id):
         self._write(
             "DELETE FROM jobs WHERE owner = ? AND kind = 'anki' AND src = ? AND dst = 'cards' AND status != 'running'",
@@ -158,6 +201,8 @@ class JobRegistry:
         row['file_available'] = bool(
             row['status'] == 'completed' and row['output_path'] and os.path.isfile(row['output_path'])
         )
+        if row['file_available'] and row['dst'] in SCANNED and has_many_pages(row['output_path']):
+            row['many_pages'] = True
         row.pop('output_path', None)
         row.pop('owner', None)
         return row

@@ -5,6 +5,7 @@ import os
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -73,8 +74,9 @@ class PortTest(ServerCase):
         self.assertFalse(run.is_omniconv(self.serve('Inny program').server_port))
 
     def test_a_foreign_program_is_named_and_not_opened(self):
+        self.addCleanup(run.free_data)
         with (mock.patch.object(run, 'port_in_use', return_value=True), mock.patch.object(run, 'is_omniconv', return_value=False),
-              mock.patch.object(run, 'setup_logging'), mock.patch.object(run, 'enable_dpi_awareness'), mock.patch.object(run, 'show_message') as shown,
+              mock.patch.object(run, 'setup_logging'), mock.patch.object(run, 'record_crashes'), mock.patch.object(run, 'enable_dpi_awareness'), mock.patch.object(run, 'show_message') as shown,
               mock.patch.object(run, 'open_url') as opened, self.assertRaises(SystemExit)):
             run.main()
         self.assertIn(str(run.PORT), shown.call_args[0][0])
@@ -113,6 +115,38 @@ class CloseTest(AppCase):
             stop_jobs(2)
             self.assertEqual(active_jobs(), [])
         self.assertTrue(job['cancel_requested'])
+
+
+class SuddenEndTest(AppCase):
+    def restarted(self):
+        registry.init_app(self.app)
+        return list(registry.interrupted.values())
+
+    def test_only_a_sudden_end_is_reported(self):
+        self.restarted()
+        registry.start('lost', LOCAL_OWNER, 'convert', 'umowa.pdf')
+        self.assertEqual(self.restarted(), ['umowa.pdf'])
+        self.assertEqual(self.restarted(), [])
+
+    def test_closing_leaves_no_work_marked_as_running(self):
+        registry.start('slow', LOCAL_OWNER, 'convert', 'wolny.pdf')
+        with mock.patch.dict(conversion_jobs, {'slow': {'job_id': 'slow', 'status': 'converting', 'owner': LOCAL_OWNER}}, clear=True):
+            stop_jobs(0.2)
+        self.assertEqual(self.restarted(), [])
+
+    def test_a_crash_leaves_a_trace(self):
+        with tempfile.TemporaryDirectory() as folder:
+            trace = os.path.join(folder, 'crash.log')
+            script = f'import faulthandler, run\nrun.CRASH_FILE = {trace!r}\nrun.record_crashes()\nfaulthandler._sigsegv()'
+            self.assertNotEqual(subprocess.run([sys.executable, '-W', 'ignore', '-c', script], cwd=run.APP_DIR, capture_output=True, timeout=60).returncode, 0)
+            with open(trace, encoding='utf-8') as handle:
+                self.assertIn('File "<string>", line 4', handle.read())
+
+    def test_names_are_shortened(self):
+        self.assertEqual(run.interrupted_names(['a', 'b']), 'a, b')
+        self.assertEqual(run.interrupted_names(['a', 'b', 'c', 'd', 'e']), 'a, b, c, +2')
+        longest = run.tr('ended_suddenly', names=run.interrupted_names(['x' * 200] * 9))
+        self.assertLess(len(longest), 256)
 
 
 class ZipTest(AppCase):
@@ -195,6 +229,24 @@ class ProcessTreeTest(FolderCase):
         size = beats.stat().st_size
         time.sleep(0.5)
         self.assertEqual(beats.stat().st_size, size)
+
+
+@unittest.skipUnless(os.name == 'nt', 'Only Windows leaves programs running')
+class SuddenDeathTest(FolderCase):
+    def beating(self, start):
+        beats = self.folder / f'{start}.txt'
+        worker = f'import time\nfor _ in range(300):\n    open({str(beats)!r}, "a").write("x")\n    time.sleep(0.05)'
+        parent = (f'import os, subprocess, sys, time\nfrom app.utils.processes import start_child\nstart = {start}\n'
+                  f'start([sys.executable, "-c", {worker!r}], stderr=subprocess.DEVNULL)\nwhile not os.path.exists({str(beats)!r}):\n    time.sleep(0.05)\nos._exit(9)')
+        self.assertEqual(subprocess.run([sys.executable, '-W', 'ignore', '-c', parent], cwd=run.APP_DIR, timeout=60).returncode, 9)
+        time.sleep(1)
+        size = beats.stat().st_size
+        time.sleep(0.6)
+        return beats.stat().st_size > size
+
+    def test_helpers_end_with_the_program_and_other_programs_stay(self):
+        self.assertFalse(self.beating('start_child'))
+        self.assertTrue(self.beating('subprocess.Popen'))
 
 
 class SlideLinksTest(unittest.TestCase):

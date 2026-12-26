@@ -7,7 +7,7 @@ from flask import Blueprint, request, current_app, send_file, g
 from .api_common import conversion_jobs, start_job, api_response, unique_output_base, touch_file, file_expiry, register_result_file, json_body
 from ..utils.file_handler import generate_file_id
 from ..services.pdf_tools import PdfTools, PdfToolError
-from ..services import pdf_ai, pdf_chapters, pdf_editor, pdf_translate
+from ..services import pdf_ai, pdf_chapters, pdf_editor, pdf_health, pdf_replace, pdf_translate
 from ..services.editor_tasks import TASKS
 from ..services.font_match import FontLibrary
 from ..services.pdf_sign import CERTIFICATES, MAX_CERT_BYTES, SignError
@@ -15,7 +15,7 @@ from ..utils.slots import heavy_slots, light_slots
 from .websocket import emit_progress, emit_complete, emit_error
 from ..services.job_registry import registry
 from ..utils.client import client_id
-from ..utils.exceptions import public_message
+from ..utils.exceptions import error_code_of, public_message
 
 pdf_bp = Blueprint('pdf', __name__)
 
@@ -34,6 +34,7 @@ TOOL_SUFFIXES = {
     'edit': 'edited',
 }
 
+MAX_REPLACEMENT = 500
 HEAVY_TOOLS = {'compress', 'to_images'}
 SUFFIX_RE = re.compile(r'(?:_(?:' + '|'.join(sorted(set(TOOL_SUFFIXES.values()))) + r')(?:_\d+)?)+$')
 IMAGE_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp', '.bmp')
@@ -50,6 +51,9 @@ def get_pdf_job(file_id):
         return None, (api_response(error={'type': 'NotFoundError', 'message': 'File not found'}, success=False), 404)
     if not job['original_filename'].lower().endswith('.pdf'):
         return None, (api_response(error={'type': 'UnsupportedError', 'message': 'Not a PDF file'}, success=False), 400)
+    if not job.get('is_pdf') and not pdf_health.is_pdf(job['input_path']):
+        return None, (api_response(error={'type': 'PdfToolError', 'code': 'err_pdf_not_pdf', 'message': 'This file is not a PDF'}, success=False), 400)
+    job['is_pdf'] = True
     return job, None
 
 
@@ -216,6 +220,12 @@ def pdf_edit_fonts_status():
     return api_response(data={'ready': library.ready.is_set(), 'done': done, 'total': total})
 
 
+def styled_text(data):
+    raw = data.get('runs')
+    runs = [{**run, 't': str(run['t'])} for run in raw if isinstance(run, dict) and run.get('t')] if isinstance(raw, list) else []
+    return runs or [{'t': str(data.get('text') or '')}]
+
+
 @pdf_bp.route('/pdf/edit/ai', methods=['POST'])
 def pdf_edit_ai():
     data = json_body()
@@ -224,7 +234,7 @@ def pdf_edit_ai():
     TASKS.update(task.id, status='running')
     try:
         with pdf_ai.stoppable(lambda: task.cancelled):
-            text = pdf_ai.rewrite(str(data.get('text') or ''), str(data.get('mode') or ''), str(data.get('language') or '')[:40])
+            runs = pdf_ai.rewrite_runs(styled_text(data), str(data.get('mode') or ''), str(data.get('language') or '')[:40])
     except pdf_ai.AiError as e:
         task_failed(task, e.code, str(e))
         return ai_error_response(e)
@@ -232,7 +242,13 @@ def pdf_edit_ai():
         task_failed(task, 'err_ai_failed', str(e))
         raise
     TASKS.finish(task.id)
-    return api_response(data={'text': text})
+    return api_response(data={'text': pdf_ai.op_text({'runs': runs}), 'runs': runs})
+
+
+@pdf_bp.route('/pdf/edit/restyle', methods=['POST'])
+def pdf_edit_restyle():
+    data = json_body()
+    return api_response(data={'runs': pdf_ai.restyle_chars(pdf_ai.run_chars(styled_text(data)), str(data.get('text') or ''))})
 
 
 @pdf_bp.route('/pdf/edit/translate', methods=['POST'])
@@ -284,7 +300,7 @@ def pdf_edit_translate():
         raise
     touch_file(data.get('file_id'))
     TASKS.finish(task.id)
-    return api_response(data={'ops': result})
+    return api_response(data={'ops': result, 'names': context.strange})
 
 
 @pdf_bp.route('/pdf/edit/search', methods=['POST'])
@@ -308,7 +324,7 @@ def pdf_edit_search():
         TASKS.update(task.id, progress=done / total if total else None, detail={'done': done, 'total': total})
 
     try:
-        matches, truncated = pdf_editor.search_document(job['input_path'], ops, query, kinds, bool(data.get('whole_word')), progress)
+        matches, truncated = pdf_editor.search_document(job['input_path'], ops, query, kinds, bool(data.get('whole_word')), progress, match_case=bool(data.get('match_case')), broken=bool(data.get('broken')))
     except PdfToolError as e:
         task_failed(task, e.code, str(e))
         return tool_error_response(e)
@@ -319,6 +335,39 @@ def pdf_edit_search():
     TASKS.update(task.id, detail={**task.detail, 'matches': len(matches)})
     TASKS.finish(task.id)
     return api_response(data={'matches': matches, 'truncated': truncated})
+
+
+@pdf_bp.route('/pdf/edit/replace', methods=['POST'])
+def pdf_edit_replace():
+    data = json_body()
+    job, error = get_pdf_job(data.get('file_id'))
+    if error:
+        return error
+    ops, error = resolve_edit_ops(data.get('ops') or [])
+    if error:
+        return error
+    search = {'query': str(data.get('query') or '')[:200], 'whole_word': bool(data.get('whole_word')), 'match_case': bool(data.get('match_case'))}
+    if not search['query'].strip():
+        return api_response(error={'type': 'InvalidRequestError', 'message': 'query is required'}, success=False), 400
+    skip = [number for number in data.get('skip') or [] if isinstance(number, int)]
+    task = TASKS.create(client_id(), 'search', data.get('file_id'))
+    TASKS.update(task.id, status='running')
+
+    def progress(done, total):
+        cancel_point(task)
+        TASKS.update(task.id, progress=done / total if total else None, detail={'done': done, 'total': total})
+
+    try:
+        result = pdf_replace.replace_document(job['input_path'], ops, search, str(data.get('replacement') or '')[:MAX_REPLACEMENT], skip, progress)
+    except PdfToolError as e:
+        task_failed(task, e.code, str(e))
+        return tool_error_response(e)
+    except Exception as e:
+        task_failed(task, 'err_pdf_edit', str(e))
+        return api_response(error={'type': 'PdfToolError', 'code': 'err_pdf_edit', 'message': public_message(e)}, success=False), 400
+    touch_file(data.get('file_id'))
+    TASKS.finish(task.id)
+    return api_response(data=result)
 
 
 @pdf_bp.route('/pdf/edit/page', methods=['POST'])
@@ -456,7 +505,7 @@ def run_pdf_tool(job, tools, tool, input_paths, out_base, options):
         job['status'] = 'completed'
         emit_complete(job['job_id'], os.path.basename(result_path))
     except Exception as e:
-        code = getattr(e, 'code', 'err_pdf_failed')
+        code = error_code_of(e, 'err_pdf_failed')
         job['status'] = 'cancelled' if code == 'err_cancelled' else 'failed'
         job['error'] = public_message(e)
         job['error_code'] = code

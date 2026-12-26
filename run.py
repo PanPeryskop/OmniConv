@@ -1,4 +1,5 @@
 import ctypes
+import faulthandler
 import hashlib
 import http.client
 import json
@@ -38,6 +39,12 @@ IS_WINDOWS = sys.platform == 'win32'
 CREATE_NO_WINDOW = 0x08000000
 LOG_DIR = os.path.join(APP_DIR, 'logs')
 LOG_FILE = os.path.join(LOG_DIR, 'omniconv.log')
+CRASH_FILE = os.path.join(LOG_DIR, 'crash.log')
+START_SECONDS = 120
+CLOSE_SECONDS = 20
+MAX_CRASH_BYTES = 1024 * 1024
+MAX_INTERRUPTED = 3
+MAX_SHOWN_NAME = 40
 YTDLP_UPDATE_FILE = os.path.join(APP_DIR, 'data', 'yt-dlp-update.json')
 YTDLP_WHEELS = os.path.join(APP_DIR, 'data', 'yt-dlp-wheels')
 YTDLP_REQUIREMENTS = os.path.join(APP_DIR, 'data', 'yt-dlp-requirements.txt')
@@ -75,8 +82,18 @@ TEXTS = {
         'wait': 'OmniConv jeszcze się uruchamia. Otworzę przeglądarkę, gdy będzie gotowy.',
         'autostart_failed': 'Nie udało się zmienić autostartu.',
         'server_failed': 'Serwer nie wystartował. Szczegóły w logach.',
-        'jobs_running': 'Trwające zadania: {count}. Jeśli teraz zamkniesz OmniConv, zostaną przerwane. Zamknąć?',
+        'database_restored': 'Baza danych OmniConv była uszkodzona. Wczytano kopię z {when}. Nowsze zmiany mogą być niewidoczne.\n\nUszkodzony plik nie został usunięty. Leży tutaj:\n{folder}',
+        'database_empty': 'Baza danych OmniConv była uszkodzona i nie ma jej kopii. OmniConv zaczyna z pustą listą.\n\nUszkodzony plik nie został usunięty. Leży tutaj:\n{folder}',
+        'start_disk_full': 'OmniConv nie może wystartować, bo dysk jest pełny. Zwolnij trochę miejsca i uruchom go ponownie.',
+        'close_stopped': 'Trwające zadania: {count}. Jeśli teraz zamkniesz OmniConv, zostaną przerwane.',
+        'close_live': 'Trwa nagrywanie wykładu. To, co już nagrane, zostanie. Dalszy ciąg przepadnie, jeśli zamkniesz też stronę.',
+        'close_night_started': 'Rozpoczęte zadania nocne: {count}. Zaczną się od nowa, gdy znowu włączysz OmniConv.',
+        'close_night_waiting': 'Zadania czekające na noc: {count}. Nie znikną, ale ruszą dopiero, gdy OmniConv będzie włączony.',
+        'close_question': 'Zamknąć?',
+        'ended_suddenly': 'Ostatnio OmniConv nagle się zamknął podczas pracy nad: {names}. Szczegóły są w Zadaniach.',
+        'folders_started_over': 'Spis plików z obserwowanych folderów był uszkodzony. Pliki, które już w nich były, zostały pominięte. Nowe będą przerabiane jak dotąd.',
         'port_taken': 'Port {port} zajmuje inny program, więc OmniConv nie może wystartować. Zamknij ten program albo ustaw inny port w pliku .env, na przykład OMNICONV_PORT=5050.',
+        'still_starting': 'OmniConv jest już uruchomiony, ale nie odpowiada. Zakończ go w zasobniku obok zegara albo w Menedżerze zadań i uruchom ponownie.',
     },
     'en': {
         'file_ready': 'Ready: {name}',
@@ -105,8 +122,18 @@ TEXTS = {
         'wait': 'OmniConv is still starting. The browser will open when it is ready.',
         'autostart_failed': 'Could not change the autostart setting.',
         'server_failed': 'The server did not start. See the logs for details.',
-        'jobs_running': 'Jobs in progress: {count}. Closing OmniConv now will stop them. Close it?',
+        'database_restored': 'The OmniConv database was damaged. A copy from {when} was loaded. Later changes may be missing.\n\nThe damaged file was not deleted. It is here:\n{folder}',
+        'database_empty': 'The OmniConv database was damaged and there is no copy of it. OmniConv starts with an empty list.\n\nThe damaged file was not deleted. It is here:\n{folder}',
+        'start_disk_full': 'OmniConv cannot start because the disk is full. Free some space and start it again.',
+        'close_stopped': 'Jobs in progress: {count}. Closing OmniConv now will stop them.',
+        'close_live': 'A lecture is being recorded. What is recorded so far stays. The rest is lost if you also close the page.',
+        'close_night_started': 'Night jobs already started: {count}. They will begin again when you open OmniConv.',
+        'close_night_waiting': 'Jobs waiting for the night: {count}. They are kept, but they start only while OmniConv is open.',
+        'close_question': 'Close it?',
+        'ended_suddenly': 'Last time OmniConv closed suddenly while working on: {names}. See Jobs for details.',
+        'folders_started_over': 'The list of files in watched folders was damaged. Files already there were left alone. New ones are handled as before.',
         'port_taken': 'Another program uses port {port}, so OmniConv cannot start. Close that program or set another port in the .env file, for example OMNICONV_PORT=5050.',
+        'still_starting': 'OmniConv is already running but does not answer. Quit it from the tray next to the clock or in Task Manager, then start it again.',
     },
     'de': {
         'file_ready': 'Fertig: {name}',
@@ -135,8 +162,18 @@ TEXTS = {
         'wait': 'OmniConv startet noch. Der Browser öffnet sich, sobald es bereit ist.',
         'autostart_failed': 'Der Autostart konnte nicht geändert werden.',
         'server_failed': 'Der Server ist nicht gestartet. Einzelheiten stehen im Protokoll.',
-        'jobs_running': 'Laufende Aufgaben: {count}. Wenn du OmniConv jetzt schließt, werden sie abgebrochen. Schließen?',
+        'database_restored': 'Die Datenbank von OmniConv war beschädigt. Eine Kopie vom {when} wurde geladen. Spätere Änderungen können fehlen.\n\nDie beschädigte Datei wurde nicht gelöscht. Sie liegt hier:\n{folder}',
+        'database_empty': 'Die Datenbank von OmniConv war beschädigt und es gibt keine Kopie. OmniConv beginnt mit einer leeren Liste.\n\nDie beschädigte Datei wurde nicht gelöscht. Sie liegt hier:\n{folder}',
+        'start_disk_full': 'OmniConv kann nicht starten, weil der Datenträger voll ist. Gib etwas Platz frei und starte es neu.',
+        'close_stopped': 'Laufende Aufgaben: {count}. Wenn du OmniConv jetzt schließt, werden sie abgebrochen.',
+        'close_live': 'Eine Vorlesung wird gerade aufgenommen. Das bisher Aufgenommene bleibt. Der Rest geht verloren, wenn du auch die Seite schließt.',
+        'close_night_started': 'Begonnene Nachtaufgaben: {count}. Sie beginnen von vorn, wenn du OmniConv wieder öffnest.',
+        'close_night_waiting': 'Aufgaben, die auf die Nacht warten: {count}. Sie bleiben erhalten, starten aber nur, wenn OmniConv geöffnet ist.',
+        'close_question': 'Schließen?',
+        'ended_suddenly': 'OmniConv wurde zuletzt plötzlich beendet, während es daran arbeitete: {names}. Einzelheiten stehen unter Aufgaben.',
+        'folders_started_over': 'Die Dateiliste der überwachten Ordner war beschädigt. Vorhandene Dateien wurden ausgelassen. Neue werden wie bisher bearbeitet.',
         'port_taken': 'Port {port} wird von einem anderen Programm benutzt, deshalb kann OmniConv nicht starten. Schließe das Programm oder stelle in der Datei .env einen anderen Port ein, zum Beispiel OMNICONV_PORT=5050.',
+        'still_starting': 'OmniConv läuft bereits, antwortet aber nicht. Beende es im Infobereich neben der Uhr oder im Task-Manager und starte es neu.',
     },
     'es': {
         'file_ready': 'Listo: {name}',
@@ -165,8 +202,18 @@ TEXTS = {
         'wait': 'OmniConv todavía se está iniciando. El navegador se abrirá cuando esté listo.',
         'autostart_failed': 'No se ha podido cambiar el inicio automático.',
         'server_failed': 'El servidor no se ha iniciado. Los detalles están en los registros.',
-        'jobs_running': 'Tareas en curso: {count}. Si cierras OmniConv ahora, se detendrán. ¿Cerrarlo?',
+        'database_restored': 'La base de datos de OmniConv estaba dañada. Se cargó una copia del {when}. Pueden faltar cambios posteriores.\n\nEl archivo dañado no se ha borrado. Está aquí:\n{folder}',
+        'database_empty': 'La base de datos de OmniConv estaba dañada y no hay ninguna copia. OmniConv empieza con una lista vacía.\n\nEl archivo dañado no se ha borrado. Está aquí:\n{folder}',
+        'start_disk_full': 'OmniConv no puede iniciarse porque el disco está lleno. Libera algo de espacio y vuelve a iniciarlo.',
+        'close_stopped': 'Tareas en curso: {count}. Si cierras OmniConv ahora, se detendrán.',
+        'close_live': 'Se está grabando una clase. Lo grabado hasta ahora se conserva. El resto se pierde si también cierras la página.',
+        'close_night_started': 'Tareas nocturnas ya iniciadas: {count}. Empezarán de nuevo cuando vuelvas a abrir OmniConv.',
+        'close_night_waiting': 'Tareas que esperan a la noche: {count}. No se pierden, pero solo empiezan con OmniConv abierto.',
+        'close_question': '¿Cerrarlo?',
+        'ended_suddenly': 'La última vez OmniConv se cerró de repente mientras trabajaba en: {names}. Los detalles están en Tareas.',
+        'folders_started_over': 'La lista de archivos de las carpetas vigiladas estaba dañada. Los que ya estaban se omitieron. Los nuevos se procesan como antes.',
         'port_taken': 'Otro programa usa el puerto {port}, así que OmniConv no puede iniciarse. Cierra ese programa o indica otro puerto en el archivo .env, por ejemplo OMNICONV_PORT=5050.',
+        'still_starting': 'OmniConv ya está abierto, pero no responde. Ciérralo desde la bandeja junto al reloj o en el Administrador de tareas y vuelve a iniciarlo.',
     },
 }
 
@@ -231,6 +278,38 @@ def setup_logging():
     )
 
 
+def record_crashes():
+    try:
+        if os.path.exists(CRASH_FILE) and os.path.getsize(CRASH_FILE) > MAX_CRASH_BYTES:
+            os.replace(CRASH_FILE, CRASH_FILE + '.old')
+        trace = open(CRASH_FILE, 'a', encoding='utf-8', buffering=1)
+        trace.write(f'{datetime.now():%Y-%m-%d %H:%M:%S} start\n')
+        faulthandler.enable(trace, all_threads=False)
+    except (OSError, RuntimeError):
+        logging.warning('The crash log could not be opened', exc_info=True)
+
+
+def tell_about_start():
+    from app.services.database import database
+    from app.services.job_registry import registry
+    from app.services.watched import watched_folders
+    found = []
+    if database.replaced:
+        when, folder = database.replaced['copy'], database.replaced['aside']
+        text = tr('database_restored', when=f'{when:%Y-%m-%d %H:%M}', folder=folder) if when else tr('database_empty', folder=folder)
+        threading.Thread(target=show_message, args=(text,), daemon=True, name='database-message').start()
+    elif registry.interrupted:
+        found.append(tr('ended_suddenly', names=interrupted_names(list(registry.interrupted.values()))))
+    if watched_folders.lost or watched_folders.started_over:
+        found.append(tr('folders_started_over'))
+    return found
+
+
+def interrupted_names(names):
+    shown = [name if len(name) <= MAX_SHOWN_NAME else f'{name[:MAX_SHOWN_NAME - 1]}…' for name in names[:MAX_INTERRUPTED]]
+    return ', '.join([*shown, f'+{len(names) - len(shown)}'] if len(names) > len(shown) else shown)
+
+
 def enable_dpi_awareness():
     if not IS_WINDOWS:
         return
@@ -273,6 +352,15 @@ def show_message(text, question=False):
         return True
     kind = 0x4 | 0x20 | 0x100 if question else 0x30
     return ctypes.windll.user32.MessageBoxW(None, text, 'OmniConv', kind | 0x10000 | 0x40000) in (1, 6)
+
+
+def agreed_to_close(quitting):
+    from app.services.shutdown import unfinished_work
+    found = {name: count for name, count in unfinished_work().items() if count}
+    if not found or (not quitting and set(found) == {'night_waiting'}):
+        return True
+    lines = [tr(f'close_{name}', count=count) for name, count in found.items()]
+    return show_message('\n\n'.join([*lines, tr('close_question')]), question=True)
 
 
 def wait_until(predicate, timeout, interval=0.3):
@@ -652,18 +740,17 @@ class TrayApp:
             self.notify(tr('autostart_failed'))
         self.icon.update_menu()
 
-    def may_close(self):
+    def may_close(self, quitting):
         if not self.app:
             return True
-        from app.services.shutdown import active_jobs, stop_jobs
-        count = len(active_jobs())
-        if count and not show_message(tr('jobs_running', count=count), question=True):
+        from app.services.shutdown import stop_jobs
+        if not agreed_to_close(quitting):
             return False
         stop_jobs()
         return True
 
     def restart(self):
-        if not self.may_close():
+        if not self.may_close(quitting=False):
             return
         if FROZEN:
             cmd = [sys.executable, '--wait-port', '--no-browser']
@@ -673,7 +760,7 @@ class TrayApp:
         self.close()
 
     def quit(self):
-        if self.may_close():
+        if self.may_close(quitting=True):
             self.close()
 
     def close(self):
@@ -683,10 +770,11 @@ class TrayApp:
         finally:
             os._exit(0)
 
-    def fail(self):
+    def fail(self, error=None):
+        from app.utils.exceptions import shortage_code
         if self.state != 'error':
             self.set_state('error')
-            self.notify(tr('server_failed'))
+            self.notify(tr('start_disk_full' if error and shortage_code(error) == 'err_disk_full' else 'server_failed'))
 
     def watch_startup(self):
         if wait_until(port_in_use, timeout=120):
@@ -718,9 +806,12 @@ class TrayApp:
             lan_server.on_change = self.icon.update_menu
             from app.services.step_jobs import step_jobs
             step_jobs.announce = lambda kind, name: self.notify(tr(f'file_{kind}', name=name))
-        except Exception:
+            for text in tell_about_start():
+                self.notify(text)
+        except Exception as error:
             logging.exception('App initialisation failed')
-            self.fail()
+            free_data()
+            self.fail(error)
             return
         threading.Thread(target=self.watch_startup, daemon=True, name='startup-watch').start()
         threading.Thread(target=self.prepare_update, daemon=True, name='yt-dlp-update').start()
@@ -728,6 +819,7 @@ class TrayApp:
             run_server(self.app)
         except Exception:
             logging.exception('Server crashed')
+        free_data()
         self.fail()
 
     def run(self):
@@ -736,8 +828,10 @@ class TrayApp:
 
 def create_application():
     from app import create_app
+    from app.services.llm import LLMService
     from app.utils.network import keep_tailnet_access, start_lan_access
     app = create_app()
+    LLMService().look_in_background()
     print(f'\nOmniConv is running at {LOCAL_URL}')
     keep_tailnet_access(app, PORT)
     if start_lan_access(app, PORT):
@@ -751,13 +845,42 @@ def run_server(app):
     app.socketio.run(app, host='127.0.0.1', port=PORT, debug=False, use_reloader=False, allow_unsafe_werkzeug=True)
 
 
+def reserve_data():
+    from app.config import Config
+    from app.utils.data_lock import data_lock
+    return data_lock.take(str(Config.DATA_FOLDER))
+
+
+def free_data():
+    from app.utils.data_lock import data_lock
+    data_lock.release()
+
+
+def wait_for_other_start():
+    logging.info('Another OmniConv is starting on the same data')
+    wait_until(lambda: port_in_use() or reserve_data(), timeout=START_SECONDS)
+    if port_in_use():
+        if OPEN_BROWSER:
+            open_url('/start')
+        return False
+    if reserve_data():
+        return True
+    logging.error('Another OmniConv holds the data and does not answer')
+    if OPEN_BROWSER:
+        show_message(tr('still_starting'))
+    return False
+
+
 def main():
     setup_logging()
+    record_crashes()
     enable_dpi_awareness()
 
+    if '--wait-port' in ARGS:
+        wait_until(reserve_data, timeout=CLOSE_SECONDS)
     if port_in_use():
         if '--wait-port' in ARGS:
-            wait_until(lambda: not port_in_use(), timeout=20)
+            wait_until(lambda: not port_in_use(), timeout=CLOSE_SECONDS)
         if port_in_use():
             if not is_omniconv():
                 logging.error('Port %s is used by another program', PORT)
@@ -768,6 +891,9 @@ def main():
                 open_url('/start')
             return
 
+    if not reserve_data() and not wait_for_other_start():
+        return
+
     if TRAY_AVAILABLE:
         TrayApp().run()
         return
@@ -775,6 +901,8 @@ def main():
     threading.Thread(target=start_lmstudio_server, daemon=True, name='lmstudio').start()
     install_pending_update()
     app = create_application()
+    for text in tell_about_start():
+        print(text, flush=True)
     threading.Thread(target=download_update, daemon=True, name='yt-dlp-update').start()
     if OPEN_BROWSER:
         threading.Thread(

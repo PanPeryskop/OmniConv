@@ -1,24 +1,31 @@
 import os
+import tempfile
+from functools import partial
 
-from flask import Blueprint
+from flask import Blueprint, current_app, send_file
 
+from ..services import abilities, clean_voice
 from ..services import recipes as recipe_service
 from ..services import steps as engine
-from ..services.llm import LLMService
+from ..services.ocr.models import page_models
 from ..services.recipes import Planner, recipes
 from ..services.sound_models import SOUND_PACKS
-from ..services.speech import SpeechService, speech_models
+from ..services.speech import SpeechService
 from ..services.step_jobs import night_start, step_jobs
+from ..services.translation.memory import glossaries
+from ..services.worker import WorkerStopped, run_worker
 from ..utils.client import client_id
 from ..utils.exceptions import CodedError
 from ..utils.local import is_local_request, local_only
-from .api_anki import STATUS_ERRORS, handle_anki_error, require_model, start_job
+from ..utils.slots import light_slots
+from .api_anki import handle_anki_error, start_job
 from .api_common import api_response, conversion_jobs, json_body, text_field, touch_file
 
 steps_bp = Blueprint('steps', __name__)
 steps_bp.register_error_handler(CodedError, handle_anki_error)
 
 MAX_FILES = 200
+MODEL_PACKS = {**SOUND_PACKS, 'ocr': page_models}
 UI_LANGUAGES = ('en', 'pl', 'de', 'es')
 
 
@@ -45,32 +52,15 @@ def ui_language(data):
     return data.get('ui_language') if data.get('ui_language') in UI_LANGUAGES else 'en'
 
 
-def model_ready(name):
-    if name == 'speech':
-        return speech_models.usable() is not None
-    if name in SOUND_PACKS:
-        return SOUND_PACKS[name].ready()
-    service = LLMService()
-    model = service.ocr_model() if name == 'sight' else service.anki_model()
-    return service.model_status(model, max_age=2) == 'ok'
-
-
 def check_needs(steps):
-    for name in engine.missing_parts(steps):
-        if model_ready(name):
-            continue
-        if name in ('model', 'sight'):
-            service = LLMService()
-            model = service.ocr_model() if name == 'sight' else service.anki_model()
-            raise CodedError(STATUS_ERRORS.get(service.model_status(model, max_age=2), 'err_anki_model_missing'), 'The model is not available', model=model)
-        raise CodedError(f'err_{name}_model_missing', 'The model is not downloaded yet')
+    abilities.require(engine.missing_parts(steps))
 
 
 @steps_bp.route('/steps', methods=['GET'])
 def list_steps():
     return api_response(data={
         'steps': [step.describe() for step in engine.STEPS.values() if not step.hidden], 'ready': recipe_service.ready_recipes(),
-        'recipes': recipes.list(client_id()), 'night_starts_at': night_start(),
+        'recipes': recipes.list(client_id()), 'night_starts_at': night_start(), 'glossaries': glossaries.list(client_id()),
     })
 
 
@@ -81,7 +71,7 @@ def check_steps():
     current, results = engine.expected_types(steps, extensions_of(files)) if files else (set(), set())
     return api_response(data={
         'steps': steps, 'results': sorted(current | results),
-        'needs': [{'name': name, 'ready': model_ready(name)} for name in engine.missing_parts(steps)],
+        'needs': [abilities.as_need(found, is_local_request()) for found in abilities.check(engine.missing_parts(steps))],
     })
 
 
@@ -107,7 +97,7 @@ def plan_steps():
     wish, files = text_field(data, 'wish', recipe_service.MAX_WISH), owned_files(data.get('file_ids'))
     if not wish:
         raise CodedError('err_plan_empty', 'Write what you want to do')
-    require_model()
+    abilities.require(['model'])
     planner = Planner()
     return start_job('plan', planner, lambda _job: planner.plan(wish, extensions_of(files)))
 
@@ -129,12 +119,12 @@ def delete_recipe(recipe_id):
     return api_response(data={'recipes': recipes.list(client_id())})
 
 
-@steps_bp.route('/<any(speakers, voice):name>/status', methods=['GET'])
+@steps_bp.route('/<any(speakers, voice, unbend, clean, background, erase):name>/status', methods=['GET'])
 def pack_status(name):
     return api_response(data={**SOUND_PACKS[name].status(), 'can_download': is_local_request()})
 
 
-@steps_bp.route('/<any(speakers, voice):name>/model', methods=['POST'])
+@steps_bp.route('/<any(speakers, voice, unbend, clean, background, erase):name>/model', methods=['POST'])
 @local_only
 def download_pack(name):
     worker = SpeechService()
@@ -144,3 +134,48 @@ def download_pack(name):
         return {'ready': True} if ready else None
 
     return start_job('sound_model', worker, fetch)
+
+
+@steps_bp.route('/models', methods=['GET'])
+@local_only
+def list_packs():
+    return api_response(data={'models': [{'name': name, 'size': pack.status()['size']} for name, pack in MODEL_PACKS.items() if pack.ready()]})
+
+
+@steps_bp.route('/models/<name>', methods=['DELETE'])
+@local_only
+def delete_pack(name):
+    if name not in MODEL_PACKS:
+        raise CodedError('err_file_missing', 'There is no such model')
+    MODEL_PACKS[name].remove()
+    return list_packs()
+
+
+@steps_bp.route('/clean/preview', methods=['POST'])
+def preview_clean_voice():
+    data = json_body()
+    path, _name = owned_files([data.get('file_id')])[0]
+    strength = data.get('strength') if data.get('strength') in clean_voice.LIMITS else next(iter(clean_voice.LIMITS))
+    abilities.require(['clean'])
+    uploads, worker = str(current_app.config['UPLOAD_FOLDER']), SpeechService()
+
+    def listen(job):
+        sides = {side: os.path.join(uploads, f'{job["job_id"]}_{side}.wav') for side in ('before', 'after')}
+        try:
+            with tempfile.TemporaryDirectory(prefix='omniconv_preview_', ignore_cleanup_errors=True) as folder:
+                found = clean_voice.preview(path, strength, folder, list(sides.values()), partial(run_worker, stopped=worker.stopped), worker.stopped)
+        except WorkerStopped:
+            return None
+        job['preview_sounds'] = sides
+        return found
+
+    return start_job('clean_preview', worker, listen, slots=light_slots)
+
+
+@steps_bp.route('/clean/preview/<job_id>/<any(before, after):side>', methods=['GET'])
+def preview_sound(job_id, side):
+    job = conversion_jobs.owned(job_id)
+    path = job and job.get('preview_sounds', {}).get(side)
+    if not path or not os.path.isfile(path):
+        raise CodedError('err_file_missing', 'File not found')
+    return send_file(path, conditional=True, max_age=0)

@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-import fitz
+import pymupdf
 from flask import Flask, g
 
 from app.services import pdf_editor as pe
@@ -151,13 +151,13 @@ class Wp2Test(unittest.TestCase):
         path = scan_file()
         before = len(TASKS.tasks)
         with mock.patch.object(pdf_scan, 'ocr_steps', lambda: FakeSteps(lines=3)):
-            with fitz.open(path) as doc:
+            with pymupdf.open(path) as doc:
                 pe.apply_ops(doc, [OCR_OP])
                 self.assertIn('Line 1', doc[0].get_text())
         self.assertEqual(len(TASKS.tasks), before)
 
     def test_progress_is_silent_without_task(self):
-        renders = [('a', fitz.Identity, fitz.Point(0, 0), 1), ('b', fitz.Identity, fitz.Point(0, 0), 1)]
+        renders = [('a', pymupdf.Identity, pymupdf.Point(0, 0), 1), ('b', pymupdf.Identity, pymupdf.Point(0, 0), 1)]
         steps = FakeSteps(lines=2)
         with mock.patch.object(pdf_scan, 'ocr_steps', lambda: steps):
             lines = pdf_scan.recognize_renders(renders)
@@ -167,12 +167,12 @@ class Wp2Test(unittest.TestCase):
 @unittest.skipUnless(os.environ.get('PE_SKIP_RAPID') is None, 'real RapidOCR disabled')
 class RapidSplitTest(unittest.TestCase):
     def test_split_matches_engine_output(self):
-        doc = fitz.open()
+        doc = pymupdf.open()
         page = doc.new_page(width=420, height=320)
         for i in range(14):
             page.insert_text((24, 22 + i * 21), f'Wiersz {i + 1}: Zazolc gesla jazn {"x" * (i % 5)}', fontsize=12 + (i % 3))
         path = os.path.join(tempfile.mkdtemp(), 'lines.png')
-        page.get_pixmap(matrix=fitz.Matrix(300 / 72, 300 / 72)).save(path)
+        page.get_pixmap(matrix=pymupdf.Matrix(300 / 72, 300 / 72)).save(path)
         service = OCRService()
         expected = service._rapid_raw(path)
         steps = pdf_scan.RapidSteps(service._get_rapid(service.rapid_quality, service.rapid_script))

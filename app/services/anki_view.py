@@ -1,6 +1,6 @@
 import io
 
-import fitz
+import pymupdf
 from PIL import Image, ImageChops, ImageDraw
 
 from ..utils.doc_cache import previews
@@ -14,7 +14,7 @@ CROP_WIDTH = 1000
 
 def open_document(path):
     try:
-        return fitz.open(path)
+        return pymupdf.open(path)
     except Exception as e:
         raise CodedError('err_anki_damaged', 'The file could not be opened') from e
 
@@ -42,8 +42,8 @@ def render_page(path, index, width, quote='', crop=None):
         page = document[index]
         clip = crop_rect(page.rect, crop) if crop else page.rect
         zoom = max(0.05, min(6.0, width / max(1.0, clip.width)))
-        pixmap = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), clip=clip, alpha=False)
-        areas = [area * page.rotation_matrix * fitz.Matrix(zoom, zoom) for area in quote_areas(page, quote)] if quote and not crop else []
+        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False)
+        areas = [area * page.rotation_matrix * pymupdf.Matrix(zoom, zoom) for area in quote_areas(page, quote)] if quote and not crop else []
     image = Image.frombytes('RGB', (pixmap.width, pixmap.height), pixmap.samples)
     if areas:
         layer = Image.new('RGB', image.size, 'white')
@@ -58,7 +58,7 @@ def render_page(path, index, width, quote='', crop=None):
 
 def crop_rect(rect, crop):
     x0, y0, x1, y1 = crop
-    return fitz.Rect(rect.x0 + x0 * rect.width, rect.y0 + y0 * rect.height, rect.x0 + x1 * rect.width, rect.y0 + y1 * rect.height)
+    return pymupdf.Rect(rect.x0 + x0 * rect.width, rect.y0 + y0 * rect.height, rect.x0 + x1 * rect.width, rect.y0 + y1 * rect.height)
 
 
 def checked_crop(value):

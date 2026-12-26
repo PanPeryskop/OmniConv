@@ -11,7 +11,7 @@ from collections import OrderedDict
 from types import SimpleNamespace
 
 import cv2
-import fitz
+import pymupdf
 import numpy as np
 from flask import g, has_request_context
 
@@ -46,7 +46,7 @@ class OcrProgress:
         self.task_id = task_id
         self.attempt = attempt
         self.size = [round(page.rect.width, 2), round(page.rect.height, 2)] if page is not None else None
-        self.view = page.rotation_matrix if page is not None else fitz.Identity
+        self.view = page.rotation_matrix if page is not None else pymupdf.Identity
         self.value = 0.0
         self.started = None
         self.at = time.time()
@@ -161,11 +161,11 @@ def render_orientations(page, folder, done=None):
     zoom = service.rapid_dpi / 72.0
     renders = []
     for angle in (0, 90, 270):
-        matrix = fitz.Matrix(zoom, zoom).prerotate(angle)
+        matrix = pymupdf.Matrix(zoom, zoom).prerotate(angle)
         pix = page.get_pixmap(matrix=matrix)
         path = os.path.join(folder, f'page_{angle}.png')
         pix.save(path)
-        renders.append((path, ~matrix * page.derotation_matrix, fitz.Point(pix.x, pix.y), zoom))
+        renders.append((path, ~matrix * page.derotation_matrix, pymupdf.Point(pix.x, pix.y), zoom))
         if done:
             done(len(renders), 3)
     return renders
@@ -174,7 +174,7 @@ def render_orientations(page, folder, done=None):
 def page_boxes(boxes, render, view):
     _path, to_page, offset, _zoom = render
     shift = (offset.x, offset.y, offset.x, offset.y)
-    return [[round(v, 1) for v in (fitz.Rect(box) + shift) * to_page * view] for box in boxes]
+    return [[round(v, 1) for v in (pymupdf.Rect(box) + shift) * to_page * view] for box in boxes]
 
 
 def scan_render(steps, render, progress, shown):
@@ -361,12 +361,12 @@ def recognize(page, wait=True, attempt=None):
         handoff.update('layout', LAYING)
     lines = [(unicodedata.normalize('NFKC', text), *rest) for text, *rest in found]
     if lines:
-        OCRService._place_lines(page, lines, fitz.Font('helv'))
+        OCRService._place_lines(page, lines, pymupdf.Font('helv'))
     return handoff
 
 
 def raster(page, clip=None):
-    pix = page.get_pixmap(matrix=fitz.Matrix(ZOOM, ZOOM), clip=clip, alpha=False, colorspace=fitz.csRGB)
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(ZOOM, ZOOM), clip=clip, alpha=False, colorspace=pymupdf.csRGB)
     return np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3).copy()
 
 
@@ -426,9 +426,9 @@ def tight(mask):
 def rendered_mask(font, text):
     size = 48
     width = font.text_length(text, fontsize=size) + size
-    with fitz.open() as doc:
+    with pymupdf.open() as doc:
         page = doc.new_page(width=width, height=size * 2)
-        writer = fitz.TextWriter(page.rect)
+        writer = pymupdf.TextWriter(page.rect)
         writer.append((size / 2, size * 1.4), text, font=font, fontsize=size)
         writer.write_text(page)
         pixels = raster(page)
@@ -452,7 +452,7 @@ def candidate_fonts(library):
             font = library.font(entry) if entry else None
             if font:
                 found.append((entry['family'], font, entry['kind']))
-    found += [(name, fitz.Font(code), kind) for name, code, kind in GENERIC]
+    found += [(name, pymupdf.Font(code), kind) for name, code, kind in GENERIC]
     return found
 
 

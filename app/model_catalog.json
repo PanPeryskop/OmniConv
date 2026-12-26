@@ -1,0 +1,12 @@
+{
+  "models": [
+    {"key": "google/gemma-4-26b-a4b-qat", "gb": 15.6, "role": "main", "level": "best", "sight": true, "fits": [{"card": 16}, {"card": 8, "ram": 30}]},
+    {"key": "google/gemma-4-12b-qat", "gb": 7.2, "role": "main", "level": "middle", "sight": true, "fits": [{"card": 12}]},
+    {"key": "google/gemma-4-e4b", "gb": 6.3, "role": "main", "level": "middle", "sight": true, "fits": [{"card": 6}, {"ram": 14}]},
+    {"key": "mistralai/ministral-3-3b", "gb": 3.0, "role": "main", "level": "saving", "sight": true, "fits": [{"ram": 8}]},
+    {"key": "qwen/qwen3.5-9b", "gb": 6.5, "role": "ocr", "level": "best", "sight": true, "fits": [{"card": 10}]},
+    {"key": "qwen/qwen3.5-4b", "gb": 3.4, "role": "ocr", "level": "middle", "sight": true, "fits": [{"card": 6}]},
+    {"key": "qwen/qwen3-vl-8b", "gb": 6.2, "role": "ocr", "level": "best", "sight": true, "fits": [{"card": 10}], "retired": true},
+    {"key": "qwen/qwen3-vl-4b", "gb": 3.3, "role": "ocr", "level": "middle", "sight": true, "fits": [{"card": 6}], "retired": true}
+  ]
+}

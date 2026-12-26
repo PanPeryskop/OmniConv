@@ -8,7 +8,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const EXAMPLES = ['chat_example_summary', 'chat_example_terms', 'chat_example_numbers'];
     const FILE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/></svg>';
     const AUDIO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v4"/></svg>';
-    const TABS = ['talk', 'note', 'study', 'map'];
+    const TABS = ['talk', 'note', 'study', 'map', 'gather'];
+    const ALL = 'all';
+    const ALL_TABS = ['talk', 'gather'];
+    const ASK_KEY = 'omniconv_ask';
     const NOTE_FORMATS = ['docx', 'pdf', 'md'];
     const REMOVE_ICON = '<svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>';
 
@@ -60,7 +63,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const talkUrl = id => `/api/library/talks/${encodeURIComponent(id)}`;
     const noteUrl = id => `/api/library/notes/${encodeURIComponent(id)}`;
     const hasText = source => !['needs_ocr', 'needs_speech', 'empty'].includes(source.status);
-    const canAsk = () => !state.job && !uploading && !reading.size && state.sources.length > 0 && state.sources.every(hasText);
+    const everywhere = () => state.library === ALL;
+    const canAsk = () => !state.job && !uploading && (everywhere() || !reading.size && state.sources.length > 0 && state.sources.every(hasText));
     const button = (attributes, key, style = 'btn-ghost') => `<button type="button" class="btn ${style} btn-small" ${attributes}>${escapeHtml(t(key))}</button>`;
     const cancelJob = id => api(`/api/cancel/${encodeURIComponent(id)}`, { method: 'POST' }).catch(() => {});
 
@@ -153,10 +157,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const loaded = state.sources.length > 0;
         const opened = Boolean(state.library);
         const talking = state.tab === 'talk';
+        $('chatApp').classList.toggle('is-all', everywhere());
         els.hero.classList.toggle('is-small', opened);
         els.home.classList.toggle('hidden', opened);
         els.open.classList.toggle('hidden', !opened);
-        els.drop.classList.toggle('hidden', loaded && !uploading);
+        els.drop.classList.toggle('hidden', (loaded || everywhere()) && !uploading);
         els.cards.classList.toggle('hidden', !loaded);
         els.cards.href = `/anki?file=${state.sources.map(source => encodeURIComponent(source.file_id)).join(',')}`;
         if (document.activeElement !== els.title) els.title.value = state.title;
@@ -164,18 +169,22 @@ document.addEventListener('DOMContentLoaded', () => {
             const active = tab.dataset.tab === state.tab;
             tab.classList.toggle('active', active);
             tab.setAttribute('aria-selected', active);
+            if (active) els.tabs.scrollLeft = tab.offsetLeft - els.tabs.offsetLeft - (els.tabs.clientWidth - tab.offsetWidth) / 2;
         });
         i18n.set(els.tabs.querySelector('[data-tab="note"]'), state.notes.length ? 'library_tab_notes_count' : 'library_tab_notes', { count: state.notes.length });
         els.talkPanel.classList.toggle('hidden', !opened || !talking);
         els.notePanel.classList.toggle('hidden', !opened || state.tab !== 'note');
-        if (opened) study.refresh();
+        if (opened) [study, gathering].forEach(part => part.refresh());
         renderTalks();
-        const typing = opened && loaded && talking;
+        const typing = opened && (loaded || everywhere()) && talking;
+        els.question.dataset.i18n = everywhere() ? 'library_all_placeholder' : 'chat_placeholder';
+        els.question.placeholder = t(els.question.dataset.i18n);
+        $('chatAllHint').classList.toggle('hidden', !everywhere() || Boolean(state.turns.length));
         if (typing === els.form.classList.contains('hidden')) {
             els.form.classList.toggle('hidden', !typing);
             fitQuestion();
         }
-        els.suggestions.classList.toggle('hidden', !talking || Boolean(state.turns.length) || !canAsk());
+        els.suggestions.classList.toggle('hidden', !talking || everywhere() || Boolean(state.turns.length) || !canAsk());
         els.suggestions.innerHTML = EXAMPLES.map(key => `<button type="button" class="chat-chip" data-example="${key}">${escapeHtml(t(key))}</button>`).join('');
         els.send.classList.toggle('hidden', Boolean(state.job));
         els.stop.classList.toggle('hidden', !state.job);
@@ -252,12 +261,14 @@ document.addEventListener('DOMContentLoaded', () => {
             </section>`).join('');
         const stressed = note.stressed.map(item => `<li>${inline(item.text)} ${placesHtml(item.places)}</li>`).join('');
         const marks = (note.marks || []).map(item => `<li>${inline(item.text)} ${placesHtml(item.places)}</li>`).join('');
+        const lost = (note.lost || []).map(({ places }) => `<li>${places.map(place => placesHtml([place])).join(' – ')}</li>`).join('');
         const terms = note.terms.map(item => `<div><dt>${inline(item.term)}</dt><dd>${inline(item.meaning)}</dd></div>`).join('');
         els.noteBody.innerHTML = `
             <div class="note-head"><h2>${inline(note.title)}</h2>
                 <div class="chat-actions">${NOTE_FORMATS.map(format => button(`data-export="${format}"`, `note_export_${format}`, 'btn-secondary')).join('')}${button('data-note-cards', 'note_cards')}${button('data-note-remove', 'note_remove')}</div>
             </div>
-            <div class="note-summary"><h3>${escapeHtml(t('note_summary'))}</h3><div class="chat-answer">${richText(note.summary)}</div></div>
+            ${lost && `<div class="note-stressed"><h3>${escapeHtml(t('note_lost'))}</h3><p>${escapeHtml(t('note_lost_hint'))}</p><ul>${lost}</ul></div>`}
+            ${note.summary && `<div class="note-summary"><h3>${escapeHtml(t('note_summary'))}</h3><div class="chat-answer">${richText(note.summary)}</div></div>`}
             ${stressed && `<div class="note-stressed"><h3>${escapeHtml(t('note_stressed'))}</h3><ul>${stressed}</ul></div>`}
             ${marks && `<div class="note-stressed"><h3>${escapeHtml(t('note_marks'))}</h3><ul>${marks}</ul></div>`}
             ${sections}
@@ -267,7 +278,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function placeOf(quote) {
         const details = [quote.page && t('chat_page', { page: quote.page }), 'time' in quote && OmniSpeech.clock(quote.time), quote.chapter].filter(Boolean);
-        if (state.sources.length > 1 || !details.length) details.unshift(quote.file);
+        if (everywhere() || state.sources.length > 1 || !details.length) details.unshift(quote.file);
         return details.join(' · ');
     }
 
@@ -288,20 +299,69 @@ document.addEventListener('DOMContentLoaded', () => {
         return `<div class="chat-answer" data-answer>${richText(turn.answer)}</div><p class="chat-state" data-state>${escapeHtml(stateText(turn))}</p>`;
     }
 
+    const dayText = day => new Intl.DateTimeFormat(i18n.currentLang, { dateStyle: 'medium' }).format(new Date(`${day}T12:00`));
+
+    function marked({ text, marks }) {
+        let html = '', from = 0;
+        for (const [start, end] of marks) {
+            html += `${escapeHtml(text.slice(from, start))}<mark>${escapeHtml(text.slice(start, end))}</mark>`;
+            from = end;
+        }
+        return html + escapeHtml(text.slice(from));
+    }
+
+    function placeList(turn, kind, dated = false) {
+        const repeated = item => kind === 'quotes' && turn.differences?.some(other => other.file_id === item.file_id && other.quote === item.quote);
+        const items = turn[kind].map((item, number) => {
+            if (repeated(item)) return '';
+            const place = [placeOf(item), dated && item.added && t('library_added', { date: dayText(item.added) })].filter(Boolean).join(' · ');
+            return `<li><button type="button" class="chat-quote" data-kind="${kind}" data-quote="${number}" title="${escapeHtml(t('chat_open_quote'))}"><q>${item.marks ? marked(item) : escapeHtml(item.quote)}</q><span>${escapeHtml(place)}</span></button></li>`;
+        }).join('');
+        return items && `<ul class="chat-quotes">${items}</ul>`;
+    }
+
+    function scopeHtml(turn) {
+        const names = turn.unsearched.map(item => `<li>${escapeHtml(item.file)}: ${escapeHtml(t(`library_unread_${item.reason}`))}</li>`).join('');
+        return `
+            ${turn.left_out.length ? `<p class="chat-note is-warning">${escapeHtml(t('library_left_out', { files: turn.left_out.map(item => item.file).join(', ') }))}</p>` : ''}
+            <p class="chat-note">${escapeHtml(t('library_searched', { searched: turn.searched, used: turn.used }))}</p>
+            ${names && `<details class="chat-note"><summary>${escapeHtml(t('library_unsearched', { count: turn.unsearched.length }))}</summary><ul>${names}</ul></details>`}`;
+    }
+
+    function everywhereHtml(turn) {
+        const answer = turn.unwritten && turn.found ? t('library_unwritten') : turn.answer || t('library_missing');
+        return `
+            <div class="chat-answer">${richText(answer)}</div>
+            ${turn.fragments.length && !turn.unwritten ? `<p class="chat-note">${escapeHtml(t('library_nearest'))}</p>` : ''}
+            ${placeList(turn, 'fragments')}
+            ${placeList(turn, 'quotes')}
+            ${turn.differences.length ? `<div class="chat-differences"><p class="chat-note is-warning">${escapeHtml(t('library_differences'))}</p>${placeList(turn, 'differences', true)}</div>` : ''}
+            ${turn.check.length ? `<p class="chat-note is-warning">${escapeHtml(t('note_check', { numbers: turn.check.join(', ') }))}</p>` : ''}
+            ${scopeHtml(turn)}
+            ${betterSearch(turn)}
+            <div class="chat-actions">${button('data-copy', 'chat_copy')}</div>`;
+    }
+
+    function betterSearch(turn) {
+        return canSearchBetter && !turn.whole && !turn.overview && turn === state.turns.at(-1) ? `<p class="chat-note">${escapeHtml(t('chat_better_search'))} <a href="/settings#search">${escapeHtml(t('chat_better_search_link'))}</a></p>` : '';
+    }
+
     function doneHtml(turn) {
-        const quotes = turn.quotes.map((quote, number) => `<li><button type="button" class="chat-quote" data-quote="${number}" title="${escapeHtml(t('chat_open_quote'))}"><q>${escapeHtml(quote.quote)}</q><span>${escapeHtml(placeOf(quote))}</span></button></li>`).join('');
+        if ('searched' in turn) return everywhereHtml(turn);
+        const quotes = placeList(turn, 'quotes');
         const note = noteOf(turn);
         return `
             <div class="chat-answer">${richText(turn.answer || t('chat_missing'))}</div>
-            ${quotes && `<ul class="chat-quotes">${quotes}</ul>`}
+            ${quotes}
             ${note ? `<p class="chat-note ${note.warning ? 'is-warning' : ''}">${escapeHtml(note.text)}</p>` : ''}
-            ${canSearchBetter && !turn.whole && !turn.overview && turn === state.turns.at(-1) ? `<p class="chat-note">${escapeHtml(t('chat_better_search'))} <a href="/settings#search">${escapeHtml(t('chat_better_search_link'))}</a></p>` : ''}
+            ${betterSearch(turn)}
             <div class="chat-actions">${button('data-copy', 'chat_copy')}</div>`;
     }
 
     function endedHtml(turn, last) {
         const retry = last ? `<div class="chat-actions">${button('data-retry', 'chat_retry')}</div>` : '';
         if (turn.status === 'failed') return `<p class="chat-note is-error">${escapeHtml(errorText(turn.error))}</p>${retry}`;
+        if (turn.status === 'gone') return `<p class="chat-note">${escapeHtml(t('library_gone'))}</p>${retry}`;
         return `<div class="chat-answer">${richText(turn.answer)}</div><p class="chat-note">${escapeHtml(t('chat_stopped'))}</p>${retry}`;
     }
 
@@ -347,7 +407,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function useLibrary(data) {
         Object.assign(state, { library: data.id, title: data.title, sources: data.files, talks: data.talks, notes: data.notes });
-        study.use(data);
+        [study, gathering].forEach(part => part.use(data));
     }
 
     async function addSource(source, place) {
@@ -382,21 +442,25 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function addFiles(fileList) {
+    async function addFiles(fileList, place = { library: state.library }) {
         const files = Array.from(fileList);
         const extension = file => (/\.([^.]+)$/.exec(file.name)?.[1] || '').toLowerCase();
         const accepted = files.filter(file => formats.includes(extension(file)));
         const rejected = files.find(file => !accepted.includes(file));
         const failures = rejected ? [{ code: 'err_anki_format', details: { name: rejected.name, format: extension(rejected).toUpperCase() || '?' } }] : [];
-        const place = { library: state.library };
+        const lost = [];
         await whileUploading(async () => {
             for (const [index, file] of accepted.entries()) {
                 els.uploadFill.style.width = `${Math.round((index + 0.5) / accepted.length * 100)}%`;
                 const body = new FormData();
                 body.append('file', file);
-                try { await addSource(await api('/api/anki/sources', { method: 'POST', body }), place); } catch (e) { failures.push(e); }
+                try { await addSource(await api('/api/anki/sources', { method: 'POST', body }), place); } catch (e) {
+                    if (OmniApi.lost(e)) lost.push(file);
+                    else failures.push(e);
+                }
             }
         });
+        if (lost.length) Toast.retry(t('err_upload_failed'), () => addFiles(lost, place));
         els.input.value = '';
         if (failures.length) showAlert(failures[0]);
         else if (canAsk() && matchMedia('(hover: hover)').matches) els.question.focus();
@@ -627,7 +691,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function selectTab(tab) {
         state.tab = tab;
         renderControls();
-        study.show(tab);
+        [study, gathering].forEach(part => part.show(tab));
         save();
         if (tab === 'note' && !state.note && state.notes.length) openNote(state.notes[0].id);
     }
@@ -635,7 +699,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function goHome() {
         visit++;
         Object.assign(state, blank());
-        study.leave();
+        [study, gathering].forEach(part => part.leave());
         setDraft('');
         hideAlert();
         renderSources();
@@ -657,9 +721,10 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         if (here !== visit) return;
+        tab = id === ALL && !ALL_TABS.includes(tab) ? 'talk' : tab;
         Object.assign(state, blank(), { tab, noteJob });
         useLibrary(data);
-        study.show(tab);
+        [study, gathering].forEach(part => part.show(tab));
         setDraft(draft);
         renderSources();
         renderThread();
@@ -706,23 +771,30 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function copyTurn(turn) {
-        const quotes = turn.quotes.map(quote => `"${quote.quote}" (${[quote.file, quote.page && t('chat_page', { page: quote.page }), 'time' in quote && OmniSpeech.clock(quote.time)].filter(Boolean).join(', ')})`);
-        return copyText([(turn.answer || t('chat_missing')).replace(/\*\*/g, ''), ...quotes].join('\n\n'));
+        const places = [...turn.quotes, ...(turn.fragments || []), ...(turn.differences || []).filter(item => !turn.quotes.some(quote => quote.quote === item.quote))];
+        const quotes = places.map(quote => `"${quote.text || quote.quote}" (${[quote.file, quote.page && t('chat_page', { page: quote.page }), 'time' in quote && OmniSpeech.clock(quote.time)].filter(Boolean).join(', ')})`);
+        const answer = turn.unwritten && turn.found ? t('library_unwritten') : turn.answer || t('searched' in turn ? 'library_missing' : 'chat_missing');
+        return copyText([answer.replace(/\*\*/g, ''), ...quotes].join('\n\n'));
     }
 
     els.input.addEventListener('change', () => { if (els.input.files.length) addFiles(els.input.files); });
+    const takeFiles = files => {
+        if (everywhere()) goHome();
+        addFiles(files);
+    };
     $('chatAdd').addEventListener('click', () => { if (canAdd()) els.input.click(); });
     $('chatAlertClose').addEventListener('click', hideAlert);
     els.sources.addEventListener('click', e => {
         const remove = e.target.closest('[data-remove]');
         const unread = e.target.closest('[data-read]');
         if (unread) return read(unread.dataset.read);
-        if (remove && !state.job && !state.noteJob && !study.busy()) removeSource(remove.dataset.remove);
+        if (remove && !state.job && !state.noteJob && !study.busy() && !gathering.busy()) removeSource(remove.dataset.remove);
     });
     els.clear.addEventListener('click', startTalk);
     els.talkPick.addEventListener('change', () => (els.talkPick.value ? openTalk(els.talkPick.value) : startTalk()));
     els.talkRemove.addEventListener('click', removeTalk);
     $('libraryBack').addEventListener('click', goHome);
+    $('libraryAll').addEventListener('click', () => openLibrary(ALL));
     els.title.addEventListener('change', rename);
     els.title.addEventListener('keydown', e => { if (e.key === 'Enter') els.title.blur(); });
     els.list.addEventListener('click', e => {
@@ -755,7 +827,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     els.thread.addEventListener('click', e => {
         const turn = state.turns[Number(e.target.closest('[data-turn]')?.dataset.turn)];
-        const quote = turn?.quotes?.[Number(e.target.closest('[data-quote]')?.dataset.quote)];
+        const place = e.target.closest('[data-quote]')?.dataset;
+        const quote = place && turn?.[place.kind]?.[Number(place.quote)];
         if (quote) AnkiPages.showSource(quote, quote.quote);
         else if (e.target.closest('[data-copy]')) copyTurn(turn);
         else if (e.target.closest('[data-retry]') && canAsk()) {
@@ -792,19 +865,19 @@ document.addEventListener('DOMContentLoaded', () => {
         e.preventDefault();
         dragDepth = 0;
         document.body.classList.remove('drag-over');
-        if (e.dataTransfer.files.length && canAdd()) addFiles(e.dataTransfer.files);
+        if (e.dataTransfer.files.length && canAdd()) takeFiles(e.dataTransfer.files);
     });
     document.addEventListener('paste', e => {
         const files = Array.from(e.clipboardData?.files || []);
         if (!files.length || !canAdd()) return;
         e.preventDefault();
-        addFiles(files);
+        takeFiles(files);
     });
     document.addEventListener('languagechange', () => {
         renderSources();
         renderThread();
         renderNote();
-        study.languageChanged();
+        [study, gathering].forEach(part => part.languageChanged());
         if (!state.library) renderLibrary();
         if (alertShown) els.alertText.textContent = alertShown.map(errorText).join(' ');
     });
@@ -812,7 +885,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(keepAlive, KEEPALIVE_MS);
     document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? keepAlive() : save()));
 
-    async function openHandoff(handoffs) {
+    async function openHandoff(handoffs, tab) {
         goHome();
         let failure = null;
         const place = { library: null };
@@ -821,6 +894,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 try { await addSource(await api('/api/anki/sources', { json }), place); } catch (e) { failure = e; }
             }
         });
+        if (state.library && tab !== state.tab) selectTab(tab);
         if (failure) showAlert(failure);
     }
 
@@ -830,9 +904,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const query = new URLSearchParams(location.search);
         const handoffs = query.get('job') ? [{ job_id: query.get('job') }] : (query.get('file') || '').split(',').filter(Boolean).map(id => ({ file_id: id }));
         const library = query.get('library');
+        const question = (query.get('ask') || '').trim();
         const opened = { tab: TABS.includes(query.get('tab')) ? query.get('tab') : 'talk', note: query.get('note') || undefined, talk: query.get('talk') || undefined };
         if (location.search) history.replaceState(null, '', location.pathname);
-        if (handoffs.length) return openHandoff(handoffs);
+        gathering.prefer(query.get('gather'));
+        if (handoffs.length) return openHandoff(handoffs, opened.tab);
+        if (question) {
+            const wanted = sessionStorage.getItem(ASK_KEY) === question;
+            sessionStorage.removeItem(ASK_KEY);
+            await openLibrary(ALL, { talk: null, draft: question });
+            if (wanted) submit();
+            return;
+        }
         if (library) {
             await openLibrary(library, opened);
             const problems = [
@@ -843,14 +926,17 @@ document.addEventListener('DOMContentLoaded', () => {
             if (query.get('source')) AnkiPages.showSource({ file_id: query.get('source'), unit: Number(query.get('unit')) }, query.get('quote') || '');
             return;
         }
-        if (saved.library) return openLibrary(saved.library, saved);
+        if (opened.tab === 'gather' && !['sheet', 'gaps'].includes(query.get('gather'))) return openLibrary(ALL, { tab: 'gather' });
+        if (saved.library && !query.get('gather')) return openLibrary(saved.library, saved);
         goHome();
     }
 
-    const study = LibraryStudy({
+    const tools = {
         api, follow, cancelJob, showAlert, hideAlert, placesHtml, placeOf, inline, button, dateText, libraryUrl,
-        ready: canWork, sources: () => state.sources
-    });
+        ready: canWork, sources: () => state.sources, everywhere
+    };
+    const study = LibraryStudy(tools);
+    const gathering = LibraryGathering(tools);
 
     OmniSpeech.search.status().then(({ ready }) => {
         canSearchBetter = !ready;

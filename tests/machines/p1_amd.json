@@ -1,0 +1,23 @@
+{
+  "ram_total": 32000,
+  "ram_free": 20000,
+  "disk_free": 300000,
+  "cards": [
+    {
+      "name": "AMD Radeon RX 7800 XT",
+      "vendor": "amd",
+      "memory": 16368
+    }
+  ],
+  "office": [
+    "word",
+    "powerpoint"
+  ],
+  "ghostscript": true,
+  "packs": [
+    "speech"
+  ],
+  "lm_state": "online",
+  "lm_models": [],
+  "lm_sight": []
+}

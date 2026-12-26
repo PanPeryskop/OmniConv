@@ -4,7 +4,7 @@ import tempfile
 import unittest
 import zipfile
 
-import fitz
+import pymupdf
 
 from app.services import pdf_chapters
 from app.services.pdf_tools import PdfTools
@@ -14,7 +14,7 @@ STARTS = [2, 5, 8, 11]
 
 
 def book(path, style='keyword', bookmarks=False, headers=True):
-    doc = fitz.open()
+    doc = pymupdf.open()
     cover = doc.new_page()
     cover.insert_text((80, 200), 'Wielka Ksiazka', fontsize=36)
     contents = doc.new_page()
@@ -35,7 +35,7 @@ def book(path, style='keyword', bookmarks=False, headers=True):
             elif k == 0 and style == 'numbered':
                 page.insert_text((72, 120), f'{chapter}. Tytul rozdzialu {chapter}', fontsize=24)
                 y = 170
-            page.insert_textbox(fitz.Rect(72, y, 520, 780), BODY, fontsize=11)
+            page.insert_textbox(pymupdf.Rect(72, y, 520, 780), BODY, fontsize=11)
     if bookmarks:
         toc = []
         for i, start in enumerate(STARTS, 1):
@@ -49,10 +49,10 @@ def book(path, style='keyword', bookmarks=False, headers=True):
 
 
 def scan(path):
-    doc = fitz.open()
+    doc = pymupdf.open()
     for _ in range(4):
         page = doc.new_page()
-        pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 60, 80), False)
+        pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 60, 80), False)
         pix.clear_with(200)
         page.insert_image(page.rect, pixmap=pix)
     doc.save(path)
@@ -148,7 +148,7 @@ class SplitTest(unittest.TestCase):
         })
         with zipfile.ZipFile(out) as archive:
             names = sorted(archive.namelist())
-            counts = [fitz.open(stream=archive.read(name), filetype='pdf').page_count for name in names]
+            counts = [pymupdf.open(stream=archive.read(name), filetype='pdf').page_count for name in names]
         self.assertEqual(len(names), 3)
         self.assertEqual(counts, [2, 6, 6])
         self.assertTrue(any('Koniec' in name for name in names))

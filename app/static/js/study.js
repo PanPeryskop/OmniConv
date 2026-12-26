@@ -108,8 +108,11 @@ const LibraryStudy = tools => {
             ${quoteHtml(question)}`;
     }
 
+    const lostHtml = (key, lost) => (lost?.length ? `<div class="study-lost"><p class="chat-note is-warning">${escapeHtml(t(key))}</p><div class="note-places">${lost.map(({ places }) => placesHtml(places)).join('')}</div></div>` : '');
+    const partHtml = ({ read, total }) => (read < total ? `<p class="option-hint">${escapeHtml(t('study_sampled', { read, total }))}</p>` : '');
+
     function testHtml(item) {
-        const { questions, answers, result } = item.body;
+        const { questions, answers, result, wanted } = item.body;
         const rows = questions.map((question, index) => {
             const scored = result?.questions[question.id];
             return `
@@ -130,6 +133,8 @@ const LibraryStudy = tools => {
             </section>` : '';
         return `
             <div class="study-head"><h2>${inline(item.title)}</h2><div class="chat-actions">${button('data-test-new', 'study_new_test')}${button('data-study-remove', 'library_remove')}</div></div>
+            ${questions.length < wanted ? `<p class="chat-note is-warning">${escapeHtml(t('study_fewer', { made: questions.length, wanted }))}</p>` : ''}
+            ${result ? '' : partHtml(item.body)}
             ${head}
             <ol class="study-questions">${rows}</ol>
             ${result ? '' : `<div class="study-end">${button('data-test-check', 'study_check', 'btn-primary')}<p class="option-hint">${escapeHtml(t('study_check_hint'))}</p></div>`}`;
@@ -157,7 +162,7 @@ const LibraryStudy = tools => {
                 <ul>${topic.questions.map(question => `<li>${inline(question.text)} <small>${escapeHtml(question.test)}</small></li>`).join('')}</ul>
                 ${topic.places.length ? `<p class="option-hint">${escapeHtml(t('past_places'))}</p><div class="note-places">${placesHtml(topic.places)}</div>` : `<p class="option-hint">${escapeHtml(t('past_no_places'))}</p>`}
             </details></li>`).join('');
-        return `<ul class="study-tests">${chips}</ul><ol class="past-topics">${rows}</ol><div class="chat-actions">${button('data-past-test', 'past_make_test', 'btn-secondary')}</div>`;
+        return `<ul class="study-tests">${chips}</ul>${lostHtml('study_lost', tests.flatMap(test => test.lost || []))}<ol class="past-topics">${rows}</ol><div class="chat-actions">${button('data-past-test', 'past_make_test', 'btn-secondary')}</div>`;
     }
 
     function paintBody() {
@@ -193,6 +198,7 @@ const LibraryStudy = tools => {
         const map = state.open.map?.body;
         const shown = Boolean(map) && state.job?.kind !== 'map';
         $('mapView').classList.toggle('hidden', !shown);
+        $('mapNote').innerHTML = shown ? partHtml(map) + lostHtml('map_lost', map.lost) : '';
         if (!shown) return;
         pickConcept = StudyMap.draw($('mapCanvas'), map, paintConcept);
         pickConcept(state.concept !== null && state.concept < map.concepts.length ? state.concept : null);
@@ -484,6 +490,7 @@ const LibraryStudy = tools => {
             $('studySheets').scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
     });
+    $('mapNote').addEventListener('click', openPlace);
     $('mapConcept').addEventListener('click', event => {
         const jump = event.target.closest('[data-concept]');
         if (jump) pickConcept(Number(jump.dataset.concept));

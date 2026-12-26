@@ -1,9 +1,11 @@
+import math
 import re
 import statistics
 
-import fitz
+import pymupdf
 
 from . import pdf_scan
+from .pdf_lines import join_justified, line_baseline
 
 GENERIC_FONTS = {
     'sans': ('helv', 'hebo', 'heit', 'hebi'),
@@ -14,15 +16,20 @@ SUBSET_RE = re.compile(r'^[A-Z]{6}\+')
 STYLE_RE = re.compile(r'[-,_ ]?(bold|black|heavy|semibold|demibold|italic|oblique|regular|roman|medium|book|mt|ps)+$', re.I)
 BULLETS = set('\u2022\u25aa\u25e6\u25cf\u25cb\u25a0\u25a1\u2013-*\u00b7\u27a2\u2713\u2714\u25ba\u25b6\u27a4\u25c6\u25c7')
 MARKUP_KINDS = ('highlight', 'underline', 'strikeout', 'squiggly')
-MOVABLE_ANNOTS = {'FreeText', 'Square', 'Circle', 'Text', 'Stamp', 'FileAttachment'}
+FRAMED_ANNOTS = {'FreeText', 'Square', 'Circle', 'Text', 'Stamp', 'FileAttachment'}
+SHAPE_ANNOTS = {'Square', 'Circle', 'Line', 'Ink', 'PolyLine', 'Polygon'}
+FILLED_ANNOTS = {'Square', 'Circle', 'Polygon'}
+COLORED_ANNOTS = SHAPE_ANNOTS | {'Highlight', 'Underline', 'StrikeOut', 'Squiggly'}
+DRAWN_ANNOTS = {'Line': 'L', 'Ink': 'InkList', 'PolyLine': 'Vertices', 'Polygon': 'Vertices'}
+MOVABLE_ANNOTS = FRAMED_ANNOTS | set(DRAWN_ANNOTS)
 WIDGET_TYPES = {
-    fitz.PDF_WIDGET_TYPE_TEXT: 'text',
-    fitz.PDF_WIDGET_TYPE_CHECKBOX: 'checkbox',
-    fitz.PDF_WIDGET_TYPE_RADIOBUTTON: 'radio',
-    fitz.PDF_WIDGET_TYPE_COMBOBOX: 'combo',
-    fitz.PDF_WIDGET_TYPE_LISTBOX: 'list',
+    pymupdf.PDF_WIDGET_TYPE_TEXT: 'text',
+    pymupdf.PDF_WIDGET_TYPE_CHECKBOX: 'checkbox',
+    pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON: 'radio',
+    pymupdf.PDF_WIDGET_TYPE_COMBOBOX: 'combo',
+    pymupdf.PDF_WIDGET_TYPE_LISTBOX: 'list',
 }
-KEEP_GRAPHICS = dict(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE)
+KEEP_GRAPHICS = dict(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
 
 
 def hex_color(value):
@@ -38,7 +45,7 @@ def rgb(value, default=(0, 0, 0)):
 
 
 def rect_of(value):
-    return fitz.Rect(*[float(v) for v in value[:4]])
+    return pymupdf.Rect(*[float(v) for v in value[:4]])
 
 
 def bare_name(name):
@@ -109,6 +116,8 @@ def guess_align(lines, bbox, page_width):
         if centered and bbox.width < page_width * 0.85:
             return 'center'
         return 'right' if page_width - bbox.x1 < bbox.x0 * 0.5 else 'left'
+    if any(l.get('justified') for l in lines):
+        return 'justify'
     lefts = [l['bbox'][0] - bbox.x0 for l in lines]
     rights = [bbox.x1 - l['bbox'][2] for l in lines]
     if max(lefts) < 2:
@@ -120,6 +129,10 @@ def guess_align(lines, bbox, page_width):
     return 'left'
 
 
+def annot_frame(annot):
+    return annot.rect if annot.type[1] in FRAMED_ANNOTS else annot.bounds
+
+
 def collapse_tracking(span):
     chars = span['chars']
     text = ''.join(c['c'] for c in chars)
@@ -128,18 +141,33 @@ def collapse_tracking(span):
         span['text'] = text
         return
     kept = []
+    tracked = any(char['c'] == ' ' and char.get('synthetic') for char in chars)
     for i, char in enumerate(chars):
         if char['c'] != ' ':
             kept.append(char)
-        elif i + 1 < len(chars) and chars[i + 1]['c'] == ' ' and (not kept or kept[-1]['c'] != ' '):
+            continue
+        typed = tracked and not char.get('synthetic')
+        doubled = i + 1 < len(chars) and chars[i + 1]['c'] == ' '
+        if (typed or doubled) and (not kept or kept[-1]['c'] != ' '):
             kept.append(char)
     span['chars'] = kept
     span['text'] = ''.join(c['c'] for c in kept)
 
 
-def raw_lines(page):
+def add_turned(turned, line, spans, block):
+    text = ''.join(s['text'] for s in spans)
+    last = turned[-1] if turned else None
+    angle = round(math.degrees(math.atan2(-line['dir'][1], line['dir'][0])))
+    if last and last['block'] == block and last['angle'] == angle:
+        last['text'] += '\n' + text.strip()
+        last['bbox'] |= pymupdf.Rect(line['bbox'])
+    else:
+        turned.append({'block': block, 'angle': angle, 'text': text.strip(), 'bbox': pymupdf.Rect(line['bbox'])})
+
+
+def raw_lines(page, turned=None):
     blocks = []
-    for block in page.get_text('rawdict', flags=fitz.TEXT_PRESERVE_WHITESPACE | fitz.TEXT_MEDIABOX_CLIP)['blocks']:
+    for block in page.get_text('rawdict', flags=pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP)['blocks']:
         if block['type'] != 0:
             continue
         lines = []
@@ -147,7 +175,11 @@ def raw_lines(page):
             for span in line['spans']:
                 collapse_tracking(span)
             spans = [s for s in line['spans'] if s['text']]
-            if not spans or not ''.join(s['text'] for s in spans).strip() or tuple(line['dir']) != (1.0, 0.0):
+            if not spans or not ''.join(s['text'] for s in spans).strip():
+                continue
+            if tuple(line['dir']) != (1.0, 0.0):
+                if turned is not None:
+                    add_turned(turned, line, spans, block['number'])
                 continue
             bullet = is_bullet(spans)
             if bullet:
@@ -155,9 +187,9 @@ def raw_lines(page):
                 while spans and not spans[0]['text'].strip():
                     spans = spans[1:]
             if spans:
-                bbox = fitz.Rect(spans[0]['bbox'])
+                bbox = pymupdf.Rect(spans[0]['bbox'])
                 for span in spans[1:]:
-                    bbox |= fitz.Rect(span['bbox'])
+                    bbox |= pymupdf.Rect(span['bbox'])
                 lines.append({'bbox': tuple(bbox), 'spans': spans, 'bullet': bullet})
         if lines:
             blocks.append(lines)
@@ -205,10 +237,6 @@ def absorb_shadows(blocks):
     return kept
 
 
-def line_baseline(line):
-    return max(line['spans'], key=lambda s: s['size'])['origin'][1]
-
-
 def letter_spacing(span, font):
     chars = span['chars']
     if not font or len(chars) < 3:
@@ -224,7 +252,7 @@ def letter_spacing(span, font):
     return round(spacing, 3) if abs(spacing) > span['size'] * 0.02 else 0.0
 
 
-def text_blocks(page, fonts, ctx):
+def text_blocks(page, fonts, ctx, turned=None, group=group_paragraphs):
     lookup = {name: ctx.stable_font(xref) for name, xref in font_lookup(fonts).items()}
     kinds, names = {}, {}
     for xref in set(lookup.values()) - {0}:
@@ -232,14 +260,14 @@ def text_blocks(page, fonts, ctx):
         kinds[xref] = profile['kind'] if profile else None
         names[xref] = ctx.web_names(xref)
     result = []
-    paragraphs = group_paragraphs(raw_lines(page))
+    paragraphs = group(join_justified(page, raw_lines(page, turned)))
     scanned = [all(s.get('alpha', 255) == 0 for l in lines for s in l['spans']) for lines in paragraphs]
     pixels = pdf_scan.raster(page) if any(scanned) else None
     scan_font = ctx.scan_font(page, pixels) if pixels is not None else None
     for lines in paragraphs:
-        bbox = fitz.Rect(lines[0]['bbox'])
+        bbox = pymupdf.Rect(lines[0]['bbox'])
         for line in lines[1:]:
-            bbox |= fitz.Rect(line['bbox'])
+            bbox |= pymupdf.Rect(line['bbox'])
         baselines = [line_baseline(l) for l in lines]
         size = statistics.median(s['size'] for l in lines for s in l['spans'])
         deltas = [b - a for a, b in zip(baselines, baselines[1:]) if b - a > size * 0.5]
@@ -267,6 +295,7 @@ def text_blocks(page, fonts, ctx):
                 'brk': line_break_after(line, lines[i + 1] if i + 1 < len(lines) else None, bbox.x1),
                 'spans': spans,
                 'rects': [[round(v, 2) for v in s['bbox']] for s in line['spans']],
+                **({'marker': line['marker'][0]} if line.get('marker') else {}),
             })
         result.append({
             'bbox': [round(v, 2) for v in bbox],
@@ -288,9 +317,9 @@ def glyph_has_ink(font, digest, char):
     if key not in INK_CACHE:
         if len(INK_CACHE) >= INK_CACHE_LIMIT:
             INK_CACHE.clear()
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             page = doc.new_page(width=40, height=40)
-            writer = fitz.TextWriter(page.rect)
+            writer = pymupdf.TextWriter(page.rect)
             writer.append((8, 30), char, font=font, fontsize=24)
             writer.write_text(page)
             INK_CACHE[key] = min(page.get_pixmap(alpha=False).samples) < 160

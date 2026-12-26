@@ -13,7 +13,7 @@ from .anki_text import TAG_RE, plain_cloze
 from .anki_decks import decks
 from .doc_search import WORD_RE, stem, words
 from .job_registry import registry
-from .library import library
+from .library import ALL, all_of, library
 
 logger = logging.getLogger(__name__)
 
@@ -110,7 +110,10 @@ class Finder:
         self.synced.clear()
         with self.lock, closing(self.connect()) as db, db:
             db.executescript(SCHEMA)
-            db.execute("INSERT INTO found_text (found_text, rank) VALUES ('secure-delete', 1)")
+            try:
+                db.execute("INSERT INTO found_text (found_text, rank) VALUES ('secure-delete', 1)")
+            except sqlite3.OperationalError:
+                logger.warning('The search index could not be prepared', exc_info=True)
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
@@ -134,6 +137,8 @@ class Finder:
                 add(f'note:{note["id"]}', note['updated_at'], lambda note_id=note['id']: note_rows(library.note(note_id, owner)['body']), kind='note', id=note['id'], title=note['title'], **parent)
             for talk in library.talks(item['id']):
                 add(f'talk:{talk["id"]}', talk['updated_at'], lambda talk_id=talk['id']: talk_rows(library.talk(talk_id, owner)['turns']), kind='talk', id=talk['id'], title=talk['title'], **parent)
+        for talk in library.talks(all_of(owner)):
+            add(f'talk:{talk["id"]}', talk['updated_at'], lambda talk_id=talk['id']: talk_rows(library.talk(talk_id, owner)['turns']), kind='talk', id=talk['id'], title=talk['title'], parent='', library=ALL)
         for deck in decks.list(owner):
             add(f'deck:{deck["id"]}', deck['updated_at'], lambda deck_id=deck['id']: card_rows(decks.cards(deck_id, owner)), kind='deck', id=deck['id'], title=deck['title'], parent='', deck=deck['id'])
             for file in decks.read('SELECT file_id, name, path FROM anki_deck_files WHERE deck_id = ?', deck['id']):

@@ -1,6 +1,6 @@
 import base64
 
-import fitz
+import pymupdf
 
 from ..utils.doc_cache import previews
 from .anki_view import crop_rect, open_document, render_page
@@ -47,14 +47,14 @@ def page_graphics(page):
     rect, total = page.rect, page.rect.get_area()
     if not total:
         return []
-    areas = [fitz.Rect(info['bbox']) & rect for info in page.get_image_info()]
-    areas += [fitz.Rect(area) & rect for area in page.cluster_drawings()]
+    areas = [pymupdf.Rect(info['bbox']) & rect for info in page.get_image_info()]
+    areas += [pymupdf.Rect(area) & rect for area in page.cluster_drawings()]
     areas = merged(area for area in areas if not area.is_empty and area.width > MARGIN and area.height > MARGIN)
     lines = {}
     for word in page.get_text('words'):
         key = word[5:7]
-        lines[key] = lines.get(key, fitz.Rect(word[:4])) | fitz.Rect(word[:4])
-    words = [fitz.Rect(word[:4]) for word in page.get_text('words')]
+        lines[key] = lines.get(key, pymupdf.Rect(word[:4])) | pymupdf.Rect(word[:4])
+    words = [pymupdf.Rect(word[:4]) for word in page.get_text('words')]
     labels = words + [line for line in lines.values() if line.width < rect.width * LABEL_SHARE]
     found = []
     for area in areas:
@@ -77,7 +77,7 @@ def graphics(path, index):
 
 
 def overlap(first, second):
-    first, second = crop_rect(fitz.Rect(0, 0, 1, 1), first), crop_rect(fitz.Rect(0, 0, 1, 1), second)
+    first, second = crop_rect(pymupdf.Rect(0, 0, 1, 1), first), crop_rect(pymupdf.Rect(0, 0, 1, 1), second)
     return (first & second).get_area() / max(1e-6, min(first.get_area(), second.get_area()))
 
 

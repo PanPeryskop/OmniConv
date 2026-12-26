@@ -37,6 +37,8 @@ def create_app(config_class=Config):
 
     from .utils.security import init_security
     init_security(app)
+    from .utils.disk import init_disk_guard
+    init_disk_guard(app)
     from .utils.ui_languages import init_languages
     init_languages(app)
 
@@ -55,11 +57,22 @@ def create_app(config_class=Config):
     os.makedirs(app.config['OUTPUT_FOLDER'], exist_ok=True)
 
     from .services.anki_decks import decks
+    from .services.database import database
     from .services.job_registry import registry
     from .services.library import library
+    database.init_app(app)
     registry.init_app(app)
     decks.init_app(app)
     library.init_app(app)
+    from .services.reviews import reviews
+    reviews.init_app(app)
+    from .services.translation.memory import glossaries, translation_memory
+    glossaries.init_app(app)
+    translation_memory.init_app(app)
+    from .services.forms.profile import profiles
+    profiles.init_app(app)
+    from .services.invoices.accounts import accounts
+    accounts.init_app(app)
 
     from .services.speech import speech_models
     speech_models.init_app(app)
@@ -67,6 +80,9 @@ def create_app(config_class=Config):
     from .services.sound_models import SOUND_PACKS
     for pack in SOUND_PACKS.values():
         pack.init_app(app)
+
+    from .services.ocr.models import page_models
+    page_models.init_app(app)
 
     from .services.live_lecture import live_lectures
     from .services.recipes import recipes
@@ -85,6 +101,11 @@ def create_app(config_class=Config):
     document_index.init_app(app)
     from .services.finder import finder
     finder.init_app(app)
+    from .services.library_search import library_search
+    library_search.init_app(app)
+    from .services.gathering.drafts import drafts
+    drafts.init_app(app)
+    decks.on_removed = library.on_removed = library.forget_answers
 
     from .utils.client import init_client_id
     init_client_id(app)

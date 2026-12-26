@@ -17,6 +17,8 @@ document.addEventListener('DOMContentLoaded', () => {
         current: -1,
         merge: [],
         tool: null,
+        wanted: null,
+        first: null,
         jobId: null,
         run: null,
         pages: [],
@@ -42,7 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
         mergeList: $('mergeList'), mergeAdd: $('mergeAdd'), mergeInput: $('mergeInput'),
         progress: $('pdfProgress'), progressTitle: $('pdfProgressTitle'), progressPercent: $('pdfProgressPercent'), progressFill: $('pdfProgressFill'), cancel: $('pdfCancel'),
         result: $('pdfResult'), resultName: $('pdfResultName'), resultSize: $('pdfResultSize'), resultSaving: $('pdfResultSaving'),
-        resultNote: $('pdfResultNote'), resultThumbs: $('pdfResultThumbs'), resultDownload: $('pdfResultDownload'), resultBack: $('pdfResultBack'),
+        resultNote: $('pdfResultNote'), resultReviews: $('pdfResultReviews'), resultOcr: $('pdfResultOcr'), resultThumbs: $('pdfResultThumbs'), resultDownload: $('pdfResultDownload'), resultBack: $('pdfResultBack'),
         resultCards: $('pdfResultCards'), cardsCurrent: $('pdfCardsCurrent'), resultAsk: $('pdfResultAsk'), askCurrent: $('pdfAskCurrent'),
         error: $('pdfError'), errorText: $('pdfErrorText'), errorBack: $('pdfErrorBack'),
         viewer: $('viewer'), viewerImg: $('viewerImg'), viewerCounter: $('viewerCounter')
@@ -158,38 +160,44 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!body.success) {
             const err = apiError(body.error, null, 'pdf_err_failed');
             err.status = status;
+            err.fileId = fileId;
             throw err;
         }
         return body.data;
     }
 
+    function tell(err, again = () => location.reload()) {
+        if (err.fileId && ['err_pdf_damaged', 'err_pdf_not_pdf'].includes(err.key)) OmniApi.askRepair(err.message, err.fileId);
+        else intake.failed(err, again);
+    }
+
     const isPdf = f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
     const isImage = f => /^image\/(png|jpeg|webp)$/.test(f.type);
 
+    const intake = PdfToolIntake({ $, fetchInfo, isPdf });
+
     async function openFiles(fileList) {
-        const files = Array.from(fileList).filter(isPdf);
-        if (!files.length) {
-            Toast.error(t('pdf_err_not_pdf'));
-            return;
-        }
+        const files = intake.sort(fileList);
+        if (!files.length) return;
         els.drop.classList.add('uploading');
         state.upload = new AbortController();
         const total = files.reduce((sum, f) => sum + f.size, 0) || 1;
         let done = 0;
         try {
-            const uploaded = [];
-            for (const f of files) {
-                const data = await uploadOne(f, ratio => updateUpload((done + f.size * ratio) / total), state.upload.signal);
-                done += f.size;
-                uploaded.push(data);
-            }
-            updateUpload(1);
-            const infos = await Promise.all(uploaded.map(u => fetchInfo(u.file_id)));
+            const infos = await intake.open(files, {
+                signal: state.upload.signal,
+                onUpload: (f, ratio) => {
+                    updateUpload((done + f.size * ratio) / total);
+                    if (ratio === 1) done += f.size;
+                },
+                onTurn: ratio => updateUpload(ratio, 'pdf_turning')
+            });
+            if (!infos.length) return;
             startSession(infos);
-            if (infos.length > 1) openTool('merge');
+            openWanted(infos.length > 1 ? 'merge' : state.wanted);
         } catch (err) {
             if (err instanceof JobCancelled) Toast.info(err.message);
-            else Toast.error(err.message);
+            else tell(err, () => openFiles(files));
         } finally {
             state.upload = null;
             els.drop.classList.remove('uploading');
@@ -204,6 +212,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state.merge = infos.map(info => mergeEntry(info));
         state.lastResult = null;
         state.expired = false;
+        i18n.set(document.querySelector('.hero-description'), 'pdf_hero_desc');
         els.expired.classList.add('hidden');
         els.drop.classList.add('hidden');
         els.restoring.classList.add('hidden');
@@ -213,11 +222,17 @@ document.addEventListener('DOMContentLoaded', () => {
         saveSession();
     }
 
+    function openWanted(tool) {
+        state.wanted = null;
+        if (tool && document.querySelector(`[data-tool="${CSS.escape(tool)}"]`)) openTool(tool);
+    }
+
     function mergeEntry(info) {
         return { file_id: info.file_id, filename: info.filename, pages: info.pages, size: info.size };
     }
 
-    function updateUpload(ratio) {
+    function updateUpload(ratio, key = 'uploading') {
+        i18n.set($('pdfUploadText'), key);
         els.uploadFill.style.width = `${Math.round(ratio * 100)}%`;
         els.uploadPercent.textContent = `${Math.round(ratio * 100)}%`;
     }
@@ -248,6 +263,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (file().encrypted && tool !== 'unlock') return;
         if (tool === 'edit') return openEditor();
         if (tool === 'flashcards') return openFlashcards();
+        if (tool === 'repair') return void (location.href = OmniApi.repairLink(file().file_id));
+        if (tool === 'check') return void (location.href = `/check?${new URLSearchParams({ file: file().file_id, start: 1 })}`);
         state.tool = tool;
         clearFieldErrors();
         i18n.set(els.title, `pdf_tool_${tool}`);
@@ -272,8 +289,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function openEditor(ops) {
         state.tool = 'edit';
+        const { first } = state;
+        state.first = null;
         PdfEditor.open(file(), {
             ops,
+            first,
             onSave: (saved, extra = {}) => {
                 state.editOps = saved;
                 startJob('edit', { options: { ops: saved, ...extra } });
@@ -288,6 +308,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     $('pdfExpiredReset').addEventListener('click', resetAll);
     els.resultBack.addEventListener('click', showTools);
+    els.resultOcr.addEventListener('click', () => {
+        openTool('ocr');
+        document.querySelector(`[data-group="ocrOutput"] [data-value="${CSS.escape(els.resultOcr.dataset.format)}"]`)?.click();
+    });
     els.errorBack.addEventListener('click', () => {
         if (state.tool === 'edit') {
             showTools();
@@ -335,8 +359,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const { addToMerge, chapterParts, initOrganize, initSplit, renderMerge, renderOrganize } = PdfPageTools({
-        $, clearFieldErrors, els, fetchInfo, file, groupValue, isPdf, mergeEntry,
-        openFlashcards, openViewer, pageUrl, postJson, saveSession, showFieldError, state, uploadOne
+        $, clearFieldErrors, els, file, groupValue, mergeEntry,
+        intake, openFlashcards, openViewer, pageUrl, postJson, saveSession, showFieldError, state
     });
 
     const {
@@ -512,26 +536,19 @@ document.addEventListener('DOMContentLoaded', () => {
         updateUpload(0);
     }
 
-    function handleIncoming(files) {
-        const list = Array.from(files);
-        const pdfs = list.filter(isPdf);
+    function handleIncoming(incoming) {
+        const list = Array.from(incoming);
         const images = list.filter(isImage);
-        if (state.versions.length && state.tool === 'watermark' && images.length && !pdfs.length) {
+        if (state.versions.length && state.tool === 'watermark' && images.length && !list.some(isPdf)) {
             setGroupValue('watermarkKind', 'image');
             setWatermarkImage(images[0]);
             return;
         }
-        if (!pdfs.length) {
-            Toast.error(t('pdf_err_not_pdf'));
-            return;
-        }
-        if (state.versions.length && !state.expired) {
-            if (state.tool !== 'merge') openTool('merge');
-            addToMerge(pdfs);
-            Toast.info(t('pdf_added_to_merge', { count: pdfs.length }));
-            return;
-        }
-        openFiles(pdfs);
+        if (!state.versions.length || state.expired) return openFiles(list);
+        const files = intake.sort(list);
+        if (!files.length) return;
+        if (state.tool !== 'merge') openTool('merge');
+        addToMerge(files);
     }
 
     let dragDepth = 0;
@@ -571,11 +588,13 @@ document.addEventListener('DOMContentLoaded', () => {
     async function openHandoff(findIds, tool) {
         els.drop.classList.add('uploading');
         try {
-            const infos = await Promise.all((await findIds).map(fetchInfo));
+            const ids = await findIds;
+            const infos = [];
+            for (const id of ids) infos.push(await intake.take(id));
             startSession(tool === 'merge' ? infos : infos.slice(0, 1));
-            if (tool && document.querySelector(`[data-tool="${CSS.escape(tool)}"]`)) openTool(tool);
+            openWanted(tool);
         } catch (err) {
-            Toast.error(err.message);
+            tell(err);
         } finally {
             els.drop.classList.remove('uploading');
         }
@@ -584,7 +603,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function restoreSession() {
         let saved = null;
         try { saved = JSON.parse(sessionStorage.getItem(SESSION_KEY)); } catch (e) {}
-        if (!saved?.versions?.length) return;
+        if (!saved?.versions?.length) return OmniActions.announce();
         els.drop.classList.add('hidden');
         els.restoring.classList.remove('hidden');
         try {
@@ -598,6 +617,7 @@ document.addEventListener('DOMContentLoaded', () => {
             els.workspace.classList.remove('hidden');
             renderFile();
             showTools();
+            openWanted(state.wanted);
         } catch (err) {
             try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
             els.restoring.classList.add('hidden');
@@ -607,9 +627,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const handoff = new URLSearchParams(location.search);
-    if (handoff.get('job')) openHandoff(OmniJobs.takeHandoff().then(data => [data.file_id]));
-    else if (handoff.get('file')) {
-        history.replaceState(null, '', location.pathname);
-        openHandoff(handoff.get('file').split(','), handoff.get('tool'));
-    } else restoreSession();
+    const wanted = handoff.get('tool');
+    state.first = handoff.get('first');
+    if (handoff.get('job')) openHandoff(OmniJobs.takeHandoff().then(data => [data.file_id]), wanted);
+    else if (handoff.get('file')) openHandoff(handoff.get('file').split(','), wanted);
+    else {
+        state.wanted = wanted;
+        restoreSession();
+    }
+    history.replaceState(null, '', location.pathname);
 });

@@ -8,7 +8,7 @@ const OmniBatch = (() => {
     const MEGABYTE = 1048576;
     const compressing = $('batchArea').dataset.mode === 'compress';
     const COMPRESSIBLE = ['pdf', 'image', 'audio', 'video'];
-    const GROUP_ORDER = ['pdf', 'word', 'slides', 'ebook', 'markdown', 'image', 'audio', 'video', 'other'];
+    const GROUP_ORDER = ['pdf', 'word', 'slides', 'ebook', 'markdown', 'open', 'text', 'notebook', 'sheet', 'page', 'captions', 'image', 'drawing', 'audio', 'video', 'other'];
     const STATUS_ICONS = {
         processing: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>',
         done: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
@@ -19,14 +19,14 @@ const OmniBatch = (() => {
         { name: 'max_duration', label: 'gif_length', value: 10, min: 0.5, max: 60, step: 0.5 },
         { name: 'width', label: 'gif_width', value: 480, choices: [320, 480, 720, 1080] }
     ];
-    const state = { items: [], formats: {}, options: {}, engines: null, capabilities: null, running: false, starting: false, stopped: false, collapsed: new Set(), nextId: 1, open: false, onClose: () => null };
+    const state = { items: [], wanted: null, formats: {}, options: {}, engines: null, capabilities: null, running: false, starting: false, stopped: false, collapsed: new Set(), nextId: 1, open: false, onClose: () => null, onChange: () => null };
 
     const ready = OmniApi.request('/api/capabilities').then(value => { state.capabilities = value; });
 
     function groupOf(name) {
         const extension = OmniFormats.extension(name);
-        const groups = compressing ? COMPRESSIBLE : OmniFormats.GROUPS;
-        return groups.find(group => state.capabilities[group].input.includes(extension)) || 'other';
+        const groups = compressing ? COMPRESSIBLE : [...OmniFormats.GROUPS, ...OmniFormats.TRANSLATE_ONLY];
+        return groups.find(group => state.capabilities[group]?.input.includes(extension)) || 'other';
     }
 
     function formatFor(group) {
@@ -34,6 +34,7 @@ const OmniBatch = (() => {
         if (!capability) return null;
         if (state.formats[group]) return state.formats[group];
         if (compressing) return 'medium';
+        if (capability.output.includes(state.wanted)) return state.wanted;
         const present = new Set(state.items.filter(item => item.group === group).map(item => OmniFormats.extension(item.name).replace('jpeg', 'jpg')));
         const preferred = OmniFormats.preferred(group, capability.output, capability.default);
         return [preferred, ...capability.popular].find(format => !present.has(format)) || preferred;
@@ -70,7 +71,16 @@ const OmniBatch = (() => {
         }
         let left = 0;
         const unsupported = [];
-        for (const file of list) {
+        let reason = null;
+        for (const given of list) {
+            let file = given;
+            if (!compressing && !OmniIntake.isArchive(file.name) && groupOf(file.name) === 'other') {
+                try {
+                    file = await OmniIntake.recognize(file);
+                } catch (error) {
+                    reason = OmniApi.lost(error) ? null : error.message;
+                }
+            }
             if (OmniIntake.isArchive(file.name)) {
                 left += await addArchive(file);
             } else if (groupOf(file.name) === 'other') {
@@ -81,7 +91,8 @@ const OmniBatch = (() => {
                 addItem({ name: file.name, size: file.size, file });
             }
         }
-        if (unsupported.length) Toast.warning(t('batch_unsupported', { names: unsupported.slice(0, 3).join(', ') + (unsupported.length > 3 ? '…' : '') }));
+        if (unsupported.length === 1 && reason) Toast.warning(t('batch_unsupported_reason', { name: unsupported[0], reason }));
+        else if (unsupported.length) Toast.warning(t('batch_unsupported', { names: unsupported.slice(0, 3).join(', ') + (unsupported.length > 3 ? '…' : '') }));
         if (left) Toast.warning(t('batch_limit', { count: left, max: MAX_FILES }));
         if (state.items.length) render();
         else clear();
@@ -97,7 +108,9 @@ const OmniBatch = (() => {
             if (skipped) Toast.warning(t('batch_archive_skipped', { count: skipped, name: file.name }));
             return Math.max(0, files.length - room);
         } catch (error) {
-            Toast.error(t('batch_extract_failed_reason', { name: file.name, reason: error.message }));
+            const reason = t('batch_extract_failed_reason', { name: file.name, reason: error.message });
+            if (error.vars?.file_id) OmniApi.askRepair(reason, error.vars.file_id);
+            else Toast.error(reason);
             return 0;
         } finally {
             Toast.dismiss(toast);
@@ -152,10 +165,31 @@ const OmniBatch = (() => {
         control.value = value;
     }
 
+    async function translateOptions(box, values, group) {
+        try {
+            const { byId } = await OmniSteps.load();
+            values.target ??= byId.translate.options.target.values.includes(i18n.currentLang) ? i18n.currentLang : 'en';
+            const { output } = byId.translate.options;
+            const step = group === 'pdf' ? { ...byId.translate, options: { ...byId.translate.options, output: { ...output, values: output.values.filter(name => name !== 'picture') } } } : byId.translate;
+            const { box: form } = OmniSteps.form(step, values, found => Object.assign(values, found), byId.translate.order.filter(name => !['target', 'language', 'glossary', ...(group === 'word' ? ['form'] : ['pdf', 'image'].includes(group) ? ['output'] : [])].includes(name)));
+            form.querySelectorAll('select, input').forEach(field => { field.disabled = state.running; });
+            box.replaceChildren(form);
+        } catch (error) {
+            Toast.error(error.message);
+        }
+    }
+
     function renderOptions(group, format) {
         const values = chosen(group);
         const box = element('div', 'file-group-options');
-        if (format === 'gif' && group === 'video') {
+        const choice = OmniFormats.choice(group, format);
+        if (choice) {
+            const { name, label, select } = choice;
+            select.className = 'file-group-control';
+            values[name] ??= select.value;
+            select.value = values[name];
+            box.append(optionField(label, select, values, name, () => select.value));
+        } else if (format === 'gif' && group === 'video') {
             box.append(...GIF_FIELDS.map(({ name, label, value, choices, ...limits }) => {
                 const control = element(choices ? 'select' : 'input', 'file-group-control');
                 if (choices) control.append(...choices.map(width => new Option(`${width} px`, width)));
@@ -183,7 +217,8 @@ const OmniBatch = (() => {
             const control = element('select', 'file-group-control file-group-engine');
             listEngines(control, values.ocr_engine);
             box.append(optionField('ocr_engine', control, values, 'ocr_engine', () => control.value));
-        } else return null;
+        } else if (format === 'translate') translateOptions(box, values, group);
+        else return null;
         return box;
     }
 
@@ -241,6 +276,12 @@ const OmniBatch = (() => {
             const link = element('a', 'btn btn-ghost btn-sm', t('jobs_download'));
             link.href = `/api/jobs/${item.jobId}/download`;
             link.download = '';
+            const doubts = item.reviews.find(review => review.unsure);
+            if (doubts) {
+                const look = element('a', 'btn btn-ghost btn-sm', t('review_to_check', { count: doubts.unsure }));
+                look.href = `/review/${encodeURIComponent(doubts.id)}`;
+                actions.append(look);
+            }
             actions.append(link);
         } else if (!state.running) {
             const remove = element('button', 'file-item-remove');
@@ -275,6 +316,15 @@ const OmniBatch = (() => {
         $('batchComplete').classList.toggle('hidden', !finished);
         if (finished) renderSummary(done, failed);
         if (state.running) renderProgress();
+        state.onChange({ files: state.items.map(({ name, fileId }) => ({ name, id: fileId })), send, hidden: state.running });
+    }
+
+    async function send(onProgress) {
+        const items = [...state.items];
+        for (const [index, item] of items.entries()) {
+            if (!item.fileId) item.fileId = (await OmniApi.upload(item.file, { onProgress: percent => onProgress((index + percent / 100) / items.length * 100) })).file_id;
+        }
+        return items.map(item => item.fileId);
     }
 
     function renderSummary(done, failed) {
@@ -324,19 +374,19 @@ const OmniBatch = (() => {
                 item.fileId = uploaded.file_id;
             }
             if (state.stopped) throw new JobCancelled();
-            const working = compressing ? 'status_compressing' : 'conv_status_converting';
+            const working = compressing ? 'status_compressing' : format === 'translate' ? 'conv_status_translating' : 'conv_status_converting';
             progress(item, working, 30);
             const job = compressing
                 ? await OmniApi.post('/api/compress', compression(item, format), 'err_compress_failed')
-                : await OmniApi.post('/api/convert', { file_id: item.fileId, output_format: format, options: chosen(item.group) }, 'err_conversion_failed');
+                : await OmniApi.post('/api/convert', { file_id: item.fileId, output_format: format, options: chosen(item.group), ui_language: i18n.currentLang }, 'err_conversion_failed');
             item.jobId = job.job_id;
             if (state.stopped) OmniApi.cancel(item.jobId);
             OmniJobs.refresh();
             const result = await OmniApi.waitForJob(job.job_id, (percent, queued) => progress(item, queued?.key || working, 30 + percent * 0.7));
-            Object.assign(item, { status: 'done', result: result.filename, resultSize: result.output_size || 0, notes: result.notes, inputSize: result.input_size || item.size });
+            Object.assign(item, { status: 'done', result: result.filename, resultSize: result.output_size || 0, notes: result.notes, reviews: result.reviews || [], inputSize: result.input_size || item.size });
             OmniStats.record({
                 jobId: job.job_id, kind: compressing ? 'compression' : 'conversion', from: OmniFormats.extension(item.name),
-                to: compressing ? OmniFormats.extension(result.filename) : OmniFormats.extensionOf(format),
+                to: compressing ? OmniFormats.extension(result.filename) : format === 'translate' ? OmniFormats.extension(result.filename) : OmniFormats.extensionOf(format),
                 inputSize: result.input_size, outputSize: result.output_size
             });
         } catch (error) {
@@ -425,5 +475,5 @@ const OmniBatch = (() => {
     document.addEventListener('languagechange', () => { if (state.items.length) render(); });
     OmniApi.keep(() => state.items.map(item => item.fileId));
 
-    return { add: addFiles, addUploaded, isOpen: () => state.open, onClose: action => { state.onClose = action; } };
+    return { add: addFiles, addUploaded, isOpen: () => state.open, prefer: format => { state.wanted = format; }, onClose: action => { state.onClose = action; }, onChange: action => { state.onChange = action; } };
 })();

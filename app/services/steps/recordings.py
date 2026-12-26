@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 from ...utils.exceptions import CodedError
-from .. import ffmpeg, markdown_doc, silence, slides_video, speakers, speech, subtitles
+from .. import clean_voice, ffmpeg, markdown_doc, silence, slides_video, speakers, speech, subtitles
 from ..formats import INPUTS
 from ..sound_models import speaker_models
 from .core import Step, StepsStopped, choice, register, switch, text
@@ -17,13 +17,20 @@ LANGUAGE = choice(*speech.LANGUAGES, kind='language')
 def listen(item, language, context):
     service = context.hold(speech.SpeechService(lambda **values: context.report(values.get('progress', 0) / 100)))
     try:
-        return service.transcribe(item.path, language), service.segments
+        found = service.transcribe(item.path, language)
     except speech.SpeechCancelled as error:
         raise StepsStopped() from error
+    if found.get('other'):
+        context.note('note_other_language', file=item.name, chosen=language, heard=found['other'])
+    return found, service.segments
 
 
 def cut(item, options, context):
     return [silence.cut_silence(item, options, context, WORKER)]
+
+
+def clean(item, options, context):
+    return [clean_voice.clean_voice(item, options, context)]
 
 
 def slides(item, options, context):
@@ -32,9 +39,9 @@ def slides(item, options, context):
         raise CodedError('err_slides_no_picture', 'This file has no picture', name=item.name)
     with_text = options['speech'] and bool(info['audio'])
     with context.part(0, 0.4 if with_text else 0.8) as part:
-        means, spreads = slides_video.tile_table(item.path, info['duration'], part.report, context.stopped)
+        means, spreads, edits = slides_video.tile_table(item.path, info['duration'], part.report, context.stopped)
     context.check()
-    found = slides_video.find_slides(means, spreads)
+    found = slides_video.with_edits(slides_video.find_slides(means, spreads), edits)
     if not found:
         raise CodedError('err_slides_none', 'No slides were found', name=item.name)
     for slide, following in zip(found, [*found[1:], None]):
@@ -140,6 +147,8 @@ register(
     }, needs=lambda options: ('speech', 'speakers') if options['people'] else ('speech',), gives=lambda _extension, options: options['format']),
     Step('silence', 'recording', MEDIA, cut, 'Cuts long pauses and silence out of a recording or film.', {'pause': choice('short', 'normal', 'long', default='normal')},
          gives=lambda extension, _options: 'mp4' if extension in VIDEO else extension if extension in silence.KEPT_SOUND else 'mp3'),
+    Step('clean', 'recording', MEDIA, clean, 'Reduces noise, hum and echo in the speech of a recording or film and evens its loudness.', {'strength': choice(*clean_voice.LIMITS)},
+         needs=lambda _options: ('clean',), gives=lambda extension, _options: clean_voice.result_type(extension, extension in VIDEO)),
     Step('subtitles', 'recording', MEDIA, add_subtitles, 'Adds subtitles to a film, also translated into another language, or gives an SRT file.', {
         'target': choice(*subtitles.TARGETS, kind='language'), 'form': choice('burned', 'track', 'srt'), 'language': LANGUAGE,
     }, needs=lambda options: ('speech',) if options['target'] == 'same' else ('speech', 'model'),

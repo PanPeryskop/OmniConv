@@ -1,0 +1,74 @@
+{
+  "checked_on": "2026-12-25",
+  "acts": {
+    "kc": {"name": "Kodeks cywilny", "journal": "Dz.U. 2026 poz. 795", "url": "https://api.sejm.gov.pl/eli/acts/DU/2026/795"},
+    "kpc": {"name": "Kodeks postępowania cywilnego", "journal": "Dz.U. 2026 poz. 468", "url": "https://api.sejm.gov.pl/eli/acts/DU/2026/468"},
+    "kpa": {"name": "Kodeks postępowania administracyjnego", "journal": "Dz.U. 2025 poz. 1691", "url": "https://api.sejm.gov.pl/eli/acts/DU/2025/1691"},
+    "tax": {"name": "Ordynacja podatkowa", "journal": "Dz.U. 2026 poz. 622, zm. poz. 846", "url": "https://api.sejm.gov.pl/eli/acts/DU/2026/622"},
+    "ppsa": {"name": "Prawo o postępowaniu przed sądami administracyjnymi", "journal": "Dz.U. 2026 poz. 143, zm. poz. 846", "url": "https://api.sejm.gov.pl/eli/acts/DU/2026/143"},
+    "kpw": {"name": "Kodeks postępowania w sprawach o wykroczenia", "journal": "Dz.U. 2026 poz. 1336", "url": "https://api.sejm.gov.pl/eli/acts/DU/2026/1336"},
+    "kp": {"name": "Kodeks pracy", "journal": "Dz.U. 2026 poz. 1245", "url": "https://api.sejm.gov.pl/eli/acts/DU/2026/1245"},
+    "consumer": {"name": "Ustawa o prawach konsumenta", "journal": "Dz.U. 2026 poz. 1244", "url": "https://api.sejm.gov.pl/eli/acts/DU/2026/1244"},
+    "e_delivery": {"name": "Ustawa o doręczeniach elektronicznych", "journal": "Dz.U. 2026 poz. 3", "url": "https://api.sejm.gov.pl/eli/acts/DU/2026/3"},
+    "free_days": {"name": "Ustawa o dniach wolnych od pracy", "journal": "Dz.U. 2025 poz. 296", "url": "https://api.sejm.gov.pl/eli/acts/DU/2025/296"}
+  },
+  "holidays": {
+    "act": "free_days",
+    "base": "art. 1",
+    "fixed": [
+      {"month": 1, "day": 1}, {"month": 1, "day": 6, "since": 2011}, {"month": 5, "day": 1}, {"month": 5, "day": 3}, {"month": 8, "day": 15}, {"month": 11, "day": 1}, {"month": 11, "day": 11},
+      {"month": 12, "day": 24, "since": 2025}, {"month": 12, "day": 25}, {"month": 12, "day": 26}
+    ],
+    "after_easter": [0, 1, 49, 60]
+  },
+  "counting": {
+    "court": {"act": "kc", "base": "art. 111, 112 i 115 KC, art. 165 § 1 KPC"},
+    "office": {"act": "kpa", "base": "art. 57 § 1-4 KPA"},
+    "zus": {"act": "kc", "base": "art. 111, 112 i 115 KC, art. 165 § 1 KPC"},
+    "tax": {"act": "tax", "base": "art. 12 § 1-5 Ordynacji podatkowej"},
+    "ppsa": {"act": "ppsa", "base": "art. 83 § 1-2 PPSA"},
+    "work": {"act": "kc", "base": "art. 111 i 115 KC, art. 165 § 1 KPC"}
+  },
+  "delivery": {
+    "notice": {
+      "office": {"days": 14, "act": "kpa", "base": "art. 44 § 1 i 4 KPA"},
+      "zus": {"days": 14, "act": "kpa", "base": "art. 44 § 1 i 4 KPA"},
+      "tax": {"days": 14, "act": "tax", "base": "art. 150 § 1 i 4 Ordynacji podatkowej"},
+      "court": {"days": 14, "act": "kpc", "base": "art. 139 § 1 i art. 139¹ KPC", "note": "court_notice"}
+    },
+    "electronic_waiting": {
+      "office": {"days": 15, "act": "e_delivery", "base": "art. 41 ust. 1 pkt 3 i art. 42 ust. 2"},
+      "zus": {"days": 15, "act": "e_delivery", "base": "art. 41 ust. 1 pkt 3 i art. 42 ust. 2"},
+      "tax": {"days": 15, "act": "e_delivery", "base": "art. 41 ust. 1 pkt 3 i art. 42 ust. 2"},
+      "court": {"days": 15, "act": "e_delivery", "base": "art. 41 ust. 1 pkt 3 i art. 42 ust. 2"}
+    }
+  },
+  "terms": {
+    "order_home": {"amount": 2, "unit": "weeks", "purpose": "appeal", "act": "kpc", "base": "art. 480² § 2 pkt 1 KPC", "counting": "court", "restore": "court"},
+    "order_nakazowe": {"amount": 1, "unit": "months", "purpose": "appeal", "act": "kpc", "base": "art. 480² § 2 pkt 3 KPC", "counting": "court", "restore": "court"},
+    "order_eu": {"amount": 1, "unit": "months", "purpose": "appeal", "act": "kpc", "base": "art. 480² § 2 pkt 2 i 3 KPC", "counting": "court", "restore": "court"},
+    "order_far": {"amount": 3, "unit": "months", "purpose": "appeal", "act": "kpc", "base": "art. 480² § 2 pkt 4 KPC", "counting": "court", "restore": "court"},
+    "decision": {"amount": 14, "unit": "days", "purpose": "appeal", "act": "kpa", "base": "art. 129 § 2 KPA", "counting": "office", "restore": "office"},
+    "decision_again": {"amount": 14, "unit": "days", "purpose": "appeal", "act": "kpa", "base": "art. 127 § 3 i art. 129 § 2 KPA", "counting": "office", "restore": "office"},
+    "decision_tax": {"amount": 14, "unit": "days", "purpose": "appeal", "act": "tax", "base": "art. 223 § 2 pkt 1 Ordynacji podatkowej", "counting": "tax", "restore": "tax"},
+    "decision_zus": {"amount": 1, "unit": "months", "purpose": "appeal", "act": "kpc", "base": "art. 477⁹ § 1 KPC", "counting": "zus", "restore": "zus"},
+    "decision_final": {"amount": 30, "unit": "days", "purpose": "appeal", "act": "ppsa", "base": "art. 53 § 1 PPSA", "counting": "ppsa", "restore": "ppsa"},
+    "ruling": {"amount": 7, "unit": "days", "purpose": "appeal", "act": "kpa", "base": "art. 141 § 2 KPA", "counting": "office", "restore": "office"},
+    "ruling_tax": {"amount": 7, "unit": "days", "purpose": "appeal", "act": "tax", "base": "art. 236 § 2 pkt 1 Ordynacji podatkowej", "counting": "tax", "restore": "tax"},
+    "missing_court": {"amount": 1, "unit": "weeks", "purpose": "supply", "act": "kpc", "base": "art. 130 § 1 KPC", "counting": "court", "restore": "court"},
+    "missing_office": {"amount": 7, "unit": "days", "purpose": "supply", "act": "kpa", "base": "art. 64 § 2 KPA", "counting": "office", "restore": "office", "least": true},
+    "missing_tax": {"amount": 7, "unit": "days", "purpose": "supply", "act": "tax", "base": "art. 169 § 1 Ordynacji podatkowej", "counting": "tax", "restore": "tax"},
+    "fine": {"amount": 7, "unit": "days", "purpose": "pay", "act": "kpw", "base": "art. 98 § 3 KPW"},
+    "fine_absent": {"amount": 14, "unit": "days", "purpose": "pay", "act": "kpw", "base": "art. 98 § 5 KPW"},
+    "dismissal": {"amount": 21, "unit": "days", "purpose": "appeal", "act": "kp", "base": "art. 264 § 1 i 2 KP", "counting": "work", "restore": "work"},
+    "complaint": {"amount": 14, "unit": "days", "purpose": "theirs", "act": "consumer", "base": "art. 7a ustawy o prawach konsumenta"}
+  },
+  "restore": {
+    "court": {"amount": 1, "unit": "weeks", "act": "kpc", "base": "art. 168 i 169 KPC"},
+    "office": {"amount": 7, "unit": "days", "act": "kpa", "base": "art. 58 KPA"},
+    "tax": {"amount": 7, "unit": "days", "act": "tax", "base": "art. 162 Ordynacji podatkowej"},
+    "ppsa": {"amount": 7, "unit": "days", "act": "ppsa", "base": "art. 86 i 87 PPSA"},
+    "work": {"amount": 7, "unit": "days", "act": "kp", "base": "art. 265 KP"},
+    "zus": {"act": "kpc", "base": "art. 477⁹ § 3 KPC"}
+  }
+}

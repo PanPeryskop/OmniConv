@@ -17,7 +17,7 @@ import yt_dlp
 
 from . import captions, ffmpeg
 from ..utils.guarded_proxy import guarded_proxy
-from ..utils.processes import stop_tree
+from ..utils.processes import start_child, stop_tree
 from ..utils.remote import RemoteAddressError, check_free_space, check_remote_url
 
 logger = logging.getLogger(__name__)
@@ -115,7 +115,32 @@ class DownloadProgress:
 class GuardedYoutubeDL(yt_dlp.YoutubeDL):
     def __init__(self, params, check_cancelled):
         self._check_cancelled = check_cancelled
+        self._entry = None
+        self.entries_done = 0
+        self.missing = []
         super().__init__(params)
+
+    def process_ie_result(self, ie_result, download=True, extra_info=None):
+        extra = extra_info or {}
+        entry = (extra.get('playlist_id'), extra.get('playlist_index'))
+        if not download or not entry[1] or entry == self._entry:
+            return super().process_ie_result(ie_result, download, extra_info)
+        outer, self._entry, result = self._entry, entry, None
+        try:
+            result = super().process_ie_result(ie_result, download, extra_info)
+            return result
+        finally:
+            self._entry = outer
+            self._count_entry(entry[1], ie_result, result or {})
+
+    def _count_entry(self, number, listed, result):
+        if result.get('_type') in ('playlist', 'multi_video'):
+            return
+        if any(os.path.isfile(found.get('filepath') or '') for found in result.get('requested_downloads') or ()):
+            self.entries_done += 1
+        else:
+            title = result.get('title') or listed.get('title') or listed.get('url') or ''
+            self.missing.append({'number': number, 'title': str(title)[:200]})
 
     def urlopen(self, req):
         self._check_cancelled()
@@ -152,6 +177,8 @@ class VideoDownloaderService:
         self.cookies_file = cookies_file
         self.is_cancelled = is_cancelled or (lambda: False)
         self._space_checked = 0.0
+        self.playlist_size = 0
+        self.missing: List[Dict[str, Any]] = []
         os.makedirs(self.download_path, exist_ok=True)
 
     def check_cancelled(self) -> None:
@@ -218,6 +245,7 @@ class VideoDownloaderService:
             'windowsfilenames': True,
             'merge_output_format': 'mp4',
             'proxy': guarded_proxy.address(),
+            'js_runtimes': {'deno': {}, 'node': {}},
         }
 
         if use_cookies and self.cookies_file and os.path.exists(self.cookies_file):
@@ -297,9 +325,9 @@ class VideoDownloaderService:
                 'formats': [{
                     'format_id': 'bestaudio/best',
                     'ext': 'mp3',
-                    'resolution': 'Audio Only',
+                    'resolution': 'MP3 128 kbps',
                     'filesize': None,
-                    'note': 'Spotify 320kbps MP3',
+                    'note': 'Spotify MP3 128 kbps',
                 }]
             }
 
@@ -473,7 +501,7 @@ class VideoDownloaderService:
                 opts = self._download_opts(folder, '%(playlist_index)03d - %(title).150B.%(ext)s', format_id, progress_hook)
                 opts['yes_playlist'] = True
                 opts['ignoreerrors'] = True
-                info = self._execute_with_retry(lambda ydl, u: ydl.extract_info(u, download=True), url, opts) or {}
+                info = self._execute_with_retry(self._fetch_playlist, url, opts) or {}
                 title = info.get('title')
                 files = self._finished_files(folder)
             if not files:
@@ -489,6 +517,11 @@ class VideoDownloaderService:
             name = re.sub(r'[\\/*?:"<>|\x00-\x1f]', '', title or '').strip(' .')[:150] or 'playlist'
             return self._store(archive_path, f'{name}.zip')
 
+    def _fetch_playlist(self, ydl, url: str):
+        info = ydl.extract_info(url, download=True)
+        self.playlist_size, self.missing = ydl.entries_done + len(ydl.missing), ydl.missing
+        return info
+
     def _download_spotify(self, url: str, folder: str) -> List[str]:
         command = [sys.executable, '-m', 'spotdl', url, '--output', '{title} - {artist}.{ext}', '--format', 'mp3']
         if proxy := guarded_proxy.address():
@@ -496,8 +529,8 @@ class VideoDownloaderService:
         with contextlib.suppress(ffmpeg.FFmpegError):
             command += ['--ffmpeg', ffmpeg.ffmpeg_path()]
         with tempfile.TemporaryFile() as errors:
-            process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                       stderr=errors, creationflags=NO_WINDOW)
+            process = start_child(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=errors, creationflags=NO_WINDOW)
             try:
                 while process.poll() is None:
                     if self.is_cancelled():

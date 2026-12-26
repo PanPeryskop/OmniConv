@@ -34,6 +34,10 @@ jobs:
   tests:
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
@@ -44,7 +48,8 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
       - name: Run tests
-        run: uv run python -m unittest discover -s tests -t .
+        shell: bash
+        run: uv run python -m unittest $(ls tests/test_*.py | awk 'NR % 3 == ${{ matrix.part }} % 3 { gsub("/", "."); sub(/\.py$/, ""); print }')
 
   browser:
     runs-on: windows-latest

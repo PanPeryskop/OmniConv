@@ -1,7 +1,9 @@
+import filecmp
 import json
 import logging
 import os
 import secrets
+import shutil
 import threading
 
 from ..utils.protect import read_protected, write_protected
@@ -13,7 +15,7 @@ CODE_LENGTH = 8
 RETENTION_CHOICES = (1, 6, 24, 72, 168, 0)
 START_PAGES = ('/', '/compress', '/recordings', '/recipes', '/youtube', '/pdf', '/chat', '/anki', '/jobs')
 SECRET_KEYS = ('access_code', 'secret')
-DEFAULTS = {'lan_access': False, 'tailnet_access': False, 'extensions': [], 'night_hour': 23, 'watched': [], 'windows_menu': ''}
+DEFAULTS = {'lan_access': False, 'tailnet_access': False, 'extensions': [], 'night_hour': 23, 'watched': [], 'windows_menu': '', 'machine_level': 'auto'}
 
 
 def new_access_code():
@@ -34,6 +36,8 @@ class SettingsStore:
         self.secrets_path = None
         self._lock = threading.Lock()
         self._values = {}
+        self._read_from = None
+        self._known_secrets = {}
 
     def init_app(self, app):
         folder = str(app.config['DATA_FOLDER'])
@@ -41,22 +45,45 @@ class SettingsStore:
         self.path = os.path.join(folder, 'settings.json')
         self.secrets_path = os.path.join(folder, 'secrets.bin')
         with self._lock:
+            self._read_from = None
             loaded = self._load()
-            stored = {**loaded, **self._load_secrets()}
+            self._known_secrets = self._load_secrets()
+            stored = {**loaded, **self._known_secrets}
             fresh = {'access_code': new_access_code(), 'secret': secrets.token_hex(32)}
             self._values = {**DEFAULTS, **fresh, **stored}
-            self._save_secrets()
-            self._save()
-            if any(key in loaded for key in SECRET_KEYS):
-                self._save()
+            self._store_at_start(loaded)
         hours = self._values.get('retention_hours')
         if hours in RETENTION_CHOICES:
             app.config['RESULT_RETENTION_HOURS'] = float(hours)
 
+    def _store_at_start(self, loaded):
+        try:
+            if any(self._values[key] != self._known_secrets.get(key) for key in SECRET_KEYS):
+                self._save_secrets()
+            if self._read_from != self.path or loaded != self._public_values():
+                self._save()
+            if any(key in loaded for key in SECRET_KEYS):
+                self._save()
+            if not self._same_copy():
+                shutil.copyfile(self.path, self.path + '.bak')
+        except OSError:
+            logger.exception('The settings could not be saved')
+
+    def _same_copy(self):
+        try:
+            return filecmp.cmp(self.path, self.path + '.bak', shallow=False)
+        except FileNotFoundError:
+            return False
+
+    def _public_values(self):
+        return {key: value for key, value in self._values.items() if key not in SECRET_KEYS}
+
     def _load(self):
         for path in (self.path, self.path + '.bak'):
             try:
-                return read_json(path)
+                found = read_json(path)
+                self._read_from = path
+                return found
             except FileNotFoundError:
                 continue
             except (OSError, ValueError) as error:
@@ -84,7 +111,7 @@ class SettingsStore:
     def _save(self):
         tmp = self.path + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as handle:
-            json.dump({key: value for key, value in self._values.items() if key not in SECRET_KEYS}, handle, indent=2)
+            json.dump(self._public_values(), handle, indent=2)
         if os.path.exists(self.path):
             os.replace(self.path, self.path + '.bak')
         os.replace(tmp, self.path)
