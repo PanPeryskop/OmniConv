@@ -2,6 +2,7 @@ import re
 
 from . import anki_bold
 from .anki_source import letters
+from .broken_math import MATH_RE, repaired
 from .card_text import spaced, with_mathjax
 from .quote_facts import nearly_stated, stated, tokens
 
@@ -16,16 +17,12 @@ MATH_CONTROL = {
     '\x08': ('\\b', 'eta|ar|egin|inom|oldsymbol|ullet|ig'), '\x0c': ('\\f', 'rac|orall'),
     '\t': ('\\t', 'ext|imes|heta|an|au|frac|riangle|o'), '\r': ('\\r', 'ight|ho|angle|m'),
 }
-MATH_RE = re.compile(r'\\\(.+?\\\)|\\\[.+?\\\]', re.S)
-PLAIN_MATH_RE = re.compile(r'\\\(\s*\\text\{([^{}\\$^_]*)\}\s*\\\)')
 ELLIPSIS_RE = re.compile(r'\[?(?:\.{3}|…)\]?')
 GREEK = {
     'alpha': 'α', 'beta': 'β', 'gamma': 'γ', 'delta': 'δ', 'Delta': 'Δ', 'epsilon': 'ε', 'eta': 'η', 'theta': 'θ', 'lambda': 'λ',
     'mu': 'μ', 'nu': 'ν', 'pi': 'π', 'rho': 'ρ', 'sigma': 'σ', 'Sigma': 'Σ', 'tau': 'τ', 'phi': 'φ', 'varphi': 'φ', 'omega': 'ω', 'Omega': 'Ω',
 }
 LATEX_RE = re.compile(r'\\[a-zA-Z]{2,}|\^\{')
-POWER_RE = re.compile(r'[\d.,]+(?:\s*[·⋅×]\s*\d+)?\^\{[^{}]*\}')
-LOOSE_MATH_RE = re.compile(r'(?:[\w({\[⟨][^\s\\]*\s*(?:[=+\-−<>·→]\s*)?)?\\[a-zA-Z]{2,}(?:[^\w\s,.;]|\{[^{}]*\}|[\w^_]|\s*\\[a-zA-Z]+|\s*[=+\-−<>·→]\s*|\s+(?=[\w(]{1,3}(?:[\s^_=+)]|$)))*')
 BREAKS = ('\n\n', '\n', '. ', ' ')
 
 
@@ -141,19 +138,7 @@ def restore_math(text):
         text = re.sub(f'{re.escape(char)}(?=(?:{commands}))', lambda _, escape=escape: escape, text)
     text = MATH_RE.sub(lambda match: re.sub(r'\n(?=(?:u|eq|abla|e|i|ot)\b)', r'\\n', match.group()), text)
     text = MATH_RE.sub(lambda match: spaced(match.group()), with_mathjax(text))
-    if LATEX_RE.search(MATH_RE.sub('', text)):
-        text = wrap_math(text)
-    return PLAIN_MATH_RE.sub(lambda match: match.group(1).strip(), text)
-
-
-def loose_math(text):
-    pattern = LOOSE_MATH_RE if re.search(r'\\[a-zA-Z]{2,}', text) else POWER_RE
-    return pattern.sub(lambda match: f'\\({match.group()}\\)', text)
-
-
-def wrap_math(text):
-    parts = [part for part in re.split(r'(\\\(.+?\\\)|\\\[.+?\\\])', text, flags=re.S) if part]
-    return ''.join(part if MATH_RE.fullmatch(part) else loose_math(part) for part in parts)
+    return repaired(text) if LATEX_RE.search(text) else text
 
 
 def numbers(text):

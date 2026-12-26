@@ -12,7 +12,7 @@ import pymupdf
 from app.services import anki_bold, anki_cards, anki_gaps, anki_visual, anki_words
 from app.services.anki_card import make_card
 from app.services.anki_cards import CardGenerator, fair_shares
-from app.services.anki_text import locate, restore_math, wrap_math
+from app.services.anki_text import locate, restore_math
 from app.services.anki_source import extract
 from app.utils.exceptions import CodedError
 from app.services.card_text import card_html, safe_gaps
@@ -73,8 +73,8 @@ class MathTest(unittest.TestCase):
     def test_formulas_survive_json_and_get_delimiters(self):
         broken = json.loads('"\\\\( I = \\frac{Q}{t} \\\\)"')
         self.assertEqual(restore_math(broken), '\\( I = \\frac{Q}{t} \\)')
-        self.assertEqual(wrap_math('1,6·10^{-19} C'), '\\(1,6·10^{-19}\\) C')
-        self.assertEqual(wrap_math('plain text'), 'plain text')
+        self.assertEqual(restore_math('1,6·10^{-19} C'), '\\(1,6·10^{-19}\\) C')
+        self.assertEqual(restore_math('plain text'), 'plain text')
 
     def test_dollar_formulas_become_anki_formulas(self):
         self.assertEqual(restore_math('Energia $E = mc^2$ i $$a_{b_{c}}$$'), r'Energia \(E = mc^2\) i \[a_{b_{c} }\]')

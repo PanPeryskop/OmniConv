@@ -11,6 +11,7 @@ const AnkiMath = (() => {
         loading ||= new Promise((resolve, reject) => {
             window.MathJax = {
                 tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] },
+                svg: { mtextInheritFont: true },
                 options: { enableMenu: false, ignoreHtmlClass: 'no-math' },
                 startup: { typeset: false }
             };

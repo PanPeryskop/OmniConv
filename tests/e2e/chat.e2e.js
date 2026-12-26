@@ -8,6 +8,7 @@ const QUOTE = { passage: 2, quote: FACT };
 const reply = (answer, quotes = [QUOTE], found = true) => ({ text: JSON.stringify({ found, overview: false, answer, quotes }) });
 const RULES = [
     { match: '<question>\\s*Kto ', steps: [reply('Zbudowali ją **dwaj bracia** z Gdańska:\n- w 1867 roku\n- na wybrzeżu <img src=x onerror=alert(1)>')] },
+    { match: '<question>\\s*Wzory', steps: [reply(['- **RSI**:', '  - Dostarcza informacji o sile ruchu ceny.', '  - Formuła:', '    - $RS = \\frac{\\text{średnia wzrostów}}{\\text{średnia spadków}}$', '    - $RSI = 100 - (100/(1 + RS))$', '  - Poziomy:', '    - $\\text{RSI} \\text{ od } 70 \\text{ wzwyż: instrument wykupiony.', '    - $\\text{RSI} \\text{ wokół } 50: brak trendu.', '- **Koniec**'].join('\n'))] },
     { match: '<question>\\s*Ile ', steps: [reply('Dokument tego nie podaje.', [], false)] },
     { match: '<question>\\s*Zepsuj', steps: [{ text: 'nothing' }] },
     { match: '<question>\\s*Streść', steps: [reply('Latarnia i **wybrzeże**.')] },
@@ -50,6 +51,14 @@ async function run(browser, url, name, options) {
     await shot(4);
     await page.click('.anki-dialog [data-close]');
 
+    const formulas = await ask('Wzory na RSI?');
+    await formulas.locator('mjx-container').nth(1).waitFor();
+    const lines = await formulas.locator('.chat-answer li').evaluateAll(items => items.map(item => [Number(item.dataset.level || 0), item.textContent]));
+    check(lines.map(([level]) => level).join('') === '011221220', `${name}: the list keeps its three levels (${lines.map(line => line.join(' ')).join(' | ')})`);
+    check(lines[6][1] === 'RSI od 70 wzwyż: instrument wykupiony.' && lines[7][1] === 'RSI wokół 50: brak trendu.', `${name}: a formula that was not closed is shown as words (${lines[6][1]})`);
+    check((await formulas.locator('mjx-container').count()) === 2 && (await formulas.locator('mjx-merror, [data-mjx-error]').count()) === 0, `${name}: good formulas are drawn`);
+    await formulas.locator('.chat-answer').screenshot({ path: process.env.E2E_SHOTS ? path.join(process.env.E2E_SHOTS, `formulas-${name}.png`) : undefined });
+
     const missing = await ask('Ile kosztował bilet?');
     check((await missing.locator('.chat-quote').count()) === 0 && (await missing.locator('.is-warning').count()) === 0, `${name}: a missing answer has no warning`);
     const failed = await ask('Zepsuj odpowiedź');
@@ -59,7 +68,7 @@ async function run(browser, url, name, options) {
     await page.fill('#chatQuestion', 'Niewysłane');
     await page.waitForTimeout(400);
     await page.reload();
-    await page.waitForSelector('.chat-turn[data-turn="2"]');
+    await page.waitForSelector('.chat-turn[data-turn="3"]');
     check((await page.inputValue('#chatQuestion')) === 'Niewysłane', `${name}: the conversation and the draft survive a reload`);
     await page.click('#chatClear');
     check((await page.locator('.chat-turn').count()) === 0, `${name}: a new conversation is empty`);
@@ -67,7 +76,7 @@ async function run(browser, url, name, options) {
     await page.waitForSelector('.chat-turn[aria-busy="false"] .chat-answer strong');
     check((await page.locator('.chat-turn').count()) === 1, `${name}: a new conversation starts from an example`);
     await page.selectOption('#chatTalkPick', { label: 'Kto zbudował latarnię?' });
-    await page.waitForSelector('.chat-turn[data-turn="2"]');
+    await page.waitForSelector('.chat-turn[data-turn="3"]');
     check((await page.locator('#chatTalkPick option').count()) === 2, `${name}: the old conversation is still there`);
 
     await page.click('[data-tab="note"]');
