@@ -22,6 +22,7 @@ from ..image import ImageConverter, eight_bit, flatten, open_picture, open_uprig
 from ...utils.exceptions import OCRError
 from ...utils.xml_lock import one_at_a_time
 from ..llm import LLMService
+from ..memory_gate import memory_gate
 from . import strips
 from .models import page_models
 from .order import paragraphs, reading_order
@@ -60,6 +61,7 @@ SCRIPT_BLOCKS = (
     ('th', 0x0E00, 0x0E7F), ('korean', 0xAC00, 0xD7AF),
 )
 MIN_ALIGN_RATIO = 0.4
+RAPID_CARD_MEMORY = 2500
 TURN_LINES = 9
 BUILT_FORMATS = ('docx', 'html', 'md', 'txt', 'xlsx')
 
@@ -329,6 +331,8 @@ class OCRService(BaseConverter):
     @classmethod
     def _get_rapid(cls, quality: str = DEFAULT_RAPID_QUALITY, script: str = DEFAULT_RAPID_SCRIPT):
         device = rapid_device()
+        if device == 'gpu' and (quality, script, device) not in cls._rapid_engines and memory_gate.card_is_short(RAPID_CARD_MEMORY):
+            device = 'cpu'
         key = (quality, script, device)
         with cls._rapid_lock:
             cls._rapid_used = time.monotonic()

@@ -18,8 +18,9 @@ from ..utils.processes import NO_WINDOW, start_child, stop_tree
 from . import ffmpeg
 from .database import database
 from .library import new_id
+from .memory_gate import memory_gate
 from .saved_files import SavedStore
-from .speech import SAMPLE_RATE, SpeechCancelled, invented, speech_models
+from .speech import SAMPLE_RATE, SpeechCancelled, invented, memory_for, speech_models
 from .worker import close_pipes, read_lines
 
 logger = logging.getLogger(__name__)
@@ -89,12 +90,13 @@ class Listener:
             threading.Thread(target=read_lines, args=(process, lines), daemon=True).start()
             try:
                 name = speech_models.usable()
-                self.tell(process, {'model': str(speech_models.path(name)), 'device': os.environ.get('WHISPER_DEVICE', 'auto'), 'free_memory': graphics_memory()[1]})
-                if self.answer(lines, 'loaded') is None:
-                    self.failures += not self.ended.is_set()
-                else:
-                    self.state = 'listening'
-                    self.listen(process, lines)
+                with memory_gate.room(*memory_for(name), patient=False):
+                    self.tell(process, {'model': str(speech_models.path(name)), 'device': os.environ.get('WHISPER_DEVICE', 'auto'), 'free_memory': graphics_memory()[1]})
+                    if self.answer(lines, 'loaded') is None:
+                        self.failures += not self.ended.is_set()
+                    else:
+                        self.state = 'listening'
+                        self.listen(process, lines)
             except (OSError, ValueError) as error:
                 self.failures += 1
                 if not self.ended.is_set():

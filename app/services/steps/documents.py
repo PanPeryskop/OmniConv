@@ -1,6 +1,5 @@
 import os
 import re
-import time
 from pathlib import Path
 
 from ...utils.exceptions import CodedError
@@ -196,11 +195,11 @@ def listen(item, options, context):
 
 def repair(item, _options, context):
     films = [other for other in context.company if other is not item and other.extension in MEDIA] if item.extension in MEDIA else []
-    until = time.monotonic() + (MAX_FILM_SECONDS if item.extension in MEDIA else MAX_SECONDS)
+    limit = MAX_FILM_SECONDS if item.extension in MEDIA else MAX_SECONDS
     target = context.target(f'repaired.{item.extension}')
     task = {'source': os.path.abspath(item.path), 'target': os.path.abspath(target), 'extension': item.extension, 'title': item.base, 'samples': [os.path.abspath(other.path) for other in films]}
     try:
-        result = run_worker(REPAIR_WORKER, task, lambda: context.stopped() or time.monotonic() > until, lambda event: context.report(event['share']) if event.get('event') == 'progress' else None)
+        result = run_worker(REPAIR_WORKER, task, context.stopped, lambda event: context.report(event['share']) if event.get('event') == 'progress' else None, limit=limit)
     except WorkerStopped as error:
         context.check()
         raise CodedError('err_repair_slow', 'The repair took too long') from error

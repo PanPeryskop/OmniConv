@@ -14,11 +14,14 @@ from ..utils.exceptions import ConversionError
 from ..utils.graphics import NO_WINDOW, graphics_memory
 from ..utils.processes import start_child, stop_tree
 from . import captions, ffmpeg, machine, model_files
+from .memory_gate import GateStopped, memory_gate
 from .search_models import search_models
 from .settings import settings
 
 logger = logging.getLogger(__name__)
 
+CARD_MEMORY = 4500
+PROGRAM_MEMORY = 600
 MODELS = {
     'large-v3': {
         'repo': 'Systran/faster-whisper-large-v3', 'revision': 'edaa852ec7e145841d8ffdb056a99866b5f0a478', 'size': 3087284237,
@@ -58,6 +61,11 @@ class DownloadError(SpeechError):
 
 class SpeechCancelled(Exception):
     pass
+
+
+def memory_for(name):
+    card = CARD_MEMORY if machine.hardware().cuda_memory and os.environ.get('WHISPER_DEVICE', 'auto') != 'cpu' else 0
+    return MODELS[name]['size'] // 1024 ** 2 + PROGRAM_MEMORY, card
 
 
 class SpeechModels:
@@ -194,10 +202,13 @@ class SpeechService:
                 self.on_progress(phase='waiting', progress=5)
             search_models.release()
             try:
-                return self.run_worker({
-                    'audio': sound, 'model': str(speech_models.path(name)), 'language': None if language == 'auto' else language,
-                    'hotwords': hint or None, 'device': os.environ.get('WHISPER_DEVICE', 'auto'), 'free_memory': graphics_memory()[1],
-                }, os.path.getsize(sound) / 2 / SAMPLE_RATE)
+                with memory_gate.room(*memory_for(name), self.stopped, lambda waits: waits and self.on_progress(phase='waiting', progress=5)):
+                    return self.run_worker({
+                        'audio': sound, 'model': str(speech_models.path(name)), 'language': None if language == 'auto' else language,
+                        'hotwords': hint or None, 'device': os.environ.get('WHISPER_DEVICE', 'auto'), 'free_memory': graphics_memory()[1],
+                    }, os.path.getsize(sound) / 2 / SAMPLE_RATE)
+            except GateStopped as error:
+                raise SpeechCancelled() from error
             finally:
                 self.turn.release()
 

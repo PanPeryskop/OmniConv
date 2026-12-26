@@ -1,7 +1,6 @@
 import json
 import os
 import threading
-import time
 from collections import OrderedDict
 from pathlib import Path
 
@@ -35,13 +34,11 @@ passwords = Passwords()
 
 
 def work(context, task):
-    until = time.monotonic() + 2 * MAX_SECONDS
-
     def listen(event):
         if event.get('event') == 'progress':
             context.report(event['share'])
     try:
-        found = run_worker(WORKER, {**task, 'source': os.path.abspath(task['source'])}, lambda: context.stopped() or time.monotonic() > until, listen)
+        found = run_worker(WORKER, {**task, 'source': os.path.abspath(task['source'])}, context.stopped, listen, limit=2 * MAX_SECONDS)
     except WorkerStopped as error:
         if context.stopped():
             raise StepsStopped() from error
