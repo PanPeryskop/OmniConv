@@ -108,7 +108,7 @@ async function main() {
         await phone.goto(app.url);
         await phone.click('#startAll');
         check(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'all actions fit a phone');
-        await page.route('**/api/abilities', async route => { await new Promise(done => { setTimeout(done, 1500); }); await route.continue(); });
+        await page.route('**/api/abilities', async route => { await new Promise(done => { setTimeout(done, 1500); }); await route.fallback(); });
         await page.goto(app.url);
         const known = page.waitForResponse('**/api/abilities');
         await page.setInputFiles('#fileInput', pdf);
