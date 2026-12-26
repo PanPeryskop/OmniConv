@@ -8,11 +8,11 @@ from unittest import mock
 
 from app.routes.api_common import conversion_jobs
 from app.services.forms import match
+from app.services.forms import run as forms
 from app.services.forms.profile import profiles
 from app.services.job_registry import registry
 from app.services.shutdown import stop_jobs
 from app.services.step_jobs import step_jobs
-from app.services.steps import forms
 from app.utils.exceptions import CodedError
 from tests.form_files import tax_form
 from tests.test_forms_sources import OWN, SourceCase, letter
@@ -26,7 +26,7 @@ class ResumeTest(SourceCase):
         self.asked, self.stop_at, self.problem, self.reached = [], None, None, threading.Event()
         self.reading = mock.Mock(wraps=forms.fill.read_form)
         self.enterContext(mock.patch.object(forms.fill, 'read_form', self.reading))
-        self.enterContext(mock.patch('app.services.steps.forms.model_status', return_value=('ok', 'model')))
+        self.enterContext(mock.patch('app.services.forms.run.model_status', return_value=('ok', 'model')))
         self.enterContext(mock.patch.object(match, 'context_room', return_value=12000))
         self.enterContext(mock.patch.object(match.FormReader, 'parallel', return_value=1))
         case = self
