@@ -18,6 +18,17 @@ class FFmpegMissing(FFmpegError):
     code = 'err_ffmpeg_missing'
 
 
+class FFmpegDamaged(FFmpegError):
+    code = 'err_film_damaged'
+
+
+DAMAGED = re.compile(r'moov atom not found|Invalid data found when processing input|EBML header parsing failed|End of file', re.I)
+
+
+def unreadable(text: str) -> FFmpegError:
+    return (FFmpegDamaged if DAMAGED.search(text) else FFmpegError)(error_summary(text))
+
+
 @functools.lru_cache(maxsize=1)
 def ffmpeg_path() -> str:
     path = shutil.which('ffmpeg')
@@ -65,7 +76,7 @@ def _probe_with_ffprobe(path: str) -> Optional[Dict[str, Any]]:
         return None
     result = _capture([ffprobe, '-v', 'error', '-show_streams', '-show_format', '-of', 'json', path])
     if result.returncode != 0:
-        raise FFmpegError(error_summary(result.stderr))
+        raise unreadable(result.stderr)
     return json.loads(result.stdout or '{}')
 
 
@@ -87,7 +98,7 @@ def _probe_with_ffmpeg(path: str) -> Dict[str, Any]:
             stream['disposition'] = {'attached_pic': 1}
         streams.append(stream)
     if not streams:
-        raise FFmpegError(error_summary(text))
+        raise unreadable(text)
     duration = re.search(r'Duration: (\d+):(\d+):([\d.]+)', text)
     seconds = sum(float(value) * unit for value, unit in zip(duration.groups(), (3600, 60, 1))) if duration else 0
     return {'streams': streams, 'format': {'duration': seconds}}
@@ -147,7 +158,7 @@ def error_summary(text: str) -> str:
 
 
 def run(args: List[str], duration: float = 0, on_progress: Optional[Callable[[float], None]] = None,
-        is_cancelled: Optional[Callable[[], bool]] = None) -> bool:
+        is_cancelled: Optional[Callable[[], bool]] = None, complaints: Optional[List[str]] = None) -> bool:
     command = [ffmpeg_path(), '-y', '-hide_banner', '-nostdin', '-loglevel', 'error',
                '-progress', 'pipe:1', '-nostats', *args]
     with tempfile.TemporaryFile() as errors:
@@ -168,9 +179,12 @@ def run(args: List[str], duration: float = 0, on_progress: Optional[Callable[[fl
             process.stdout.close()
         if is_cancelled and is_cancelled():
             return False
+        errors.seek(0)
+        said = errors.read().decode('utf-8', 'replace')
         if process.returncode != 0:
-            errors.seek(0)
-            raise FFmpegError(error_summary(errors.read().decode('utf-8', 'replace')))
+            raise FFmpegError(error_summary(said))
+        if complaints is not None:
+            complaints += [line for line in said.splitlines() if line.strip()]
     return True
 
 
