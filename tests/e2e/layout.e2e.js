@@ -19,7 +19,7 @@ async function menu(page, url, phone) {
     else await page.hover('.nav-link[href="/"]');
     await page.waitForTimeout(400);
     await shot(page, `menu-${phone ? 'phone' : 'desktop'}`);
-    check(await page.$$eval('.nav-links > *', links => links.length === 6 && links.every(link => link.matches('a.nav-link'))), 'the menu is a plain list of pages');
+    check(await page.$$eval('.nav-links > *', links => links.length === 7 && links.every(link => link.matches('a.nav-link'))), 'the menu is a plain list of pages');
     await press('.nav-link[href="/youtube"]');
     await page.waitForURL('**/youtube');
     for (const [start, target] of [['/youtube', '/sharepoint'], ['/', '/compress'], ['/jobs', '/dashboard']]) {

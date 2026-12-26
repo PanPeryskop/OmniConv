@@ -1,6 +1,6 @@
 const OmniShelf = (() => {
-    const links = [...document.querySelectorAll('.sub-nav a[data-takes]')];
-    let current = () => [];
+    const links = [...document.querySelectorAll('.nav-link[data-takes], .sub-nav a[data-takes]')];
+    let current = null;
     let held = [];
 
     const takes = (link, files) => files.every(file => link.dataset.takes.split(',').includes(`.${OmniFormats.extension(file.name)}`)) && (files.length === 1 || link.hasAttribute('data-many'));
@@ -13,8 +13,9 @@ const OmniShelf = (() => {
     }
 
     function carry(event) {
+        if (!current && !held.length) return;
         const link = event.currentTarget;
-        const mine = current();
+        const mine = current ? current() : [];
         const files = mine.length ? mine : held;
         link.href = address(link.href, files.length && takes(link, files) ? 'file' : 'held', files);
         history.replaceState(null, '', address(location.href, mine.length ? 'file' : 'held', files));

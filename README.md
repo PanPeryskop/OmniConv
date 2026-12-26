@@ -313,11 +313,11 @@ Pick one of six colours in **Settings**, or choose your own. OmniConv works out 
 |:--|:--|
 | **Search everything** | <kbd>Ctrl</kbd> + <kbd>K</kbd> finds a word or an idea in files, recordings, notes, cards and conversations, and opens the exact page or minute |
 | **Recordings** | Turn an audio file into a note or text, cut out silence, reduce noise in speech, tell speakers apart, make a PDF from the slides in a video, translate subtitles, record a lecture with live text |
-| **Paper** | Turn photos into a clean scan, flatten a bent page, read handwriting together with formulas |
-| **Listen** | Make an MP3 with chapters from a document, read by a voice on your computer |
-| **Table from files** | Name the columns, drop thirty invoices and get an Excel file. Every value shows where it came from |
+| **Scans** | Turn photos into a clean scan, flatten a bent page, read handwriting together with formulas |
+| **Read aloud** | Make an MP3 with chapters from a document, read by a voice on your computer |
+| **Tables** | Name the columns, drop thirty invoices and get an Excel file. Every value shows where it came from |
 | **Personal data** | Find ID numbers, addresses, phones and accounts in a PDF and remove them for good |
-| **Recipes** | Save a few steps as one button, or write what you want and let the model plan the steps. Heavy jobs can wait for the night |
+| **Workflows** | Save a few steps as one button, or write what you want and let the model plan the steps. Heavy jobs can wait for the night |
 | **Without opening the app** | A watched folder, the Windows right-click menu, and **Share** on an Android phone |
 
 ### Made to keep working

@@ -1,8 +1,9 @@
 import json
 import os
 
-from flask import Blueprint, current_app, redirect, render_template, send_from_directory, url_for
+from flask import Blueprint, current_app, redirect, render_template, request, send_from_directory, url_for
 
+from ..navigation import SECTIONS, extensions_of, section_of, site_map
 from ..services.reviews import reviews
 from ..services.settings import START_PAGES, settings as saved_settings
 from ..utils.client import client_id
@@ -75,9 +76,7 @@ def service_worker():
 
 @views_bp.app_template_global()
 def accepted_extensions(*groups):
-    from ..services.formats import INPUTS, TRANSLATE_ONLY
-    known = INPUTS if groups else {**INPUTS, **TRANSLATE_ONLY}
-    return ','.join(f'.{extension}' for group in groups or known for extension in known[group])
+    return ','.join(f'.{extension}' for extension in extensions_of(*groups))
 
 
 def printable():
@@ -94,6 +93,11 @@ def printable_extensions():
 def input_formats():
     from ..services.formats import INPUTS, TRANSLATE_ONLY
     return json.dumps({**INPUTS, **TRANSLATE_ONLY})
+
+
+@views_bp.app_context_processor
+def navigation():
+    return {'sections': SECTIONS, 'section': section_of(request.path), 'site_map': site_map}
 
 
 @views_bp.app_template_global()
