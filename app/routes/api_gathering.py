@@ -47,7 +47,7 @@ def files_wanted(library_id, file_ids):
 
 def start(study_id, library_id, kind):
     owner, writer = client_id(), work.new_writer()
-    with_model = LLMService().model_status(LLMService.anki_model(), max_age=2) == 'ok'
+    with_model = LLMService().chosen_status(LLMService.anki_model, max_age=2)[0] == 'ok'
     return start_job('gather', writer, lambda job: work.carry_out(study_id, owner, library_id, kind, with_model, job, writer), details={'study_id': study_id})
 
 

@@ -67,7 +67,7 @@ def ask_library(talk, question, replaced):
 
     def ask(job):
         chat.on_progress = lambda **values: job.update(values)
-        return chat.answer_all(owner, question, history, LLMService().model_status(LLMService.anki_model(), max_age=2) == 'ok')
+        return chat.answer_all(owner, question, history, LLMService().chosen_status(LLMService.anki_model, max_age=2)[0] == 'ok')
 
     return keep_turn(talk, all_of(owner), question, replaced, chat, ask)
 

@@ -70,8 +70,7 @@ class AiError(Exception):
 
 
 def status():
-    service = LLMService()
-    return service.model_status(LLMService.text_model())
+    return LLMService().chosen_status(LLMService.text_model)[0]
 
 
 @contextmanager

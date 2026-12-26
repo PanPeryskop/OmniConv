@@ -52,8 +52,7 @@ def keep_table(owner, files, columns, rows, sources, language):
 
 
 def model_status():
-    model = LLMService.anki_model()
-    return LLMService().model_status(model, max_age=2), model
+    return LLMService().chosen_status(LLMService.anki_model, max_age=2)
 
 
 def scanned(path):

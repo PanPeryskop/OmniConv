@@ -57,7 +57,7 @@ def plain(text):
 
 
 def ready_model():
-    return LLMService().model_status(LLMService.anki_model()) == 'ok'
+    return LLMService().chosen_status(LLMService.anki_model)[0] == 'ok'
 
 
 def stands_in(quote, text):

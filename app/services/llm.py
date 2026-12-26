@@ -257,6 +257,12 @@ class LLMService:
             return 'llm_offline'
         return 'ok' if self.resolve_model(model_key) in keys else 'llm_model_missing'
 
+    def chosen_status(self, choose, max_age: float = 30.0) -> tuple:
+        model = choose()
+        status = self.model_status(model, max_age)
+        newer = choose() if status == 'llm_model_missing' else model
+        return (status, model) if newer == model else (self.model_status(newer, max_age), newer)
+
     @staticmethod
     def reply_text(result) -> str:
         return next((item.get('content', '').strip() for item in result.get('output') or [] if item.get('type') == 'message'), '')

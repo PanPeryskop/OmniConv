@@ -346,6 +346,13 @@ class GenerationTest(AppCase):
         self.assertEqual(job['error']['code'], 'err_anki_model_failed')
         self.assertNotIn('secret', json.dumps(job))
 
+    def test_a_model_added_a_moment_ago_is_used_at_once(self):
+        with mock.patch('app.services.llm.machine.hardware', return_value=mock.Mock(card_gb=0, ram_gb=16)):
+            for before in (('another/model',), None):
+                with self.subTest(before), FakeModel([]):
+                    LLMService._models_cache.update(keys=before and set(before), last=(before and set(before), frozenset()))
+                    self.assertEqual(LLMService().chosen_status(LLMService.anki_model, max_age=2), ('ok', DEFAULT_MODEL))
+
     def test_bad_requests(self):
         cases = (
             ({}, 'err_anki_no_material'), ({'text': 'abc', 'count': 0}, 'err_anki_count'), ({'text': 'abc', 'count': True}, 'err_anki_count'),

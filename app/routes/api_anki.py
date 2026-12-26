@@ -151,8 +151,8 @@ def source_from_file(file_id, chapters):
 
 @anki_bp.route('/anki/status', methods=['GET'])
 def anki_status():
-    model = LLMService.anki_model()
-    return api_response(data={'status': LLMService().model_status(model, max_age=5), 'model': model})
+    status, model = LLMService().chosen_status(LLMService.anki_model, max_age=5)
+    return api_response(data={'status': status, 'model': model})
 
 
 @anki_bp.route('/anki/sources', methods=['POST'])
@@ -392,8 +392,7 @@ def existing_cards(data):
 
 
 def require_model():
-    model = LLMService.anki_model()
-    status = LLMService().model_status(model, max_age=2)
+    status, model = LLMService().chosen_status(LLMService.anki_model, max_age=2)
     if status != 'ok':
         raise CodedError(STATUS_ERRORS[status], 'The flashcard model is not available', model=model)
 
