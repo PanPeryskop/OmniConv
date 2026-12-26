@@ -53,7 +53,7 @@ def book(path, rows, hide):
 
 class SourceCase(FormCase):
     def with_model(self, ask):
-        self.enterContext(mock.patch('app.routes.api_forms.model_status', return_value=('ok', 'model')))
+        self.enterContext(mock.patch('app.services.steps.forms.model_status', return_value=('ok', 'model')))
         self.enterContext(mock.patch.object(match, 'context_room', return_value=12000))
         self.enterContext(mock.patch.object(match.FormReader, 'ask', lambda _self, batch, passages: ask(batch, passages)))
 

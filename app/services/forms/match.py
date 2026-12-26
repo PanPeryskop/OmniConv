@@ -1,11 +1,12 @@
 import re
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 from ..anki_text import locate, normalized
 from ..doc_chat import MARK_RE, DocumentChat, Trail, blocks, context_room, exact_place, material, schema
 from ..doc_search import build_passages, stem, words
 from ..file_table import confirmed, date_of, number_of
 from ..file_table import written as plain_number
+from ..gathering.drafts import key_of
 from ..pdf_search import PATTERNS
 from ..quote_facts import stated
 from ..table_review import excerpt
@@ -202,7 +203,7 @@ class FormReader(DocumentChat):
         found = self.reply(output, lenient, PROMPT, user, PEOPLE_TOKENS + FIELD_TOKENS * len(batch) * 2)['found']
         return [{**given, 'field': name.partition(' | ')[0]} for name, entries in found.items() for given in entries]
 
-    def match(self, fields, sources, numbers, on_done=lambda share: None):
+    def match(self, fields, sources, numbers, on_done=lambda share: None, kept=None):
         asked = asked_fields(fields)
         batches = [asked[start:start + BATCH] for start in range(0, len(asked), BATCH)]
         room, tasks, cut = min(MAX_ROOM, context_room()), [], 0
@@ -215,13 +216,21 @@ class FormReader(DocumentChat):
         def work(task):
             source, part, batch = task
             known = {field.id: field for field in batch}
+            key = key_of(source['id'], *(field.id for field in batch), *(passage['text'] for passage in part))
+            saved = kept.find('answers', key) if kept else None
 
             def read(passages):
                 self.check_cancelled()
                 return [(given['field'], answer(known[given['field']], given, source, passages, numbers, alike)) for given in self.ask(batch, passages) if given['field'] in known]
-            made, left = self.in_parts(part, read, trail)
-            lost.extend(left)
-            found.append((task, [pair for part_found in made for pair in part_found if pair[1]]))
+            if saved is None:
+                made, left = self.in_parts(part, read, trail)
+                lost.extend(left)
+                pairs = [pair for part_found in made for pair in part_found if pair[1]]
+                if kept and not left:
+                    kept.keep('answers', key, [[field_id, asdict(find)] for field_id, find in pairs], len(tasks))
+            else:
+                pairs = [(field_id, Find(**find)) for field_id, find in saved]
+            found.append((task, pairs))
             done.append(1)
             on_done(len(done) / len(tasks))
         self.run_tasks(tasks, work)
