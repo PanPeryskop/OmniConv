@@ -340,7 +340,7 @@ class GenerationTest(AppCase):
             self.assertError(self.client.post('/api/anki/generate', json=payload), 'err_anki_llm_offline', 503)
         with FakeModel([], models=('another/model',)):
             error = self.assertError(self.client.post('/api/anki/generate', json=payload), 'err_anki_model_missing', 503)
-        self.assertEqual(error['details']['model'], DEFAULT_MODEL)
+            self.assertEqual(error['details']['model'], LLMService.anki_model())
         with FakeModel([], status=500):
             job = self.run_job('/api/anki/generate', payload)
         self.assertEqual(job['error']['code'], 'err_anki_model_failed')
