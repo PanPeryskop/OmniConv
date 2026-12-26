@@ -22,6 +22,8 @@ doc.save(sys.argv[1])
         const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
         const errors = await openEditor(page, app.url, file);
         await page.waitForSelector('.pe-page[data-page="0"]:not(.loading) .pe-block');
+        await page.waitForSelector('.pe-page[data-page="1"]:not(.loading) .pe-block');
+        await page.waitForFunction(() => !document.querySelector('.pe-page.loading'));
         const asked = [];
         let running = 0;
         let most = 0;
