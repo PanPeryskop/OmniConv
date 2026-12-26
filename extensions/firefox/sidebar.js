@@ -15,7 +15,6 @@ const READERS = {
     needs_speech: { path: "/speech", phase: "speech", json: {} }
 };
 const PLAYER_CHECKS = [0, 2500, 8000];
-const CALL_PAGE = /^https:\/\/(meet\.google\.com\/[a-z]{3}-|teams\.(microsoft\.com|live\.com|cloud\.microsoft)\/)/;
 const PHASES = { loading: "askPhase_loading", search: "askPhase_search", answer: "askPhase_answer" };
 
 const state = { items: [], turns: [], job: null, pinned: false, draft: "", listen: null };
@@ -95,7 +94,7 @@ function render() {
     renderSend();
 }
 
-const isCall = found => Boolean(found && found.call) || Boolean(current && CALL_PAGE.test(current.url));
+const isCall = found => Boolean(found && found.call) || Boolean(current && OC.isCallPage(current.url));
 
 function renderFilm() {
     const shown = Boolean((player || isCall(player)) && current && !state.listen && !busy() && ["page", "video"].includes(current.kind) && included(current));
@@ -129,7 +128,7 @@ async function useFilm() {
     const item = current;
     if (!item || busy() || state.listen) return;
     const found = await PLAYER.find(item.tabId);
-    if (isCall(found)) return found && found.call ? listening.ask(item, found) : UI.toast(OC.t("callJoin"), "error");
+    if (isCall(found)) return listening.ask(item, found && found.call ? found : null);
     if (!found) return UI.toast(OC.t("lisNoFilm"), "error");
     if (found.address) swapItem(item, SOURCES.fromPlayer(item, found.address));
     else await listening.start(item, found);
@@ -480,6 +479,14 @@ async function takeRequest() {
     startOver([request]);
 }
 
+async function takeCall() {
+    const key = OC.callRequest(windowId);
+    if (!(await browser.storage.session.get(key))[key]) return;
+    await browser.storage.session.remove(key);
+    if (busy()) return UI.toast(OC.t("askBusy"), "error");
+    await useFilm();
+}
+
 async function checkServer() {
     UI.showServerState($("offlinePill"), await OC.ping());
 }
@@ -551,6 +558,7 @@ function bind() {
     });
     browser.storage.onChanged.addListener((changes, area) => {
         if (area === "session" && changes[requestKey()] && changes[requestKey()].newValue) takeRequest();
+        if (area === "session" && changes[OC.callRequest(windowId)]?.newValue) takeCall();
         if (area === "local" && changes.settings) location.reload();
     });
     setInterval(keepSources, KEEPALIVE_MS);
@@ -575,6 +583,7 @@ async function init() {
     fitQuestion();
     $("scroller").scrollTop = $("scroller").scrollHeight;
     await takeRequest();
+    await takeCall();
     checkServer();
 }
 

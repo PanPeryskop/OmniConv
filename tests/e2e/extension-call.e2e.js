@@ -34,8 +34,22 @@ async function record({ kind, page, panel, noteTab, stored }) {
     const text = selector => panel.run(query => document.querySelector(query).textContent.trim(), selector);
     await panel.until(() => document.querySelector('.subject-title')?.textContent === 'Zebranie działu');
     check(await panel.run(() => document.querySelector('#useFilm').hidden), `${kind}: nothing is offered before the call`);
+    await panel.run(() => listening.ask(current, null));
+    check(await panel.run(() => document.querySelector('#callStart').disabled && !document.querySelector('#callJoin').hidden), `${kind}: alone in the call you are told to wait`);
+    await shot(panel, `${kind}-alone`);
     await page.run(() => window.join());
+    await panel.until(() => !document.querySelector('#callStart').disabled && document.querySelector('#callJoin').hidden);
+    check(true, `${kind}: recording can start as soon as somebody is there`);
+    await panel.click('#callCancel');
     await panel.until(() => !document.querySelector('#useFilm').hidden && document.querySelector('#useFilm').textContent.trim() === 'Nagraj rozmowę');
+    await panel.run(async () => {
+        const area = (globalThis.browser || chrome), { id } = await area.windows.getCurrent();
+        await area.storage.session.set({ [`call-request:${id}`]: true });
+    });
+    await panel.until(() => !document.querySelector('#callAsk').hidden);
+    check(true, `${kind}: the button in the menu opens the question about recording`);
+    await panel.click('#callCancel');
+    check(await panel.run(() => document.querySelector('#callAsk').hidden && !document.querySelector('#useFilm').hidden), `${kind}: saying no records nothing`);
     await panel.click('#useFilm');
     check(/Powiedz wszystkim, że nagrywasz/.test(await text('#callAsk')) && await panel.run(() => document.querySelector('#listen').hidden), `${kind}: consent is asked for before anything is recorded`);
     await shot(panel, `${kind}-ask`);

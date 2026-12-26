@@ -206,7 +206,7 @@ Click a time in the note and the recording starts there, with the words that wer
 
 ### Notes from an online call
 
-In Google Meet or Microsoft Teams in the browser, open the [extension](#browser-extension) and click **Record this call**. When the call ends you get a note with the decisions, the tasks and the open questions. Every point links to the moment when it was said.
+In Google Meet or Microsoft Teams in the browser, click the [extension](#browser-extension) icon and then **Record this call**. When the call ends you get a note with the decisions, the tasks and the open questions. Every point links to the moment when it was said.
 
 The sound of the call and your microphone stay on your computer. Nobody joins the call as a bot, so tell everyone that you are recording. In many countries you need their consent.
 
@@ -425,7 +425,7 @@ To use your own domain, put OmniConv behind a reverse proxy with HTTPS and add t
 
 Ask about the page, PDF or video you have open. A click on a quote jumps to the sentence on the page or to the moment in the video. You can also download media, convert a linked file, save an article as PDF, DOCX, EPUB or Markdown, and collect files from a page.
 
-Select a sentence and it becomes a flashcard with a link back to the page. If a video has no subtitles, click **Listen to the video** in the side panel: OmniConv writes down what it hears, then you can ask about it. In a Google Meet or Teams call the same panel can [record the call](#notes-from-an-online-call).
+Select a sentence and it becomes a flashcard with a link back to the page. If a video has no subtitles, click **Listen to the video** in the side panel: OmniConv writes down what it hears, then you can ask about it. In a Google Meet or Teams call its first button [records the call](#notes-from-an-online-call).
 
 <p align="center">
   <picture>
@@ -560,7 +560,7 @@ run.py                 entry point with the tray icon
 Install Inno Setup 6 with `winget install JRSoftware.InnoSetup`, then run:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Version 7.1.0
+powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Version 7.1.1
 ```
 
 The result is in `installer\dist`.

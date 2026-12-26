@@ -413,6 +413,11 @@ function handoff(target, items = [state.item], tool = null) {
     return runAction("start-handoff", { items, target, tool });
 }
 
+function openCall() {
+    const asked = browser.storage.session.set({ [OC.callRequest(state.tab.windowId)]: true });
+    Promise.allSettled([asked, OC.openPanel(state.tab.windowId)]).finally(() => window.close());
+}
+
 function openSidebar() {
     OC.openPanel(state.tab.windowId).catch(() => {}).finally(() => window.close());
 }
@@ -762,6 +767,8 @@ async function init() {
         state.tab = { url: "", title: "" };
     }
     state.url = state.tab.url;
+    $("recordCall").hidden = !OC.isCallPage(state.url);
+    $("recordCall").addEventListener("click", openCall);
     state.item = SOURCES.describe({ ...state.tab, cookieStoreId: state.tab.storeId });
 
     const { jobs } = await browser.storage.local.get("jobs");
