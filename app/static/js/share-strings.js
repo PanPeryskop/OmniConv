@@ -28,7 +28,7 @@ I18n.extend('en', {
     share_chat_desc: 'Questions and a note',
     share_anki: 'Flashcards',
     share_anki_desc: 'Cards for Anki',
-    share_recipes: 'Recipe',
+    share_recipes: 'Workflow',
     share_recipes_desc: 'Several steps at once',
     share_download: 'Download',
     share_download_desc: 'A film or sound from this link'
@@ -63,7 +63,7 @@ I18n.extend('pl', {
     share_chat_desc: 'Pytania i notatka',
     share_anki: 'Fiszki',
     share_anki_desc: 'Karty do Anki',
-    share_recipes: 'Przepis',
+    share_recipes: 'Zestaw kroków',
     share_recipes_desc: 'Kilka kroków naraz',
     share_download: 'Pobierz',
     share_download_desc: 'Film albo dźwięk z tego linku'
@@ -98,7 +98,7 @@ I18n.extend('de', {
     share_chat_desc: 'Fragen und eine Notiz',
     share_anki: 'Karteikarten',
     share_anki_desc: 'Karten für Anki',
-    share_recipes: 'Rezept',
+    share_recipes: 'Ablauf',
     share_recipes_desc: 'Mehrere Schritte auf einmal',
     share_download: 'Herunterladen',
     share_download_desc: 'Film oder Ton von diesem Link'
@@ -133,7 +133,7 @@ I18n.extend('es', {
     share_chat_desc: 'Preguntas y una nota',
     share_anki: 'Tarjetas',
     share_anki_desc: 'Tarjetas para Anki',
-    share_recipes: 'Receta',
+    share_recipes: 'Flujo',
     share_recipes_desc: 'Varios pasos a la vez',
     share_download: 'Descargar',
     share_download_desc: 'Un vídeo o sonido de este enlace'
