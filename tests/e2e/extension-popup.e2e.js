@@ -90,6 +90,24 @@ const CASES = [
             check(!errors.length, `${item.name}: ${errors.join('; ') || 'no errors'}`);
             if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `popup-${CASES.indexOf(item)}.png`) });
         }));
+        await Promise.all([['https://meet.google.com/abc-defg-hij', true], ['https://teams.microsoft.com/v2/', true], ['https://meet.google.com/', false], ['https://www.example.com/meet', false]].map(async ([url, shown]) => {
+            const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
+            await page.addInitScript(shim, { url, media: '' });
+            await page.addInitScript(() => {
+                window.done = [];
+                window.close = () => window.done.push('closed');
+                window.browser.storage.session.set = async values => { window.done.push(...Object.keys(values).filter(key => key.startsWith('call-request'))); };
+                window.browser.sidebarAction = { open: async () => { window.done.push('panel'); } };
+            });
+            await page.route('http://127.0.0.1:5000/**', route => route.abort());
+            await page.goto(`${origin}/popup.html`);
+            await page.waitForSelector('.tab.active');
+            check(await page.isVisible('#recordCall') === shown, `${url}: recording a call is ${shown ? 'the first button' : 'not offered'}`);
+            if (!shown) return;
+            await page.click('#recordCall');
+            await page.waitForFunction(() => window.done.includes('closed'));
+            check((await page.evaluate(() => window.done.join())).replace(/:.*?,/, ',') === 'call-request,panel,closed', `${url}: one click opens the panel with the question`);
+        }));
         const options = await browser.newPage();
         await options.addInitScript(shim, { url: '', media: '' });
         await options.route('http://127.0.0.1:5000/**', route => route.abort());

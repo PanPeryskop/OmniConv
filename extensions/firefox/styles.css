@@ -684,6 +684,12 @@ button.action:hover { background: var(--hover); }
 .listen-text:empty { display: none; }
 .listen-more { display: flex; gap: 8px; }
 .listen-more:not(:has(> :not([hidden]))) { display: none; }
+.call-card { display: flex; align-items: center; gap: 12px; margin: 0 12px 10px; padding: 11px 14px; font: inherit; text-align: left; color: var(--on-accent); background: var(--accent); border: 0; border-radius: var(--radius); cursor: pointer; }
+.call-card[hidden] { display: none; }
+.call-card:hover { opacity: .88; }
+.call-card strong, .call-card small { display: block; }
+.call-card strong { font-size: 13.5px; }
+.call-card small { margin-top: 1px; font-size: 12px; opacity: .8; }
 .call-voice { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
 
 .other-tab {

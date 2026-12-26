@@ -405,6 +405,10 @@ const OC = (() => {
         }
     }
 
+    const CALL_PAGE = /^https:\/\/(meet\.google\.com\/[a-z]{3}-|teams\.(microsoft\.com|live\.com|cloud\.microsoft)\/)/;
+    const isCallPage = url => CALL_PAGE.test(url || "");
+    const callRequest = windowId => `call-request:${windowId}`;
+
     function singleVideoUrl(url) {
         const parts = youtubeParts(url);
         return (parts && parts.video) || url;
@@ -543,7 +547,7 @@ const OC = (() => {
     }
 
     return {
-        DEFAULTS, IS_FIREFOX, SHORT_TEXT, CLIP_LIMIT, openPanel, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, CARD_EXT, isRecording, isReadable, targetsFor, COMPRESS_LEVELS, PAGE_TARGETS, APP_PAGES, codeError, isMediaSite,
+        DEFAULTS, IS_FIREFOX, SHORT_TEXT, CLIP_LIMIT, openPanel, QUALITY_PRESETS, TYPE_BY_EXT, TARGETS, LINK_TARGETS, CARD_EXT, isRecording, isReadable, targetsFor, COMPRESS_LEVELS, PAGE_TARGETS, APP_PAGES, codeError, isMediaSite, isCallPage, callRequest,
         ACTIVE_STATES, LOGIN_ERRORS, NO_MEDIA_ERRORS, mediaErrorText, loginCookies, hasLoginAccess, askLoginAccess, dropLoginAccess, accessHeaders, isPrivateChannel, LANGUAGES, ApiError, t, loadLanguage, localize, applyTheme, getSettings, saveSettings, normalizeServer, api, ping,
         presetFormat, serverFormatLabel, labelHeight, youtubeParts, singleVideoUrl, isSharePoint, isWebUrl,
         filenameFromUrl, extOf, fileTypeForUrl, sanitizeFilename, sanitizeFolder, filenameFor,

@@ -3,6 +3,7 @@ const LISTEN = ({ state, save, render, follow, finished }) => {
     const BYTES = 32000;
     const TICK_MS = 1000;
     const QUIET_MS = 6000;
+    const ASK_MS = 1500;
     const CALL_QUIET_MS = 20000;
     const MAX_FAILURES = 30;
     const MAX_PIECE = 960000;
@@ -22,6 +23,7 @@ const LISTEN = ({ state, save, render, follow, finished }) => {
     let starting = false;
     let confirmTimer = null;
     let asked = null;
+    let askTimer = null;
 
     const path = rest => `/api/live/${encodeURIComponent(state.listen.id)}${rest}`;
     const isOn = () => Boolean(close);
@@ -49,6 +51,8 @@ const LISTEN = ({ state, save, render, follow, finished }) => {
     function paint() {
         const { listen } = state;
         $("callAsk").hidden = !asked || Boolean(listen);
+        $("callJoin").hidden = !asked || Boolean(asked.player);
+        $("callStart").disabled = !asked || !asked.player;
         $("listen").hidden = !listen;
         if (!listen) return;
         const text = hint();
@@ -143,18 +147,33 @@ const LISTEN = ({ state, save, render, follow, finished }) => {
         asked = { item, player };
         $("callVoice").checked = true;
         paint();
-        $("callStart").focus();
+        $(player ? "callStart" : "callCancel").focus();
+        clearTimeout(askTimer);
+        askTimer = setTimeout(lookForCall, ASK_MS);
+    }
+
+    async function lookForCall() {
+        const turn = asked;
+        if (!turn) return;
+        const found = await PLAYER.find(turn.item.tabId);
+        if (asked !== turn) return;
+        turn.player = found && found.call ? found : null;
+        paint();
+        askTimer = setTimeout(lookForCall, ASK_MS);
     }
 
     function leave() {
+        clearTimeout(askTimer);
         asked = null;
         paint();
         render();
     }
 
     async function startCall() {
+        if (!asked || !asked.player) return;
         const { item, player } = asked;
         const voice = $("callVoice").checked;
+        clearTimeout(askTimer);
         asked = null;
         await start(item, player, { call: true, voice, mine: [] });
     }
